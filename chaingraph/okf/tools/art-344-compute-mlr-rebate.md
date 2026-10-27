@@ -1,7 +1,7 @@
 ---
 type: DecisionTool
 title: "MLR Rebate Calculator"
-description: "Medical Loss Ratio numerator/denominator, credibility-adjustment tier, 3-year premium-weighted averaging, and rebate math per 45 CFR 158 (ACA MLR rule). Classifies member life-years into non-credible / partially-credible / fully-credible bands, computes the current-year adjusted MLR and the 3-year average against the market threshold (80% individual/small-group, 85% large-group), and applies the de minimis payment floor."
+description: "Medical Loss Ratio numerator/denominator, credibility adjustment from the 45 CFR 158.232 Tables 1 and 2 on 3-year aggregate life-years (zeroed under 158.232(d)), 3-year aggregation per 158.220(b) with three-decimal MLR rounding per 158.221(a), per-recipient de minimis per 158.243, State higher standard per 158.211(a), and rebate calculation per 158.240."
 resource: https://ainumbers.co/chaingraph/art-344-compute-mlr-rebate.html
 tags: ["compliance_mandate", "wave-60", "mcp:compute_mlr_rebate"]
 timestamp: 2026-07-14
