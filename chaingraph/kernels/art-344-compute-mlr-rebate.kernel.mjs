@@ -263,7 +263,7 @@ export function compute(pp) {
     if (rebateOwed) {
       flag(compliance_flags, 'MLR_BELOW_THRESHOLD_REBATE_OWED');
       // 158.243(a): $5 individual / group-to-subscriber, $20 group-to-policyholder.
-      deMinimisThresholdUsd = market === 'small_group' && groupRebateRecipient === 'subscriber'
+      deMinimisThresholdUsd = groupRebateRecipient === 'subscriber'
         ? 5
         : DE_MINIMIS_USD[market];
       // 158.243 tested per policyholder or subscriber; absent a recipient count

@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:c086218cd74d91565e9a609d28b2c23bf1a5c4aed1f1afddf5d08caea10c2ae0
+// kernel_digest_at_authoring: sha256:dc806e5db4441289d47dc160a3a3b48c60bd21365aac09b0f5f60d025f97f922
 //
 // FV-PROPFLOOR — property-test floor for art-344-compute-mlr-rebate.
 // Class B (bounded-numeric), FLOAT:YES — dollar/pct ratios, 3-decimal MLR rounding
