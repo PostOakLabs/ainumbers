@@ -70,6 +70,24 @@ check('topLevelValueSpan ignores a nested key of the same name', topLevelValueSp
 let threw = false; try { restyle('{ "a":1 }', { a: 1 }, { a: 2 }, ''); } catch { threw = true; }
 check('restyle refuses a formatting it cannot reproduce', threw);
 
+// ── closing-bracket prefix style (RISC0-310-R5-BUILDER-SERIAL-1) ─────────────────────────────────────────────
+// art-123..134, 189, 190, 195..197: a 2-space value whose continuation lines indent from the closing bracket's
+// column, not the key's line. Each case round-trips (old -> old must equal the original bytes) before any splice.
+const cbText = '{\n      "compute_proof": {\n    "a": 1,\n    "b": [\n      2\n    ]\n  }\n}';
+const cbSpan = topLevelValueSpan(cbText, 'compute_proof');
+const cbOld = cbText.slice(cbSpan[0], cbSpan[1]);
+check('closing-prefix style: old value round-trips byte for byte', restyle(cbOld, JSON.parse(cbOld), JSON.parse(cbOld), '      ') === cbOld);
+const cbNew = replaceTopLevel(cbText, 'compute_proof', { a: 9, b: [2] });
+check('closing-prefix style: splice rewrites only the changed line', cbNew === cbText.replace('"a": 1', '"a": 9'), JSON.stringify(cbNew));
+threw = false; try { restyle('{\n      "a": 1\n   }', { a: 1 }, { a: 2 }, '  '); } catch { threw = true; }
+check('closing-prefix style: a closing prefix that still does not reproduce the body is refused', threw);
+check('closing-prefix style: key-prefix match keeps the original rule (same output)', restyle('{\n    "a": 1\n  }', { a: 1 }, { a: 2 }, '  ') === '{\n    "a": 2\n  }');
+for (const nid of ['art-123-c2pa-manifest-validator', 'art-189-markdown-document-converter']) {
+  const t = readFileSync(resolve(REPO, 'chaingraph/graph/nodes', `${nid}.json`), 'utf8');
+  const cp = JSON.parse(t).compute_proof;
+  check(`closing-prefix style: real ${nid} shard round-trips (compute_proof + compute_images)`, replaceTopLevel(replaceTopLevel(t, 'compute_proof', cp), 'compute_images', JSON.parse(t).compute_images) === t);
+}
+
 // ── gate: same-bytes, real verifier ──────────────────────────────────────────────────────────────────────
 const input = (o = {}) => ({ id: ID, base, head, kernelSrc, fixtureBase: JSON.parse(fixText), fixtureHead: fixHead, quarantined: false, privateInput: false, ...o });
 const ok = await evaluateNode(input(), realDeps);

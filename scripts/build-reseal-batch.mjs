@@ -104,9 +104,24 @@ function render(style, v, prefix) {
   if (style.fmt) return style.fmt(v);
   return JSON.stringify(v, null, style.ind).split('\n').map((l, i) => (i === 0 ? l : prefix + l)).join('\n');
 }
+// The whitespace before the closing bracket of a multi-line value (its last line), or null for a one-line value.
+export function closingPrefix(text) {
+  const nl = text.lastIndexOf('\n');
+  if (nl < 0) return null;
+  const m = /^[ \t]*/.exec(text.slice(nl + 1));
+  return m[0];
+}
 // Find the style that reproduces `oldText` from `oldValue`; render `newValue` in it. Throws when none matches.
+// Prefixes tried, in order: the key's line prefix (the original rule), then the closing bracket's own prefix
+// (RISC0-310-R5-BUILDER-SERIAL-1: art-123..134, 189, 190, 195..197 carry a 2-space value whose continuation lines
+// are indented from the closing bracket's column, not the key's). When the key prefix reproduces a multi-line value
+// the two prefixes are equal, so the second candidate never changes the output for a text the first rule matched.
+// Every candidate must reproduce `oldText` byte for byte before anything is rendered; anything else is refused.
 export function restyle(oldText, oldValue, newValue, prefix) {
-  for (const s of STYLES) if (render(s, oldValue, prefix) === oldText) return render(s, newValue, prefix);
+  const prefixes = [prefix];
+  const cp = closingPrefix(oldText);
+  if (cp != null && cp !== prefix) prefixes.push(cp);
+  for (const p of prefixes) for (const s of STYLES) if (render(s, oldValue, p) === oldText) return render(s, newValue, p);
   throw new Error('no known serialisation style reproduces the original text; refusing to rewrite it');
 }
 const linePrefix = (text, pos) => { const ls = text.lastIndexOf('\n', pos - 1) + 1; return (text.slice(ls, pos).match(/^\s*/) || [''])[0]; };
