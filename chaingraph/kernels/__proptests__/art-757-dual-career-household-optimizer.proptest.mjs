@@ -2,7 +2,7 @@
 // (FV-PBT-FLOOR-BUILD-SPEC.md). Authored against the APEXPORT-92 porting payload
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV
 // 2026-10-14, Builder-verifies-at-land 22/22 per Tim 2026-10-18T21:20Z).
-// kernel_digest_at_authoring: sha256:34fec9aa61a1ef951be7b7545962394abe2b5ad177e114c6ea7cccbbee66a632
+// kernel_digest_at_authoring: sha256:8f5b2da9598d9189d358d6b204ef11fc72a93d36b073efc724f321913b4f5093
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
 // float_sensitive: PARTIAL — the kernel deliberately keeps the Apex page's float
@@ -20,7 +20,8 @@
 // the tax-rate DIV_ZERO_GUARD boundary; P3 determinism (two runs agree
 // byte-for-byte) and output shape (no undefined/NaN/non-finite anywhere in
 // output_payload); P4 totality (the Apex `|| fallback` contract — no input, no
-// matter how malformed, throws; null pp computes from the defaults); P5 verdict
+// matter how malformed, throws; a missing required input yields a refusal, not a
+// throw); P6 refusal on every missing required input; P5 verdict
 // restatements (netPositive, belowBreakEven, substantialCost, partnerBCut,
 // partnerBNoJob, colTrap, nominalGain) as pure functions of the returned legs.
 //
@@ -177,6 +178,32 @@ function checkP5Verdicts() {
   return { name: 'P5 verdicts restated from returned legs', checked, violations };
 }
 
+// ---------- P6 — refusal when any of the five required inputs is missing ----------
+function checkP6Refusal() {
+  let checked = 0, violations = 0;
+  const required = ['partnerASalary', 'partnerBSalary', 'sabbaticalSalary', 'geoACurrentSalary', 'geoANewSalary'];
+  for (const k of required) {
+    for (const bad of [undefined, null, '', '  ', 'abc', NaN]) {
+      const pp = { ...basePP(), [k]: bad };
+      if (bad === undefined) delete pp[k];
+      const r = compute(pp);
+      const o = r.output_payload;
+      checked += 1;
+      const ok = o.verdict === 'refused' && Array.isArray(o.missing_fields) && o.missing_fields.length === 1
+        && o.missing_fields[0] === k && r.compliance_flags.includes('REQUIRED_INPUT_MISSING')
+        && o.warnings === r.compliance_flags && !('tab1' in o) && !('tab2' in o) && !('tab3' in o);
+      if (!ok) { violations++; console.log(`P6 violation: ${k}=${String(bad)} did not refuse cleanly`); }
+    }
+  }
+  // Zero is a real value, not a missing one: no refusal.
+  checked += 1;
+  if (compute({ ...basePP(), partnerBSalary: 0 }).output_payload.verdict === 'refused') { violations++; console.log('P6 violation: 0 refused'); }
+  // An explicit null optional input takes its default and never refuses.
+  checked += 1;
+  if (compute({ ...basePP(), combinedTaxRate: null }).output_payload.verdict === 'refused') { violations++; console.log('P6 violation: null optional refused'); }
+  return { name: 'P6 refuses when a required input is missing; zero and null-optional compute', checked, violations };
+}
+
 // ---------- run ----------
 let oracle;
 try {
@@ -190,6 +217,7 @@ const properties = [
   checkP3DeterminismShape(),
   checkP4Totality(),
   checkP5Verdicts(),
+  checkP6Refusal(),
 ];
 console.log(`[${KERNEL_ID}] class-K floor property test`);
 const ok = summarize(KERNEL_ID, oracle, properties);

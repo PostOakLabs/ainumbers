@@ -247,17 +247,50 @@ function tab3(pp) {
   };
 }
 
+// The five inputs the manifest's input_schema.required lists; they gate execution.
+export const REQUIRED_INPUTS = [
+  'partnerASalary', 'partnerBSalary', 'sabbaticalSalary',
+  'geoACurrentSalary', 'geoANewSalary',
+];
+
+// A required input is missing when absent, null, an empty/blank string, or not a finite number.
+function isMissing(v) {
+  if (v === null || v === undefined) return true;
+  if (typeof v === 'string' && v.trim() === '') return true;
+  return !Number.isFinite(Number(v));
+}
+
 /**
  * compute(pp) — pure decision kernel (port of Apex #92 inline compute:
- * calculateTab1 / calculateTab2 / calculateTab3). The Apex page has no
- * refused-payload branch — every control carries an `|| fallback`; the kernel
- * mirrors that with num() defaults and DIV_ZERO_GUARD flags where Apex would
- * emit Infinity/NaN.
+ * calculateTab1 / calculateTab2 / calculateTab3). Optional controls keep the
+ * Apex `|| fallback` behaviour via num() defaults and DIV_ZERO_GUARD flags where
+ * Apex would emit Infinity/NaN. The five required inputs (REQUIRED_INPUTS) are
+ * different: when any is missing the kernel REFUSES (verdict 'refused', flag
+ * REQUIRED_INPUT_MISSING, the missing field names listed, no computed legs)
+ * instead of silently computing from zero.
  * @param {object} pp policy_parameters (16 page controls by id, plus `asOf`)
  * @returns {{ output_payload: object, compliance_flags: string[] }}
  */
 export function compute(pp) {
   pp = pp || {};
+  const missing = REQUIRED_INPUTS.filter((k) => isMissing(pp[k]));
+  if (missing.length > 0) {
+    const refusalFlags = [];
+    refusalFlags.push('REQUIRED_INPUT_MISSING');
+    return {
+      output_payload: {
+        tool_id: TOOL_ID,
+        verdict: 'refused',
+        refused_because: 'required_input_missing',
+        missing_fields: missing,
+        asOf: typeof pp.asOf === 'string' ? pp.asOf : null,
+        compliance_flags: refusalFlags,
+        warnings: refusalFlags,
+        manual_review_required: true,
+      },
+      compliance_flags: refusalFlags,
+    };
+  }
   const t1 = tab1(pp);
   const t2 = tab2(pp);
   const t3 = tab3(pp);

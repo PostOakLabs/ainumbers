@@ -11,7 +11,7 @@
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-757-dual-career-household-optimizer.md">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-757-dual-career-household-optimizer.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:34fec9aa61a1ef951be7b7545962394abe2b5ad177e114c6ea7cccbbee66a632">
+<meta name="kernel-digest" content="sha256:8f5b2da9598d9189d358d6b204ef11fc72a93d36b073efc724f321913b4f5093">
 <style>
 :root{--bg:#080E1A;--bg-2:#0D1627;--bg-3:#111E35;--border:#1E2F4A;--border-2:#263855;--muted:#3A5270;--body:#6888A8;--text:#A8C4DE;--bright:#D4E8F8;--white:#EEF6FD;--teal:#14B8A6;--teal-lt:#2DD4BF;--gold:#D4A847;--green:#22C55E;--red:#EF4444;--warn:#F59E0B;--radius:6px;--radius-lg:10px}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -194,7 +194,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-757-dual-career-household-optimizer.kernel.mjs">art-757-dual-career-household-optimizer.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:34fec9aa61a1ef951be7b7545962394abe2b5ad177e114c6ea7cccbbee66a632</li>
+  <li>Kernel digest: sha256:8f5b2da9598d9189d358d6b204ef11fc72a93d36b073efc724f321913b4f5093</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-757-dual-career-household-optimizer.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-757-dual-career-household-optimizer.proptest.mjs">proptest</a></li>
   <li>zk receipt: proof deferred</li>
@@ -391,6 +391,7 @@ const CITY_COL_INDEX = {
 const DATA_VINTAGE_LABEL = "BLS CES 2024 · ChildCare Aware of America 2024";
 
 function num(v, fallback = 0) {
+  if (v === null || v === undefined) return fallback;
   const n = typeof v === "string" && v.trim() === "" ? NaN : Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
@@ -459,8 +460,12 @@ function tab2(pp) {
   const matchLost = directLost * (matchPct / 100);
   const annualGap = (months / 12) * annualReduction;
   let oppCost = 0;
+  const growthFactor = 1 + growthRate / 100;
   for (let yr = 1; yr <= SABBATICAL_HORIZON_YEARS; yr++) {
-    oppCost += annualGap * Math.pow(1 + growthRate / 100, yr);
+    // Compound by repeated multiplication (no Math.pow), same as the shard.
+    let growth = 1;
+    for (let k = 0; k < yr; k++) growth *= growthFactor;
+    oppCost += annualGap * growth;
   }
   oppCost = oppCost - directLost;
   const totalTrueCost = directLost + matchLost + oppCost;
@@ -544,8 +549,29 @@ function tab3(pp) {
 
 
 // Pure entry point mirror (output payload identical to the shard's compute()).
+const REQUIRED_INPUTS = ["partnerASalary", "partnerBSalary", "sabbaticalSalary", "geoACurrentSalary", "geoANewSalary"];
+function isMissing(v) {
+  if (v === null || v === undefined) return true;
+  if (typeof v === "string" && v.trim() === "") return true;
+  return !Number.isFinite(Number(v));
+}
 function pageCompute(pp) {
   pp = pp || {};
+  const missing = REQUIRED_INPUTS.filter((k) => isMissing(pp[k]));
+  if (missing.length > 0) {
+    const refusalFlags = [];
+    refusalFlags.push("REQUIRED_INPUT_MISSING");
+    return {
+      tool_id: "art-757-dual-career-household-optimizer",
+      verdict: "refused",
+      refused_because: "required_input_missing",
+      missing_fields: missing,
+      asOf: typeof pp.asOf === "string" ? pp.asOf : null,
+      compliance_flags: refusalFlags,
+      warnings: refusalFlags,
+      manual_review_required: true,
+    };
+  }
   const t1 = tab1(pp);
   const t2 = tab2(pp);
   const t3 = tab3(pp);
@@ -559,29 +585,30 @@ function pageCompute(pp) {
     tab2: t2,
     tab3: t3,
     compliance_flags,
+    warnings: compliance_flags,
   };
 }
 // Manifest-declared execution entry (execution.function_name).
 function runCompute(pp) { return pageCompute(pp); }
 
 const $=function(id){return document.getElementById(id);};
-function num(id,d){const v=parseFloat($(id).value);return Number.isFinite(v)?v:d;}
+function numById(id,d){const v=parseFloat($(id).value);return Number.isFinite(v)?v:d;}
 function readPP(){
   return {
-    partnerASalary: num('salA',110000),
-    partnerBSalary: num('salB',75000),
-    combinedTaxRate: num('tax',28),
-    annualChildcareCost: num('cc',25000),
-    numChildren: num('kids',1),
-    sabbaticalSalary: num('sabSal',95000),
-    sabbaticalReduction: num('sabRed',100),
-    sabbaticalMonths: num('sabMon',12),
-    match401k: num('match',4),
-    incomeGrowthRate: num('growth',3),
-    geoACurrentSalary: num('gac',110000),
-    geoANewSalary: num('gan',120000),
-    geoBCurrentSalary: num('gbc',75000),
-    geoBNewSalary: num('gbn',65000),
+    partnerASalary: numById('salA',110000),
+    partnerBSalary: numById('salB',75000),
+    combinedTaxRate: numById('tax',28),
+    annualChildcareCost: numById('cc',25000),
+    numChildren: numById('kids',1),
+    sabbaticalSalary: numById('sabSal',95000),
+    sabbaticalReduction: numById('sabRed',100),
+    sabbaticalMonths: numById('sabMon',12),
+    match401k: numById('match',4),
+    incomeGrowthRate: numById('growth',3),
+    geoACurrentSalary: numById('gac',110000),
+    geoANewSalary: numById('gan',120000),
+    geoBCurrentSalary: numById('gbc',75000),
+    geoBNewSalary: numById('gbn',65000),
     geoOriginCity: parseFloat(($('goc').value||'100').replace('b','')),
     geoDestCity: parseFloat(($('gdc').value||'75').replace('b','')),
     asOf: $('asOf').value || null,
@@ -599,7 +626,13 @@ const pct=function(n){return n===null||n===undefined?'null (guard)':n.toFixed(2)
 const yn=function(b){return b===null||b===undefined?'n/a (guard)':(b?'yes':'no');};
 async function run(){
   const pp=readPP();
-  const r=pageCompute(pp);
+  const r=runCompute(pp);
+  if(r.verdict==='refused'){
+    $('hashOut').textContent='REFUSED, missing required input: '+r.missing_fields.join(', ')+' · compliance_flags: '+r.compliance_flags.join(', ');
+    $('jsonOut').textContent=JSON.stringify({policy_parameters:pp,output_payload:r},null,2);
+    $('resultsPanel').classList.add('show');
+    return;
+  }
   const t1=r.tab1,t2=r.tab2,t3=r.tab3;
   $('heroBE').textContent=t1.childcareBreakevenSalary===null?'guard':t1.childcareBreakevenSalary.toLocaleString();
   $('heroNet').textContent=t1.netContribution.toLocaleString();
