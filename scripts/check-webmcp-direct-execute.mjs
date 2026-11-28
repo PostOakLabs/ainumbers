@@ -1066,6 +1066,160 @@ const RUN_PATH_ADAPTERS = {
       sandbox.document.getElementById('hedged').checked = pp.retained_interest_hedged_or_sold ?? false;
     },
   },
+  'art-452-build-ai-training-data-lineage-record': {
+    // Scalar controls; the comma list re-splits on the page, retention_months
+    // goes in as a control string and the kernel canonicalizes it to a number.
+    run: 'runLineageRecord',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'datasetId', pp.dataset_id ?? '');
+      setVal(sandbox, 'datasetVersion', pp.dataset_version ?? '');
+      setVal(sandbox, 'sourceDatasetIds', (pp.source_dataset_ids ?? []).join(', '));
+      setVal(sandbox, 'collectionMethod', pp.collection_method ?? '');
+      setVal(sandbox, 'governanceNotes', pp.governance_notes ?? '');
+      setVal(sandbox, 'receiptToolId', pp.referenced_receipt_tool_id ?? '');
+      setVal(sandbox, 'receiptToolVersion', pp.referenced_receipt_tool_version ?? '');
+      setVal(sandbox, 'receiptExecHash', pp.referenced_receipt_execution_hash ?? '');
+      setVal(sandbox, 'receiptKernelDigest', pp.referenced_receipt_kernel_digest ?? '');
+      setVal(sandbox, 'prevHash', pp.sha256_prev_lineage_hash ?? '');
+      setVal(sandbox, 'retentionMonths', pp.retention_months === undefined || pp.retention_months === null ? '' : String(pp.retention_months));
+      setVal(sandbox, 'operatorId', pp.operator_id ?? '');
+    },
+  },
+  'art-454-globe-jurisdictional-etr': {
+    // The page form is a fixed 3-entity grid; the fixture carries exactly 3
+    // entities. Amounts run through the page's n(), names through s(), the
+    // three elections flip .checked.
+    run: 'runEtr',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'jurisdictionName', pp.jurisdiction_name ?? '');
+      setVal(sandbox, 'minimumRate', pp.minimum_rate === undefined || pp.minimum_rate === null ? '' : String(pp.minimum_rate));
+      const rows = [['e1', pp.entities && pp.entities[0]], ['e2', pp.entities && pp.entities[1]], ['e3', pp.entities && pp.entities[2]]];
+      for (const [pfx, e] of rows) {
+        setVal(sandbox, pfx + 'Name', (e && e.entity_name) ?? '');
+        setVal(sandbox, pfx + 'Income', !e || e.net_income_or_loss === undefined || e.net_income_or_loss === null ? '' : String(e.net_income_or_loss));
+        setVal(sandbox, pfx + 'Taxes', !e || e.covered_taxes === undefined || e.covered_taxes === null ? '' : String(e.covered_taxes));
+      }
+      sandbox.document.getElementById('deMinimisElection').checked = pp.de_minimis_election ?? false;
+      sandbox.document.getElementById('sbcElection').checked = pp.stock_based_comp_election ?? false;
+      sandbox.document.getElementById('aggregateDtaElection').checked = pp.aggregate_deferred_tax_adjustment ?? false;
+    },
+  },
+  'art-470-lookback-completeness-reconciler': {
+    // runCheck() reads the period rows OUT of the DOM (#periodRows children:
+    // one text input (label), three number inputs (source/extract/dedup
+    // counts), one true/false select), so the adapter serves fixture periods
+    // through synthetic rows — the same table a human builds per period.
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const rows = (pp.periods ?? []).map((p) => ({
+        querySelector(sel) {
+          const v = sel === 'input[type="text"]' ? p.period_label
+            : sel === 'select' ? String(!!p.snapshot_available)
+            : '';
+          return { value: v === null || v === undefined ? '' : String(v) };
+        },
+        querySelectorAll(sel) {
+          const vals = sel === 'input[type="number"]'
+            ? [p.source_record_count, p.extract_record_count, p.dedup_record_count]
+            : [];
+          return vals.map((v) => ({ value: v === null || v === undefined ? '' : String(v) }));
+        },
+      }));
+      const realGet = sandbox.document.getElementById.bind(sandbox.document);
+      sandbox.document.getElementById = (sel) => (sel === 'periodRows' ? { children: rows } : realGet(sel));
+    },
+  },
+  'art-474-validate-mt700-lc-fields': {
+    // Every MT700 field is its own g() control; the fixture field map keys
+    // one-to-one onto element ids, as_of_date lands in #asOf.
+    run: 'runKernel',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const f = pp.fields ?? {};
+      const map = { f20: 'field_20', f40a: 'field_40A', f31c: 'field_31C', f31d_date: 'field_31D_date', f31d_place: 'field_31D_place', f32b: 'field_32B', f41_bank: 'field_41_bank', f41_by: 'field_41_by', f42: 'field_42', f43p: 'field_43P', f43t: 'field_43T', f44a: 'field_44A', f44b: 'field_44B', f44c: 'field_44C', f45a: 'field_45A', f46a: 'field_46A', f48: 'field_48', f49: 'field_49', f50: 'field_50', f59: 'field_59' };
+      for (const [id, key] of Object.entries(map)) setVal(sandbox, id, f[key] === undefined || f[key] === null ? '' : String(f[key]));
+      setVal(sandbox, 'asOf', pp.as_of_date ?? '');
+    },
+  },
+  'art-475-cfpb-1071-coverage-check': {
+    // runCheck() reads the SBLAR record rows OUT of the DOM (#recRows
+    // children: texts[0] = record id, texts[1] = comma list of present field
+    // names rendered as {field: 'supplied'}), so the adapter serves fixture
+    // records through synthetic rows; year counts run through safe(...).
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'reqFields', (pp.required_sblar_fields ?? []).join(','));
+      setVal(sandbox, 'year1', pp.originations_year1_count === undefined || pp.originations_year1_count === null ? '' : String(pp.originations_year1_count));
+      setVal(sandbox, 'year2', pp.originations_year2_count === undefined || pp.originations_year2_count === null ? '' : String(pp.originations_year2_count));
+      const rows = (pp.sblar_records ?? []).map((r) => ({
+        querySelectorAll(sel) {
+          const vals = sel === 'input[type="text"]'
+            ? [r.record_id ?? '', Object.keys(r.fields ?? {}).join(',')]
+            : [];
+          return vals.map((v) => ({ value: String(v) }));
+        },
+      }));
+      const realGet = sandbox.document.getElementById.bind(sandbox.document);
+      sandbox.document.getElementById = (sel) => (sel === 'recRows' ? { children: rows } : realGet(sel));
+    },
+  },
+  'art-477-intraday-liquidity-monitoring': {
+    // runCheck() reads three row groups OUT of the DOM (#txRows/#oblRows/
+    // #srcRows children carry txrow<N>/oblrow<N>/srcrow<N> ids and the wrapper
+    // then reads per-row inputs by global element id), so the adapter serves
+    // fixture rows through synthetic children and id shims.
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const shim = (v) => ({ value: v === null || v === undefined ? '' : String(v) });
+      const byId = {};
+      const txRows = (pp.transactions ?? []).map((t, i) => {
+        const m = i + 1;
+        byId['txid' + m] = shim(t.tx_id);
+        byId['txtime' + m] = shim(t.time_hhmm);
+        byId['txflow' + m] = shim(t.flow_type);
+        byId['txamt' + m] = shim(t.amount_musd);
+        return { id: 'txrow' + m };
+      });
+      const oblRows = (pp.time_specific_obligations ?? []).map((o, i) => {
+        const m = i + 1;
+        byId['oblid' + m] = shim(o.obligation_id);
+        byId['obldue' + m] = shim(o.due_time_hhmm);
+        byId['oblsettled' + m] = shim(o.settled_time_hhmm);
+        byId['oblamt' + m] = shim(o.amount_musd);
+        return { id: 'oblrow' + m };
+      });
+      const srcRows = (pp.available_intraday_sources ?? []).map((s, i) => {
+        const m = i + 1;
+        byId['srcid' + m] = shim(s.source_id);
+        byId['srcamt' + m] = shim(s.amount_musd);
+        return { id: 'srcrow' + m };
+      });
+      setVal(sandbox, 'sodAvail', pp.start_of_day_available_musd === undefined || pp.start_of_day_available_musd === null ? '' : String(pp.start_of_day_available_musd));
+      const realGet = sandbox.document.getElementById.bind(sandbox.document);
+      sandbox.document.getElementById = (sel) => {
+        if (byId[sel]) return byId[sel];
+        if (sel === 'txRows') return { children: txRows };
+        if (sel === 'oblRows') return { children: oblRows };
+        if (sel === 'srcRows') return { children: srcRows };
+        return realGet(sel);
+      };
+    },
+  },
+  'art-478-analyze-dc-vs-lc-cost-benefit': {
+    // Flat scalar form; every fixture member is one g() control and the page
+    // parses numerics itself.
+    run: 'runKernel',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const map = { invoiceVal: 'invoiceValueUSD', sellerRisk: 'sellerCountryRisk', buyerRisk: 'buyerCountryRisk', buyerRel: 'buyerRelationship', paymentDays: 'paymentTermDays', goodsStatus: 'goodsStatus', lcType: 'lcType', lcIssuePct: 'lcIssuancePctPerQuarter', lcAdvisingFee: 'lcAdvisingFeeUSD', lcConfirmPct: 'lcConfirmationPctPerQuarter', lcNegotiatePct: 'lcNegotiationPct', lcAmendFee: 'lcAmendmentFeeUSD', lcAmendCount: 'lcExpectedAmendments', dcType: 'dcType', dcCollectPct: 'dcCollectingCommissionPct', dcRemitFee: 'dcRemittingFeeUSD', dcProtestFee: 'dcProtestFeeUSD', dcNonPayProb: 'dcNonPaymentProbabilityPct' };
+      for (const [id, key] of Object.entries(map)) setVal(sandbox, id, pp[key] === undefined || pp[key] === null ? '' : String(pp[key]));
+    },
+  },
 };
 
 function setVal(sandbox, id, v) {
