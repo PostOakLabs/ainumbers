@@ -803,6 +803,16 @@ const PREFLIGHT_ONLY = new Map([
     "only git objects of tracked files (no working tree, no CI-only input); fails CLOSED when no base " +
     "resolves. NOT a derived artifact and not a ratchet: no baseline file, nothing main-side writes."],
   ["check-sealed-kernel-receipt.test.mjs", SELF_TEST],
+  // ── RISC0-310-R5-BATCH-ROUTE-1 (2026-11-28) ─────────────────────────────────────
+  ["check-reseal-batch.mjs",
+    "§18 re-seal batch acceptance gate (RISC0-310-R5-BATCH-ROUTE-1): for every node shard whose " +
+    "compute_proof differs from merge-base(origin/main, HEAD) with its kernel unchanged, applies S1-S5 " +
+    "(same-bytes) / C1-C5 (catch-up) to the HEAD shard. Its CI route is scripts-verify.yml full " +
+    "preflight on pull_request and merge_group (chaingraph/graph/nodes/** is in its ci-paths relevance " +
+    "list; fetch-depth 0 with a base-ref tripwire, so origin/main resolves), and a named workflow step " +
+    "would only duplicate the same suite. Reads shards, kernels and fixtures (no derived file, no " +
+    "CI-only input); fails CLOSED when no base resolves. Not a ratchet: no baseline file."],
+  ["check-reseal-batch.test.mjs", SELF_TEST],
   // PR-AUTOFIX-DERIVABLES-1 removed the PREFLIGHT_ONLY entry for
   // gen-manifest-examples.mjs: scripts-verify.yml now runs the --check gate as a
   // NAMED, HARD-on-pull_request step (divergence from preflight's advisory

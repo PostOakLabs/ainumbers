@@ -153,3 +153,26 @@ test('isLineageClass: tooling-only kernels/ files are exempt', () => {
   assert.equal(isLineageClass([K + 'fixtures/a.json']), true);
   assert.equal(isLineageClass([K + 'sub/lint-x.mjs']), true);
 });
+test('RISC0-310-R5: compute-proof fixtures are exempt, nothing else under fixtures/ is', () => {
+  const K = 'chaingraph/kernels/';
+  const batch = ['chaingraph/graph/nodes/art-313-x.json', K + 'fixtures/compute-proof/art-313-x.receipt.json', 'chaingraph/art-313-x.html'];
+  assert.equal(isLineageClass(batch), false);
+  assert.equal(lineageKind(batch), 'none');
+  assert.equal(isLineageClass([K + 'fixtures/art-313-x.fixtures.json']), true);
+  assert.equal(isLineageClass([K + 'fixtures/compute-proof-310/a.receipt.json']), true);
+  assert.equal(isLineageClass([K + 'fixtures/compute-proof/sub/a.receipt.json']), true);
+  assert.equal(isLineageClass([K + 'fixtures/compute-proof/a.receipt.json', K + 'art-1.kernel.mjs']), true);
+});
+test('RISC0-310-R5: FILE_CAP fails closed for every class (negative control: a 100-file PR)', () => {
+  const hundred = Array.from({ length: 100 }, (_, i) => `tools/${i}.html`);
+  assert.equal(isLineageClass(hundred), true);
+  assert.equal(lineageKind(hundred), 'serial');
+  const r = decide(mkPr({ files: hundred }), green, mkCtx());
+  assert.equal(r.action, 'wait'); assert.match(r.reason, /^file-list-at-cap:100>=100$/);
+  const fixtures = Array.from({ length: 100 }, (_, i) => `chaingraph/kernels/fixtures/compute-proof/n${i}.receipt.json`);
+  assert.equal(lineageKind(fixtures), 'serial');
+  assert.equal(decide(mkPr({ files: fixtures }), green, mkCtx()).action, 'wait');
+  // 99 files is under the cap and classes by content
+  assert.equal(lineageKind(hundred.slice(1)), 'none');
+  assert.equal(decide(mkPr({ files: hundred.slice(1) }), green, mkCtx()).action, 'arm');
+});
