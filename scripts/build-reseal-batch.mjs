@@ -13,14 +13,20 @@
 // Every planned node is run through scripts/check-reseal-batch.mjs's evaluateNode (S1-S5 / C1-C5) against the
 // tree before anything is written; any failing node aborts the write.
 //
-// Batch rules (R5 plan): same-bytes and catch-up never mix; same-bytes <= 33 nodes (start 10, then 25, then 33),
-// catch-up <= 12. Never batched: art-02, art-08, art-99, qfa-02 (stale kernel-digest record; kernel lane), the
+// FIRST PROOF (RISC0-310-R5-FIRSTPROOF-GATE-1). A store record whose node has NO base receipt in the tree is a first
+// proof. It rides only a `--class firstproof` batch (its own batches, never mixed, <= 12 nodes to start), where the
+// gate's F1-F5 judge it; under any other --class / --nodes run it is refused, as before. Its splice ADDS the
+// compute_proof key, adds the risc0 compute_images entry, moves compute_proof_ready 'deferred' -> 'ready' and drops
+// deferred_reason (the only bookkeeping F5 allows); the result is parsed back and must equal the planned shard.
+//
+// Batch rules (R5 plan): same-bytes, catch-up and first-proof never mix; same-bytes <= 33 nodes (start 10, then 25,
+// then 33), catch-up <= 12, first-proof <= 12. Never batched: art-02, art-08, art-99, qfa-02 (stale kernel-digest record; kernel lane), the
 // nodes in scripts/recompute-equality-quarantine.json (proved last, listed separately), any node with an open
 // kernel PR. §25 private-input nodes are allowed and carry the "seal + image id only" verdict line.
 //
 // Usage:
-//   node scripts/build-reseal-batch.mjs --store <dir> --class same|catchup --size <n>    [--dry]
-//   node scripts/build-reseal-batch.mjs --store <dir> --nodes <id,id,...>               [--dry]
+//   node scripts/build-reseal-batch.mjs --store <dir> --class same|catchup|firstproof --size <n>    [--dry]
+//   node scripts/build-reseal-batch.mjs --store <dir> --nodes <id,id,...> [--class firstproof]    [--dry]
 //   ... --write --branch <name>      create <name> off HEAD in --root, write the files, commit them (no push)
 //   --root <tree>                    target tree (default: this repo)
 //   --skip-open-pr-check             dry mode only: skip the gh open-kernel-PR lookup (offline)// Default is --dry: prints the file list and per-node rule results, writes nothing.
@@ -40,6 +46,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..');
 export const MAX_SAME = 33;
 export const MAX_CATCHUP = 12;
+export const MAX_FIRSTPROOF = 12;
 export const NEVER_BATCH_PREFIXES = ['art-02-', 'art-08-', 'art-99-', 'qfa-02-'];
 
 // ── JSON text surgery (pure) ───────────────────────────────────────────────────────────────────────────
@@ -139,6 +146,55 @@ export function spliceShardText(text, plan) {
   t = replaceTopLevel(t, 'compute_images', plan.headImages);
   return t;
 }
+// Remove a TOP-LEVEL key (and the comma that joins it) from a JSON text. Pure.
+export function removeTopLevelKey(text, key) {
+  const span = topLevelValueSpan(text, key);
+  if (!span) return text;
+  const keyPos = text.lastIndexOf(`"${key}"`, span[0]);
+  let s = keyPos; while (s > 0 && /\s/.test(text[s - 1])) s--;
+  if (text[s - 1] === ',') return text.slice(0, s - 1) + text.slice(span[1]);
+  // first key: drop the trailing comma and the whitespace up to the next key instead
+  let e = span[1]; while (e < text.length && /\s/.test(text[e])) e++;
+  if (text[e] === ',') { e++; while (e < text.length && /\s/.test(text[e])) e++; }
+  return text.slice(0, keyPos) + text.slice(e);
+}
+
+// Append a TOP-LEVEL key as the root object's last member, indented like the first key, value in 2-space style. Pure.
+export function appendTopLevelKey(text, key, value) {
+  const close = text.lastIndexOf('}');
+  if (close < 0) throw new Error('no root object');
+  let p = close; while (p > 0 && /\s/.test(text[p - 1])) p--;
+  const firstKey = text.indexOf('"', text.indexOf('{'));
+  const prefix = linePrefix(text, firstKey);
+  const rendered = JSON.stringify(value, null, 2).split('\n').map((l, i) => (i === 0 ? l : prefix + l)).join('\n');
+  const sep = text[p - 1] === '{' ? '' : ',';
+  return `${text.slice(0, p)}${sep}\n${prefix}${JSON.stringify(key)}: ${rendered}${text.slice(p)}`;
+}
+
+// Plan a FIRST PROOF from a base shard with no compute_proof and a store record. Pure.
+export function planFirstProof(baseShard, rec) {
+  if (baseShard.compute_proof) throw new Error('base shard already has a compute_proof (not a first proof)');
+  const headCp = rec.compute_proof;
+  const images = Array.isArray(baseShard.compute_images) ? baseShard.compute_images : [];
+  const baseR0 = images.filter((e) => e?.system === 'risc0');
+  const headImages = [...images.filter((e) => e?.system !== 'risc0'), rec.compute_images_risc0];
+  const staleStore = jcs(baseR0.map((e) => e.image_id).sort()) !== jcs((rec.replaces_risc0 || []).map((e) => e.image_id).sort());
+  const headShard = { ...baseShard, compute_images: headImages, compute_proof: headCp };
+  if (baseShard.compute_proof_ready === 'deferred') headShard.compute_proof_ready = 'ready';
+  delete headShard.deferred_reason;
+  return { sameBytes: false, firstProof: true, headCp, headImages, headShard, staleStore, removedRisc0: baseR0.length };
+}
+
+export function spliceFirstProofText(text, plan) {
+  let t = replaceTopLevel(text, 'compute_images', plan.headImages);
+  if (topLevelValueSpan(t, 'compute_proof_ready') && plan.headShard.compute_proof_ready !== undefined) t = replaceTopLevel(t, 'compute_proof_ready', plan.headShard.compute_proof_ready);
+  t = removeTopLevelKey(t, 'deferred_reason');
+  t = appendTopLevelKey(t, 'compute_proof', plan.headCp);
+  // the surgery must produce exactly the planned shard, or nothing is written
+  if (jcs(JSON.parse(t)) !== jcs(plan.headShard)) throw new Error('first-proof splice does not reproduce the planned shard; refusing to rewrite it');
+  return t;
+}
+
 export function spliceFixtureText(text, headCp) {
   const trail = (text.match(/\s*$/) || [''])[0];
   const body = text.slice(0, text.length - trail.length);
@@ -205,14 +261,20 @@ async function main() {
   };
   let ids;
   const klassArg = arg('--class');
-  if (arg('--nodes')) ids = arg('--nodes').split(',').map((s) => s.trim()).filter(Boolean);
-  else {
-    if (!['same', 'catchup'].includes(klassArg)) { console.error('✗ give --nodes <ids> or --class same|catchup --size <n>'); process.exit(2); }
+  const firstProofMode = klassArg === 'firstproof';
+  // does the tree's shard for this node carry a receipt? (first proofs have none)
+  const hasBaseReceipt = (id) => { const t = readOrNull(resolve(root, NODES_DIR, `${id}.json`)); try { return !!(t && JSON.parse(t).compute_proof); } catch { return true; } };
+  if (arg('--nodes')) {
+    if (klassArg && !firstProofMode) { console.error('✗ with --nodes, --class accepts only firstproof'); process.exit(2); }
+    ids = arg('--nodes').split(',').map((s) => s.trim()).filter(Boolean);
+  } else {
+    if (!['same', 'catchup', 'firstproof'].includes(klassArg)) { console.error('✗ give --nodes <ids> or --class same|catchup|firstproof --size <n>'); process.exit(2); }
     const size = Number(arg('--size'));
     if (!Number.isInteger(size) || size < 1) { console.error('✗ --size <n> must be a positive integer'); process.exit(2); }
     ids = [];
     for (const id of [...records.keys()].sort()) {
-      if (records.get(id).class !== klassArg) continue;
+      // first proofs are selected by the TREE (no base receipt), re-seals by the store's class
+      if (firstProofMode ? hasBaseReceipt(id) : records.get(id).class !== klassArg) continue;
       const why = exclude(id);
       if (why) { excluded.push({ id, why }); continue; }
       ids.push(id);
@@ -237,9 +299,15 @@ async function main() {
     let plan; let newShardText; let newFixText = null;
     const fixText = readOrNull(resolve(root, fixRel));
     try {
-      plan = planNode(base, rec);
+      if (firstProofMode) {
+        if (base.compute_proof) throw new Error('the tree already carries a receipt for this node; not a first proof (use --class same|catchup)');
+        plan = planFirstProof(base, rec);
+      } else {
+        if (!base.compute_proof) throw new Error('no base receipt in the tree: a first proof rides only a --class firstproof batch');
+        plan = planNode(base, rec);
+      }
       if (plan.staleStore) throw new Error('store record replaces risc0 entries this tree does not carry (stale store vs tree)');
-      newShardText = spliceShardText(shardText, plan);
+      newShardText = firstProofMode ? spliceFirstProofText(shardText, plan) : spliceShardText(shardText, plan);
       if (fixText != null) newFixText = spliceFixtureText(fixText, plan.headCp);
     } catch (e) { console.error(`  ✗ ${id}: ${e.message}`); bad++; continue; }
     const head = JSON.parse(newShardText);
@@ -248,23 +316,28 @@ async function main() {
       id, base, head, kernelSrc, fixtureBase: fixText == null ? null : JSON.parse(fixText), fixtureHead: newFixText == null ? null : JSON.parse(newFixText),
       quarantined: qset.has(id), privateInput: kernelSrc != null && isPrivateInputKernel(kernelSrc),
     }, deps);
-    const expectClass = r.klass === 'same-bytes' ? 'same' : 'catchup';
-    if (rec.class && rec.class !== expectClass) r.failures.push({ rule: 'CLASS', msg: `store says ${rec.class}, the gate classes it ${r.klass}` });
+    const expectClass = r.klass === 'same-bytes' ? 'same' : r.klass === 'first-proof' ? 'firstproof' : 'catchup';
+    const recClass = rec.class === 'first-proof' ? 'firstproof' : rec.class;
+    if (recClass && recClass !== expectClass) r.failures.push({ rule: 'CLASS', msg: `store says ${rec.class}, the gate classes it ${r.klass}` });
+    if (firstProofMode && r.klass !== 'first-proof') r.failures.push({ rule: 'CLASS', msg: `--class firstproof, but the gate classes it ${r.klass}` });
     plan.sameBytes = r.klass === 'same-bytes';
+    plan.klass = expectClass;
     plans.push({ id, plan, shardRel, fixRel, newShardText, newFixText, result: r });
     if (r.failures.length) bad++;
   }
-  const classes = new Set(plans.map((p) => (p.plan.sameBytes ? 'same' : 'catchup')));
+  const classes = new Set(plans.map((p) => p.plan.klass));
   const errs = [];
-  if (classes.size > 1) errs.push('same-bytes and catch-up nodes are mixed; batch them separately');
-  const nSame = plans.filter((p) => p.plan.sameBytes).length;
-  const nCatch = plans.length - nSame;
+  if (classes.size > 1) errs.push(`classes are mixed (${[...classes].join(', ')}); batch same-bytes, catch-up and first-proof separately`);
+  const nSame = plans.filter((p) => p.plan.klass === 'same').length;
+  const nFirst = plans.filter((p) => p.plan.klass === 'firstproof').length;
+  const nCatch = plans.length - nSame - nFirst;
   if (nSame > MAX_SAME) errs.push(`same-bytes batch of ${nSame} exceeds ${MAX_SAME}`);
   if (nCatch > MAX_CATCHUP) errs.push(`catch-up batch of ${nCatch} exceeds ${MAX_CATCHUP}`);
+  if (nFirst > MAX_FIRSTPROOF) errs.push(`first-proof batch of ${nFirst} exceeds ${MAX_FIRSTPROOF}`);
   const files = plans.flatMap((p) => [p.shardRel, ...(p.newFixText != null ? [p.fixRel] : [])]);
   if (files.length >= 100) errs.push(`${files.length} files reaches the 100-file cap (auto-arm and the classifier fail closed there)`);
 
-  console.log(`re-seal batch ${write ? 'WRITE' : 'DRY'} — root ${root} · ${plans.length} node(s) (same-bytes ${nSame}, catch-up ${nCatch}) · ${files.length} file(s)`);
+  console.log(`re-seal batch ${write ? 'WRITE' : 'DRY'} — root ${root} · ${plans.length} node(s) (same-bytes ${nSame}, catch-up ${nCatch}, first-proof ${nFirst}) · ${files.length} file(s)`);
   for (const p of plans) {
     console.log(`  ${p.result.verdict}${p.plan.removedRisc0 > 1 ? ` · replaced ${p.plan.removedRisc0} risc0 entries with one` : ''}`);
     for (const f of p.result.failures) console.log(`    ✗ ${f.rule}: ${f.msg}`);
@@ -287,8 +360,8 @@ async function main() {
     if (p.newFixText != null) writeFileSync(resolve(root, p.fixRel), p.newFixText);
   }
   git(['add', '--', ...files], root);
-  const kind = nSame ? 'same-bytes' : 'catch-up';
-  git(['commit', '-m', `re-seal batch (${kind}, ${plans.length} nodes): risc0 3.1.0 receipts\n\n${plans.map((p) => p.result.verdict).join('\n')}`], root);
+  const kind = nSame ? 'same-bytes' : nFirst ? 'first-proof' : 'catch-up';
+  git(['commit', '-m', `${nFirst ? 'first-proof' : 're-seal'} batch (${kind}, ${plans.length} nodes): risc0 3.1.0 receipts\n\n${plans.map((p) => p.result.verdict).join('\n')}`], root);
   console.log(`✓ wrote and committed ${files.length} file(s) on ${branch} (not pushed). PR Autofix writes the PROOF-LINKS blocks after the push.`);
 }
 
