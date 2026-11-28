@@ -1708,6 +1708,151 @@ const RUN_PATH_ADAPTERS = {
       setVal(sandbox, 'accountsJson', pp.accounts === undefined ? '' : JSON.stringify(pp.accounts, null, 2));
     },
   },
+  'art-530-default-fund-cover2-sizing': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'asOf', pp.as_of ?? '');
+      setVal(sandbox, 'fundSize', pp.fund_size_minor_units === undefined || pp.fund_size_minor_units === null ? '' : String(pp.fund_size_minor_units));
+      setVal(sandbox, 'membersJson', JSON.stringify(pp.members ?? [], null, 2));
+      setVal(sandbox, 'scenariosJson', JSON.stringify(pp.stress_scenarios ?? [], null, 2));
+    },
+  },
+  'art-532-client-porting-check': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'clientRef', pp.client_ref ?? '');
+      setVal(sandbox, 'backupMember', pp.backup_member_id ?? '');
+      setVal(sandbox, 'consentStatus', pp.backup_member_consent_status ?? '');
+      setVal(sandbox, 'defaultEventAt', pp.default_event_at ?? '');
+      setVal(sandbox, 'evaluatedAt', pp.evaluated_at ?? '');
+      setVal(sandbox, 'windowHours', pp.porting_window_hours === undefined || pp.porting_window_hours === null ? '' : String(pp.porting_window_hours));
+      setVal(sandbox, 'positionsJson', JSON.stringify(pp.positions ?? [], null, 2));
+      setVal(sandbox, 'collateralJson', JSON.stringify(pp.collateral ?? [], null, 2));
+    },
+  },
+  'art-533-mra-remediation-closure-register': {
+    run: 'runRegister',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'registerId', pp.register_id ?? '');
+      setVal(sandbox, 'evaluatedAt', pp.evaluated_at ?? '');
+      setVal(sandbox, 'graceDays', pp.overdue_grace_days === undefined || pp.overdue_grace_days === null ? '' : String(pp.overdue_grace_days));
+      setVal(sandbox, 'commitmentScheme', pp.issue_id_commitment_scheme ?? '');
+      setVal(sandbox, 'issuesJson', JSON.stringify(pp.issues ?? [], null, 2));
+      setVal(sandbox, 'remediationJson', JSON.stringify(pp.remediation_status ?? [], null, 2));
+    },
+  },
+  'art-534-aml-lookback-disposition-rollup': {
+    run: 'runRollup',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'lbIdInput', pp.lookback_id ?? '');
+      setVal(sandbox, 'closeDateInput', pp.lookback_close_date ?? '');
+      setVal(sandbox, 'asOfInput', pp.as_of ?? '');
+      setVal(sandbox, 'popInput', pp.population_size === undefined || pp.population_size === null ? '' : String(pp.population_size));
+      setVal(sandbox, 'framePopInput', pp.sample_frame_population_size === undefined || pp.sample_frame_population_size === null ? '' : String(pp.sample_frame_population_size));
+      setVal(sandbox, 'frameSizeInput', pp.sample_frame_size === undefined || pp.sample_frame_size === null ? '' : String(pp.sample_frame_size));
+      setVal(sandbox, 'itemsInput', JSON.stringify(pp.sampled_items ?? [], null, 2));
+    },
+  },
+  'art-535-fdic370-output-file-validator': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'asOf', pp.as_of_date ?? '');
+      setVal(sandbox, 'instRef', pp.institution_ref ?? '');
+      setVal(sandbox, 'rowsJson', JSON.stringify(pp.file_records ?? [], null, 2));
+      setVal(sandbox, 'art507Json', pp.art507_result === undefined || pp.art507_result === null ? '' : JSON.stringify(pp.art507_result, null, 2));
+    },
+  },
+  'art-536-reg-w-affiliate-transaction-tester': {
+    // runRegWCheck() reads transaction rows OUT of the DOM (#txnRows .txn-row
+    // with .f-aff/.f-txnid/.f-type/.f-amt/.f-coll inputs and the .f-mkt
+    // checkbox), so the adapter serves fixture transactions through
+    // querySelectorAll — the same table a human builds with addTxnRow
+    // (art-619 class).
+    run: 'runRegWCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'policyVintage', pp.policy_vintage ?? '');
+      setVal(sandbox, 'capitalBase', pp.capital_base === undefined || pp.capital_base === null ? '' : String(pp.capital_base));
+      setVal(sandbox, 'singleLimitPct', pp.single_affiliate_limit_pct === undefined || pp.single_affiliate_limit_pct === null ? '' : String(pp.single_affiliate_limit_pct));
+      setVal(sandbox, 'aggregateLimitPct', pp.aggregate_affiliate_limit_pct === undefined || pp.aggregate_affiliate_limit_pct === null ? '' : String(pp.aggregate_affiliate_limit_pct));
+      setVal(sandbox, 'collateralPct', pp.collateral_coverage_required_pct === undefined || pp.collateral_coverage_required_pct === null ? '' : String(pp.collateral_coverage_required_pct));
+      const rows = (pp.transactions ?? []).map((t) => ({
+        querySelector(sel) {
+          if (sel === '.f-aff') return { value: t.affiliate_id ?? '' };
+          if (sel === '.f-txnid') return { value: t.transaction_id ?? '' };
+          if (sel === '.f-type') return { value: t.transaction_type ?? '' };
+          if (sel === '.f-amt') return { value: t.amount === undefined || t.amount === null ? '' : String(t.amount) };
+          if (sel === '.f-coll') return { value: t.collateral_value === undefined || t.collateral_value === null ? '' : String(t.collateral_value) };
+          return { value: '', checked: Boolean(t.market_terms_substantially_same) };
+        },
+      }));
+      const realQuerySelectorAll = sandbox.document.querySelectorAll.bind(sandbox.document);
+      sandbox.document.querySelectorAll = (sel) => {
+        if (sel === '#txnRows .txn-row') return rows;
+        return realQuerySelectorAll(sel);
+      };
+    },
+  },
+  'art-537-qfc-recordkeeping-file-validator': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'asOf', pp.as_of_date ?? '');
+      setVal(sandbox, 'instRef', pp.institution_ref ?? '');
+      setVal(sandbox, 'rowsJson', JSON.stringify(pp.file_records ?? [], null, 2));
+      setVal(sandbox, 'controlJson', pp.control_totals === undefined || pp.control_totals === null ? '' : JSON.stringify(pp.control_totals, null, 2));
+    },
+  },
+  'art-539-asset-liability-coverage': {
+    // runCoverageCheck() reads asset/liability rows OUT of the DOM
+    // (#assetRows/#liabilityRows .source-row with .f-class/.f-amt inputs), so
+    // the adapter serves fixture rows through querySelectorAll — the same
+    // tables a human builds with addAssetRow/addLiabilityRow (art-619 class).
+    run: 'runCoverageCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const row = (r) => ({
+        querySelector(sel) {
+          const v = sel === '.f-class' ? (r.asset_class ?? r.liability_class) : r.amount_musd;
+          return { value: v === undefined || v === null ? '' : String(v) };
+        },
+      });
+      const assetRows = (pp.assets ?? []).map(row);
+      const liabRows = (pp.liabilities ?? []).map(row);
+      const realQuerySelectorAll = sandbox.document.querySelectorAll.bind(sandbox.document);
+      sandbox.document.querySelectorAll = (sel) => {
+        if (sel === '#assetRows .source-row') return assetRows;
+        if (sel === '#liabilityRows .source-row') return liabRows;
+        return realQuerySelectorAll(sel);
+      };
+    },
+  },
+  'art-543-csdr-penalty-recompute': {
+    run: 'runRecompute',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'recomputeId', pp.recompute_id ?? '');
+      setVal(sandbox, 'rateTableVersion', pp.rate_table_version ?? '');
+      setVal(sandbox, 'failsJson', JSON.stringify(pp.open_fails ?? [], null, 2));
+    },
+  },
+  'art-549-g20-corridor-cost-gap': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'targetYear', pp.target_year === undefined || pp.target_year === null ? '' : String(pp.target_year));
+      setVal(sandbox, 'asOf', pp.as_of ?? '');
+      setVal(sandbox, 'sendCountry', pp.corridor_pair?.send_country ?? '');
+      setVal(sandbox, 'receiveCountry', pp.corridor_pair?.receive_country ?? '');
+      setVal(sandbox, 'observedBps', pp.observed_cost_bps === undefined || pp.observed_cost_bps === null ? '' : String(pp.observed_cost_bps));
+      setVal(sandbox, 'basketBasis', pp.send_amount_basis ?? '');
+    },
+  },
 };
 
 function setVal(sandbox, id, v) {
