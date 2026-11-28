@@ -2003,6 +2003,7 @@ export function missingPaths() {
  */
 export const DERIVED_ROOT_GATES = new Set([
   'node scripts/check-compute-proof-coverage.mjs',           // §18 deferred ratchet (reads the monolith)
+  'node scripts/check-recompute-equality.mjs',               // §18 recompute-equality (reads the monolith; DERIVED-READER-BURNDOWN-RECOMPUTE-EQUALITY-1)
   'node scripts/verify-counts.mjs --check',                  // count drift (reads counts sentinels + counts.mjs inputs)
   'node scripts/derived-artifacts.mjs --verify',             // derived freshness (self; re-scopes per gate below)
   'python scripts/check_index_sync.py --strict --no-color',  // index-sync (reads tools.html)
