@@ -26,8 +26,8 @@ export const meta = { tool_id: TOOL_ID, tool_version: TOOL_VERSION, mandate_type
 // Valid inputs produce byte-identical output to the pre-fix kernel.
 
 const TABLE_VERSION = 'MULTILATERAL-NETTING-MATH-V1.0-2025';
-const TABLE_SOURCE  = 'SWIFT gpi multilateral netting guide; ISO 20022 pacs.010 Financial Institution Credit Transfer; BIS CPMI net settlement framework 2012';
-const REGULATORY_BASIS = 'Multilateral netting per SWIFT gpi multilateral netting guide; BIS CPMI net settlement framework (2012, cpmi96). NOT estimate_ficc_margin_netting (FICC clearing margin netting). This node computes corporate CASH netting for TMS / in-house-bank settlement cycles. Netting statement suitable for anchor_batch Merkle-leaf receipts.';
+const TABLE_SOURCE  = 'CPSS-IOSCO Principles for Financial Market Infrastructures (April 2012), Annex D (deferred net settlement systems); SWIFT gpi cited only as cross-border payment-tracking context';
+const REGULATORY_BASIS = 'Multilateral netting (SWIFT gpi cited only as cross-border payment-tracking context, not as a netting standard); CPSS-IOSCO Principles for Financial Market Infrastructures (April 2012), Annex D (deferred net settlement systems). NOT estimate_ficc_margin_netting (FICC clearing margin netting). This node computes corporate CASH netting for TMS / in-house-bank settlement cycles. Netting statement suitable for anchor_batch Merkle-leaf receipts.';
 const PII_NOTE         = 'ZERO PII: entity IDs, currency codes, and amounts only. No account holder, beneficial owner, or personal data enters this kernel.';
 const NOT_LEGAL_ADVICE = 'Not legal or accounting advice. Netting arrangements must be validated under applicable netting law (e.g. ISDA master netting agreement, national netting legislation).';
 
