@@ -22,6 +22,15 @@ import { compute, buildArtifact } from '../art-807-erc3643-transfer-decision.ker
 import { runFixtureOracle, summarize, mulberry32, findShapeViolations } from './_pbt-common.mjs';
 
 const KERNEL_ID = 'art-807-erc3643-transfer-decision';
+// PR-3239-SEAL-AND-TIERBUDGET-CURE-1: opt-in trial budget for the mutation tier. MUTATION_TIER_NUM_RUNS
+// is exported to this test child by scripts/run-mutation-tier.mjs from the sibling
+// <id>.mutation.json "mutationTrials" key (read once here: a positive safe integer, else unset).
+// When set, each trial loop runs Math.min(<its count>, budget); when unset (standalone runs,
+// preflight) every count is exactly what it is today. The 600-deep nesting builder in the
+// depth case is a fixture shape, not a trial count; it is never capped.
+const TRIAL_RUNS = Number(process.env.MUTATION_TIER_NUM_RUNS);
+const TRIAL_BUDGET = Number.isSafeInteger(TRIAL_RUNS) && TRIAL_RUNS > 0 ? TRIAL_RUNS : undefined;
+const trials = (n) => Math.min(n, TRIAL_BUDGET ?? n);
 const rand = mulberry32(0x807E3);
 
 const A = '0x1111111111111111111111111111111111111111';
@@ -66,7 +75,7 @@ function randomPP() {
 // failing gate (with the module id for a module failure) and null exactly when ALLOWED.
 function checkDecisionIsOrderedConjunction() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < trials(600); i++) {
     const p = compute(randomPP()).output_payload;
     const first = p.gates.find((g) => !g.passes);
     const want = first ? 'DENIED' : 'ALLOWED';
@@ -88,7 +97,7 @@ function checkDecisionIsOrderedConjunction() {
 // A mint never reports or fails the pause, freeze or balance gates.
 function checkMintSkipsSenderGates() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < trials(300); i++) {
     const pp = randomPP();
     pp.transfer.from = Z;
     pp.token_state.paused = true;
@@ -103,7 +112,7 @@ function checkMintSkipsSenderGates() {
 // Adding a failing caller-declared module: ALLOWED becomes DENIED, DENIED stays DENIED.
 function checkFailingModuleIsMonotone() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < trials(400); i++) {
     const pp = randomPP();
     const before = compute(pp).output_payload.decision;
     pp.compliance_modules = [...pp.compliance_modules, { id: 'added_fail', type: 'pass_through', params: { passes: false } }];
@@ -118,7 +127,7 @@ function checkFailingModuleIsMonotone() {
 // max_balance against the plain integer rule: passes iff amount <= max and held + amount <= max.
 function checkMaxBalanceDifferential() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 500; i++) {
+  for (let i = 0; i < trials(500); i++) {
     const held = int(5000), amount = 1 + int(5000), max = int(8000);
     const pp = {
       transfer: { from: A, to: B, amount: String(amount) },
@@ -139,7 +148,7 @@ function checkMaxBalanceDifferential() {
 // Zero amount and zero receiver always refuse, with no decision.
 function checkRefusals() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < trials(200); i++) {
     const pp = randomPP();
     if (i % 2 === 0) pp.transfer.amount = '0'; else pp.transfer.to = Z;
     const { output_payload, compliance_flags } = compute(pp);
@@ -155,7 +164,7 @@ function checkFlagMirrorAndShape() {
   let checked = 0, violations = 0;
   /** @type {any[]} */
   const nasties = [undefined, null, NaN, Infinity, -1, 1.5, '', 'abc', [], {}, '1e3'];
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < trials(400); i++) {
     const pp = randomPP();
     if (i % 3 === 0) pp.transfer.amount = nasties[i % nasties.length];
     if (i % 5 === 0) pp.required_claim_topics = nasties[i % nasties.length];
@@ -178,7 +187,7 @@ function checkFlagMirrorAndShape() {
 function checkRequiredInputsFailClosed() {
   let checked = 0, violations = 0;
   const required = { required_claim_topics: 'REQUIRED_CLAIM_TOPICS_MISSING', trusted_issuers: 'TRUSTED_ISSUERS_MISSING', compliance_modules: 'COMPLIANCE_MODULES_MISSING' };
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < trials(300); i++) {
     for (const [field, reason] of Object.entries(required)) {
       for (const mode of ['delete', 'null']) {
         const pp = randomPP();
@@ -206,7 +215,7 @@ function checkRequiredInputsFailClosed() {
 // and no decision, while a declared non-empty state still evaluates.
 function checkTokenStateRequiredForMint() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < trials(200); i++) {
     const pp = randomPP();
     pp.transfer.from = Z;
     pp.compliance_modules = pp.compliance_modules.filter((m) => m.type !== 'supply_limit');
@@ -230,7 +239,7 @@ function checkTokenStateRequiredForMint() {
 
 function checkDeterminism() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < trials(100); i++) {
     const pp = randomPP();
     if (JSON.stringify(compute(pp)) !== JSON.stringify(compute(pp))) violations++;
     checked++;
