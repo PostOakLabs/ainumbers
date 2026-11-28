@@ -23,8 +23,7 @@
 //   node scripts/build-reseal-batch.mjs --store <dir> --nodes <id,id,...>               [--dry]
 //   ... --write --branch <name>      create <name> off HEAD in --root, write the files, commit them (no push)
 //   --root <tree>                    target tree (default: this repo)
-//   --skip-open-pr-check             dry mode only: skip the gh open-kernel-PR lookup (offline)
-// Default is --dry: prints the file list and per-node rule results, writes nothing.
+//   --skip-open-pr-check             dry mode only: skip the gh open-kernel-PR lookup (offline)// Default is --dry: prints the file list and per-node rule results, writes nothing.
 
 import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -154,9 +153,13 @@ function openKernelPrIds() {
   const prs = JSON.parse(execFileSync('gh', ['pr', 'list', '-R', 'PostOakLabs/ainumbers', '--state', 'open', '--limit', '300', '--json', 'number,files'], { encoding: 'utf8', maxBuffer: 64 << 20 }));
   const ids = new Map();
   for (const p of prs) {
-    const files = (p.files || []).map((f) => f.path);
-    // a PR at gh's 100-file cap may hide a kernel path: report it so the operator decides (fail closed)
-    if (files.length >= 100) ids.set(`#cap:${p.number}`, p.number);
+    let files = (p.files || []).map((f) => f.path);
+    // `--json files` stops at 100: page the REST files list for the full set; if that fails, mark the PR (fail closed)
+    if (files.length >= 100) {
+      try {
+        files = execFileSync('gh', ['api', '--paginate', `repos/PostOakLabs/ainumbers/pulls/${p.number}/files?per_page=100`, '--jq', '.[].filename'], { encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean);
+      } catch { ids.set(`#cap:${p.number}`, p.number); }
+    }
     for (const f of files) { const m = /^chaingraph\/kernels\/([^/]+)\.kernel\.mjs$/.exec(f); if (m) ids.set(m[1], p.number); }
   }
   return ids;
@@ -184,7 +187,7 @@ async function main() {
     openPr = openKernelPrIds();
     const capped = [...openPr.keys()].filter((k) => k.startsWith('#cap:'));
     if (capped.length) {
-      const msg = `open PR(s) at gh's 100-file cap may hide kernel paths: ${capped.map((k) => k.slice(5)).join(', ')}; check them before batching`;
+      const msg = `open PR(s) over gh's 100-file cap whose full file list could not be read: ${capped.map((k) => k.slice(5)).join(', ')}; check them before batching`;
       if (write) { console.error(`✗ ${msg}`); process.exit(1); }
       console.error(`  ⚠ ${msg} (dry run continues; --write refuses)`);
     }
