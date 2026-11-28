@@ -1220,6 +1220,159 @@ const RUN_PATH_ADAPTERS = {
       for (const [id, key] of Object.entries(map)) setVal(sandbox, id, pp[key] === undefined || pp[key] === null ? '' : String(pp[key]));
     },
   },
+  'art-479-compare-receivables-finance-economics': {
+    // Flat scalar form; every g() control is one fixture member except
+    // forfaiting_commitment_fee_pct, which the page form does not carry (the
+    // run wrapper's pp omits it, so leg 2 diverges from the fixture golden —
+    // WARN-baselined, form-subset class).
+    run: 'runKernel',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const map = { fv: 'invoice_value', tenor: 'tenor_days', cur: 'currency', obligor: 'obligor_quality', numDeb: 'num_debtors', forfDisc: 'forfaiting_discount_rate_pct', forfArr: 'forfaiting_arrangement_fee_pct', factAdv: 'factoring_advance_rate_pct', factSvc: 'factoring_service_fee_pct', factFin: 'factoring_finance_charge_pct', nrAdv: 'nr_factoring_advance_rate_pct', nrSvc: 'nr_factoring_service_fee_pct', nrFin: 'nr_factoring_finance_charge_pct', idAdv: 'id_advance_rate_pct', idDisc: 'id_discount_charge_pct', idSvc: 'id_service_fee_pct' };
+      for (const [id, key] of Object.entries(map)) setVal(sandbox, id, pp[key] === undefined || pp[key] === null ? '' : String(pp[key]));
+    },
+  },
+  'art-480-rdarr-aggregation-recompute': {
+    // base currency + reported figure are scalars, two policy checkboxes flip
+    // .checked, netting key is a select, and hierarchy/extract are JSON
+    // textareas; rounding is hardcoded on the page ({decimal_places: 2, mode:
+    // 'half_up'}), which fixture 0's aggregation_policy matches.
+    run: 'runKernel',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'baseCur', pp.base_currency ?? '');
+      setVal(sandbox, 'reportedFigure', pp.reported_figure === undefined || pp.reported_figure === null ? '' : String(pp.reported_figure));
+      const pol = pp.aggregation_policy ?? {};
+      sandbox.document.getElementById('excludeFlagged').checked = pol.exclude_flagged ?? false;
+      sandbox.document.getElementById('nettingEnabled').checked = pol.netting?.enabled ?? false;
+      setVal(sandbox, 'nettingBy', pol.netting?.by ?? '');
+      setVal(sandbox, 'hierarchyJson', JSON.stringify(pp.hierarchy ?? [], null, 2));
+      setVal(sandbox, 'extractJson', JSON.stringify(pp.extract ?? [], null, 2));
+    },
+  },
+  'art-483-emir-break-ageing': {
+    // Three JSON textareas with '[]'/'{}' fallbacks on the page; the wrapper
+    // JSON.parses exactly what the adapter stringifies.
+    run: 'runKernel',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'currentBreaks', JSON.stringify(pp.current_break_set ?? [], null, 2));
+      setVal(sandbox, 'priorBreaks', JSON.stringify(pp.prior_sealed_break_set ?? [], null, 2));
+      setVal(sandbox, 'policyInput', JSON.stringify(pp.policy ?? {}, null, 2));
+    },
+  },
+  'art-486-cscf-control-applicability': {
+    // Two scalar selects plus three JSON textareas (array/array/object); the
+    // wrapper's generatedAt stamp never enters the hash preimage.
+    run: 'runKernel',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'archType', pp.architecture_type ?? '');
+      setVal(sandbox, 'cscfVer', pp.cscf_version ?? '');
+      setVal(sandbox, 'componentInv', JSON.stringify(pp.component_inventory ?? [], null, 2));
+      setVal(sandbox, 'matrix', JSON.stringify(pp.control_matrix ?? [], null, 2));
+      setVal(sandbox, 'implStatus', JSON.stringify(pp.implementation_status ?? {}, null, 2));
+    },
+  },
+  'art-487-assessor-independence-check': {
+    // Route/architecture are scalar selects, six certification/identity sets
+    // are JSON textareas, and the two dates land as plain strings.
+    run: 'runKernel',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'archType', pp.architecture_type ?? '');
+      setVal(sandbox, 'route', pp.assessment_route ?? '');
+      setVal(sandbox, 'permittedRoutes', JSON.stringify(pp.permitted_routes ?? [], null, 2));
+      setVal(sandbox, 'requiredCerts', JSON.stringify(pp.required_certifications ?? [], null, 2));
+      setVal(sandbox, 'claimedCerts', JSON.stringify(pp.claimed_assessor_certifications ?? [], null, 2));
+      setVal(sandbox, 'identitySet', JSON.stringify(pp.identity_set ?? [], null, 2));
+      setVal(sandbox, 'implementerIds', JSON.stringify(pp.implementer_person_ids ?? [], null, 2));
+      setVal(sandbox, 'assessorIds', JSON.stringify(pp.assessor_person_ids ?? [], null, 2));
+      setVal(sandbox, 'assessDate', pp.assessment_date ?? '');
+      setVal(sandbox, 'deadline', pp.attestation_deadline ?? '');
+    },
+  },
+  'art-488-model-replication-diff': {
+    // The page splits model_spec/tolerance into per-field controls: version
+    // and date go through s() (empty string -> null), intercept through
+    // safe(v, 0), tolerances through safe(v, null) with '' -> null, and the
+    // coefficient map + records are JSON textareas.
+    run: 'runReplication',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const spec = pp.model_spec ?? {};
+      const tol = pp.tolerance ?? {};
+      setVal(sandbox, 'specVersion', spec.version ?? '');
+      setVal(sandbox, 'specAsOf', spec.as_of_date ?? '');
+      setVal(sandbox, 'transform', spec.transform ?? '');
+      setVal(sandbox, 'intercept', spec.intercept === undefined || spec.intercept === null ? '' : String(spec.intercept));
+      setVal(sandbox, 'absTolerance', tol.abs_tolerance === undefined || tol.abs_tolerance === null ? '' : String(tol.abs_tolerance));
+      setVal(sandbox, 'relTolerance', tol.rel_tolerance === undefined || tol.rel_tolerance === null ? '' : String(tol.rel_tolerance));
+      setVal(sandbox, 'coefficients', JSON.stringify(spec.coefficients ?? {}, null, 2));
+      setVal(sandbox, 'records', JSON.stringify(pp.records ?? [], null, 2));
+    },
+  },
+  'art-489-model-test-battery': {
+    // Same safe()-family encoding as art-488: threshold fields are '' -> null
+    // numeric controls, dates go through s(), and the four bin groups are
+    // JSON textareas the wrapper nests into discrimination/stability/backtest.
+    run: 'runBattery',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const th = pp.thresholds ?? {};
+      setVal(sandbox, 'asOfDate', pp.as_of_date ?? '');
+      setVal(sandbox, 'thresholdVersion', pp.threshold_version ?? '');
+      setVal(sandbox, 'giniMin', th.gini_min === undefined || th.gini_min === null ? '' : String(th.gini_min));
+      setVal(sandbox, 'ksMin', th.ks_min === undefined || th.ks_min === null ? '' : String(th.ks_min));
+      setVal(sandbox, 'psiMax', th.psi_max === undefined || th.psi_max === null ? '' : String(th.psi_max));
+      setVal(sandbox, 'csiMax', th.csi_max === undefined || th.csi_max === null ? '' : String(th.csi_max));
+      setVal(sandbox, 'calMax', th.calibration_max_diff === undefined || th.calibration_max_diff === null ? '' : String(th.calibration_max_diff));
+      setVal(sandbox, 'scoredOutcomes', JSON.stringify(pp.discrimination?.scored_outcomes ?? [], null, 2));
+      setVal(sandbox, 'populationBins', JSON.stringify(pp.stability?.population_bins ?? [], null, 2));
+      setVal(sandbox, 'characteristicBins', JSON.stringify(pp.stability?.characteristic_bins ?? [], null, 2));
+      setVal(sandbox, 'backtestBins', JSON.stringify(pp.backtest?.bins ?? [], null, 2));
+    },
+  },
+  'art-490-fatca-crs-submission-check': {
+    // Suppressed codes arrive as a comma list the page re-splits; rules and
+    // records are plain JSON textareas (no fallback on the page), the rest
+    // are scalar strings.
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'suppressedCodes', (pp.suppressed_rule_codes ?? []).join(','));
+      setVal(sandbox, 'rulesJson', JSON.stringify(pp.mandatory_element_rules ?? [], null, 2));
+      setVal(sandbox, 'recordsJson', JSON.stringify(pp.records ?? [], null, 2));
+      setVal(sandbox, 'submissionId', pp.submission_id ?? '');
+      setVal(sandbox, 'schemaVersion', pp.schema_version ?? '');
+      setVal(sandbox, 'certPeriod', pp.certification_period ?? '');
+    },
+  },
+  'art-491-ro-remediation-closure': {
+    // Two JSON textareas (notifications, remediation records) plus three
+    // scalar date/period strings; the wrapper assembles pp directly.
+    run: 'runTrack',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'notificationsJson', JSON.stringify(pp.notifications ?? [], null, 2));
+      setVal(sandbox, 'remediationJson', JSON.stringify(pp.remediation_records ?? [], null, 2));
+      setVal(sandbox, 'certPeriod', pp.certification_period ?? '');
+      setVal(sandbox, 'cutoffAt', pp.cutoff_at ?? '');
+      setVal(sandbox, 'evaluatedAt', pp.evaluated_at ?? '');
+    },
+  },
+  'art-496-l1-continuous-fee-runway': {
+    // buildPolicyParameters() reads eight numeric controls through fieldNum:
+    // empty -> key absent, numbers -> Number(raw). Fixture 0 omits
+    // horizon_months, so the adapter leaves that control empty to keep the pp
+    // key set identical; as_of is a numeric epoch, not a date string.
+    run: 'runRunwayModel',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const map = { validatorCount: 'validator_count', feeRate: 'fee_rate_avax_per_validator_month', feeGrowthPct: 'fee_growth_rate_annual_pct', infraCostAnnual: 'infra_cost_annual', currentBalance: 'current_balance', asOf: 'as_of', targetRunwayMonths: 'target_runway_months', horizonMonths: 'horizon_months' };
+      for (const [id, key] of Object.entries(map)) setVal(sandbox, id, pp[key] === undefined || pp[key] === null ? '' : String(pp[key]));
+    },
+  },
 };
 
 function setVal(sandbox, id, v) {
