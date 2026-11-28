@@ -122,6 +122,9 @@ indices, which a JavaScript engine enumerates numerically, so a conforming imple
 serializes without relying on object enumeration order; conformance is checked against the RFC 8785
 author's test vectors by `jcs-rfc8785-vectors.test.mjs`.
 
+When the preimage is unhashable under I-JSON, executionHash returns null and the artifact carries
+hash_refusal {reason, detail} beside it; null is never a hash.
+
 **FORBIDDEN** (enforced by `lint-forbidden-hash.mjs`): array-replacer canonicalization
 (`JSON.stringify(x, Object.keys(x).sort())`), non-SHA-256 placeholders (`simpleHash`/djb2/FNV, any
 string mislabeled `sha256:`), hashing a reduced object different from the stored `output_payload`, or
@@ -940,15 +943,16 @@ existing contract only.
 
 ## §20 Anchor Binding (NORMATIVE, OPTIONAL — new in v0.7)
 An artifact MAY carry portable, offline-verifiable evidence that its `execution_hash` was included in a
-transparency log or timestamp service by a point in time (the §20.4 `solana-memo` type is the ONE
-exception to "offline-verifiable": its verification requires a Solana RPC, stated there normatively).
+transparency log or timestamp service by a point in time (the §20.4 `solana-memo` and §20.5
+`evm-eas-timestamp` types are the two exceptions to "offline-verifiable": their verification requires a
+ledger RPC, stated in each section normatively).
 Anchor evidence attaches at the OPTIONAL
 top-level array `anchor_bindings`, which — like §16 `audit_signature` — is attached AFTER hashing and is
 EXCLUDED from `execution_hash` scope. Each entry:
 
 ```json
 {
-  "type": "rfc3161-tst" | "opentimestamps" | "c2sp-tlog-proof-v1" | "scitt-receipt-rfc9942" | "solana-memo",
+  "type": "rfc3161-tst" | "opentimestamps" | "c2sp-tlog-proof-v1" | "scitt-receipt-rfc9942" | "solana-memo" | "evm-eas-timestamp",
   "anchored_hash": "sha256:…",
   "log_origin": "<TSA URL / log origin string / calendar or service identifier>",
   "proof": "<base64 verbatim TST DER | base64 OTS proof | tlog-proof@v1 text | base64 COSE receipt>",
@@ -961,7 +965,10 @@ present (§20.1), in which case `anchored_hash` is a Merkle ROOT and the artifac
 LEAF of that tree. The last four members (`policy_oid`, `serial`, `gen_time`, `signer_cert_chain_b64`)
 are `rfc3161-tst` additional members — all REQUIRED for that type, absent otherwise. A `solana-memo`
 entry (§20.4) instead carries `cluster`, `signature`, `slot`, `block_time`, `commitment`, `signer` and
-`anchored_hash` (plus OPTIONAL `merkle_inclusion`); its member set is defined in §20.4.
+`anchored_hash` (plus OPTIONAL `merkle_inclusion`); its member set is defined in §20.4. An
+`evm-eas-timestamp` entry (§20.5) carries `chain_id`, `contract`, `anchored_hash`, `timestamp` and
+`independence_class` (plus OPTIONAL `tx_hash`, `block_number`, `merkle_inclusion`); its member set is
+defined in §20.5.
 
 Verification (per type): `rfc3161-tst` — RFC 3161 TimeStampToken verification: messageImprint matches
 `anchored_hash`, CMS signature over TSTInfo valid, signer chains to a verifier-pinned TSA root, signing
@@ -1191,6 +1198,91 @@ against the `solana-memo` oneOf variant added to `openchain-graph-v0.4.schema.js
 verifier behavior, fixtures and the unknown-type fallback live in the anchor-suite repo, which owns the
 verification-only leg. Nothing in this section requires or permits an OCG implementation to hold a
 Solana signing key.
+
+### §20.5 `evm-eas-timestamp` — verification-only EVM ledger anchor (NORMATIVE, OPTIONAL — new in v0.8.26)
+An `evm-eas-timestamp` binding records that an Ethereum Attestation Service (EAS) contract on a named
+EVM chain holds a nonzero timestamp for `anchored_hash`, as written by that contract's
+`timestamp(bytes32)` and read back by its `getTimestamp(bytes32)`. The type is chain-neutral: the same
+shape covers Ethereum L1, Base and Optimism, distinguished by `chain_id` and `contract`. It is
+**verification-only** in this standard, exactly as §20.4: OCG defines NO stamping leg, NO key custody
+and NO funding for this type. A producer that wants one stamps the hash from its own wallet elsewhere;
+the binding is evidence ABOUT a contract state, never an operation BY this standard. Like every §20
+member it attaches AFTER hashing, is EXCLUDED from the `execution_hash` preimage, and rides in
+`anchor_bindings`:
+
+```json
+{
+  "type": "evm-eas-timestamp",
+  "chain_id": 8453,
+  "contract": "0x<40 hex: an EAS address on the verifier's allowlist for chain_id>",
+  "anchored_hash": "sha256:…",
+  "timestamp": 1760000000,
+  "tx_hash": "0x<64 hex, OPTIONAL>",
+  "block_number": 123456789,
+  "merkle_inclusion": { "…": "OPTIONAL, §20.1 semantics unchanged" },
+  "independence_class": "single-chain-ledger"
+}
+```
+
+Members: `anchored_hash` MUST equal the artifact's `execution_hash`, EXCEPT under `merkle_inclusion`
+(§20.1), where it is the Merkle ROOT, the contract stamps the ROOT, and the artifact `execution_hash` is
+a LEAF; §20.1 semantics apply to this type unchanged. The `bytes32` key the contract is read with is the
+32-byte SHA-256 digest that `anchored_hash` encodes in hex (no re-hashing, no prefix). `chain_id` MUST
+be the EIP-155 chain id of the chain holding the stamp. `contract` MUST be the address of the EAS
+contract read. `timestamp` MUST be the nonzero uint64 (unix seconds) that contract returns for the key:
+the timestamp of the block that first stamped it, set by that chain's block producer (on an OP Stack
+chain, the sequencer), never a signed or authoritative time. `tx_hash` and `block_number` are OPTIONAL
+locators of the stamping transaction; they are informative, because the contract state read is the
+evidence. `independence_class` MUST be `single-chain-ledger` (see the counting rule below).
+
+**Per-chain contract allowlist (data, not standard text).** Which EAS contract address is allowed on
+which chain is a trust decision held as DATA outside this standard, never as an address typed into this
+section: a verifier takes it from a published per-chain allowlist (for the reference verifier, the
+anchor-suite claims registry, `anchor-suite/docs/anchor-claims-registry.json`, once published). The
+allowlist MAY differ per chain (an OP Stack predeploy on Base and Optimism; a deployed contract on
+Ethereum L1). A verifier with no allowlist entry for (`chain_id`, `contract`) MUST NOT report the
+binding as verified.
+
+Verification is NOT offline: like §20.4, this type structurally requires a JSON-RPC endpoint for the
+named chain, chosen by the VERIFIER (the binding names none; deferring that trust choice to whoever
+verifies is deliberate). A verifier: (1) calls `eth_chainId` and rejects when it differs from
+`chain_id`; (2) rejects when `contract` is not on its allowlist for `chain_id`; (3) reads the stamp by
+`eth_call` of `getTimestamp(bytes32)` on `contract` with the key above, at block tag `finalized`, and at
+no other tag; (4) rejects when the returned value is zero (zero means NOT timestamped) or differs from
+`timestamp`; (5) under `merkle_inclusion`, applies §20.1 (leaf match, RFC 6962 root reconstruction, root
+== `anchored_hash`); and (6), where it checks `tx_hash` or `block_number`, rejects on any mismatch. A
+stamp visible only at `safe`, `latest` or any pre-confirmation level MUST NOT be reported as verified; a
+verifier MAY report it as pending. A verifier MAY query several RPCs it chose and require
+identical results; this section requires none.
+
+**Trust caveat (NORMATIVE honesty; MUST be carried, in spirit, by any product copy for this type):**
+- **No signer.** The read returns a time and nothing else. The binding does not identify who stamped
+  the hash, and copy MUST NOT imply it does.
+- **First writer wins.** The contract keeps only the first stamp of a given key, and anyone who knows
+  the hash can stamp it. So the binding shows "the earliest recorded stamp of this hash on chain C, at
+  block time T", never "stamped by the producer". A producer SHOULD stamp a value the world cannot know
+  in advance (the artifact hash after it is built, or a §20.1 root over a set that includes a nonce
+  leaf).
+- **Ledger ordering only.** Like Bitcoin OTS and §20.4, this is NOT an RFC 3161 token: no accountable
+  time authority, no qualified or eIDAS status, no signed time. `timestamp` is a block-producer time.
+- **The verifier picks the RPC, and trusts it.** The RPC operator sees the queried hash and can answer
+  falsely; the chain's sequencer (Base, Optimism) or validator set (Ethereum L1) is trusted for what
+  `finalized` means on that chain. There is NO verify-offline-forever property.
+- **Never independent.** A single-chain-ledger binding is one trust root for its chain, shared with
+  that chain's operators. Any number of `evm-eas-timestamp` bindings on one chain count as ONE root, and
+  copy MUST NOT present such a binding as independent of its chain's sequencer or operators. Toward any
+  "multi-authority" count over a receipt this type contributes at most one `single-chain-ledger` root
+  per chain. (Declaring a class for the other §20 types is out of scope for this section.)
+
+Copy that labels this type a TSA, RFC 3161-aligned, eIDAS-qualified, signed, or independent is
+NON-CONFORMANT with this section.
+
+Gate (EXISTING, extended — no new gate script here): the shape is validated by `schema-validate.mjs`
+against the `evm-eas-timestamp` oneOf variant added to `openchain-graph-v0.4.schema.json` in the same
+change; verifier behavior, recorded-RPC fixtures (including wrong hash, `safe`-only, wrong chain id and
+unknown contract negatives) and the unknown-type fallback live in the anchor-suite repo, which owns the
+verification-only leg. Nothing in this section requires or permits an OCG implementation to hold an
+EVM signing key, submit a transaction, or pay gas.
 
 ## §21 Chain Execution (NORMATIVE — new in v0.8)
 Until v0.8 chain execution (`run_chain` / `composite_execution_hash`) was implementation-defined. §21
@@ -4022,7 +4114,7 @@ This section adds no second gate and changes no existing gate; nothing emits the
 adoption is a later decision.
 
 ## §14 Changelog
-See `standard/CHANGELOG.md`. **SPEC-TEXT PASS (2026-10-22: §REVOKE-1.1a status-list encoding, staged by
+See `standard/CHANGELOG.md`. **SPEC-GATE WIRING (2026-11-28: §29 Twin Execution Record gains its §15 matrix row, a `$defs/twinExecution` schema entry and the enforcing unit gate, staged by `OCG-S29-GATE-ROW-1` from the OCG-S19 mechanical-verification proposal §1.3 gaps 1-2; the record `spec_version` stays at whatever `chaingraph.json` carries, same separation as every prior text pass):** §29's normative text is unchanged — this pass closes the two wiring gaps the v0.8.20 text pass recorded as deliberately open ("no `$defs` entry added by this pass"): `openchain-graph-v0.4.schema.json` now carries `$defs/twinExecution` (closed object, all eight §29.0 members required when present) and `audit_signature.properties.twin_execution`, and the §15 matrix gains the §29 row naming `twin-execution.test.mjs` (unit gate: eight-member presence, `build_identity` `kernel_digest` binding with mismatch FAILS, `checked_at` ISO 8601 validity, `agreement:false` accepted as a recorded finding per §29.1, hash-exclusion with both halves asserted per §29.3, absence conformant) and `schema-validate.mjs` (shape); the unit gate is wired into `.github/workflows/unwired-gates.yml` beside the other standalone §15 unit gates. Purely additive: `$defs/artifact.required` unchanged, `audit_signature` stays open, no `execution_hash` moves, no kernel, shard or derived artifact touched, absence fully conformant, `chaingraph_version` stays `"0.4.0"`. **SPEC-TEXT PASS (2026-11-22: §4 hash refusal for unhashable preimages, staged by `HASH-REFUSAL-SPEC-SCHEMA-1` from muse-lane#101 Part B (comment 7072911708, section 1); the record `spec_version` stays at whatever `chaingraph.json` carries, same separation as every prior text pass):** §4 now defines the null case the unhashable-preimage kernels already mint: when the preimage is unhashable under I-JSON, executionHash returns null and the artifact carries hash_refusal {reason, detail} beside it; null is never a hash. `openchain-graph-v0.4.schema.json` in the same change widens `$defs/artifact.execution_hash` to string-or-null (strings keep the sha256ref pattern; `$defs/sha256ref` itself stays string-only for its other consumers) and adds the OPTIONAL, hash-excluded `hash_refusal` property (closed object, required string `reason` and `detail`), with an if/then pair requiring `hash_refusal` whenever `execution_hash` is null; the `schema-validate.mjs` validator subset implements if/then so the pair is enforced, and `check()` routes by key PRESENCE so a null-hash artifact validates against `$defs/artifact` instead of falling through to the root catalog. `node chaingraph/standard/schema-validate.mjs --self-test` red/green-proves the contract in-process (null plus refusal validates; null without refusal fails at artifact level; a routing-regression tripwire; a string-hash regression guard; a strict-hash_refusal-shape check). No kernel bytes, no `required[]` change on existing members, no derived artifact regenerated, `chaingraph_version` stays `"0.4.0"`, and absence of `hash_refusal` on every already-shipped hash-bearing artifact stays fully conformant. **SPEC-TEXT PASS (2026-10-22: §REVOKE-1.1a status-list encoding, staged by
 `SPEC-REVOKE1-ENCODING-1`; the record `spec_version` stays at whatever `chaingraph.json` carries, same
 separation as every prior text pass):** §REVOKE-1.1a fixes the interoperable encoding of a published
 §REVOKE-1 status list. The W3C Bitstring Status List form is the SHOULD: GZIP of the status bitstring,
@@ -4384,6 +4476,7 @@ A free, client-side, no-account checker (`chaingraph/conformance-gate.html`) run
 | §30 cited clause digest: a `chaingraph.json` `nodes[]` entry NEW or CHANGED on the current branch MUST declare `standards_basis` (`implements_standard`\|`not_applicable`) — undeclared FAILS, no silent default (§30.3); `implements_standard` MUST carry >=1 `cited_clause_digest[]` entry whose `digest` resolves to a registered `chaingraph/standard/clause-snapshot-registry.json` entry — a non-resolving digest FAILS (§30.5c); registry entries are written only by `pin-clause-snapshot.mjs`, which refuses any excerpt exceeding the clause-level size cap (§30.2, whole-document digests structurally impossible); a PRE-EXISTING/untouched node is NEVER retro-gated, reported as a count only (§30.4); hash-excluded, no `execution_hash`/`required[]` change (§30.6); gate output states plainly it proves retrieval, not correct interpretation (§30.0) | `check-clause-digest.mjs`, `check-clause-digest.test.mjs` | validate |
 | §NODEPAGE-1 pageless waiver: a node declaring `pageless` with no page owned PASSES (§NODEPAGE-1.1); a node declaring `pageless` while it OWNS a page (the canonical `chaingraph/<tool_id>.html`, or its own `url` resolving to an `.html` under `chaingraph/` or `tools/`) HARD FAILS naming the page that contradicts the waiver, with page existence RECOMPUTED from the filesystem and never read from the node's own claim (§NODEPAGE-1.3, SO #34); a page-bearing node with no declaration is untouched, reported as not-applicable rather than as a pass or a gap; a `pageless` key carrying a non-string or empty value is its own distinct FAIL, never a silent skip (SO #34c); page-ownership has ONE implementation, shared by the axis that accepts the waiver and the gate that polices it (§NODEPAGE-1.4); hash-excluded, no `execution_hash` or `required[]` change, `chaingraph_version` stays 0.4.0, and a catalog carrying a `pageless` node is schema-valid where the same catalog was invalid before the property was declared (§NODEPAGE-1.6) | `check-pageless-consistency.mjs`, `pageless-consistency.test.mjs`, `schema-validate.mjs` | validate |
 | §AGID-1 agent-identity binding: OPTIONAL hash-excluded `audit_signature.requesting_agent`, absence fully conformant and means NO CLAIM; shape: `scheme` + `id` REQUIRED when present, closed v1 scheme set (`did`, `rfc9421-keyid`, `webbotauth-card`, `mcp-i`) plus the `x-<vendor>` extension accepted, a bare unknown scheme (an organizational `lei` stays §9's slot, NOT admitted in v1) rejected, `agid_version` const `"1"`, `asserted_by` in (`producer`, `agent`), `evidence` an object when present; hash-EXCLUDED, add/remove/mutate leaves `execution_hash` byte-identical (both halves asserted), `$defs/artifact.required` + `chaingraph_version` 0.4.0 UNCHANGED | `schema-validate.mjs`, `agent-identity-binding.test.mjs` | validate |
+| §29 Twin Execution Record: OPTIONAL hash-excluded `audit_signature.twin_execution` (§29.3), absence fully conformant and means NO CLAIM, combinable with §18 `compute_proof` in any arrangement (§29.4); all eight §29.0 members REQUIRED when the object is present on the closed `$defs/twinExecution` form (`twin_digest` + `kernel_digest` as `sha256ref`, `agreement` boolean, `max_divergence` number-or-null, `tolerance` string, `method` differential or property-based, `cases_checked` integer >= 0, `checked_at` ISO 8601); `kernel_digest` MUST equal `audit_signature.build_identity.kernel_digest` — restated so the object stays independently checkable (§29.0), mismatch FAILS; `agreement:false` is a recorded finding for human adjudication and is ACCEPTED, evidence-never-refusal (§29.1) — a gate that auto-holds on it misreads the section; `checked_at` a valid ISO 8601 timestamp, invalid FAILS; hash-EXCLUDED with both halves asserted — adding the member changes the artifact's canonical form while `execution_hash` stays byte-identical, either half alone is vacuous (§29.3); `$defs/artifact.required` + `chaingraph_version` 0.4.0 UNCHANGED | `twin-execution.test.mjs` (unit: eight-member presence + `build_identity` binding + `checked_at` validity + `agreement:false` acceptance + tamper-detect + hash-exclusion), `schema-validate.mjs` (shape, exercised by `fixtures/twin-execution/art-215-twin-execution.fixture.json`) | validate |
 | every rule above has a gate (meta) | `spec-gate-coverage.mjs` | validate |
 
 **Meta-rule:** a PR that adds a normative MUST to this file without a referenced gate in this table

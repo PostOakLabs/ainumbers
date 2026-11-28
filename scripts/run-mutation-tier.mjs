@@ -51,6 +51,12 @@
  *      bound. The config entry is re-verified against the kernel's markers on
  *      every run and fails loudly on drift; see resolveSurfaceSplit().
  *
+ * Local run (MUTATION-TIER-LOCAL-STRYKER-1): set MUTATION_TIER_STRYKER_BIN to a
+ * provisioned out-of-repo Stryker entry file (WSL: /root/.ain-tools/stryker-8.7.1/
+ * node_modules/@stryker-mutator/core/bin/stryker.js) and the tier spawns
+ * `node <bin> run <config>` instead of npx. Unset = CI path, unchanged. A
+ * missing file warns and falls back to npx.
+ *
  * Usage:
  *   node scripts/run-mutation-tier.mjs --kernel <id> [<id> ...]
  *       Scoped run over the given kernel id(s) — this is the PR-incremental
@@ -246,6 +252,30 @@ export function kernelTimeoutSecondsForKernel(id, env = process.env, config = nu
   return DEFAULT_KERNEL_TIMEOUT_S;
 }
 
+// MUTATION-TRIALS-BUDGET-458-1: the opt-in per-kernel trial budget. Unlike the
+// wall-clock bound there is deliberately NO global env override — the ONLY
+// source is `<id>.mutation.json`'s `mutationTrials` key (merged into the config
+// by PER-KERNEL-CONFIG-SHARD-1). A present value must be a positive safe integer
+// or the run fails LOUDLY naming the kernel and the bad value, in the same
+// shape as kernelTimeoutSecondsForKernel above. Absent = no budget at all.
+export function mutationTrialsForKernel(id, config = null) {
+  const trials = (config && config.mutationTrials) || {};
+  if (!Object.prototype.hasOwnProperty.call(trials, id)) return null;
+  const v = trials[id];
+  if (!Number.isSafeInteger(v) || v <= 0) {
+    throw new Error(`mutationTrials["${id}"] (per-kernel sibling) must be a positive safe integer, got ${JSON.stringify(v)}`);
+  }
+  return v;
+}
+
+// The child-only env fragment. The caller merges it into the Stryker child's
+// env; it is NEVER written to the global process.env, so a multi-kernel run
+// cannot leak one kernel's budget into another's mutants.
+export function mutationEnvForKernel(id, config = null) {
+  const n = mutationTrialsForKernel(id, config);
+  return n === null ? {} : { MUTATION_TIER_NUM_RUNS: String(n) };
+}
+
 export function timeoutMessage(id, elapsedS) {
   return `MUTATION-TIER TIMEOUT ${id} after ${elapsedS}s — treat as FAIL, see MUTATION-TIER-HANG-MMS03-PNR01-1`;
 }
@@ -283,14 +313,19 @@ const KILL_GRACE_MS = 15000;
  * @returns {Promise<{ crashed: boolean, error: string | null, timedOut: boolean,
  *                     killConfirmed: boolean, elapsedS: number }>}
  */
-export function runProcessBounded({ cmd, args, cwd, budgetS }) {
+export function runProcessBounded({ cmd, args, cwd, budgetS, env }) {
   return new Promise((resolve) => {
     const t0 = Date.now();
     let settled = false;
     let timedOut = false;
     let killConfirmed = true;
     let spawnError = null;
-    const child = spawn(cmd, args, { cwd, stdio: 'inherit', detached: process.platform !== 'win32' });
+    const spawnOpts = { cwd, stdio: 'inherit', detached: process.platform !== 'win32' };
+    // No env fragment = inherit process.env exactly as before (byte-identical
+    // behaviour for kernels with no trial budget). A fragment is a per-child
+    // override only — process.env itself is never mutated.
+    if (env) spawnOpts.env = env;
+    const child = spawn(cmd, args, spawnOpts);
     const killGrace = setTimeout(() => {
       // The tree kill did not close the child within grace — stop waiting (the
       // direct child may leak; the verdict is still the loud FAIL).
@@ -317,15 +352,47 @@ export function runProcessBounded({ cmd, args, cwd, budgetS }) {
   });
 }
 
-function runStryker(configPath, cwd, strykerVersion, budgetS) {
-  const { cmd, prefixArgs } = process.platform === 'win32'
+/**
+ * MUTATION-TIER-LOCAL-STRYKER-1: pick the Stryker invocation. When
+ * MUTATION_TIER_STRYKER_BIN names an EXISTING file, run that provisioned,
+ * out-of-repo Stryker via `node <file> run <config>`. Unset (CI) or pointing at
+ * a missing file: the npx argv, byte-for-byte as before (missing file also
+ * returns a warning string for the caller to print).
+ */
+export function resolveStrykerInvocation({ env = process.env, platform = process.platform, strykerVersion, configPath, fileExists = existsSync }) {
+  const bin = env.MUTATION_TIER_STRYKER_BIN;
+  let warning = null;
+  if (bin !== undefined && bin !== '') {
+    if (fileExists(bin)) {
+      return { cmd: process.execPath, args: [bin, 'run', configPath], mode: 'local-bin', warning };
+    }
+    warning = `MUTATION_TIER_STRYKER_BIN="${bin}" does not exist; falling back to npx`;
+  }
+  const { cmd, prefixArgs } = platform === 'win32'
     ? resolveWindowsNpxInvocation()
     : { cmd: 'npx', prefixArgs: [] };
-  return runProcessBounded({
+  return {
     cmd,
     args: [...prefixArgs, '--yes', `--package=@stryker-mutator/core@${strykerVersion}`, 'stryker', 'run', configPath],
+    mode: 'npx',
+    warning,
+  };
+}
+
+function runStryker(configPath, cwd, strykerVersion, budgetS, extraEnv = {}) {
+  const inv = resolveStrykerInvocation({ strykerVersion, configPath });
+  if (inv.warning) console.warn(`[mutation-tier] WARNING: ${inv.warning}`);
+  console.log(`[mutation-tier] stryker path: ${inv.mode === 'local-bin' ? `local provisioned bin (${process.env.MUTATION_TIER_STRYKER_BIN})` : 'npx ephemeral'}, version ${strykerVersion}`);
+  const { cmd, args } = inv;
+  return runProcessBounded({
+    cmd,
+    args,
     cwd,
     budgetS,
+    // Copy process.env into a NEW object so the override reaches this Stryker
+    // child (and every per-mutant command it spawns) without ever touching the
+    // run-wide global env. Undefined when empty = inherit as before.
+    env: Object.keys(extraEnv).length ? { ...process.env, ...extraEnv } : undefined,
   });
 }
 
@@ -1057,6 +1124,21 @@ export function resolveSurfaceSplit(kernelId, tierConfig, source) {
 // chaingraph/kernels/*.{kernel,proptest}.mjs and chaingraph/kernels/_*.mjs, chaingraph/kernels/
 // __proptests__/_*.mjs) — so there is no second edge for this harness to miss.
 export function copySandboxDeps(kernelRelPath, proptestRelPath, fixturesRelPath, scratchRoot, repoRoot = REPO) {
+  const files = deriveKernelSandboxFiles(kernelRelPath, proptestRelPath, fixturesRelPath, repoRoot);
+  for (const rel of files) {
+    const dest = path.join(scratchRoot, rel);
+    if (existsSync(dest)) continue; // already primed by an earlier kernel this process
+    mkdirSync(path.dirname(dest), { recursive: true });
+    cpSync(path.join(repoRoot, rel), dest);
+  }
+  const problem = checkSandboxComplete(scratchRoot, files);
+  if (problem) throw new Error(problem);
+  return files;
+}
+
+// MUTATION-TIER-VERDICT-REUSE-1: the ONE derivation of the file set a kernel's stryker run
+// reads. copySandboxDeps copies exactly this list; verdictKey hashes exactly this list.
+export function deriveKernelSandboxFiles(kernelRelPath, proptestRelPath, fixturesRelPath, repoRoot = REPO) {
   // MUTATION-TIER-SANDBOX-FIXTURES-1: deriveSandboxFiles() walks the static IMPORT graph by
   // construction, so a proptest that runtime-reads a fixtures sibling via fs.readFileSync
   // (`<id>.reachability.json` — the estate template, art-663-apy-earned-recompute.proptest.mjs:29)
@@ -1091,16 +1173,59 @@ export function copySandboxDeps(kernelRelPath, proptestRelPath, fixturesRelPath,
   if (existsSync(vendorDir) && /vendor/.test(readFileSync(path.join(repoRoot, proptestRelPath), 'utf8'))) {
     walkVendor(vendorDir, 'vendor');
   }
-  const files = deriveSandboxFiles({ roots: [kernelRelPath, proptestRelPath], extras: [fixturesRelPath, ...runtimeReadSiblings, ...vendorFiles], repoRoot });
-  for (const rel of files) {
-    const dest = path.join(scratchRoot, rel);
-    if (existsSync(dest)) continue; // already primed by an earlier kernel this process
-    mkdirSync(path.dirname(dest), { recursive: true });
-    cpSync(path.join(repoRoot, rel), dest);
+  return deriveSandboxFiles({ roots: [kernelRelPath, proptestRelPath], extras: [fixturesRelPath, ...runtimeReadSiblings, ...vendorFiles], repoRoot });
+}
+
+// ── verdict reuse (MUTATION-TIER-VERDICT-REUSE-1) ────────────────────────
+// Key = sha256 over sorted `path NUL sha256(bytes)` of every sandbox file plus the
+// runner/config/split/deps-lib files and the stryker version. CRLF is normalised to LF
+// before hashing so a checkout's autocrlf never moves the key.
+const VERDICT_EXTRA_INPUTS = [
+  'chaingraph/kernels/mutation-tiers.config.json',
+  'scripts/run-mutation-tier.mjs',
+  'chaingraph/kernels/mutation-tier-split.mjs',
+  'scripts/lib-sandbox-deps.mjs',
+];
+function sha256Normalised(abs) {
+  const buf = readFileSync(abs);
+  const text = buf.toString('latin1').replace(/\r\n/g, '\n');
+  return createHash('sha256').update(Buffer.from(text, 'latin1')).digest('hex');
+}
+export function verdictKey(kernelId, files, repoRoot = REPO, extra = '') {
+  const rels = [...new Set([...files, ...VERDICT_EXTRA_INPUTS])].sort();
+  const h = createHash('sha256');
+  h.update(`kernel:${kernelId}\0`);
+  for (const rel of rels) {
+    const abs = path.join(repoRoot, rel);
+    h.update(`${rel}\0${existsSync(abs) ? sha256Normalised(abs) : 'MISSING'}\n`);
   }
-  const problem = checkSandboxComplete(scratchRoot, files);
-  if (problem) throw new Error(problem);
-  return files;
+  let strykerVersion = '';
+  try { strykerVersion = String(loadConfig(repoRoot).strykerVersion ?? ''); } catch { /* key still deterministic */ }
+  h.update(`stryker:${strykerVersion}\0${extra}\n`);
+  return h.digest('hex');
+}
+// The key the tier loop uses for a kernel; null when the inputs cannot be derived.
+export function kernelVerdictKey(id, repoRoot = REPO, decomposed = false) {
+  try {
+    const files = deriveKernelSandboxFiles(`chaingraph/kernels/${id}.kernel.mjs`, `chaingraph/kernels/__proptests__/${id}.proptest.mjs`, `chaingraph/kernels/fixtures/${id}.fixtures.json`, repoRoot);
+    return verdictKey(id, files, repoRoot, `decomposed=${decomposed ? 1 : 0}`);
+  } catch { return null; }
+}
+// Feature is off unless MUTATION_VERDICT_DIR is set.
+export function readPassedVerdict(dir, kernelId, key) {
+  if (!dir) return null;
+  try {
+    const rec = JSON.parse(readFileSync(path.join(dir, `${kernelId}.${key}.json`), 'utf8'));
+    if (rec && rec.kernel === kernelId && rec.key === key && rec.verdict === 'PASS') return rec;
+  } catch { /* missing or unreadable: run the kernel */ }
+  return null;
+}
+export function writePassedVerdict(dir, kernelId, key, scores) {
+  if (!dir) return false;
+  mkdirSync(dir, { recursive: true });
+  const rec = { kernel: kernelId, key, verdict: 'PASS', scores, run_id: process.env.GITHUB_RUN_ID || 'local', at: new Date().toISOString() };
+  writeFileSync(path.join(dir, `${kernelId}.${key}.json`), JSON.stringify(rec, null, 2) + '\n');
+  return true;
 }
 
 // `repoRoot` defaults to the real repository and is overridable only so
@@ -1195,8 +1320,17 @@ export async function runOneKernel(id, scratchRoot, opts, strykerVersion, repoRo
   const configPath = path.join(scratchRoot, `stryker.${id}.json`);
   writeFileSync(configPath, JSON.stringify(config, null, 2));
 
+  // MUTATION-TRIALS-BUDGET-458-1: the opt-in budget travels ONLY into this
+  // kernel's Stryker child env. The per-mutant command is
+  // `node chaingraph/kernels/__proptests__/<proptest>`, so the override reaches
+  // every mutant (and the dry run) without touching global process.env.
+  const mutationEnv = mutationEnvForKernel(id, tierConfig);
+  if (mutationEnv.MUTATION_TIER_NUM_RUNS !== undefined) {
+    console.log(`  mutation trials budget: ${mutationEnv.MUTATION_TIER_NUM_RUNS} (per-kernel sibling)`);
+  }
+
   const t0 = Date.now();
-  const { crashed, error, timedOut, elapsedS } = await runStryker(configPath, scratchRoot, strykerVersion, budgetS());
+  const { crashed, error, timedOut, elapsedS } = await runStryker(configPath, scratchRoot, strykerVersion, budgetS(), mutationEnv);
   if (timedOut) {
     const msg = timeoutMessage(id, elapsedS);
     console.error(`  ${msg}`);
@@ -1411,6 +1545,16 @@ export async function runTier(argv, repoRoot = REPO) {
     process.exit(1);
   }
 
+  // MUTATION-TRIALS-BUDGET-458-1: validate every examined kernel's opt-in trial
+  // budget up-front too — a bad sibling value fails LOUDLY here, before any
+  // Stryker work, naming the kernel and the bad value.
+  try {
+    for (const id of toRun) mutationTrialsForKernel(id, config);
+  } catch (e) {
+    console.error(`run-mutation-tier: ${e.message}`);
+    process.exit(1);
+  }
+
   // SO #55: session-private scratch — a fixed shared root rmSync EPERM'd against an
   // orphaned peer-session run (ASSEMBLE-LAND-WITHHELD-0829-1 BLOCKED diagnosis).
   const scratchRoot = path.join(os.tmpdir(), `ain-mutation-tier-${process.pid}`);
@@ -1424,12 +1568,28 @@ export async function runTier(argv, repoRoot = REPO) {
   let hardFailCount = 0;
   let floorFailCount = 0;
   let decomposedNullCount = 0;
+  let reusedCount = 0;
+  const verdictDir = process.env.MUTATION_VERDICT_DIR || '';
   for (const id of toRun) {
     console.log(`\n=== ${id} ===`);
     // MUTATION-TIER-CONFIG-BOUND-1: resolve THIS kernel's bound (already
     // validated up-front) and run it under that budget, not a process-wide one.
     const kernelOpts = { ...opts, kernelTimeoutS: kernelTimeoutSecondsForKernel(id, process.env, config) };
     console.log(`  per-kernel wall-clock bound: ${kernelOpts.kernelTimeoutS}s`);
+    // MUTATION-TIER-VERDICT-REUSE-1: opt-in (MUTATION_VERDICT_DIR). Only a recorded PASS with a
+    // byte-identical key is skipped; any derivation error just runs the kernel.
+    let vKey = null;
+    if (verdictDir) {
+      vKey = kernelVerdictKey(id, repoRoot, opts.decomposed);
+      const hit = vKey ? readPassedVerdict(verdictDir, id, vKey) : null;
+      if (hit) {
+        console.log(`REUSED ${id} key=${vKey.slice(0, 12)} from run ${hit.run_id}`);
+        console.log(`  stored scores: ${JSON.stringify(hit.scores)}`);
+        results.push({ id, reused: true, reusedFromRun: hit.run_id, scores: hit.scores });
+        reusedCount++;
+        continue;
+      }
+    }
     const r = await runOneKernel(id, scratchRoot, kernelOpts, config.strykerVersion, repoRoot, config);
     results.push(r);
     if (r.hardFail) {
@@ -1495,6 +1655,9 @@ export async function runTier(argv, repoRoot = REPO) {
       console.log(`  ⚠ NAMED LEAD (SO #36) — below floor but documented, NOT gating: ${namedLead}`);
     } else if (belowFloor || r.tiers.other.total > 0) {
       floorFailCount++;
+    } else if (verdictDir && vKey) {
+      // Passed every gating floor in this run: the only state that is ever recorded.
+      writePassedVerdict(verdictDir, id, vKey, { moneyMath: mm.score, peripheral: pe.score });
     }
   }
 
@@ -1502,6 +1665,7 @@ export async function runTier(argv, repoRoot = REPO) {
   console.log(`examined: ${toRun.length}  hard-fail: ${hardFailCount}  floor-fail: ${floorFailCount}  named-exceptions: ${skipped.length}${opts.decomposed ? `  decomposed-null: ${decomposedNullCount}` : ''}`);
   for (const s of skipped) console.log(`  SKIP (named exception) ${s.id}: ${s.reason}`);
   for (const s of skipped) if (s.advisory) console.log(`  ADVISORY (hookSkipKernels) deferred to CI shards ${s.id}`);
+  if (verdictDir) console.log(`verdict-reuse: ${reusedCount} of ${toRun.length} kernel(s) REUSED a prior PASS (MUTATION_VERDICT_DIR set)`);
 
   if (opts.jsonOut) {
     writeFileSync(opts.jsonOut, JSON.stringify({ config, results, skipped }, null, 2) + '\n');
