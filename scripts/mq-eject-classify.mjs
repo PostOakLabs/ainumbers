@@ -21,7 +21,8 @@ const CHECKOUT_FATAL = /fatal: 'refs\/remotes\/origin\/gh-readonly-queue\/[^']+'
 // The aggregate `required` job's own verdict line for a cancelled leg
 // (`##[error]a required leg reported 'cancelled' (not success/skipped)`).
 const CANCELLED_LEG = /a required leg reported 'cancelled'|RESULT: cancelled/;
-const FAILURE_LINE =/##\[error\]|✗|\bFAIL(ED)?\b|\bRED\b/;
+const GENERIC_EXIT = /##\[error\]Process completed with exit code \d+\.\s*$/;
+const FAILURE_LINE = /##\[error\]|✗|\bFAIL(ED)?\b|\bRED\b/;
 
 export function classify(log, derivedGates) {
   const lines = String(log).split('\n');
@@ -29,9 +30,15 @@ export function classify(log, derivedGates) {
   const hit = new Set();
   let realFailure = false;
   let cancelled = false;
+  // A log line is `<job>\t<step>\t<text>`; the job is its first field.
+  const jobOf = (l) => l.split('\t')[0];
+  const cancelledJobs = new Set(lines.filter((l) => CANCELLED_LEG.test(l)).map(jobOf));
   for (const l of lines) {
     if (CANCELLED_LEG.test(l)) { cancelled = true; continue; }
     if (!FAILURE_LINE.test(l)) continue;
+    // The runner's generic exit line from the SAME job as the cancelled-leg
+    // verdict is just that verdict's echo, not a separate failure.
+    if (GENERIC_EXIT.test(l) && cancelledJobs.has(jobOf(l))) continue;
     realFailure = true;
     for (const g of derivedGates) if (l.includes(g)) hit.add(g);
   }
