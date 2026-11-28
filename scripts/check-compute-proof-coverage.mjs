@@ -97,7 +97,9 @@ import { sealParameterSet } from '../chaingraph/kernels/_computeproof.mjs';
 // parameter set: "not yet re-sealed", never evidence. It is COUNTED here, not treated as missing (a
 // same-bytes revert of a re-seal batch must stay green), against a down-only ceiling over live nodes.
 // The count is by imageId (no pairing; ledger parity and compute-proof.test run the pairing). Lower the
-// ceiling only in a separate PR after a re-seal batch's rollback window, never in the batch itself.
+// ceiling only in a separate PR after a re-seal batch's rollback window, never in the batch itself and never
+// automatically by main's regen (a same-bytes revert restores legacy receipts; scripts/check-reseal-batch.mjs
+// refuses a ceiling move inside a batch).
 export const LEGACY_CEILING = 730;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
