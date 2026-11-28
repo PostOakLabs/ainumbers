@@ -2014,6 +2014,10 @@ export const DERIVED_ROOT_GATES = new Set([
   // derivedResolve, so the queue judges the assembled speculative tree (a chain-add PR's new
   // chain) instead of the committed monolith that main's later regen would then red (#2736).
   'node scripts/check-webmcp-chain-execute.mjs',             // chain-execute (reads the monolith's chains)
+  // RISC0-310-R5-BATCH-ROUTE-1: the re-seal batch gate reads the head SHARDS (never the monolith) plus the
+  // recompute quarantine for rule C4; the quarantine is main-prune-owned, so it is read through derivedResolve
+  // and the queue judges the assembled quarantine.
+  'node scripts/check-reseal-batch.mjs',                     // re-seal batch acceptance (reads the quarantine)
   // REGEN-VALIDATORS-IN-QUEUE-1 (mechanism A): the two post-regen copy
   // validators (derived-artifacts-regen.yml "Validate the regenerated
   // reader-facing copy") are DERIVED_ROOT-aware — under the merge_group

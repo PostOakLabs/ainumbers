@@ -803,6 +803,16 @@ const PREFLIGHT_ONLY = new Map([
     "only git objects of tracked files (no working tree, no CI-only input); fails CLOSED when no base " +
     "resolves. NOT a derived artifact and not a ratchet: no baseline file, nothing main-side writes."],
   ["check-sealed-kernel-receipt.test.mjs", SELF_TEST],
+  // ── RISC0-310-R5-BATCH-ROUTE-1 (2026-11-28) ─────────────────────────────────────
+  ["check-reseal-batch.mjs",
+    "§18 re-seal batch acceptance gate (RISC0-310-R5-BATCH-ROUTE-1): for every node shard whose " +
+    "compute_proof differs from merge-base(origin/main, HEAD) with its kernel unchanged, applies S1-S5 " +
+    "(same-bytes) / C1-C5 (catch-up) to the HEAD shard. Its CI route is scripts-verify.yml full " +
+    "preflight on pull_request and merge_group (chaingraph/graph/nodes/** is in its ci-paths relevance " +
+    "list; fetch-depth 0 with a base-ref tripwire, so origin/main resolves), and a named workflow step " +
+    "would only duplicate the same suite. Reads shards, kernels and fixtures (no derived file, no " +
+    "CI-only input); fails CLOSED when no base resolves. Not a ratchet: no baseline file."],
+  ["check-reseal-batch.test.mjs", SELF_TEST],
   // PR-AUTOFIX-DERIVABLES-1 removed the PREFLIGHT_ONLY entry for
   // gen-manifest-examples.mjs: scripts-verify.yml now runs the --check gate as a
   // NAMED, HARD-on-pull_request step (divergence from preflight's advisory
@@ -1376,7 +1386,7 @@ const PREFLIGHT_ONLY = new Map([
     "Actions only calls reusable workflows from a job; the step form parses but dies " +
     "at run time). Declared here because the parity extractor credits literal " +
     "`node <script>` invocations only, and the CI route is the gates array loop in " +
-    ".github/workflows/unwired-gates.yml (Run the 18 measured-green gates), which " +
+    ".github/workflows/unwired-gates.yml (Run the 19 measured-green gates), which " +
     "invokes via `node \"$g\"`. The array entry is real blocking CI enforcement; " +
     "this declaration records the shape, it does not excuse an unwired gate."],
   ["check-workflow-step-uses.test.mjs", SELF_TEST],
@@ -1958,7 +1968,10 @@ const DECLARED_SOFTENERS = new Map([
   // 2026-10-28 moved it :147 -> :153 — fetch-depth: 0 added to the checkout
   // step above the surface-parity step (the changelog gate fail-closes on
   // shallow PR merge-ref checkouts); same pin-move.
-  ["unwired-gates.yml:continue-on-error:153",
+  // OCG-S29-GATE-ROW-1 (2026-11-28) moved it :153 -> :154 — one array line
+  // (chaingraph/standard/twin-execution.test.mjs) in the measured-green gates
+  // loop above the surface-parity step; same pin-move.
+  ["unwired-gates.yml:continue-on-error:154",
    "surface-parity step is REPORT MODE by design — red on main (171/624 divergent); " +
    "continue-on-error is deliberate so the job surfaces drift without blocking. " +
    "Promotion to blocking removes this entry together with the continue-on-error."],
