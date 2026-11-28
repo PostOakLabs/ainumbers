@@ -13,7 +13,10 @@
  * Legacy receipts (risc0 3.0.x parameter set) are "not yet re-sealed", never
  * evidence: they are allowed only up to LEGACY_CEILING, which can only go DOWN
  * (lower it in a separate PR after a re-seal batch's rollback window, never in
- * the batch itself). An 'invalid' published receipt is red, as before.
+ * the batch itself and never automatically by main's regen: a same-bytes revert
+ * restores legacy receipts, so the ceiling must not have been lowered past the
+ * batch; scripts/check-reseal-batch.mjs refuses a ceiling move inside a batch).
+ * An 'invalid' published receipt is red, as before.
  *
  * RED-then-GREEN: the tampered-seal fixture is the built-in red proof;
  * `--self-test` additionally proves the checker itself can go red (a lying
