@@ -2482,6 +2482,11 @@ const GATES = [
   // QuickJS sandbox and requires the receipt's journal.output to reproduce. ~8s over the full estate.
   ['§18 recompute-equality (SO #34)', 'node scripts/check-recompute-equality.mjs'],
   ['§18 recompute-equality controls (canary + mutation)', 'node scripts/check-recompute-equality.test.mjs'],
+  // §18 RE-SEAL BATCH ACCEPTANCE (RISC0-310-R5-BATCH-ROUTE-1). Reads the HEAD SHARDS (not the monolith) and
+  // applies S1-S5 (same-bytes) / C1-C5 (catch-up) plus the single-risc0-entry rule to every shard receipt that
+  // differs from the merge-base, on pull_request and merge_group (scripts-verify runs this suite on both).
+  ['§18 re-seal batch acceptance (RISC0-310-R5)', 'node scripts/check-reseal-batch.mjs'],
+  ['§18 re-seal batch controls (S2/C4/two-risc0/purity negatives)', 'node scripts/check-reseal-batch.test.mjs'],
   // §18 QUARANTINE PRUNE (REGEN-QUARANTINE-PRUNE-1): the freshness half of the COVERED entry
   // 'recompute-quarantine-prune' (derived-artifacts.mjs, LAST in COVERED — the main-side regen
   // deletes reproducing quarantine entries in the same bot commit as the re-splice). The command
