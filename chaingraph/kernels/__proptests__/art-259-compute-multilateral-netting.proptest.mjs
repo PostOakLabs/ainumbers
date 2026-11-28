@@ -1,5 +1,5 @@
 // art-259-compute-multilateral-netting.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C8-1).
-// kernel_digest_at_authoring: sha256:b7089aa25886b5b582762b25cc7ac53e5df80ad74303d473ee1f0a86788e6b9d
+// kernel_digest_at_authoring: sha256:3d3c48b5087cd6ab3974b23477c20f6e3a420b714d7a4c54ff9da05db0a83ad5
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny — blanket
