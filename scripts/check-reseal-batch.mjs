@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // check-reseal-batch.mjs — §18 RE-SEAL BATCH ACCEPTANCE GATE (RISC0-310-R5-BATCH-ROUTE-1).
 //
-// WHY THIS EXISTS. Every seal or recompute gate before this one reads the committed monolith
-// (chaingraph/chaingraph.json), and only main's regen rewrites that. So a PR that re-seals receipts in the
+// WHY THIS EXISTS. Every seal or recompute gate before this one reads the committed monolith,
+// and only main's regen rewrites that. So a PR that re-seals receipts in the
 // node SHARDS was never seen by verifySeal or a recompute before merge: a catch-up receipt that does not
 // reproduce passed PR and queue and turned main red after regen (the 11-24 non-fixpoint class), and nothing
 // stopped a forged one. This gate reads the HEAD SHARDS (chaingraph/graph/nodes/<id>.json, the working
@@ -35,11 +35,12 @@
 //      construction, so the verdict is SEAL + IMAGE ID ONLY and the verdict line says so.
 //   C5 S3, S4 and S5.
 //
-// BATCH PURITY. When any node is in scope, the diff must not touch the monolith, receipt bundles, the recompute
-// quarantine, the §18 baselines (scripts/compute-proof-baseline.json, scripts/s18-digest-freshness-baseline.json)
+// BATCH PURITY. When any node is in scope, the diff must not touch the recompute quarantine, the §18 baselines (scripts/compute-proof-baseline.json, scripts/s18-digest-freshness-baseline.json)
 // or a LEGACY_CEILING pin. Those move only in a SEPARATE later PR after the batch's rollback window (a same-bytes
 // revert restores legacy receipts, so the legacy ceiling must not have been lowered past the batch; a catch-up
 // batch has no clean revert, "forward re-seal, not revert"), never inside a batch and never by main's regen.
+// The monolith and the receipt bundles are refused on every PR already by scripts/check-main-only-paths.mjs, so
+// they are not repeated here (this gate reads shards only and names no derived file).
 //
 // FIXTURE-ONLY CHANGE. A changed compute-proof fixture whose shard receipt did not change must equal that shard's
 // compute_proof (proof-links shows the fixture's id before the shard's, so a divergent fixture publishes a wrong id).
@@ -54,6 +55,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { gitEnv } from './_git-env-lib.mjs';
+import { derivedResolve } from './_derived-resolve-lib.mjs';
 import { jcsStringify } from '../chaingraph/kernels/_hash.mjs';
 import { sourceDigest } from '../chaingraph/kernels/_buildid.mjs';
 import { verifySealReport, CURRENT_IMAGE_IDS, normId } from '../chaingraph/kernels/_computeproof.mjs';
@@ -69,8 +71,6 @@ export const QUARANTINE_REL = 'scripts/recompute-equality-quarantine.json';
 
 // Paths a batch PR must never carry (see BATCH PURITY above).
 export const BATCH_FORBIDDEN = [
-  { test: (f) => f === 'chaingraph/chaingraph.json', why: 'the monolith is main-regen only' },
-  { test: (f) => f.startsWith('chaingraph/receipt-bundles/'), why: 'receipt bundles are main-regen only' },
   { test: (f) => f === QUARANTINE_REL, why: 'a batch never carries quarantine entries (leave non-reproducing nodes out)' },
   { test: (f) => f === 'scripts/compute-proof-baseline.json', why: 'the §18 baseline is main-regen only' },
   { test: (f) => f === 'scripts/s18-digest-freshness-baseline.json', why: 'the s18 freshness baseline is lowered by a separate PR after the batch settles' },
@@ -197,7 +197,10 @@ export async function runGate({ root = REPO, base } = {}) {
   // working tree vs base: committed + uncommitted head changes (CI's tree is the committed head)
   const changed = git(['diff', '--no-renames', '--name-only', baseSha, '--'], root).split('\n').map((s) => s.trim()).filter(Boolean);
   const changedSet = new Set(changed);
-  const quarantine = parseOrNull(readOrNull(resolve(root, QUARANTINE_REL))) ?? { nodes: [] };
+  // The quarantine is pruned by main's regen. DERIVED_ROOT-aware (DERIVED_ROOT_GATES): in the merge_group
+  // queue it is read from the assembled tree, so the queue judges the post-regen quarantine, not a stale copy.
+  const qPath = root === REPO ? derivedResolve(...QUARANTINE_REL.split('/')) : resolve(root, QUARANTINE_REL);
+  const quarantine = parseOrNull(readOrNull(qPath)) ?? { nodes: [] };
   const qset = new Set((quarantine.nodes ?? []).map((q) => q.tool_id));
   const deps = {
     sourceDigest, verifySealReport, currentIds: CURRENT_IMAGE_IDS,

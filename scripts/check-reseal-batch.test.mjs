@@ -8,8 +8,8 @@
 // Negative controls (each must go RED on the named rule): one journal byte changed in a same-bytes receipt (S2),
 // a catch-up output that matches no fixtures vector (C4), two risc0 entries (S3), a legacy/unchanged seal (S3+S4),
 // a fixture that differs from the shard (S5), a changed field outside the receipt (S5), a changed kernel digest
-// record (S3), a stale digest record (C2), a quarantined node (C4), a batch carrying the monolith or a ceiling
-// move (PURITY).
+// record (S3), a stale digest record (C2), a quarantined node (C4), a batch carrying the quarantine, a baseline or
+// a ceiling move (PURITY).
 
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -126,7 +126,7 @@ check('sanity: the digest the controls use is the real one', cuHead.compute_proo
 // ── batch purity ─────────────────────────────────────────────────────────────────────────────────────────
 const shardOnly = ['chaingraph/graph/nodes/a.json', 'chaingraph/kernels/fixtures/compute-proof/a.receipt.json', 'chaingraph/a.html'];
 check('PURITY: shards + fixtures + pages are clean', batchPurity(shardOnly).length === 0);
-for (const f of ['chaingraph/chaingraph.json', 'chaingraph/receipt-bundles/a.bundle.json', 'scripts/recompute-equality-quarantine.json', 'scripts/compute-proof-baseline.json', 'scripts/s18-digest-freshness-baseline.json']) {
+for (const f of ['scripts/recompute-equality-quarantine.json', 'scripts/compute-proof-baseline.json', 'scripts/s18-digest-freshness-baseline.json']) {
   check(`RED PURITY: batch carries ${f}`, batchPurity([...shardOnly, f]).length === 1);
 }
 check('RED PURITY: LEGACY_CEILING moved inside a batch', batchPurity(shardOnly, ['scripts/check-ledger-proof-parity.mjs']).length === 1);
