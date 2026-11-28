@@ -132,11 +132,14 @@ const ULP_BOUNDARY_CASES = [
   { label: 'zero-amount position -> no leg created', entities: randomEntities(2), gross_positions: [{ from_entity: 'E0', to_entity: 'E1', amount: 0, currency: 'USD' }], fx_rates: {} },
   { label: 'negative-zero amount -> treated as non-positive, no leg', entities: randomEntities(2), gross_positions: [{ from_entity: 'E0', to_entity: 'E1', amount: -0, currency: 'USD' }], fx_rates: {} },
   { label: 'denormal amount fx-converted', entities: randomEntities(2), gross_positions: [{ from_entity: 'E0', to_entity: 'E1', amount: Number.MIN_VALUE, currency: 'EUR' }], fx_rates: { EUR: 0.92 } },
-  // NOTE (documented floor finding, not a kernel edit — fence forbids touching the kernel): an fx_rate
-  // near Number.MIN_VALUE drives toBase()'s division to ~1e300+ magnitude; the settlement-matching loop's
-  // _round4() step (Math.round(v*10000)) then overflows double range and the greedy while-loop's
-  // decreasing-remainder invariant breaks, risking non-termination. Denormal fx rates are outside the
-  // realistic corporate-treasury input domain, so this floor uses a merely-small (not denormal) fx rate.
+  // NOTE (floor finding, now REFUSED by the kernel, ART259-ZERO-FX-RATE-HANG-1): an fx_rate near
+  // Number.MIN_VALUE, or a zero / null / missing / non-finite rate, used to drive toBase()'s division
+  // to Infinity (or _round4() past double range), so the greedy while-loop's remainder went NaN and the
+  // loop never terminated. The kernel now returns a structured REFUSED_FX_RATE_INVALID payload naming
+  // the currency for any such rate, refuses non-finite remainders, and bounds the loop at
+  // payers + receivers iterations. The refusal vectors live in the fixtures (refuse_zero_fx_rate,
+  // refuse_null_fx_rate, refuse_missing_fx_rate, refuse_denormal_fx_rate) and run through the fixture
+  // oracle above; this boundary case stays a merely-small (not denormal) rate on the finite path.
   { label: 'very small (not denormal) fx rate — large but finite conversion', entities: randomEntities(2), gross_positions: [{ from_entity: 'E0', to_entity: 'E1', amount: 100, currency: 'EUR' }], fx_rates: { EUR: 1e-8 } },
   { label: 'self-referencing entity (from===to) -> net zero', entities: randomEntities(1), gross_positions: [{ from_entity: 'E0', to_entity: 'E0', amount: 5000, currency: 'USD' }], fx_rates: {} },
   { label: '0.1+0.2 style rounding across three legs', entities: randomEntities(2), gross_positions: [{ from_entity: 'E0', to_entity: 'E1', amount: 0.1, currency: 'USD' }, { from_entity: 'E0', to_entity: 'E1', amount: 0.2, currency: 'USD' }], fx_rates: {} },
