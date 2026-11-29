@@ -1026,6 +1026,41 @@ const RUN_PATH_ADAPTERS = {
       setVal(sandbox, 'tolerance', num(pp.cross_check?.tolerance_usd));
     },
   },
+  'art-444-collateral-haircut-engine': {
+    // Table rows (up to 4), exposure and collateral items (up to 3) map onto
+    // scalar controls; the page has no exposure-maturity control, so that
+    // field stays out of the run-path pp (baselined).
+    run: 'runCombined',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const num = (v) => (v === undefined || v === null ? '' : String(v));
+      setVal(sandbox, 'tblVer', pp.haircut_table_version ?? '');
+      setVal(sandbox, 'nr', num(pp.holding_period_days));
+      setVal(sandbox, 'fxh', num(pp.fx_haircut_pct));
+      setVal(sandbox, 'expAmt', num(pp.exposure?.amount));
+      setVal(sandbox, 'expCcy', pp.exposure?.currency ?? '');
+      setVal(sandbox, 'expClass', pp.exposure?.asset_class ?? '');
+      for (let i = 0; i < 4; i++) {
+        const r = (pp.haircut_table ?? [])[i];
+        setVal(sandbox, `t${i}cls`, r?.asset_class ?? '');
+        setVal(sandbox, `t${i}bkt`, r?.maturity_bucket ?? '');
+        setVal(sandbox, `t${i}h`, num(r?.haircut_pct));
+      }
+      for (let i = 0; i < 3; i++) {
+        const it = (pp.collateral_items ?? [])[i];
+        setVal(sandbox, `c${i}cls`, it?.asset_class ?? '');
+        setVal(sandbox, `c${i}bkt`, it?.maturity_bucket ?? '');
+        setVal(sandbox, `c${i}mv`, num(it?.market_value));
+        setVal(sandbox, `c${i}ccy`, it?.currency ?? '');
+        setVal(sandbox, `c${i}ov`, num(it?.haircut_override_pct));
+        setVal(sandbox, `c${i}rc`, it?.override_reason_code ?? '');
+      }
+      // The renderer writes the item table body through querySelector
+      // ('#itemTbl tbody'); the harness document returns null for it.
+      const realQuery = sandbox.document.querySelector.bind(sandbox.document);
+      sandbox.document.querySelector = (sel) => (sel === '#itemTbl tbody' ? { innerHTML: '' } : realQuery(sel));
+    },
+  },
   'art-446-counterparty-internal-limit-check': {
     // The page reads counterparty rows OUT of the DOM (#cpRows children: one
     // text input, one select, three number inputs), so the adapter serves
