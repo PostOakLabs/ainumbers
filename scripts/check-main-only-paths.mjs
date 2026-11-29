@@ -91,6 +91,7 @@ export const REGION_WRITER_IDS = new Set([
   'replay-roll-surface', // REPLAY-ROLL-SURFACE-1: witness-roll section between REPLAY-ROLL-SURFACE markers on chaingraph/determinism-attestation-explainer.html (the roll JSON itself is whole-file via 'replay-witness-roll', prAbsentOk)
   'fact-stamps',        // FACT-STAMP region on the pilot node/tool pages; the page itself is PR-authored (REGEN-OWNS-FACT-STAMPS-1; gen-fact-stamps.mjs splices strictly inside FACT-STAMP:START..END)
   'node-page-proof-links', // PROOF-LINKS block between <!--PROOF-LINKS-->..<!--/PROOF-LINKS--> on node pages; the page itself is PR-authored (PROOFLINKS-GEN-1; gen-proof-links.mjs splices strictly inside the marker pair)
+  'guides-hub-nodes', // GEN:HUB-NODES swept-member block between <!--GEN:HUB-NODES:START-->..<!--GEN:HUB-NODES:END--> on guides/*-hub.html; the page's prose and chrome are PR-authored (HUB-AUTOSWEEP-GEN-1; gen-guides-hub-nodes.mjs splices strictly inside the marker pair, inserting once before the <footer> on first write). The five hubTools.* hub pages are already declared by the sentinel writer 'counts', whose classification wins (sentinel over region): prose edits stay the PR's business, sentinel lines stay refused — unchanged semantics.
   'integrator-profile', // GEN:KERNEL-IDENTITY / COMPAT-CONTRACT / LADDER blocks on chaingraph/integrator-profile.html; the page's prose and chrome are PR-authored (MAIN-ONLY-CHROME-REGION-1; gen-integrator-profile.mjs splices strictly inside each GEN:<marker>:START..END pair)
 ]);
 
@@ -447,6 +448,7 @@ function selfTest() {
     { id: 'replay-roll-surface', artifacts: [] },
     { id: 'fact-stamps', artifacts: [] },
     { id: 'node-page-proof-links', artifacts: [] },
+    { id: 'guides-hub-nodes', artifacts: [] },
     { id: 'zk-trust-page', artifacts: [] },
     { id: 'integrator-profile', artifacts: [] },
     { id: 'tree', artifacts: ['dir/'] },

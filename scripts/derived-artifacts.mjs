@@ -97,6 +97,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { nodeFooterPages } from './gen-node-footers.mjs';
 import { proofLinkPages } from './gen-proof-links.mjs';
+import { hubNodePages } from './gen-guides-hub-nodes.mjs';
 import { ROOT_CHROME_PAGES } from './gen-root-chrome.mjs';
 import { chainAskAgentPages } from './gen-chain-ask-agent.mjs';
 import { hubScenePages } from './gen-hub-scenes.mjs';
@@ -155,15 +156,6 @@ export const COVERED = [
     share: '81%',
   },
 
-  {
-    id: 'guides-index',
-    regen: 'node scripts/gen-guides-index.mjs',
-    gate: 'node scripts/gen-guides-index.mjs --check',
-    artifacts: ['guides/index.html'],
-    share: '13%',
-  },
-
-
 
 
 
@@ -206,6 +198,56 @@ export const COVERED = [
     writes: ['chaingraph/chaingraph.json', 'chaingraph/chaingraph.meta.json'],
     artifacts: ['chaingraph/chaingraph.json', 'chaingraph/chaingraph.meta.json'],
     share: '8%',
+  },
+  {
+    // HUB-AUTOSWEEP-GEN-1 (2026-11-29): the swept member directory of every
+    // guides/*-hub.html — one .tool-card card per live node that
+    // scripts/_hub-categories.mjs resolveNodeHubs() (HUB-AUTOSWEEP-SSOT-1)
+    // maps to the page's slug, rendered by the ONE main-side writer
+    // scripts/gen-guides-hub-nodes.mjs between the
+    // <!--GEN:HUB-NODES:START-->..<!--GEN:HUB-NODES:END--> marker pair,
+    // inserted once immediately before the page's <footer> when a hub has no
+    // pair (a hub with zero resolved members and no markers stays
+    // byte-identical; the writer never bootstraps an empty region). Regions
+    // land main-side post-merge (SO #35): a PR is forbidden to hand-write
+    // swept cards, which is why check-main-only-paths.mjs REGION_WRITER_IDS
+    // carries 'guides-hub-nodes' and guides hub pages classify region (or
+    // sentinel, on the five hubTools.* pages the counts entry already
+    // declares — prose edits stay the PR's business, sentinel lines stay
+    // refused). Writes happen on a runtime path (one region per hub page),
+    // so `writes` is declared explicitly — the full in-scope page list (SO
+    // #47a). Idempotent: a second pass is byte-identical
+    // (gen-guides-hub-nodes.selftest.mjs proves insert/heal/RED). Ordered
+    // after 'chaingraph-assemble' (it renders from chaingraph.json + the
+    // hub-categories pair, loaded lazily) and BEFORE 'guides-index',
+    // 'counts', 'infra-registry', 'hub-for-hubs-page', 'llms-full' and
+    // 'sitemap-html': all of them re-derive hub page copy (hubCountPhrase /
+    // hubTools.* sentinels) from the cards this writer adds, so the cascade
+    // must see the swept pages in the SAME pass (the REGEN-FIXPOINT law;
+    // guides-index moves here with an after: edge so check-derived-fanout-
+    // coverage.mjs pins the order mechanically).
+    id: 'guides-hub-nodes',
+    regen: 'node scripts/gen-guides-hub-nodes.mjs',
+    gate: 'node scripts/gen-guides-hub-nodes.mjs --check',
+    writes: hubNodePages(),
+    artifacts: hubNodePages(),
+    after: 'chaingraph-assemble',
+    share: 'n/a (new 2026-11-29, HUB-AUTOSWEEP-GEN-1)',
+  },
+  {
+    id: 'guides-index',
+    regen: 'node scripts/gen-guides-index.mjs',
+    gate: 'node scripts/gen-guides-index.mjs --check',
+    artifacts: ['guides/index.html'],
+    // HUB-AUTOSWEEP-GEN-1: moved after 'guides-hub-nodes' (was COVERED[1]).
+    // gen-guides-index embeds each hub's hubCountPhrase, derived from the
+    // cards the hub pages carry — the swept cards change the measured node
+    // count, so the index must re-derive AFTER the sweep, or the regen pass
+    // is a non-fixpoint (its --check would red the committed index one pass
+    // behind). The after: edge is enforced, not merely intended
+    // (check-derived-fanout-coverage.mjs orderingViolations).
+    after: 'guides-hub-nodes',
+    share: '13%',
   },
   {
     // VERIFYBINDING-DIGEST-DEFAULT-1 (2026-11-12): the PUBLISHED KERNEL-DIGEST LIST --
@@ -2003,6 +2045,7 @@ export function missingPaths() {
  */
 export const DERIVED_ROOT_GATES = new Set([
   'node scripts/check-compute-proof-coverage.mjs',           // §18 deferred ratchet (reads the monolith)
+  'node scripts/check-recompute-equality.mjs',               // §18 recompute-equality (reads the monolith; DERIVED-READER-BURNDOWN-RECOMPUTE-EQUALITY-1)
   'node scripts/verify-counts.mjs --check',                  // count drift (reads counts sentinels + counts.mjs inputs)
   'node scripts/derived-artifacts.mjs --verify',             // derived freshness (self; re-scopes per gate below)
   'python scripts/check_index_sync.py --strict --no-color',  // index-sync (reads tools.html)
@@ -2100,6 +2143,13 @@ export const DERIVED_ROOT_GATES = new Set([
   // example-hash drift reds in the queue on the assembled tree, not post-regen; its
   // derived-reader-allowlist entry leaves the list.
   'node scripts/check-manifest-parity.mjs',                  // manifest parity (reads the monolith + manifests/)
+  // DERIVED-READER-BURNDOWN-WEBMCP-NAME-UNIQUENESS-1: name-uniqueness overlay-reads the monolith's
+  // live-node mcp_names through derivedResolve, so a collision (a duplicated registration on one
+  // origin, a page registering a foreign node's mcp_name, two nodes sharing one mcp_name) reds in
+  // the queue on the assembled tree, not post-regen; its derived-reader-allowlist entry leaves the
+  // list. Spelled exactly as preflight.mjs's GATES list runs it; the --self-test sibling is a
+  // hermetic fixture proof that never overlays, so it stays out of the set.
+  'node scripts/check-webmcp-name-uniqueness.mjs',           // WebMCP name uniqueness (reads the monolith's live-node mcp_names)
 ]);
 
 // S18-FRESHNESS-MERGEGROUP-DERIVED-ROOT-1 (2026-10-31): derivedRoot/derivedResolve moved VERBATIM
