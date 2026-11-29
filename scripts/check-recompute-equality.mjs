@@ -49,13 +49,17 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { isMainContext } from './derived-artifacts.mjs';
+import { isMainContext, derivedResolve } from './derived-artifacts.mjs';
 import { gitEnv } from './_git-env-lib.mjs';
 import { recomputeJournalOutput, SANDBOX_MECHANISM, KERNELS_DIR } from './recompute-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..');
-const CG_PATH = resolve(REPO, 'chaingraph', 'chaingraph.json');
+// MERGEGROUP-HARD-GATES-1 overlay read (DERIVED-READER-BURNDOWN-RECOMPUTE-EQUALITY-1): in merge_group the
+// queue assembles the monolith ephemerally into $DERIVED_ROOT, and this gate must judge THAT assembled
+// tree — reading the committed (pre-merge) monolith here is the class that let the chain-execute red
+// through. With DERIVED_ROOT unset the overlay resolves to the committed file, byte-identical to before.
+const CG_PATH = derivedResolve('chaingraph', 'chaingraph.json');
 const QUARANTINE_PATH = resolve(HERE, 'recompute-equality-quarantine.json');
 
 // §25 ocg-private-input@1 — static source scan, never an import (see the SCOPE note above).
