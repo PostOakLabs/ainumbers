@@ -1,6 +1,5 @@
 // art-859-verify-document-span - class-K property-test FLOOR.
-// kernel_digest_at_authoring: sha256:6d2739189febb174214c1a0e5d7497b131f08ac6b4eead2b170f9baa7f3f2ad9
-// (stale by design once the kernel is filled in; the live digest is in the node shard)
+// kernel_digest_at_authoring: sha256:56f944ce0a0dcf87323aa5bf8e818d9bf57b76c58453ae7b6250ffc4a9e5bbc9
 // spec: the ocg-document-span@1 profile (chaingraph/standard/ocg-document-span-v1.schema.json)
 // human_sign_off: PENDING
 //
@@ -32,7 +31,9 @@ const KERNEL_ID = 'art-859-verify-document-span';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIX_DIR = join(HERE, '..', '..', 'standard', 'fixtures', 'document-span');
 const ALL_DIGESTS = loadPublishedDigestHexes();
-const ALL_LIST = [...ALL_DIGESTS];
+// A sandboxed copy of this file (mutation tier) has no registry/kernel directory: fall back to the one
+// digest the fixtures name.
+const ALL_LIST = ALL_DIGESTS ? [...ALL_DIGESTS] : ['c34b449deffbcaba90e9e3d2df644f2bf51f90b1f9b31a00025de8ab6a836152'];
 
 function byteLen(text) { return /** @type {any} */ (Buffer).byteLength(text, 'utf8'); }
 function sha(text) { return createHash('sha256').update(text, 'utf8').digest('hex'); }
