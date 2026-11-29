@@ -521,6 +521,45 @@ const RUN_PATH_ADAPTERS = {
       setVal(sandbox, 'merkle_proof', pp.merkle_proof === undefined ? '' : JSON.stringify(pp.merkle_proof, null, 2));
     },
   },
+  // WEBMCP-GEN-DOM-SCAN-RECEIVER-1-RESUME-1: the two pages the corrected DOM
+  // scan admits. Adapters map fixture policy_parameters onto each page's own
+  // controls (art-278 serves its attestation rows through querySelectorAll,
+  // the way art-619 does).
+  'art-278-reputation-score-aggregator': {
+    run: 'run',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'subject_id', pp.subject_id ?? '');
+      setVal(sandbox, 'as_of', pp.as_of ?? '');
+      setVal(sandbox, 'decay_half_life_days', pp.decay_half_life_days === undefined ? '' : String(pp.decay_half_life_days));
+      const atts = pp.attestations ?? [];
+      const rows = atts.map((a, i) => {
+        setVal(sandbox, 'a_issuer_' + i, a.issuer_id ?? '');
+        setVal(sandbox, 'a_receipt_' + i, a.receipt_hash ?? '');
+        setVal(sandbox, 'a_issued_' + i, a.issued_at ?? '');
+        setVal(sandbox, 'a_competence_' + i, String(a.dims?.competence ?? ''));
+        setVal(sandbox, 'a_integrity_' + i, String(a.dims?.integrity ?? ''));
+        setVal(sandbox, 'a_timeliness_' + i, String(a.dims?.timeliness ?? ''));
+        setVal(sandbox, 'a_cooperation_' + i, String(a.dims?.cooperation ?? ''));
+        setVal(sandbox, 'a_weight_' + i, a.weight_hint === undefined ? '' : String(a.weight_hint));
+        return { id: 'attRow' + i };
+      });
+      const realQuerySelectorAll = sandbox.document.querySelectorAll.bind(sandbox.document);
+      sandbox.document.querySelectorAll = (sel) => (sel === '#attRows .att-row' ? rows : realQuerySelectorAll(sel));
+    },
+  },
+  'art-288-map-iso20022-to-evm-calldata': {
+    run: 'run',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const f = pp.iso_fields ?? {};
+      setVal(sandbox, 'iso_message_type', pp.iso_message_type ?? '');
+      setVal(sandbox, 'mapping_profile', pp.mapping_profile ?? '');
+      for (const k of ['instructedAmount', 'currency', 'debtorAccount', 'creditorAccount', 'endToEndId', 'uetr', 'purposeCode']) setVal(sandbox, k, f[k] ?? '');
+      setVal(sandbox, 'abi_function', pp.contract_abi_fragment?.function ?? '');
+      setVal(sandbox, 'abi_inputs', JSON.stringify(pp.contract_abi_fragment?.inputs ?? []));
+    },
+  },
   'art-284-did-webvh-log-verifier': {
     run: 'run',
     prefill(sandbox, fx) {

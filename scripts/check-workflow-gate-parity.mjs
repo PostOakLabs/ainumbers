@@ -212,6 +212,12 @@ const BLOCKING_WORKFLOWS = [
 // rotted: automerge-label.yml, fullsuite-schedule.yml, mutation-full-scheduled.yml,
 // ruleset-apply.yml and ruleset-drift-gate.yml were all absent from it.
 const NOT_A_GATE = new Map([
+  ["dafny-verify.yml",
+    "the published-Dafny-proof quarantine: re-runs `dafny verify` on chaingraph/fv/dafny/*/model.dfy " +
+    "with the pinned toolchain and recomputes the recorded digests. A red on an UNCHANGED proof is a " +
+    "non-blocking quarantine annotation surfaced for review, never a merge blocker - it is deliberately " +
+    "NOT in branch protection's required checks, runs no estate gate, and kernel-edit staleness is " +
+    "enforced by the badge gate (scripts/check-fv-pilot-badge.mjs), not by this workflow."],
   ["replay-result-matrix.yml",
     "workflow_dispatch only; replays the fixture corpus on three OSes and uploads the result files. " +
     "No pull_request, push or merge_group trigger, never a required check, attests nothing."],
