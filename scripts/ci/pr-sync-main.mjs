@@ -429,8 +429,9 @@ export function decide(input) {
     // this state; #3372 stalled 2h45m the same way). For that one class act
     // as the update-branch: the existing clean-sync action (merge-clean) —
     // a bot-sync merge of main, a new head, one CI cycle. The synchronize
-    // event clears the automerge label and lineage-arm re-arms at the next
-    // green head through its normal path; nothing here arms or labels. One
+    // event removes nothing from the automerge label (automerge-label.yml
+    // only removes mq-ejected, l.478), so lineage-arm re-evaluates the new
+    // head on its normal path once CI is green; nothing here arms or labels. One
     // CI cycle per main move per green lineage PR is the accepted cost;
     // every non-lineage green PR keeps today's skip. Unreadable merge-ref
     // facts keep today's skip too (fail to the cheaper path, never a blind
