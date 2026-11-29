@@ -521,6 +521,45 @@ const RUN_PATH_ADAPTERS = {
       setVal(sandbox, 'merkle_proof', pp.merkle_proof === undefined ? '' : JSON.stringify(pp.merkle_proof, null, 2));
     },
   },
+  // WEBMCP-GEN-DOM-SCAN-RECEIVER-1-RESUME-1: the two pages the corrected DOM
+  // scan admits. Adapters map fixture policy_parameters onto each page's own
+  // controls (art-278 serves its attestation rows through querySelectorAll,
+  // the way art-619 does).
+  'art-278-reputation-score-aggregator': {
+    run: 'run',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'subject_id', pp.subject_id ?? '');
+      setVal(sandbox, 'as_of', pp.as_of ?? '');
+      setVal(sandbox, 'decay_half_life_days', pp.decay_half_life_days === undefined ? '' : String(pp.decay_half_life_days));
+      const atts = pp.attestations ?? [];
+      const rows = atts.map((a, i) => {
+        setVal(sandbox, 'a_issuer_' + i, a.issuer_id ?? '');
+        setVal(sandbox, 'a_receipt_' + i, a.receipt_hash ?? '');
+        setVal(sandbox, 'a_issued_' + i, a.issued_at ?? '');
+        setVal(sandbox, 'a_competence_' + i, String(a.dims?.competence ?? ''));
+        setVal(sandbox, 'a_integrity_' + i, String(a.dims?.integrity ?? ''));
+        setVal(sandbox, 'a_timeliness_' + i, String(a.dims?.timeliness ?? ''));
+        setVal(sandbox, 'a_cooperation_' + i, String(a.dims?.cooperation ?? ''));
+        setVal(sandbox, 'a_weight_' + i, a.weight_hint === undefined ? '' : String(a.weight_hint));
+        return { id: 'attRow' + i };
+      });
+      const realQuerySelectorAll = sandbox.document.querySelectorAll.bind(sandbox.document);
+      sandbox.document.querySelectorAll = (sel) => (sel === '#attRows .att-row' ? rows : realQuerySelectorAll(sel));
+    },
+  },
+  'art-288-map-iso20022-to-evm-calldata': {
+    run: 'run',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const f = pp.iso_fields ?? {};
+      setVal(sandbox, 'iso_message_type', pp.iso_message_type ?? '');
+      setVal(sandbox, 'mapping_profile', pp.mapping_profile ?? '');
+      for (const k of ['instructedAmount', 'currency', 'debtorAccount', 'creditorAccount', 'endToEndId', 'uetr', 'purposeCode']) setVal(sandbox, k, f[k] ?? '');
+      setVal(sandbox, 'abi_function', pp.contract_abi_fragment?.function ?? '');
+      setVal(sandbox, 'abi_inputs', JSON.stringify(pp.contract_abi_fragment?.inputs ?? []));
+    },
+  },
   'art-284-did-webvh-log-verifier': {
     run: 'run',
     prefill(sandbox, fx) {
@@ -1024,6 +1063,41 @@ const RUN_PATH_ADAPTERS = {
       setVal(sandbox, 'scen_t2', num(pp.published_scenario?.t2_adjustment_usd));
       setVal(sandbox, 'ref_total_capital', num(pp.cross_check?.reported_total_capital_usd));
       setVal(sandbox, 'tolerance', num(pp.cross_check?.tolerance_usd));
+    },
+  },
+  'art-444-collateral-haircut-engine': {
+    // Table rows (up to 4), exposure and collateral items (up to 3) map onto
+    // scalar controls; the page has no exposure-maturity control, so that
+    // field stays out of the run-path pp (baselined).
+    run: 'runCombined',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const num = (v) => (v === undefined || v === null ? '' : String(v));
+      setVal(sandbox, 'tblVer', pp.haircut_table_version ?? '');
+      setVal(sandbox, 'nr', num(pp.holding_period_days));
+      setVal(sandbox, 'fxh', num(pp.fx_haircut_pct));
+      setVal(sandbox, 'expAmt', num(pp.exposure?.amount));
+      setVal(sandbox, 'expCcy', pp.exposure?.currency ?? '');
+      setVal(sandbox, 'expClass', pp.exposure?.asset_class ?? '');
+      for (let i = 0; i < 4; i++) {
+        const r = (pp.haircut_table ?? [])[i];
+        setVal(sandbox, `t${i}cls`, r?.asset_class ?? '');
+        setVal(sandbox, `t${i}bkt`, r?.maturity_bucket ?? '');
+        setVal(sandbox, `t${i}h`, num(r?.haircut_pct));
+      }
+      for (let i = 0; i < 3; i++) {
+        const it = (pp.collateral_items ?? [])[i];
+        setVal(sandbox, `c${i}cls`, it?.asset_class ?? '');
+        setVal(sandbox, `c${i}bkt`, it?.maturity_bucket ?? '');
+        setVal(sandbox, `c${i}mv`, num(it?.market_value));
+        setVal(sandbox, `c${i}ccy`, it?.currency ?? '');
+        setVal(sandbox, `c${i}ov`, num(it?.haircut_override_pct));
+        setVal(sandbox, `c${i}rc`, it?.override_reason_code ?? '');
+      }
+      // The renderer writes the item table body through querySelector
+      // ('#itemTbl tbody'); the harness document returns null for it.
+      const realQuery = sandbox.document.querySelector.bind(sandbox.document);
+      sandbox.document.querySelector = (sel) => (sel === '#itemTbl tbody' ? { innerHTML: '' } : realQuery(sel));
     },
   },
   'art-446-counterparty-internal-limit-check': {
@@ -1851,6 +1925,38 @@ const RUN_PATH_ADAPTERS = {
       setVal(sandbox, 'receiveCountry', pp.corridor_pair?.receive_country ?? '');
       setVal(sandbox, 'observedBps', pp.observed_cost_bps === undefined || pp.observed_cost_bps === null ? '' : String(pp.observed_cost_bps));
       setVal(sandbox, 'basketBasis', pp.send_amount_basis ?? '');
+    },
+  },
+  // WEBMCP-WIRE-ART620-809-1: the SOLVENCY chain's verify-only MST inclusion
+  // checker, newly direct-eligible (render cure: renderResults is now the page's
+  // zero-arg painter reading _lastArtifact; the two export helpers carry their
+  // download inline so the render probe elects exactly one painter). Fixture 0
+  // round-trips through the page's own controls: root/leaf/max-balance scalars
+  // plus the proof path rows the page reads OUT of the DOM (#pathBody tr with
+  // .side/.shash/.ssum - the art-619 class). The page's note constants use
+  // hyphens where the kernel/fixture goldens use em-dashes, so the re-hashed
+  // preimage cannot equal the golden on either leg; those mismatches are
+  // baselined with a measured reason (down-only ratchet).
+  'art-620-summa-mst-inclusion-checker': {
+    run: 'run',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'rootHash', pp.root?.hash ?? '');
+      setVal(sandbox, 'rootSum', pp.root?.sum === undefined || pp.root?.sum === null ? '' : String(pp.root.sum));
+      setVal(sandbox, 'leafId', pp.proof?.leaf?.id ?? '');
+      setVal(sandbox, 'leafBalance', pp.proof?.leaf?.balance === undefined || pp.proof?.leaf?.balance === null ? '' : String(pp.proof.leaf.balance));
+      setVal(sandbox, 'maxBalance', pp.max_balance === undefined || pp.max_balance === null ? '' : String(pp.max_balance));
+      const rows = (pp.proof?.path ?? []).map((s) => ({
+        querySelector(sel) {
+          const v = sel === '.side' ? s.side : sel === '.shash' ? s.sibling_hash : s.sibling_sum;
+          return { value: v === undefined || v === null ? '' : String(v) };
+        },
+      }));
+      const realQuerySelectorAll = sandbox.document.querySelectorAll.bind(sandbox.document);
+      sandbox.document.querySelectorAll = (sel) => {
+        if (sel === '#pathBody tr') return rows;
+        return realQuerySelectorAll(sel);
+      };
     },
   },
 };

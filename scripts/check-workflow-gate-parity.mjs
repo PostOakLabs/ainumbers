@@ -212,6 +212,12 @@ const BLOCKING_WORKFLOWS = [
 // rotted: automerge-label.yml, fullsuite-schedule.yml, mutation-full-scheduled.yml,
 // ruleset-apply.yml and ruleset-drift-gate.yml were all absent from it.
 const NOT_A_GATE = new Map([
+  ["dafny-verify.yml",
+    "the published-Dafny-proof quarantine: re-runs `dafny verify` on chaingraph/fv/dafny/*/model.dfy " +
+    "with the pinned toolchain and recomputes the recorded digests. A red on an UNCHANGED proof is a " +
+    "non-blocking quarantine annotation surfaced for review, never a merge blocker - it is deliberately " +
+    "NOT in branch protection's required checks, runs no estate gate, and kernel-edit staleness is " +
+    "enforced by the badge gate (scripts/check-fv-pilot-badge.mjs), not by this workflow."],
   ["replay-result-matrix.yml",
     "workflow_dispatch only; replays the fixture corpus on three OSes and uploads the result files. " +
     "No pull_request, push or merge_group trigger, never a required check, attests nothing."],
@@ -602,6 +608,24 @@ const PREFLIGHT_ONLY = new Map([
     "(advisory on a PR, blocking on main via the generic downgrade; main-side freshness is owned " +
     "by derived-artifacts-regen.yml). The write half is the regen command, never a PR step. Reads " +
     "only tracked repo files, no CI-only input. Self-test: --selftest."],
+  // ── HUB-AUTOSWEEP-GEN-1 (2026-11-29) ────────────────────────────────────────
+  ["gen-guides-hub-nodes.mjs",
+    "Guides-hub swept-member region freshness (HUB-AUTOSWEEP-GEN-1): re-renders each " +
+    "guides/*-hub.html's <!--GEN:HUB-NODES--> block (one .tool-card per live node the " +
+    "_hub-categories.mjs resolver maps to the hub's slug) from the committed tree in memory and " +
+    "compares; --check exits 1 on drift or a dead emitted href. Hard in preflight; its CI route is " +
+    "scripts-verify.yml's full preflight (the workflow runs `node scripts/preflight.mjs`), so a " +
+    "named workflow step would only duplicate the same suite. It is also the COVERED gate of " +
+    "derived-artifacts.mjs id 'guides-hub-nodes' (advisory on a PR, blocking on main via the " +
+    "generic downgrade; main-side freshness is owned by derived-artifacts-regen.yml). The write " +
+    "half is the regen command, never a PR step. Reads only tracked repo files, no CI-only input. " +
+    "Self-test: scripts/gen-guides-hub-nodes.selftest.mjs."],
+  ["gen-guides-hub-nodes.selftest.mjs",
+    "Paired self-test / mutation control, not an estate gate: it exercises the hub-node-sweep " +
+    "writer's own logic against a scratch fixture repo plus one real-tree GREEN control and can " +
+    "only be reddened by a change to that writer, which is precisely the PR shape scripts-verify" +
+    ".yml's path filter catches. Pairing itself is asserted by check-gate-selftest-pairing.mjs. " +
+    "Preflight-only is a deliberate CI-minutes trade, not an oversight."],
   // ── ZK-PAGES-SVG-PILOT-1 (2026-09-27) ───────────────────────────────────────
   ["sync-scene-kit.mjs",
     "SCENE-KIT inline-copy sync + WCAG 2.2.2 motion-timing scan (ZK-PAGES-SVG-PILOT-1). Hard in " +

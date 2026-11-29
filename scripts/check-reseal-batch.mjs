@@ -35,6 +35,9 @@
 //      refusing them would red every legitimate first proof.
 //      A standalone fixture, if present at head, equals head.compute_proof under JCS; one present at base must
 //      still exist at head.
+//   F6 the base-tree fixture-sync rule below (S6/C6): a standalone fixture present at base is, on a
+//      never-proved shard, out of sync with the (absent) base receipt by construction; the first proof must not
+//      carry its rewrite (RISC0-310-R5-FIXTURE-SYNC-LEG-1).
 //
 // CLASS. base.journal.kernel_digest === sourceDigest(kernel text) (the kernel has not moved since proving)
 // => SAME-BYTES, else CATCH-UP. Not by journal equality: that would let a same-bytes receipt with one changed
@@ -48,6 +51,11 @@
 //   S5 nothing else in the shard differs except compute_proof.{imageId,seal} (+ journal for catch-up) and the
 //      risc0 compute_images entry; a standalone fixture chaingraph/kernels/fixtures/compute-proof/<id>.receipt.json
 //      that exists at base must exist at head and equal head.compute_proof under JCS.
+//   S6 the base tree itself must not already carry a fixture-sync (RISC0-310-R5-FIXTURE-SYNC-LEG-1, the hidden
+//      #3398 class): a standalone fixture present at BASE whose JCS differs from the BASE shard's compute_proof
+//      means this batch rewrites the fixture's published id (journal kernel_digest / imageId) unannounced —
+//      batch 05 rode exactly such a change as [same-bytes]. The fixture change belongs in its own PR
+//      (#3395/#3398 pattern), never in the batch. A node whose base fixture is absent is unaffected.
 //   C1 head.journal.kernel_digest === sourceDigest(kernel text).
 //   C2 C1's value equals head's sha256-source compute_images record (art-02, art-08, art-99, qfa-02 carry a stale
 //      record today and fail here by design: they go through the ordinary kernel lane, never a batch).
@@ -57,6 +65,7 @@
 //      scripts/recompute-equality-quarantine.json. §25 private-input kernels: recompute is unavailable by
 //      construction, so the verdict is SEAL + IMAGE ID ONLY and the verdict line says so.
 //   C5 S3, S4 and S5.
+//   C6 S6 on a catch-up node (the base-tree fixture-sync rule above).
 //
 // BATCH PURITY. When any node is in scope, the diff must not touch the recompute quarantine, the §18 baselines (scripts/compute-proof-baseline.json, scripts/s18-digest-freshness-baseline.json)
 // or a LEGACY_CEILING pin. Those move only in a SEPARATE later PR after the batch's rollback window (a same-bytes
@@ -73,8 +82,10 @@
 //   node scripts/check-reseal-batch.mjs                 gate (exit 1 on any failed rule)
 //   node scripts/check-reseal-batch.mjs --base <ref>    explicit base
 //   node scripts/check-reseal-batch.mjs --json          machine-readable report
+//   import { censusReceipts } from this module          read-only whole-tree receipt census
+//                                                       ({ id, imageId, class } per shard; no CLI)
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -121,6 +132,15 @@ export function firstProofScope({ base, head, kernelChanged }) {
   if (!base || typeof base !== 'object') return false; // brand-new node: kernel lane
   if (cpOf(base) || !cpOf(head)) return false;
   return !kernelChanged;
+}
+
+/**
+ * The CLASS rule (header above: base journal names today's kernel digest => SAME-BYTES, else CATCH-UP) in ONE
+ * place, shared by evaluateNode and censusReceipts. No kernel source (digest null) is never same-bytes. Pure.
+ */
+export function classifyReceipt(journalKernelDigest, kernelDigest) {
+  const sameBytes = kernelDigest != null && journalKernelDigest === kernelDigest;
+  return { sameBytes, klass: sameBytes ? 'same-bytes' : 'catch-up' };
 }
 
 // Fields a first proof may move besides compute_proof/compute_images (F5), and how.
@@ -178,6 +198,10 @@ export async function evaluateFirstProof(input, deps) {
   if (jcs(nonR0(base)) !== jcs(nonR0(head))) fail('F5', 'non-risc0 compute_images entries changed (a first proof only adds the risc0 entry)');
   if (fixtureBase != null && fixtureHead == null) fail('F5', `standalone fixture ${RECEIPT_FIXTURE_DIR}/${id}.receipt.json was deleted`);
   if (fixtureHead != null && jcs(fixtureHead) !== jcs(h)) fail('F5', `standalone fixture ${RECEIPT_FIXTURE_DIR}/${id}.receipt.json does not equal head.compute_proof under JCS (proof-links would publish the fixture's id)`);
+  // F6 base-tree fixture-sync (RISC0-310-R5-FIXTURE-SYNC-LEG-1): a fixture present at base on a never-proved
+  // shard is out of sync with the (absent) base receipt by construction — the first proof must not carry its
+  // rewrite either.
+  if (fixtureBase != null) fail('F6', `base standalone fixture ${RECEIPT_FIXTURE_DIR}/${id}.receipt.json (journal kernel_digest ${String(fixtureBase?.journal?.kernel_digest).slice(0, 15)}…) already differs from the base shard compute_proof (the base shard carries no compute_proof); fixture-sync: land it in its own PR (#3395/#3398 pattern)`);
 
   // F4 recompute
   let recomputeNote = '';
@@ -209,8 +233,7 @@ export async function evaluateNode(input, deps) {
   // CLASS by the kernel, not by the journal: the base receipt names today's kernel digest => the kernel has not
   // moved since proving => same-bytes, and the journal MUST be byte-identical (S2). Otherwise catch-up. (Classing
   // by journal equality would turn a same-bytes receipt with one changed journal byte into a "catch-up".)
-  const sameBytes = digest != null && b?.journal?.kernel_digest === digest;
-  const klass = sameBytes ? 'same-bytes' : 'catch-up';
+  const { sameBytes, klass } = classifyReceipt(b?.journal?.kernel_digest, digest);
   if (digest == null) fail('S1/C1', `no kernel source at ${KERNELS_DIR}/${id}.kernel.mjs`);
 
   // S3 (both classes; C5 for catch-up)
@@ -245,6 +268,12 @@ export async function evaluateNode(input, deps) {
   if (jcs(nonR0(base)) !== jcs(nonR0(head))) fail(s5, 'non-risc0 compute_images entries changed');
   if (fixtureBase != null && fixtureHead == null) fail(s5, `standalone fixture ${RECEIPT_FIXTURE_DIR}/${id}.receipt.json was deleted`);
   if (fixtureHead != null && jcs(fixtureHead) !== jcs(h)) fail(s5, `standalone fixture ${RECEIPT_FIXTURE_DIR}/${id}.receipt.json does not equal head.compute_proof under JCS (proof-links would publish the fixture's id)`);
+  // S6/C6 base-tree fixture-sync (RISC0-310-R5-FIXTURE-SYNC-LEG-1, the hidden #3398 class): the base tree must
+  // not already carry the divergence. A fixture present at BASE that differs from the BASE shard's compute_proof
+  // means this batch rewrites the fixture's published id unannounced (batch 05 rode exactly such a change as
+  // [same-bytes]); the fixture change belongs in its own PR, never in the batch. Base fixture absent => unaffected.
+  const s6 = sameBytes ? 'S6' : 'C6';
+  if (fixtureBase != null && jcs(fixtureBase) !== jcs(b)) fail(s6, `base standalone fixture ${RECEIPT_FIXTURE_DIR}/${id}.receipt.json (journal kernel_digest ${String(fixtureBase?.journal?.kernel_digest).slice(0, 15)}…) already differs from the base shard compute_proof (journal kernel_digest ${String(b?.journal?.kernel_digest).slice(0, 15)}…); fixture-sync: land it in its own PR (#3395/#3398 pattern)`);
 
   let recomputeNote = '';
   if (sameBytes) {
@@ -365,6 +394,37 @@ export async function runGate({ root = REPO, base } = {}) {
   return { base: baseSha, examined, skipped, purity, fixtureOnly, ok };
 }
 
+/**
+ * Read-only whole-tree receipt census (RISC0-310-R5-CENSUS-EXPORT-1): one entry per shard under NODES_DIR,
+ * sorted by id — { id, imageId, class } where class is the gate's own CLASS rule (classifyReceipt over
+ * sourceDigest of the kernel file). A shard with no compute_proof, an unparseable shard, or a missing kernel
+ * file gets class 'none' plus a reason (fail closed: unclassable is reported, never guessed). Reads the tree;
+ * never writes, never gates.
+ */
+export async function censusReceipts({ root = REPO } = {}) {
+  const nodesDir = resolve(root, NODES_DIR);
+  const files = readdirSync(nodesDir).filter((n) => n.endsWith('.json')).sort();
+  const out = [];
+  for (const f of files) {
+    const id = f.slice(0, -'.json'.length);
+    const shard = parseOrNull(readOrNull(resolve(nodesDir, f)));
+    const cp = cpOf(shard);
+    if (!cp) {
+      out.push({ id, imageId: null, class: 'none', reason: shard == null ? `${NODES_DIR}/${f} is not valid JSON` : 'no compute_proof (no risc0 receipt)' });
+      continue;
+    }
+    const imageId = typeof cp.imageId === 'string' ? cp.imageId : null;
+    const kernelSrc = readOrNull(resolve(root, KERNELS_DIR, `${id}.kernel.mjs`));
+    if (kernelSrc == null) {
+      out.push({ id, imageId, class: 'none', reason: `no kernel source at ${KERNELS_DIR}/${id}.kernel.mjs` });
+      continue;
+    }
+    const { klass } = classifyReceipt(cp.journal?.kernel_digest, await sourceDigest(kernelSrc));
+    out.push({ id, imageId, class: klass });
+  }
+  return out;
+}
+
 const IS_MAIN = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (IS_MAIN) {
   const argv = process.argv.slice(2);
@@ -388,7 +448,7 @@ if (IS_MAIN) {
   }
   for (const f of [...res.purity, ...res.fixtureOnly]) console.error(`  ✗ ${f.rule}: ${f.msg}`);
   if (!res.ok) {
-    console.error('\n§18 re-seal batch gate FAILED. A re-sealed receipt must pass S1-S5 (same-bytes) or C1-C5 (catch-up), and a first-proof receipt F1-F5, on the head shard before it can land; see the header of scripts/check-reseal-batch.mjs.');
+    console.error('\n§18 re-seal batch gate FAILED. A re-sealed receipt must pass S1-S6 (same-bytes) or C1-C6 (catch-up), and a first-proof receipt F1-F6, on the head shard before it can land; see the header of scripts/check-reseal-batch.mjs.');
     process.exit(1);
   }
   console.log(res.examined.length ? '✓ every re-sealed receipt passes its acceptance rules.' : '✓ no re-sealed shard receipt in this diff (nothing to examine).');
