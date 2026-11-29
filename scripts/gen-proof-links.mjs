@@ -95,10 +95,10 @@ export function proofLinkPages() {
 
 /** PROOFLINKS-TOOLS-1: repo-relative paths of the tool pages this writer owns.
  *  The set is tools/*.html MINUS pages without a <footer>: withBlock refuses to
- *  place a block in <head>, so a footer-less page (today only the embedded
- *  kernel-vm widget) is not writable by construction and stays out of the owned
- *  set; footerlessToolPages() reports the complement. Memoized: it reads every
- *  page once, and derived-artifacts.mjs consumes the list at import time, so it
+ *  place a block in <head>, so a footer-less page (measured 2026-11-29: only the
+ *  embedded kernel-vm widget) is not writable by construction and stays out of
+ *  the owned set; footerlessToolPages() reports the complement. Memoized: it
+ *  reads every page a single time, and derived-artifacts.mjs consumes the list at import time, so it
  *  must stay free of any chaingraph.json read (see proofLinkPages above). */
 let toolPagesCache = null;
 export function toolLinkPages() {
