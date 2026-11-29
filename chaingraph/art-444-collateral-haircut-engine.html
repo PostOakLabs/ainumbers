@@ -397,37 +397,24 @@ function lookupHaircut(table, assetClass, maturityBucket) {
   return null;
 }
 
-function runCombined() {
-  var table = [0,1,2,3].map(function(i) {
-    var bkt = tv('t'+i+'bkt', '') || null;
-    return { asset_class: tv('t'+i+'cls', ''), maturity_bucket: bkt, haircut_pct: gv('t'+i+'h', 0) };
-  }).filter(function(r){ return r.asset_class; });
+/* Pure compute entry: reads only pp, touches no DOM and writes no globals.
+   The run wrapper below builds pp from the form; WebMCP direct execution calls this. */
+function computeHaircutExposure(pp) {
+  var table = pp.haircut_table || [];
+  var nr = pp.holding_period_days;
+  var scale = Math.sqrt((nr > 0 ? nr : 10) / 10);
+  var fxHaircutPct = safe(pp.fx_haircut_pct, 8);
+  var minFloorPct = safe(pp.min_haircut_floor_pct, 0);
 
-  var nr = gv('nr', 10) || 10;
-  var scale = Math.sqrt(nr / 10);
-  var fxHaircutPct = gv('fxh', 8);
-  var minFloorPct = 0;
-
-  var expAmount = gv('expAmt', 0);
-  var expCcy = tv('expCcy', 'USD');
-  var expClass = tv('expClass', 'cash');
+  var expAmount = safe(pp.exposure && pp.exposure.amount, 0);
+  var expCcy = (pp.exposure && pp.exposure.currency) || 'USD';
+  var expClass = (pp.exposure && pp.exposure.asset_class) || 'cash';
+  var items = pp.collateral_items || [];
   var expIsCash = expClass === 'cash';
   var heTable = expIsCash ? 0 : lookupHaircut(table, expClass, null);
   var expUnclassified = false;
   if (heTable === null) { heTable = expIsCash ? 0 : 100; expUnclassified = !expIsCash; }
   var heScaled = clampPct(heTable * scale);
-
-  var items = [0,1,2].map(function(i) {
-    return {
-      item_id: 'c'+i,
-      asset_class: tv('c'+i+'cls', ''),
-      maturity_bucket: tv('c'+i+'bkt', '') || null,
-      market_value: gv('c'+i+'mv', 0),
-      currency: tv('c'+i+'ccy', expCcy),
-      haircut_override_pct: (function(){ var v = document.getElementById('c'+i+'ov').value; return v === '' ? null : Number(v); })(),
-      override_reason_code: tv('c'+i+'rc', '') || null
-    };
-  }).filter(function(it){ return it.asset_class; });
 
   var overrideCount = 0, overrideMissingReason = 0, unclassifiedCount = 0;
   var classified = items.map(function(item) {
@@ -461,12 +448,6 @@ function runCombined() {
   var exposureAdjusted = r2(expAmount * (1 + heScaled / 100));
   var netExposure = r2(Math.max(0, exposureAdjusted - collateralAdjustedTotal));
 
-  var pp = {
-    haircut_table_version: tv('tblVer', null), holding_period_days: nr, fx_haircut_pct: fxHaircutPct,
-    min_haircut_floor_pct: minFloorPct, haircut_table: table,
-    exposure: { amount: expAmount, currency: expCcy, asset_class: expClass },
-    collateral_items: items
-  };
   var op = {
     haircut_table_version: pp.haircut_table_version, holding_period_days: nr, time_scale_factor: r2(scale),
     exposure_amount: r2(expAmount), exposure_currency: expCcy, exposure_asset_class: expClass,
@@ -483,7 +464,46 @@ function runCombined() {
   if (unclassifiedCount > 0 || expUnclassified) flags.push('CRE22_UNCLASSIFIED_ASSET_CLASS');
   if (netExposure > 0) flags.push('CRE22_NET_EXPOSURE_UNCOLLATERALIZED');
 
-  _lastResult = { pp: pp, output_payload: op, compliance_flags: flags };
+  return { pp: pp, output_payload: op, compliance_flags: flags };
+}
+
+function runCombined() {
+  var table = [0,1,2,3].map(function(i) {
+    var bkt = tv('t'+i+'bkt', '') || null;
+    return { asset_class: tv('t'+i+'cls', ''), maturity_bucket: bkt, haircut_pct: gv('t'+i+'h', 0) };
+  }).filter(function(r){ return r.asset_class; });
+
+  var nr = gv('nr', 10) || 10;
+  var fxHaircutPct = gv('fxh', 8);
+  var minFloorPct = 0;
+
+  var expAmount = gv('expAmt', 0);
+  var expCcy = tv('expCcy', 'USD');
+  var expClass = tv('expClass', 'cash');
+
+  var items = [0,1,2].map(function(i) {
+    return {
+      item_id: 'c'+i,
+      asset_class: tv('c'+i+'cls', ''),
+      maturity_bucket: tv('c'+i+'bkt', '') || null,
+      market_value: gv('c'+i+'mv', 0),
+      currency: tv('c'+i+'ccy', expCcy),
+      haircut_override_pct: (function(){ var v = document.getElementById('c'+i+'ov').value; return v === '' ? null : Number(v); })(),
+      override_reason_code: tv('c'+i+'rc', '') || null
+    };
+  }).filter(function(it){ return it.asset_class; });
+
+  var pp = {
+    haircut_table_version: tv('tblVer', null), holding_period_days: nr, fx_haircut_pct: fxHaircutPct,
+    min_haircut_floor_pct: minFloorPct, haircut_table: table,
+    exposure: { amount: expAmount, currency: expCcy, asset_class: expClass },
+    collateral_items: items
+  };
+  var res = computeHaircutExposure(pp);
+  var op = res.output_payload, flags = res.compliance_flags;
+  var overrideMissingReason = op.override_missing_reason_count, netExposure = op.net_exposure;
+  var classified = op.collateral_items;
+  _lastResult = res;
 
   var ok = overrideMissingReason === 0 && netExposure === 0;
   var vColor = ok ? 'var(--green)' : (overrideMissingReason > 0 ? 'var(--red)' : 'var(--warn)');
