@@ -1888,6 +1888,38 @@ const RUN_PATH_ADAPTERS = {
       setVal(sandbox, 'basketBasis', pp.send_amount_basis ?? '');
     },
   },
+  // WEBMCP-WIRE-ART620-809-1: the SOLVENCY chain's verify-only MST inclusion
+  // checker, newly direct-eligible (render cure: renderResults is now the page's
+  // zero-arg painter reading _lastArtifact; the two export helpers carry their
+  // download inline so the render probe elects exactly one painter). Fixture 0
+  // round-trips through the page's own controls: root/leaf/max-balance scalars
+  // plus the proof path rows the page reads OUT of the DOM (#pathBody tr with
+  // .side/.shash/.ssum - the art-619 class). The page's note constants use
+  // hyphens where the kernel/fixture goldens use em-dashes, so the re-hashed
+  // preimage cannot equal the golden on either leg; those mismatches are
+  // baselined with a measured reason (down-only ratchet).
+  'art-620-summa-mst-inclusion-checker': {
+    run: 'run',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'rootHash', pp.root?.hash ?? '');
+      setVal(sandbox, 'rootSum', pp.root?.sum === undefined || pp.root?.sum === null ? '' : String(pp.root.sum));
+      setVal(sandbox, 'leafId', pp.proof?.leaf?.id ?? '');
+      setVal(sandbox, 'leafBalance', pp.proof?.leaf?.balance === undefined || pp.proof?.leaf?.balance === null ? '' : String(pp.proof.leaf.balance));
+      setVal(sandbox, 'maxBalance', pp.max_balance === undefined || pp.max_balance === null ? '' : String(pp.max_balance));
+      const rows = (pp.proof?.path ?? []).map((s) => ({
+        querySelector(sel) {
+          const v = sel === '.side' ? s.side : sel === '.shash' ? s.sibling_hash : s.sibling_sum;
+          return { value: v === undefined || v === null ? '' : String(v) };
+        },
+      }));
+      const realQuerySelectorAll = sandbox.document.querySelectorAll.bind(sandbox.document);
+      sandbox.document.querySelectorAll = (sel) => {
+        if (sel === '#pathBody tr') return rows;
+        return realQuerySelectorAll(sel);
+      };
+    },
+  },
 };
 
 function setVal(sandbox, id, v) {
