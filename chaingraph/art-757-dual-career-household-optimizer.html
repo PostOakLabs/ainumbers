@@ -90,6 +90,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 .social-row a:hover{color:var(--teal)}
 .social-row svg{width:18px;height:18px;fill:currentColor}
 .related-topics{max-width:900px;margin:0 auto}
+#hashOut,details.proof-links,details.proof-links li,details.proof-links code{overflow-wrap:anywhere;word-break:break-all}
 
 </style>
 </head>
@@ -593,26 +594,28 @@ function runCompute(pp) { return pageCompute(pp); }
 
 const $=function(id){return document.getElementById(id);};
 function numById(id,d){const v=parseFloat($(id).value);return Number.isFinite(v)?v:d;}
+// Required inputs: an empty or non-numeric field leaves the key out of pp so the
+// kernel's isMissing() check refuses (REQUIRED_INPUT_MISSING). Optional inputs keep defaults.
+function reqById(id){const v=parseFloat($(id).value);return Number.isFinite(v)?v:undefined;}
 function readPP(){
-  return {
-    partnerASalary: numById('salA',110000),
-    partnerBSalary: numById('salB',75000),
+  const pp={
     combinedTaxRate: numById('tax',28),
     annualChildcareCost: numById('cc',25000),
     numChildren: numById('kids',1),
-    sabbaticalSalary: numById('sabSal',95000),
     sabbaticalReduction: numById('sabRed',100),
     sabbaticalMonths: numById('sabMon',12),
     match401k: numById('match',4),
     incomeGrowthRate: numById('growth',3),
-    geoACurrentSalary: numById('gac',110000),
-    geoANewSalary: numById('gan',120000),
     geoBCurrentSalary: numById('gbc',75000),
     geoBNewSalary: numById('gbn',65000),
     geoOriginCity: parseFloat(($('goc').value||'100').replace('b','')),
     geoDestCity: parseFloat(($('gdc').value||'75').replace('b','')),
     asOf: $('asOf').value || null,
   };
+  [['partnerASalary','salA'],['partnerBSalary','salB'],['sabbaticalSalary','sabSal'],['geoACurrentSalary','gac'],['geoANewSalary','gan']].forEach(function(p){
+    const v=reqById(p[1]); if(v!==undefined) pp[p[0]]=v;
+  });
+  return pp;
 }
 function loadSample(){
   const set=(id,v)=>{$(id).value=String(v);};
@@ -639,7 +642,7 @@ async function run(){
   $('heroGain').textContent=(t1.netHouseholdGainFromBothWorking>=0?'+':'')+t1.netHouseholdGainFromBothWorking.toLocaleString();
   $('tab1Body').innerHTML=
     '<tr><td>Total annual childcare</td><td>'+t1.totalChildcare.toLocaleString()+'</td></tr>'+
-    '<tr><td>Break-even gross salary</td><td>'+fmt(t1.childcareBreakevenSalary)+'</td></tr>'+
+    '<tr><td>Break-even gross salary</td><td>'+(t1.childcareBreakevenSalary===null?fmt(null):t1.childcareBreakevenSalary.toLocaleString())+'</td></tr>'+
     '<tr><td>Partner B net contribution</td><td>'+t1.netContribution.toLocaleString()+'</td></tr>'+
     '<tr><td>Household net, both working</td><td>'+t1.householdNetBothWorking.toLocaleString()+'</td></tr>'+
     '<tr><td>Household net, one stops</td><td>'+t1.householdNetOneStops.toLocaleString()+'</td></tr>'+
