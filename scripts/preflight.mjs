@@ -248,9 +248,10 @@ function derivedRegenLiveChangedRef(changedRefArg, e) {
   const base = (e.GITHUB_BASE_REF || '').trim() || 'main';
   return /^[A-Za-z0-9._/-]+$/.test(base) && !base.startsWith('-') ? `origin/${base}` : null;
 }
-function derivedRegenLiveCommand(ref, e) {
-  return 'node scripts/check-derived-regen-live.mjs --check'
-    + ((ref && e.DERIVED_REGEN_LIVE_FULL !== '1') ? ' --changed ' + ref : '');
+// The ` --changed <ref>` suffix appended to the gate's literal command in the GATES list (the
+// literal stays at the call site: check-workflow-gate-parity.mjs reads gate commands lexically).
+function derivedRegenLiveChangedSuffix(ref, e) {
+  return (ref && e.DERIVED_REGEN_LIVE_FULL !== '1') ? ' --changed ' + ref : '';
 }
 const regenLiveChangedRef = derivedRegenLiveChangedRef(changedRef, process.env);
 const BUDGET_MS = 60_000;
@@ -828,10 +829,10 @@ function runSelfTest() {
   check('a hygiene command missing from the gate list is reported, not skipped silently', missingHygiene(hygGates.slice(1)).length === 1, missingHygiene(hygGates.slice(1)).join(', '));
 
   // DERIVED-SET-SELFTEST-PR-SCOPE-1: the live regen gate's context switch. Drives the
-  // REAL derivedRegenLiveChangedRef()/derivedRegenLiveCommand() the gate list uses.
+  // REAL derivedRegenLiveChangedRef()/derivedRegenLiveChangedSuffix() the gate list uses.
   console.log('\nDERIVED-SET-SELFTEST-1 context — pull_request scoped, merge_group/main full, pre-push unchanged:');
   const LIVE = 'node scripts/check-derived-regen-live.mjs --check';
-  const liveCmd = (argRef, e) => derivedRegenLiveCommand(derivedRegenLiveChangedRef(argRef, e), e);
+  const liveCmd = (argRef, e) => LIVE + derivedRegenLiveChangedSuffix(derivedRegenLiveChangedRef(argRef, e), e);
   for (const [name, argRef, e, want] of [
     ['pull_request, base main: scoped to origin/main', null, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'main' }, `${LIVE} --changed origin/main`],
     ['pull_request, base unset: scoped to origin/main', null, { GITHUB_EVENT_NAME: 'pull_request' }, `${LIVE} --changed origin/main`],
@@ -2789,7 +2790,7 @@ const GATES = [
   // touch derived-artifacts.mjs or a generator/gate script it names.
   ['Derived-set regen selftest fixture proof (SO #40b pairing)', 'node scripts/check-derived-regen-live.test.mjs'],
   ...(DERIVED_REGEN_LIVE_SCOPE_TOUCHED
-    ? [['Derived-set live regen selftest (DERIVED-SET-SELFTEST-1)', derivedRegenLiveCommand(regenLiveChangedRef, process.env)]]
+    ? [['Derived-set live regen selftest (DERIVED-SET-SELFTEST-1)', 'node scripts/check-derived-regen-live.mjs --check' + derivedRegenLiveChangedSuffix(regenLiveChangedRef, process.env)]]
     : [['Derived-set live regen selftest (DERIVED-SET-SELFTEST-1: no derived-artifacts/generator path touched, skipped)', 'node -e "1"',
         { notRun: 'DERIVED-SET-SELFTEST-1 scoping — this push touches no scripts/derived-artifacts.mjs or generator/gate script it names, so the live regen self-test (which actually executes every regen command) was not run' }]]),
   // MERGEQUEUE-GATE-PARITY-1: the control for the merge-queue repairability probe
