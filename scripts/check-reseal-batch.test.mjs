@@ -16,6 +16,10 @@
 // First proof (RISC0-310-R5-FIRSTPROOF-GATE-1): one seal byte flipped (F3), an output matching no fixtures vector
 // (F4), two risc0 entries (F2), a kernel digest other than the source (F1), shape moves outside the allowed
 // bookkeeping (F5), and a standalone fixture deleted with its shard unchanged (D2, fixture-only branch).
+// Base-tree fixture sync (RISC0-310-R5-FIXTURE-SYNC-LEG-1, the hidden #3398 class): a base standalone fixture
+// carrying an older journal than the base shard receipt, with the batch syncing it (S6), the same on a catch-up
+// node (C6), a base fixture on a never-proved shard under a first proof (F6), and a base fixture equal to the
+// base shard receipt re-sealed by the batch (GREEN S6).
 
 import { readFileSync, existsSync, readdirSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
@@ -228,6 +232,23 @@ const d2 = fixtureOnlyCheck({ id: ID, fixtureBase: JSON.parse(fixText), fixtureH
 check('RED D2: standalone fixture deleted with its shard unchanged', d2.length === 1 && d2[0].rule === 'S5' && /was deleted/.test(d2[0].msg), JSON.stringify(d2));
 check('fixture-only: an unchanged-equal fixture passes', fixtureOnlyCheck({ id: ID, fixtureBase: JSON.parse(fixText), fixtureHead: JSON.parse(fixText), headShard: base }).length === 0);
 check('fixture-only: a divergent fixture still fails S5', fixtureOnlyCheck({ id: ID, fixtureBase: JSON.parse(fixText), fixtureHead: clone(r310), headShard: base }).length === 1);
+
+// ── S6/C6/F6: base-tree fixture sync (RISC0-310-R5-FIXTURE-SYNC-LEG-1, the hidden #3398 class) ───────────
+// The BASE tree must not already carry the divergence: a standalone fixture present at BASE that differs from
+// the BASE shard's compute_proof means the batch rewrites the fixture's published id unannounced (batch 05, #3400,
+// rode an art-293 fixture-journal change as [same-bytes]). The fixture change belongs in its own PR.
+const olderFix = clone(base.compute_proof); olderFix.journal.kernel_digest = 'sha256:' + 'aa'.repeat(32);
+const s6red = await evaluateNode(input({ fixtureBase: olderFix }), realDeps);
+check('RED S6: base fixture carries an older journal than the base shard; the batch syncs it', rules(s6red).join() === 'S6', JSON.stringify(rules(s6red)));
+check('RED S6: message names both journal kernel_digests and the own-PR pattern', s6red.failures.some((f) => /journal kernel_digest sha256:aaaaaaaa/.test(f.msg) && /journal kernel_digest sha256:46ddb72f/.test(f.msg) && /fixture-sync: land it in its own PR/.test(f.msg)), JSON.stringify(s6red.failures));
+check('GREEN S6: base fixture equals the base shard receipt; the batch re-seals both', !(await evaluateNode(input(), realDeps)).failures.some((f) => f.rule === 'S6'));
+const olderCuFix = clone(staleBase.compute_proof); olderCuFix.journal.kernel_digest = 'sha256:' + 'bb'.repeat(32);
+const c6red = await evaluateNode(cuIn({ fixtureBase: olderCuFix, fixtureHead: clone(cuHead.compute_proof) }), stubSeal);
+check('RED C6: catch-up base fixture out of sync with the base shard receipt', rules(c6red).join() === 'C6', JSON.stringify(rules(c6red)));
+check('S6: a node whose base fixture is absent is unaffected', !(await evaluateNode(input({ fixtureBase: null, fixtureHead: null }), realDeps)).failures.some((f) => f.rule === 'S6') && !(await evaluateNode(cuIn(), stubSeal)).failures.some((f) => f.rule === 'C6'));
+const olderFpFix = clone(r310); olderFpFix.journal.kernel_digest = 'sha256:' + 'cc'.repeat(32);
+const f6red = await evaluateNode(fpIn({ fixtureBase: olderFpFix, fixtureHead: clone(fpHead.compute_proof) }), realDeps);
+check('RED F6: first proof over a base fixture that differs from the (absent) base receipt', rules(f6red).join() === 'F6', JSON.stringify(rules(f6red)));
 
 // Optional positive control from a re-seal store (read only): `--store <dir>` holding <id>.receipt.json records.
 // CI passes no store and reports a skip.
