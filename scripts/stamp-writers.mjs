@@ -78,6 +78,23 @@ const shardPath = (root, id) => resolve(root, 'chaingraph', 'graph', 'nodes', `$
 const hasAskAgentInputs = (root, id) =>
   existsSync(resolve(root, 'manifests', `${id}.manifest.json`)) && existsSync(resolve(root, 'chaingraph', `${id}.html`));
 
+// The ask-agent writer (check-ask-agent-block.mjs --only) refuses ids outside live nodes in
+// chaingraph.json plus live-pending shards (live shard on disk, tool_id not yet in the built registry).
+// Mirror that set so a deprecated node is skipped instead of reported stale (ART99-STAMP-WRITERS-DEPRECATED-1).
+// No chaingraph.json (selftest layouts) -> cannot tell, so do not skip.
+function askAgentLive(root, id) {
+  const cgPath = resolve(root, 'chaingraph', 'chaingraph.json');
+  if (!existsSync(cgPath)) return true;
+  let nodes = [];
+  try { nodes = JSON.parse(readFileSync(cgPath, 'utf8')).nodes || []; } catch { return true; }
+  if (nodes.some((n) => n.tool_id === id && n.status === 'live')) return true;
+  if (nodes.some((n) => n.tool_id === id)) return false;
+  const sp = shardPath(root, id);
+  if (!existsSync(sp)) return false;
+  try { return JSON.parse(readFileSync(sp, 'utf8')).status === 'live'; } catch { return false; }
+}
+const skipAskAgent = (id) => `skip ask-agent ${id}: not live (writer emits no block)`;
+
 function runNode(root, args) {
   return spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
 }
@@ -111,7 +128,9 @@ export async function findStale(root, id, sourceDigest) {
     }
   }
 
-  if (hasAskAgentInputs(root, id)) {
+  if (hasAskAgentInputs(root, id) && !askAgentLive(root, id)) {
+    console.log(`  ${skipAskAgent(id)}`);
+  } else if (hasAskAgentInputs(root, id)) {
     const page = resolve(root, 'chaingraph', `${id}.html`);
     const before = readFileSync(page, 'utf8');
     const r = runNode(root, ['scripts/check-ask-agent-block.mjs', '--write', '--only', id]);
@@ -161,7 +180,9 @@ export async function writeAll(root, ids, log = console.log) {
     const p = await restampProptest(root, id, sourceDigest);
     if (p.state === 'failed') { failed++; log(`  FAIL ${id}: proptest not stamped - ${p.detail}`); continue; }
     log(`  ${id}: proptest ${p.state}`);
-    if (hasAskAgentInputs(root, id)) {
+    if (hasAskAgentInputs(root, id) && !askAgentLive(root, id)) {
+      log(`  ${skipAskAgent(id)}`);
+    } else if (hasAskAgentInputs(root, id)) {
       const r = runNode(root, ['scripts/check-ask-agent-block.mjs', '--write', '--only', id]);
       if (r.status !== 0) { failed++; log(`  FAIL ${id}: ask-agent writer exit ${r.status}: ${(r.stderr || r.stdout || '').trim().split('\n')[0]}`); continue; }
       log(`  ${id}: ask-agent block written`);

@@ -2552,6 +2552,19 @@ const GATES = [
   // relative href). Wiring here is also the generator coverage meta-gate's
   // requirement (SSOT-GATES-1 §G2.5): a --check generator must be wired here.
   ['Node-page proof-links freshness (PROOFLINKS-GEN-1)', 'node scripts/gen-proof-links.mjs --check'],
+  // HUB-AUTOSWEEP-GEN-1: the guides-hub swept-member region, COVERED id
+  // 'guides-hub-nodes' in derived-artifacts.mjs — one .tool-card card per live
+  // node the hub-categories resolver maps to the hub's slug, between
+  // <!--GEN:HUB-NODES:START-->..<!--GEN:HUB-NODES:END--> on every
+  // guides/*-hub.html. The command string is byte-identical to that entry's
+  // `gate`, so the generic ADVISORY_ON_PR rule classifies it: a PR authors the
+  // hub page, main's regen sweeps the cards after merge; blocking on main.
+  // --check is the alarm (exit 1 on drift or a dead emitted href). Wiring here
+  // is also the generator coverage meta-gate's requirement (SSOT-GATES-1
+  // §G2.5): a --check generator must be wired here. The self-test is the
+  // RED+GREEN pair (GATE-SELFTEST-META-1).
+  ['Guides hub node-sweep freshness (HUB-AUTOSWEEP-GEN-1)', 'node scripts/gen-guides-hub-nodes.mjs --check'],
+  ['Guides hub node-sweep writer self-test (RED+GREEN)', 'node scripts/gen-guides-hub-nodes.selftest.mjs'],
   // CHAIN-PROMPT-INFRA-1: the chain example prompt is mandatory for every chain
   // (CONTRACT §A3.1). The gate below is hard in both contexts — it reads the
   // authored SSOT and the assembled graph, neither of which a main-side regen
