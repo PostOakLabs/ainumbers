@@ -1,0 +1,209 @@
+{
+  "tool_id": "art-859-verify-document-span",
+  "version": "1.0.0",
+  "title": "Verify Document Span",
+  "description": "Check that one input value is bound to a stated cell or JSON pointer in a supplied document: digest and byte count, locator, exact text, then one declared normalization against the policy value. Returns verified, external or failed with a reason code. A pass shows the value is bound to this document at this location, not that the document is accurate. The caller supplies the document digest. Sending a document to the hosted tool sends it to a server.",
+  "category": "sox-404-icfr-audit-controls",
+  "tags": [
+    "tie-out",
+    "document-span",
+    "rfc-4180",
+    "rfc-6901",
+    "audit-evidence",
+    "fail-closed",
+    "mcp:compute_verify_document_span"
+  ],
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "record"
+    ],
+    "properties": {
+      "record": {
+        "type": "object",
+        "description": "One span record of profile ocg-document-span@1: type document-span, pointer, source_ref (file name only), and a proof with document digest, locator, extractor, lexical text and normalization."
+      },
+      "document_text": {
+        "type": "string",
+        "description": "Optional. The document as text. Sending it to the hosted tool sends it to a server. When supplied, document_sha256_computed is required."
+      },
+      "document_sha256_computed": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "sha256 of the document UTF-8 bytes, computed by the caller. The kernel does not hash documents."
+      },
+      "target_policy_parameters": {
+        "type": "object",
+        "description": "Optional. The policy parameters the record pointer binds into (step 4)."
+      },
+      "published_kernel_digests": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "description": "Optional. Published kernel digests (hex, no sha256: prefix) the extractor digest must appear in. Without it, a supplied document is reported failed."
+      }
+    }
+  },
+  "mcp_tool_definition": {
+    "name": "compute_verify_document_span",
+    "description": "Check that one input value is bound to a stated cell or JSON pointer in a supplied document: digest and byte count, locator, exact text, then one declared normalization against the policy value. Returns verified, external or failed with a reason code. A pass shows the value is bound to this document at this location, not that the document is accurate. The caller supplies the document digest. Sending a document to the hosted tool sends it to a server.",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "record"
+      ],
+      "properties": {
+        "record": {
+          "type": "object",
+          "description": "One span record of profile ocg-document-span@1: type document-span, pointer, source_ref (file name only), and a proof with document digest, locator, extractor, lexical text and normalization."
+        },
+        "document_text": {
+          "type": "string",
+          "description": "Optional. The document as text. Sending it to the hosted tool sends it to a server. When supplied, document_sha256_computed is required."
+        },
+        "document_sha256_computed": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "sha256 of the document UTF-8 bytes, computed by the caller. The kernel does not hash documents."
+        },
+        "target_policy_parameters": {
+          "type": "object",
+          "description": "Optional. The policy parameters the record pointer binds into (step 4)."
+        },
+        "published_kernel_digests": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "description": "Optional. Published kernel digests (hex, no sha256: prefix) the extractor digest must appear in. Without it, a supplied document is reported failed."
+        }
+      }
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/art-859-verify-document-span.html",
+    "function_name": "run",
+    "timeout_ms": 5000
+  },
+  "ap2_export": false,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "pointer": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "type": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "profile": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "structural": {
+        "type": "string",
+        "enum": [
+          "pass",
+          "fail"
+        ]
+      },
+      "verifiable": {
+        "type": "string",
+        "enum": [
+          "verified",
+          "external",
+          "failed"
+        ]
+      },
+      "reason_code": {
+        "type": "string"
+      },
+      "detail": {
+        "type": "object"
+      },
+      "digest_split": {
+        "type": "string"
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "structural",
+      "verifiable",
+      "reason_code",
+      "detail",
+      "warnings"
+    ],
+    "additionalProperties": true
+  },
+  "source": "chaingraph/kernels/art-859-verify-document-span.kernel.mjs, built by TIEOUT-VERIFY-NODE-1-RESUME-1 to the ocg-document-span@1 schema row (fixtures and reference checker).",
+  "input_schema_provenance": "derived-from-kernel-reads. Every property is read by compute(); record is required because the kernel refuses its absence.",
+  "author": "PostOakLabs",
+  "license": "CC-BY-4.0",
+  "input_example": {
+    "record": {
+      "type": "document-span",
+      "pointer": "/cash_balance",
+      "source_ref": "bank-statement.csv",
+      "proof": {
+        "profile": "ocg-document-span@1",
+        "document": {
+          "sha256": "9d431fbc93449357ae49494d1d8fef3209527333119d62739792b96eb7dd85a3",
+          "media_type": "text/csv",
+          "bytes": 135
+        },
+        "locator": {
+          "scheme": "csv-rfc4180-cell",
+          "record": 1,
+          "column": 2,
+          "header": "balance",
+          "row_key": {
+            "column": "account_id",
+            "value": "OP-002"
+          }
+        },
+        "extractor": {
+          "tool_id": "art-788-csv-rfc4180-parser",
+          "kernel_digest": "sha256:c34b449deffbcaba90e9e3d2df644f2bf51f90b1f9b31a00025de8ab6a836152"
+        },
+        "lexical": "900",
+        "normalization": "integer-plain"
+      }
+    },
+    "published_kernel_digests": [
+      "c34b449deffbcaba90e9e3d2df644f2bf51f90b1f9b31a00025de8ab6a836152"
+    ],
+    "document_text": "account_id,date,balance,note\r\nOP-001,2026-10-31,1250000.00,opening\r\nOP-002,2026-10-31,900,payment\r\nOP-003,2026-10-31,42.50,adjustment\r\n",
+    "document_sha256_computed": "9d431fbc93449357ae49494d1d8fef3209527333119d62739792b96eb7dd85a3",
+    "target_policy_parameters": {
+      "cash_balance": 900
+    }
+  },
+  "output_example": {
+    "pointer": "/cash_balance",
+    "type": "document-span",
+    "profile": "ocg-document-span@1",
+    "structural": "pass",
+    "verifiable": "verified",
+    "reason_code": "ALL_FOUR_STEPS_PASSED",
+    "detail": {},
+    "digest_split": "document sha256 and the published kernel digest list are supplied by the caller (page WebCrypto or worker); the kernel compares them and does not hash the document in-guest",
+    "warnings": []
+  },
+  "example_execution_hash": "1c51102d397174eeb2510151a66b7efe540b8758aa74882761abf593870c91a6"
+}
