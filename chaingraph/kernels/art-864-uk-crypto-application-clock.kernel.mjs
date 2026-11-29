@@ -125,12 +125,10 @@ function refusal(code, field, detail, extra) {
   return { output_payload, compliance_flags };
 }
 
-// Read an own property. An explicit null reads exactly like an absent field (the R4 relation).
-// Returns { state: 'absent' | 'value', v }.
-function read(pp, k) {
-  if (!Object.hasOwn(pp, k)) return { state: 'absent', v: undefined };
-  const v = pp[k];
-  if (v === null) return { state: 'absent', v: undefined };
+// Classify a value already read from an own property. An explicit null reads exactly like an absent
+// field (the R4 relation). Returns { state: 'absent' | 'value', v }.
+function readv(v) {
+  if (v === undefined || v === null) return { state: 'absent', v: undefined };
   return { state: 'value', v };
 }
 
@@ -147,32 +145,32 @@ export function compute(pp) {
   }
 
   // purpose, then R1.
-  const purpose = read(pp, 'purpose');
+  const purpose = readv(Object.hasOwn(pp, 'purpose') ? pp['purpose'] : undefined);
   if (purpose.state === 'absent') return refusal('REFUSED_INPUT_MISSING', 'purpose', 'required');
   if (typeof purpose.v !== 'string') return refusal('REFUSED_INPUT_WRONG_TYPE', 'purpose', 'must be a string');
   if (!PURPOSES.includes(purpose.v)) return refusal('REFUSED_INPUT_ENUM', 'purpose', 'not in the allowed list');
   if (purpose.v !== 'own_fit_review') return refusal('REFUSED_ADVICE_SCOPE', 'purpose', 'only own_fit_review computes');
 
   // R2: pinned snapshot id.
-  const snap = read(pp, 'regime_snapshot');
+  const snap = readv(Object.hasOwn(pp, 'regime_snapshot') ? pp['regime_snapshot'] : undefined);
   if (snap.state === 'absent') return refusal('REFUSED_INPUT_MISSING', 'regime_snapshot', 'required');
   if (typeof snap.v !== 'string') return refusal('REFUSED_INPUT_WRONG_TYPE', 'regime_snapshot', 'must be a string');
   if (snap.v !== SNAPSHOT_ID) return refusal('REFUSED_REGIME_SNAPSHOT_MISMATCH', 'regime_snapshot', 'does not match the pinned snapshot');
 
   // as_of: never defaulted.
-  const asOfIn = read(pp, 'as_of');
+  const asOfIn = readv(Object.hasOwn(pp, 'as_of') ? pp['as_of'] : undefined);
   if (asOfIn.state === 'absent') return refusal('REFUSED_INPUT_MISSING', 'as_of', 'required');
   if (typeof asOfIn.v !== 'string') return refusal('REFUSED_INPUT_WRONG_TYPE', 'as_of', 'must be a string');
   const asOf = parseInstant(asOfIn.v);
   if (asOf.err === 'FORMAT') return refusal('REFUSED_INPUT_DATE_FORMAT', 'as_of', 'ISO-8601 date-time with an offset is required');
   if (asOf.err === 'INVALID') return refusal('REFUSED_INPUT_DATE_INVALID', 'as_of', 'not a real date and time');
 
-  const carrying = read(pp, 'currently_carrying_on_uk_activity');
+  const carrying = readv(Object.hasOwn(pp, 'currently_carrying_on_uk_activity') ? pp['currently_carrying_on_uk_activity'] : undefined);
   if (carrying.state === 'absent') return refusal('REFUSED_INPUT_MISSING', 'currently_carrying_on_uk_activity', 'required');
   if (typeof carrying.v !== 'boolean') return refusal('REFUSED_INPUT_WRONG_TYPE', 'currently_carrying_on_uk_activity', 'must be a boolean');
 
   // application_submitted_at: optional.
-  const subIn = read(pp, 'application_submitted_at');
+  const subIn = readv(Object.hasOwn(pp, 'application_submitted_at') ? pp['application_submitted_at'] : undefined);
   let sub = null;
   if (subIn.state === 'value') {
     if (typeof subIn.v !== 'string') return refusal('REFUSED_INPUT_WRONG_TYPE', 'application_submitted_at', 'must be a string');
@@ -182,7 +180,7 @@ export function compute(pp) {
   }
 
   // existing_registrations: optional array of allowlisted strings, no duplicates.
-  const regIn = read(pp, 'existing_registrations');
+  const regIn = readv(Object.hasOwn(pp, 'existing_registrations') ? pp['existing_registrations'] : undefined);
   const registrations = [];
   if (regIn.state === 'value') {
     if (!Array.isArray(regIn.v)) return refusal('REFUSED_INPUT_WRONG_TYPE', 'existing_registrations', 'must be an array');
@@ -196,7 +194,7 @@ export function compute(pp) {
   }
 
   // due_soon_days: optional integer 1 to 90, labelled default 14.
-  const dueIn = read(pp, 'due_soon_days');
+  const dueIn = readv(Object.hasOwn(pp, 'due_soon_days') ? pp['due_soon_days'] : undefined);
   let dueSoon = DEFAULT_DUE_SOON_DAYS;
   let dueIsDefault = true;
   if (dueIn.state === 'value') {
