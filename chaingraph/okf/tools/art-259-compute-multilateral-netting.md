@@ -1,7 +1,7 @@
 ---
 type: DecisionTool
 title: "Multilateral Cash Netting"
-description: "Computes N-entity corporate cash netting: gross inter-company positions to net positions to minimum settlement legs using the BIS CPMI greedy matching algorithm (Net Settlement Framework 2012). Reports wire-count savings and netting_efficiency_pct. Corporate cash netting only -- NOT estimate_ficc_margin_netting (FICC clearing). Netting statement suitable for anchor_batch Merkle-leaf receipts. ZERO PII: aggregate entity balances only, no account-holder identifiers."
+description: "Computes N-entity corporate cash netting: gross inter-company positions to net positions to minimum settlement legs using a greedy matching algorithm (deferred net settlement as described in CPSS-IOSCO PFMI 2012, Annex D). Reports wire-count savings and netting_efficiency_pct. Corporate cash netting only -- NOT estimate_ficc_margin_netting (FICC clearing). Netting statement suitable for anchor_batch Merkle-leaf receipts. ZERO PII: aggregate entity balances only, no account-holder identifiers."
 resource: https://ainumbers.co/chaingraph/art-259-compute-multilateral-netting.html
 tags: ["analytics_mandate", "wave-44", "mcp:compute_multilateral_netting"]
 timestamp: 2026-07-14
