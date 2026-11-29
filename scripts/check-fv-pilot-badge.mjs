@@ -156,7 +156,7 @@ export function validateEvidenceVector(record, { existsFn = existsSync, repoRoot
 // stand alone in CI and schema-validate.mjs validates the v0.4 artifact, not proof records.
 function validateAgainstJsonSchema(schema, data, root, path, errs) {
   if (schema.$ref) {
-    const def = schema.$ref.split('/').reduce((acc, part) => (part === '#' || part === '$defs' ? acc : (acc == null ? null : acc[part])), root);
+    const def = schema.$ref.split('/').reduce((acc, part) => (part === '#' || acc == null) ? (part === '#' ? root : null) : acc[part], root);
     if (def == null) { errs.push(`${path}: unresolved $ref ${schema.$ref}`); return; }
     return validateAgainstJsonSchema(def, data, root, path, errs);
   }
@@ -168,9 +168,10 @@ function validateAgainstJsonSchema(schema, data, root, path, errs) {
   }
   const t = Array.isArray(schema.type) ? schema.type : (schema.type ? [schema.type] : null);
   if (t) {
-    const actual = Array.isArray(data) ? 'array' : data === null ? 'null' : typeof data === 'number' ? (Number.isInteger(data) ? ['number', 'integer'] : 'number') : typeof data;
-    const okTypes = t.filter((tt) => (tt === 'integer' ? actual === 'number' && Number.isInteger(data) : tt === actual));
-    if (okTypes.length === 0) errs.push(`${path}: expected type ${t.join('|')}, got ${actual}`);
+    const isInt = typeof data === 'number' && Number.isInteger(data);
+    const actual = Array.isArray(data) ? 'array' : data === null ? 'null' : typeof data;
+    const okTypes = t.filter((tt) => (tt === 'integer' ? isInt : tt === actual));
+    if (okTypes.length === 0) errs.push(`${path}: expected type ${t.join('|')}, got ${actual}${isInt ? ' (integer)' : ''}`);
   }
   if (typeof data === 'string') {
     if (schema.minLength !== undefined && data.length < schema.minLength) errs.push(`${path}: shorter than minLength ${schema.minLength}`);
@@ -237,6 +238,9 @@ export async function checkPublishedProof(record, opts) {
   if (schemaErrs.length) return { checked: true, valid: false, errors: schemaErrs.map((e) => `schema: ${e}`) };
 
   if (rec.tool_id !== record.tool_id) errors.push(`proof-record.tool_id ${rec.tool_id} does not match the pilot record ${record.tool_id}`);
+  if (typeof rec.model_path !== 'string' || rec.model_path === '') {
+    return { checked: true, valid: false, errors: ['proof-record.model_path missing'] };
+  }
   const modelPath = resolve(repoRoot, rec.model_path);
   if (!existsFn(modelPath)) errors.push(`model_path ${rec.model_path} does not exist`);
   else if (sha256Fn(modelPath) !== rec.model_digest) errors.push(`model_digest does not match the published model.dfy bytes`);
