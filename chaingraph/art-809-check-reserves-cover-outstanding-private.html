@@ -491,38 +491,58 @@ function buildSlotRows() {
   demo.forEach(function(d, i){ document.getElementById('cat' + i).value = d[0]; document.getElementById('amt' + i).value = d[1]; });
 }
 
+// Pure one-parameter entry (WEBMCP-WIRE-ART620-809-1): the compute statements of
+// runCompute moved here unchanged; the salts arrive in pp instead of being read
+// from the form. No DOM reads; same validations in the same order, same
+// preimage, same execution_hash.
+async function computeReservesCover(pp) {
+  const unit = pp.unit;
+  const as_of = pp.as_of;
+  if (!/^[A-Za-z0-9_]{1,16}$/.test(unit)) throw new Error('Unit: 1 to 16 letters, digits or underscores.');
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(as_of)) throw new Error('As of: use YYYY-MM-DD.');
+  const reserves_salt = pp.reserves_salt;
+  const outstanding_salt = pp.outstanding_salt;
+  if (reserves_salt === outstanding_salt) throw new Error('The two salts must differ.');
+  const verdict = coverVerdict(pp.reserves, pp.outstanding);
+  const reserves_commitment = await commitPrivateInput(reserves_salt, pp.reserves);
+  const outstanding_commitment = await commitPrivateInput(outstanding_salt, pp.outstanding);
+  const policy_parameters = { reserves_commitment: reserves_commitment, outstanding_commitment: outstanding_commitment, unit: unit, as_of: as_of, citation: CITATION };
+  const op = { reserves_cover_outstanding: verdict, unit: unit, as_of: as_of, basis: BASIS, privacy_note: PRIVACY_NOTE, not_legal_advice: NOT_ADVICE };
+  const hash = await executionHash(policy_parameters, op);
+  return {
+    policy_parameters: policy_parameters,
+    output_payload: op,
+    execution_hash: hash,
+    private_inputs: [
+      { pointer: '/reserves_commitment', commitment: reserves_commitment, commitment_scheme: 'sha256-salted@1' },
+      { pointer: '/outstanding_commitment', commitment: outstanding_commitment, commitment_scheme: 'sha256-salted@1' },
+    ],
+    compliance_flags: verdict ? ['RESERVES_COVER_OUTSTANDING'] : ['RESERVES_BELOW_OUTSTANDING'],
+  };
+}
+
 async function runCompute() {
   const err = document.getElementById('inputError');
   err.textContent = '';
-  let witness, verdict;
+  let witness, result;
   try {
     const reserves = [];
     for (let i = 0; i < RESERVE_SLOTS; i++) {
       reserves.push({ category: document.getElementById('cat' + i).value, amount_minor: pad20(document.getElementById('amt' + i).value, 'Slot ' + (i + 1)) });
     }
     const outstanding = { outstanding_minor: pad20(document.getElementById('outstanding').value, 'Outstanding') };
-    const unit = document.getElementById('unit').value.trim();
-    const as_of = document.getElementById('asOf').value.trim();
-    if (!/^[A-Za-z0-9_]{1,16}$/.test(unit)) throw new Error('Unit: 1 to 16 letters, digits or underscores.');
-    if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(as_of)) throw new Error('As of: use YYYY-MM-DD.');
-    const reserves_salt = document.getElementById('saltR').value;
-    const outstanding_salt = document.getElementById('saltO').value;
-    if (reserves_salt === outstanding_salt) throw new Error('The two salts must differ.');
-    verdict = coverVerdict(reserves, outstanding);
-    witness = { reserves: reserves, outstanding: outstanding, reserves_salt: reserves_salt, outstanding_salt: outstanding_salt, unit: unit, as_of: as_of };
+    witness = { reserves: reserves, outstanding: outstanding, reserves_salt: document.getElementById('saltR').value, outstanding_salt: document.getElementById('saltO').value, unit: document.getElementById('unit').value.trim(), as_of: document.getElementById('asOf').value.trim() };
+    result = await computeReservesCover(witness);
   } catch (e) {
     err.textContent = 'Refused: ' + (e && e.message ? e.message : e);
     return;
   }
-  const reserves_commitment = await commitPrivateInput(witness.reserves_salt, witness.reserves);
-  const outstanding_commitment = await commitPrivateInput(witness.outstanding_salt, witness.outstanding);
-  const pp = { reserves_commitment: reserves_commitment, outstanding_commitment: outstanding_commitment, unit: witness.unit, as_of: witness.as_of, citation: CITATION };
-  const op = { reserves_cover_outstanding: verdict, unit: witness.unit, as_of: witness.as_of, basis: BASIS, privacy_note: PRIVACY_NOTE, not_legal_advice: NOT_ADVICE };
-  const hash = await executionHash(pp, op);
-  const private_inputs = [
-    { pointer: '/reserves_commitment', commitment: reserves_commitment, commitment_scheme: 'sha256-salted@1' },
-    { pointer: '/outstanding_commitment', commitment: outstanding_commitment, commitment_scheme: 'sha256-salted@1' },
-  ];
+  const verdict = result.output_payload.reserves_cover_outstanding;
+  const pp = result.policy_parameters;
+  const op = result.output_payload;
+  const reserves_commitment = pp.reserves_commitment;
+  const outstanding_commitment = pp.outstanding_commitment;
+  const hash = result.execution_hash;
   const generatedAt = new Date().toISOString();
   const art = {
     '@context': 'https://ainumbers.co/chaingraph/context/v0.3/context.jsonld',
@@ -530,8 +550,8 @@ async function runCompute() {
     tool_id: TOOL_ID, tool_version: TOOL_VERSION,
     generated_at: generatedAt, execution_hash: hash,
     chain: { parent_hashes: [], parent_tool_ids: [], chain_depth: 0 },
-    policy_parameters: pp, output_payload: op, private_inputs: private_inputs,
-    compliance_flags: verdict ? ['RESERVES_COVER_OUTSTANDING'] : ['RESERVES_BELOW_OUTSTANDING'], compute_mode: 'client',
+    policy_parameters: pp, output_payload: op, private_inputs: result.private_inputs,
+    compliance_flags: result.compliance_flags, compute_mode: 'client',
     audit_signature: { payloadType: 'application/vnd.openchain.graph+json;version=0.4', payload: '', signatures: [] },
   };
   _lastArtifact = art;
