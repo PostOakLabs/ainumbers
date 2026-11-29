@@ -22,8 +22,8 @@ import { compute, buildArtifact } from '../art-862-recompute-book-mtm.kernel.mjs
 import { runFixtureOracle, summarize, mulberry32, pick, deepEqual, findShapeViolations } from './_pbt-common.mjs';
 
 const KERNEL_ID = 'art-862-recompute-book-mtm';
-const AS_OF = '2026-06-30T16:00:00Z';
-const AS_OF_EPOCH = Date.UTC(2026, 5, 30, 16, 0, 0) / 1000;
+const BOOK_DATE = '2026-06-30T16:00:00Z';
+const BOOK_EPOCH = Date.UTC(2026, 5, 30, 16, 0, 0) / 1000;
 const LEVELS = ['L1', 'L2', 'L3', 'not_declared'];
 
 function isoFromEpoch(sec) { return new Date(sec * 1000).toISOString().replace('.000Z', 'Z'); }
@@ -42,11 +42,11 @@ function randomBook(rng, n) {
       cost_basis_minor: Math.floor(rng() * 2000001) - 1000000,
       mark: {
         price_minor: Math.floor(rng() * 100000), price_scale: 0, currency: 'USD',
-        as_of: isoFromEpoch(AS_OF_EPOCH - age), source_label: 'synthetic', level: pick(rng, LEVELS),
+        as_of: isoFromEpoch(BOOK_EPOCH - age), source_label: 'synthetic', level: pick(rng, LEVELS),
       },
     });
   }
-  return { book_currency: 'USD', minor_unit_exponent: 2, as_of: AS_OF, staleness_window_seconds: Math.floor(rng() * 150000), positions };
+  return { book_currency: 'USD', minor_unit_exponent: 2, as_of: BOOK_DATE, staleness_window_seconds: Math.floor(rng() * 150000), positions };
 }
 
 const basePP = () => randomBook(mulberry32(7), 3);
@@ -161,7 +161,7 @@ async function checkP9SafeDomain() {
   for (const mut of cases) {
     checked++;
     const pp = randomBook(mulberry32(3), 1);
-    pp.positions[0].quantity_scale = 0; pp.positions[0].mark.as_of = AS_OF;
+    pp.positions[0].quantity_scale = 0; pp.positions[0].mark.as_of = BOOK_DATE;
     mut(pp);
     try {
       const o = compute(pp).output_payload;
