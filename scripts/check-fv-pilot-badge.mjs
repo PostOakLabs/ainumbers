@@ -7,8 +7,9 @@
 //
 // THREE badges, never one: class A "Verified by exhaustive enumeration (all N inputs)", class B
 // "Property-tested over stated ranges", class C "Machine-checked proof (Dafny)" -- Tim's labels verbatim
-// (methods.html). A generic "Formally Verified" badge is banned. Class C is granted only where a real
-// Dafny artifact exists -- today art-215 alone; blanket class-C Dafny stays frozen.
+// (methods.html). A generic "Formally Verified" badge is banned. Class C is granted only where a real,
+// published Dafny proof exists -- chaingraph/fv/dafny/<tool_id>/ with a schema-valid proof-record.json
+// whose four mechanical gates (verify, vacuity, mutation >= 0.80, twin replay) passed at build time.
 //
 // CHAINS AND WORKFLOWS: this badge is per-KERNEL only. A chain composed of a badged kernel plus
 // non-pilot kernels must NEVER render or infer a chain-level FV badge -- an agreement between two
@@ -24,7 +25,9 @@
 // kernel_digest_at_authoring. This script recomputes sourceDigest() of the CURRENT kernel source and
 // compares -- the badge is FRESH (shown) only when they match, DROPPED (never shown) the instant a kernel
 // edit moves the digest. Nothing here re-authors class/label from a kernel edit; a stale kernel just loses
-// its badge until a human re-signs it (same shape as classifyFloor() in check-fv-floor-coverage.mjs).
+// its badge until a mechanical re-prove re-authors the record (re-prove = rerun the proof pipeline against
+// the current bytes and refresh the record; no human step) -- same shape as classifyFloor() in
+// check-fv-floor-coverage.mjs.
 //
 // Usage:
 //   node scripts/check-fv-pilot-badge.mjs                 summary + exit 0 always (informational; a
@@ -33,10 +36,15 @@
 //   node scripts/check-fv-pilot-badge.mjs --list           print every pilot record + its derived state
 //   node scripts/check-fv-pilot-badge.mjs --json            machine-readable derivation, one line per record
 //   node scripts/check-fv-pilot-badge.mjs --check           exit 1 if any record's evidence_vector is
-//                                                           shape/gate-invalid (FV-EVIDENCE-VECTOR-1);
-//                                                           badge freshness itself never fails this way
+//                                                           shape/gate-invalid (FV-EVIDENCE-VECTOR-1), or
+//                                                           if a named published proof fails its schema
+//                                                           validation or its model/spec/kernel digest
+//                                                           re-computation; badge freshness itself never
+//                                                           fails this way (a stale badge is the gate
+//                                                           doing its job, not an error)
 
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -64,7 +72,7 @@ export async function classifyPilotStatus(record, kernelSource, sourceDigestFn) 
   if (current !== record.kernel_digest_at_authoring) {
     return {
       tool_id: record.tool_id, badge: false, state: 'stale',
-      reason: `kernel_digest_at_authoring (${record.kernel_digest_at_authoring}) does not match the kernel as it stands now (${current}) -- the kernel moved since this pilot record was signed off, so the badge is dropped until a human re-verifies and re-authors the record`,
+      reason: `kernel_digest_at_authoring (${record.kernel_digest_at_authoring}) does not match the kernel as it stands now (${current}) -- the kernel moved since the proof was made, so the badge is dropped until a mechanical re-prove reruns the pipeline against the current bytes and refreshes the record`,
       recorded: record.kernel_digest_at_authoring, current,
     };
   }
@@ -118,6 +126,20 @@ export function validateEvidenceVector(record, { existsFn = existsSync, repoRoot
   if (ev.machine_proof != null) {
     const ALLOWED_KINDS = new Set(['dafny', 'enumeration', 'property+hand-proof']);
     if (!ALLOWED_KINDS.has(ev.machine_proof.kind)) errors.push(`machine_proof.kind must be one of dafny/enumeration/property+hand-proof, got "${ev.machine_proof.kind}"`);
+    // A machine proof that names a published artifact must name a folder that exists in this repo,
+    // plus the digest of the proof record it cites (SO #34: a claim with no re-runnable gate does
+    // not go in the vector). Records whose machine proof predates the published-proof tree carry
+    // no artifact field and stay valid under the original shape.
+    if (ev.machine_proof.artifact != null) {
+      if (typeof ev.machine_proof.artifact !== 'string' || ev.machine_proof.artifact.trim() === '') {
+        errors.push('machine_proof.artifact must be a non-empty folder path');
+      } else if (!existsFn(gatePath(ev.machine_proof.artifact))) {
+        errors.push(`machine_proof: artifact "${ev.machine_proof.artifact}" does not exist in this repo`);
+      }
+      if (!/^sha256:[0-9a-f]{64}$/.test(String(ev.machine_proof.proof_record_digest || ''))) {
+        errors.push('machine_proof.proof_record_digest must be "sha256:" followed by 64 hex characters');
+      }
+    }
   }
 
   if (ev.human_signature != null) {
@@ -125,6 +147,108 @@ export function validateEvidenceVector(record, { existsFn = existsSync, repoRoot
   }
 
   return { valid: errors.length === 0, errors };
+}
+
+// ── validateAgainstJsonSchema ───────────────────────────────────────────────────────────────────
+// The same draft-2020-12 SUBSET chaingraph/standard/schema-validate.mjs implements (type, required,
+// properties, additionalProperties, enum, const, pattern, items, minItems/maxItems, minLength,
+// minimum, $ref to local $defs) -- duplicated here, zero-dependency, because the badge gate must
+// stand alone in CI and schema-validate.mjs validates the v0.4 artifact, not proof records.
+function validateAgainstJsonSchema(schema, data, root, path, errs) {
+  if (schema.$ref) {
+    const def = schema.$ref.split('/').reduce((acc, part) => (part === '#' || part === '$defs' ? acc : (acc == null ? null : acc[part])), root);
+    if (def == null) { errs.push(`${path}: unresolved $ref ${schema.$ref}`); return; }
+    return validateAgainstJsonSchema(def, data, root, path, errs);
+  }
+  if (schema.const !== undefined && JSON.stringify(data) !== JSON.stringify(schema.const)) {
+    errs.push(`${path}: expected const ${JSON.stringify(schema.const)}`);
+  }
+  if (schema.enum && !schema.enum.some((v) => JSON.stringify(v) === JSON.stringify(data))) {
+    errs.push(`${path}: ${JSON.stringify(data)} not in enum [${schema.enum.join(', ')}]`);
+  }
+  const t = Array.isArray(schema.type) ? schema.type : (schema.type ? [schema.type] : null);
+  if (t) {
+    const actual = Array.isArray(data) ? 'array' : data === null ? 'null' : typeof data === 'number' ? (Number.isInteger(data) ? ['number', 'integer'] : 'number') : typeof data;
+    const okTypes = t.filter((tt) => (tt === 'integer' ? actual === 'number' && Number.isInteger(data) : tt === actual));
+    if (okTypes.length === 0) errs.push(`${path}: expected type ${t.join('|')}, got ${actual}`);
+  }
+  if (typeof data === 'string') {
+    if (schema.minLength !== undefined && data.length < schema.minLength) errs.push(`${path}: shorter than minLength ${schema.minLength}`);
+    if (schema.pattern !== undefined && !new RegExp(schema.pattern).test(data)) errs.push(`${path}: does not match pattern ${schema.pattern}`);
+  }
+  if (typeof data === 'number' && schema.minimum !== undefined && !(data >= schema.minimum)) {
+    errs.push(`${path}: ${data} below minimum ${schema.minimum}`);
+  }
+  if (Array.isArray(data)) {
+    if (schema.minItems !== undefined && data.length < schema.minItems) errs.push(`${path}: fewer than minItems ${schema.minItems}`);
+    if (schema.maxItems !== undefined && data.length > schema.maxItems) errs.push(`${path}: more than maxItems ${schema.maxItems}`);
+    if (schema.items) data.forEach((item, i) => validateAgainstJsonSchema(schema.items, item, root, `${path}[${i}]`, errs));
+  }
+  if (data != null && typeof data === 'object' && !Array.isArray(data) && schema.type !== 'string') {
+    for (const req of schema.required || []) {
+      if (!(req in data)) errs.push(`${path}: missing required property "${req}"`);
+    }
+    for (const [key, sub] of Object.entries(schema.properties || {})) {
+      if (key in data) validateAgainstJsonSchema(sub, data[key], root, `${path}.${key}`, errs);
+    }
+    if (schema.additionalProperties === false) {
+      const allowed = new Set(Object.keys(schema.properties || {}));
+      for (const key of Object.keys(data)) {
+        if (!allowed.has(key)) errs.push(`${path}: additional property "${key}" is not allowed`);
+      }
+    }
+  }
+}
+
+// ── checkPublishedProof ──────────────────────────────────────────────────────────────────────────
+// For a pilot record whose machine_proof names a published artifact folder: validate the folder's
+// proof-record.json against chaingraph/fv/dafny/proof-record.schema.json, recompute the model/spec
+// digests against the published bytes, and recompute the kernel digest the proof was made against.
+// Injectable I/O so a self-test can exercise pass and fail paths without touching disk.
+export async function checkPublishedProof(record, opts) {
+  const {
+    repoRoot = REPO,
+    existsFn = existsSync,
+    readFileFn = (p) => readFileSync(p, 'utf8'),
+    sha256Fn = null,
+    sourceDigestFn = null,
+    kernelSource = null,
+  } = opts || {};
+  const errors = [];
+  const artifact = record?.evidence_vector?.machine_proof?.artifact;
+  if (artifact == null) return { checked: false, valid: true, errors: ['no published machine_proof artifact'] };
+  if (sha256Fn == null || sourceDigestFn == null) return { checked: false, valid: false, errors: ['sha256Fn and sourceDigestFn are required for a published artifact'] };
+
+  let schema;
+  try {
+    schema = JSON.parse(readFileFn(resolve(repoRoot, 'chaingraph', 'fv', 'dafny', 'proof-record.schema.json')));
+  } catch (e) {
+    return { checked: false, valid: false, errors: [`proof-record schema unreadable: ${e.message}`] };
+  }
+  const recPath = resolve(repoRoot, artifact, 'proof-record.json');
+  let rec;
+  try {
+    rec = JSON.parse(readFileFn(recPath));
+  } catch (e) {
+    return { checked: false, valid: false, errors: [`proof-record.json unreadable: ${e.message}`] };
+  }
+  const schemaErrs = [];
+  validateAgainstJsonSchema(schema, rec, schema, '', schemaErrs);
+  if (schemaErrs.length) return { checked: true, valid: false, errors: schemaErrs.map((e) => `schema: ${e}`) };
+
+  if (rec.tool_id !== record.tool_id) errors.push(`proof-record.tool_id ${rec.tool_id} does not match the pilot record ${record.tool_id}`);
+  const modelPath = resolve(repoRoot, rec.model_path);
+  if (!existsFn(modelPath)) errors.push(`model_path ${rec.model_path} does not exist`);
+  else if (sha256Fn(modelPath) !== rec.model_digest) errors.push(`model_digest does not match the published model.dfy bytes`);
+  const specPath = resolve(repoRoot, artifact, 'spec.md');
+  if (!existsFn(specPath)) errors.push('spec.md missing from the published proof folder');
+  else if (sha256Fn(specPath) !== rec.spec_digest) errors.push('spec_digest does not match the published spec.md bytes');
+  if (sha256Fn(recPath) !== record.evidence_vector.machine_proof.proof_record_digest) errors.push('machine_proof.proof_record_digest does not match the sha256 of proof-record.json bytes');
+  if (kernelSource != null) {
+    const current = await sourceDigestFn(kernelSource);
+    if (current !== rec.kernel_digest) errors.push(`kernel_digest in the proof record (${rec.kernel_digest}) does not match sourceDigest() of the current kernel (${current})`);
+  }
+  return { checked: true, valid: errors.length === 0, errors };
 }
 
 // ── deriveFvPilotBadges ──────────────────────────────────────────────────────────────────────────
@@ -157,21 +281,46 @@ if (IS_MAIN) {
   const fresh = results.filter((r) => r.badge);
   const dropped = results.filter((r) => !r.badge);
 
+  // Published-proof cross-checks: for every record whose machine_proof names a published
+  // artifact folder, validate the proof record against its schema and recompute every digest
+  // it cites against the bytes in this tree. Checked records fail --check on any mismatch.
+  const sha256Fn = (p) => 'sha256:' + createHash('sha256').update(readFileSync(p)).digest('hex');
+  const recordById = new Map(readdirSync(PILOT_DIR).filter((f) => f.endsWith('.json')).map((f) => {
+    const rec = JSON.parse(readFileSync(resolve(PILOT_DIR, f), 'utf8'));
+    return [rec.tool_id, rec];
+  }));
+  let checkedProofs = 0;
+  for (const r of results) {
+    const rec = recordById.get(r.tool_id);
+    if (rec?.evidence_vector?.machine_proof?.artifact == null) continue;
+    const pc = await checkPublishedProof(rec, { sha256Fn, sourceDigestFn: sourceDigest, kernelSource: readKernelSource(r.tool_id) });
+    r.proofRecord = pc;
+    if (pc.checked) checkedProofs++;
+  }
+
   if (process.argv.includes('--json')) {
     console.log(JSON.stringify(results, null, 2));
   } else if (process.argv.includes('--list')) {
     for (const r of results) {
       console.log(r.badge ? `  BADGE:   ${r.tool_id} — class ${r.class} — ${r.label}` : `  DROPPED: ${r.tool_id} — ${r.state} — ${r.reason}`);
       console.log(r.evidenceVector?.valid ? `           evidence_vector: valid` : `           evidence_vector: INVALID — ${r.evidenceVector?.errors?.join('; ')}`);
+      if (r.proofRecord?.checked) {
+        console.log(r.proofRecord.valid ? `           published proof: valid (schema + model/spec/kernel digests)` : `           published proof: INVALID — ${r.proofRecord.errors.join('; ')}`);
+      }
     }
   }
   const evInvalid = results.filter((r) => !r.evidenceVector?.valid);
-  console.log(`\nFV pilot badges (4-kernel pilot, distinct from PBT-floor tier) — ${fresh.length}/${results.length} badge-eligible, ${dropped.length} dropped.`);
+  const proofInvalid = results.filter((r) => r.proofRecord?.checked && !r.proofRecord.valid);
+  console.log(`\nFV pilot badges (per-kernel tier, distinct from PBT-floor tier) — ${fresh.length}/${results.length} badge-eligible, ${dropped.length} dropped.`);
   console.log(`Evidence vectors — ${results.length - evInvalid.length}/${results.length} valid.`);
+  console.log(`Published proofs — ${checkedProofs - proofInvalid.length}/${checkedProofs} named artifacts checked (schema, model/spec/kernel digests).`);
   if (evInvalid.length) {
     for (const r of evInvalid) console.error(`  ✗ ${r.tool_id}: ${r.evidenceVector.errors.join('; ')}`);
   }
+  for (const r of proofInvalid) {
+    console.error(`  ✗ ${r.tool_id} published proof: ${r.proofRecord.errors.join('; ')}`);
+  }
   // Plain invocation stays informational (exit 0 always, unchanged contract); --check is the CI gate.
-  if (process.argv.includes('--check') && evInvalid.length) process.exit(1);
+  if (process.argv.includes('--check') && (evInvalid.length || proofInvalid.length)) process.exit(1);
   process.exit(0);
 }
