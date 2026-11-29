@@ -1,0 +1,244 @@
+#!/usr/bin/env node
+// check-reseal-batch.test.mjs — controls for the §18 re-seal batch acceptance gate and the batch builder's
+// text surgery (RISC0-310-R5-BATCH-ROUTE-1). Uses only in-repo data: the art-313 shard (legacy receipt) and the
+// real risc0 3.1.0 re-seal of it at chaingraph/kernels/fixtures/compute-proof-310/ (R4). The same-bytes cases run
+// the REAL verifier and the REAL sandbox recompute; the catch-up cases stub only the seal verdict (no catch-up
+// 3.1.0 receipt is in the repo) and keep the real digest + recompute, so C1-C4 are exercised for real.
+//
+// Negative controls (each must go RED on the named rule): one journal byte changed in a same-bytes receipt (S2),
+// a catch-up output that matches no fixtures vector (C4), two risc0 entries (S3), a legacy/unchanged seal (S3+S4),
+// a fixture that differs from the shard (S5), a changed field outside the receipt (S5), a changed kernel digest
+// record (S3), a stale digest record (C2), a quarantined node (C4), a batch carrying the quarantine, a baseline or
+// a ceiling move (PURITY).
+// First proof (RISC0-310-R5-FIRSTPROOF-GATE-1): one seal byte flipped (F3), an output matching no fixtures vector
+// (F4), two risc0 entries (F2), a kernel digest other than the source (F1), shape moves outside the allowed
+// bookkeeping (F5), and a standalone fixture deleted with its shard unchanged (D2, fixture-only branch).
+
+import { readFileSync, existsSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { evaluateNode, inScope, firstProofScope, fixtureOnlyCheck, batchPurity, jcs } from './check-reseal-batch.mjs';
+import {
+  planNode, spliceShardText, spliceFixtureText, topLevelValueSpan, restyle,
+  replaceTopLevel, removeTopLevelKey, appendTopLevelKey, planFirstProof, spliceFirstProofText,
+} from './build-reseal-batch.mjs';
+import { sourceDigest } from '../chaingraph/kernels/_buildid.mjs';
+import { verifySealReport, CURRENT_IMAGE_IDS } from '../chaingraph/kernels/_computeproof.mjs';
+import { recomputeJournalOutput } from './recompute-lib.mjs';
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const ID = 'art-313-traiga-exposure-assessor';
+const shardText = readFileSync(resolve(REPO, 'chaingraph/graph/nodes', `${ID}.json`), 'utf8');
+const fixText = readFileSync(resolve(REPO, 'chaingraph/kernels/fixtures/compute-proof', `${ID}.receipt.json`), 'utf8');
+const r310 = JSON.parse(readFileSync(resolve(REPO, 'chaingraph/kernels/fixtures/compute-proof-310', `${ID}.receipt.json`), 'utf8'));
+const kernelSrc = readFileSync(resolve(REPO, 'chaingraph/kernels', `${ID}.kernel.mjs`), 'utf8');
+const base = JSON.parse(shardText);
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const rec = {
+  node: ID, class: 'same', compute_proof: r310,
+  compute_images_risc0: { system: 'risc0', image_id: r310.imageId, valid_from: '2026-11-27' },
+  replaces_risc0: base.compute_images.filter((e) => e.system === 'risc0'),
+};
+const realDeps = {
+  sourceDigest, verifySealReport, currentIds: CURRENT_IMAGE_IDS,
+  recompute: (id, cp) => recomputeJournalOutput({ tool_id: id, compute_proof: cp }),
+};
+const stubSeal = { ...realDeps, verifySealReport: () => 'current' };
+
+let fails = 0;
+const check = (name, cond, extra = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${!cond && extra ? ` — ${extra}` : ''}`); if (!cond) fails++; };
+const rules = (r) => [...new Set(r.failures.map((f) => f.rule))].sort();
+const has = (r, rule) => r.failures.some((f) => f.rule === rule || f.rule.endsWith(`/${rule}`));
+
+// ── builder text surgery on the real shard + fixture ─────────────────────────────────────────────────────
+const plan = planNode(base, rec);
+const headText = spliceShardText(shardText, plan);
+const head = JSON.parse(headText);
+const fixHeadText = spliceFixtureText(fixText, plan.headCp);
+const fixHead = JSON.parse(fixHeadText);
+check('planNode: store record matches this tree (not stale)', plan.staleStore === false);
+check('splice: shard compute_proof is the 3.1.0 receipt (JCS)', JSON.stringify(head.compute_proof) === JSON.stringify(plan.headCp));
+check('splice: exactly one risc0 compute_images entry, naming the new id', head.compute_images.filter((e) => e.system === 'risc0').length === 1 && head.compute_images.find((e) => e.system === 'risc0').image_id === r310.imageId);
+const changedLines = (a, b) => { const x = a.split('\n'); const y = b.split('\n'); return x.length === y.length ? x.filter((l, i) => l !== y[i]).length : -1; };
+check('splice: shard keeps its formatting (same line count, only receipt lines differ)', changedLines(shardText, headText) >= 1 && changedLines(shardText, headText) <= 3, `changed=${changedLines(shardText, headText)}`);
+check('splice: fixture keeps its formatting (same line count)', changedLines(fixText, fixHeadText) >= 1);
+const twoR0 = { ...base, compute_images: [...base.compute_images, { system: 'risc0', image_id: 'sha256:' + 'ab'.repeat(32), valid_from: '2026-01-01' }] };
+const p2 = planNode(twoR0, { ...rec, replaces_risc0: twoR0.compute_images.filter((e) => e.system === 'risc0') });
+check('planNode: two old risc0 entries are REPLACED by one (art-649 shape)', p2.headImages.filter((e) => e.system === 'risc0').length === 1 && p2.removedRisc0 === 2);
+check('planNode: a store record describing other risc0 entries is stale', planNode(twoR0, rec).staleStore === true);
+check('topLevelValueSpan ignores a nested key of the same name', topLevelValueSpan('{"a":{"seal":1},"seal":2}', 'seal').join() === '23,24');
+let threw = false; try { restyle('{ "a":1 }', { a: 1 }, { a: 2 }, ''); } catch { threw = true; }
+check('restyle refuses a formatting it cannot reproduce', threw);
+
+// ── closing-bracket prefix style (RISC0-310-R5-BUILDER-SERIAL-1) ─────────────────────────────────────────────
+// art-123..134, 189, 190, 195..197: a 2-space value whose continuation lines indent from the closing bracket's
+// column, not the key's line. Each case round-trips (old -> old must equal the original bytes) before any splice.
+const cbText = '{\n      "compute_proof": {\n    "a": 1,\n    "b": [\n      2\n    ]\n  }\n}';
+const cbSpan = topLevelValueSpan(cbText, 'compute_proof');
+const cbOld = cbText.slice(cbSpan[0], cbSpan[1]);
+check('closing-prefix style: old value round-trips byte for byte', restyle(cbOld, JSON.parse(cbOld), JSON.parse(cbOld), '      ') === cbOld);
+const cbNew = replaceTopLevel(cbText, 'compute_proof', { a: 9, b: [2] });
+check('closing-prefix style: splice rewrites only the changed line', cbNew === cbText.replace('"a": 1', '"a": 9'), JSON.stringify(cbNew));
+threw = false; try { restyle('{\n      "a": 1\n   }', { a: 1 }, { a: 2 }, '  '); } catch { threw = true; }
+check('closing-prefix style: a closing prefix that still does not reproduce the body is refused', threw);
+check('closing-prefix style: key-prefix match keeps the original rule (same output)', restyle('{\n    "a": 1\n  }', { a: 1 }, { a: 2 }, '  ') === '{\n    "a": 2\n  }');
+for (const nid of ['art-123-c2pa-manifest-validator', 'art-189-markdown-document-converter']) {
+  const t = readFileSync(resolve(REPO, 'chaingraph/graph/nodes', `${nid}.json`), 'utf8');
+  const cp = JSON.parse(t).compute_proof;
+  check(`closing-prefix style: real ${nid} shard round-trips (compute_proof + compute_images)`, replaceTopLevel(replaceTopLevel(t, 'compute_proof', cp), 'compute_images', JSON.parse(t).compute_images) === t);
+}
+
+// ── gate: same-bytes, real verifier ──────────────────────────────────────────────────────────────────────
+const input = (o = {}) => ({ id: ID, base, head, kernelSrc, fixtureBase: JSON.parse(fixText), fixtureHead: fixHead, quarantined: false, privateInput: false, ...o });
+const ok = await evaluateNode(input(), realDeps);
+check('GREEN same-bytes: real 3.1.0 re-seal passes S1-S5', ok.klass === 'same-bytes' && !ok.failures.length, JSON.stringify(ok.failures));
+check('GREEN verdict line names the class and seal=current', /^PASS art-313.*\[same-bytes\] seal=current/.test(ok.verdict), ok.verdict);
+check('inScope: re-sealed shard with unchanged kernel is in scope', inScope({ base, head, kernelChanged: false }));
+check('inScope: kernel changed in the diff is out of scope (kernel lane)', !inScope({ base, head, kernelChanged: true }));
+check('inScope: new node (no base receipt) is out of scope', !inScope({ base: { ...base, compute_proof: undefined }, head, kernelChanged: false }));
+
+// NEGATIVE: one journal byte changed (S2)
+const h2 = clone(head); h2.compute_proof.journal.output.cure_window_days = 61;
+const f2 = clone(h2.compute_proof);
+const s2 = await evaluateNode(input({ head: h2, fixtureHead: f2 }), realDeps);
+check('RED S2: same-bytes receipt with one journal byte changed', s2.klass === 'same-bytes' && has(s2, 'S2'), JSON.stringify(rules(s2)));
+check('RED S2 also fails the real seal (S4)', has(s2, 'S4'));
+
+// NEGATIVE: two risc0 entries (S3)
+const h3 = clone(head); h3.compute_images.push(clone(rec.replaces_risc0[0]));
+const s3 = await evaluateNode(input({ head: h3 }), realDeps);
+check('RED S3: shard with two risc0 entries', has(s3, 'S3') && s3.failures.some((f) => /2 risc0 entries/.test(f.msg)), JSON.stringify(s3.failures));
+
+// NEGATIVE: legacy receipt left in place (imageId unchanged)
+const h4 = clone(base); h4.compute_proof.seal = base.compute_proof.seal.replace(/^./, (c) => (c === 'A' ? 'B' : 'A'));
+const s4 = await evaluateNode(input({ head: h4, fixtureHead: null, fixtureBase: null }), realDeps);
+check('RED S3+S4: unchanged legacy image id, tampered seal', has(s4, 'S3') && has(s4, 'S4'), JSON.stringify(rules(s4)));
+
+// NEGATIVE: fixture differs (S5), fixture deleted (S5), field outside receipt (S5), digest record moved (S3)
+check('RED S5: fixture not equal to head.compute_proof', has(await evaluateNode(input({ fixtureHead: JSON.parse(fixText) }), realDeps), 'S5'));
+check('RED S5: fixture deleted', has(await evaluateNode(input({ fixtureHead: null }), realDeps), 'S5'));
+const h5 = clone(head); h5.compute_proof_ready = 'deferred';
+check('RED S5: compute_proof_ready flipped inside a batch', has(await evaluateNode(input({ head: h5 }), realDeps), 'S5'));
+const h6 = clone(head); h6.compute_images.find((e) => e.system === 'sha256-source').valid_from = '2026-11-28';
+check('RED S3: sha256-source record changed', has(await evaluateNode(input({ head: h6 }), realDeps), 'S3'));
+const h7 = clone(head); h7.compute_proof.imageId = 'sha256:' + '00'.repeat(32); h7.compute_images.find((e) => e.system === 'risc0').image_id = h7.compute_proof.imageId;
+check('RED S3: image id outside the 3.1.0 set', has(await evaluateNode(input({ head: h7, fixtureHead: clone(h7.compute_proof) }), realDeps), 'S3'));
+
+// ── gate: catch-up (seal verdict stubbed; digest + recompute real) ───────────────────────────────────────
+const digest = await sourceDigest(kernelSrc);
+const staleBase = clone(base); staleBase.compute_proof.journal.kernel_digest = 'sha256:' + '11'.repeat(32);
+const cuHead = clone(head); // journal names today's digest, output reproduces from fixtures vector
+const cuIn = (o = {}) => input({ base: staleBase, head: cuHead, fixtureBase: null, fixtureHead: null, ...o });
+const cu = await evaluateNode(cuIn(), stubSeal);
+check('GREEN catch-up: digest moved, output reproduces in the sandbox (C1-C5)', cu.klass === 'catch-up' && !cu.failures.length, JSON.stringify(cu.failures));
+check('GREEN catch-up verdict names the reproducing vector', /recompute matches vector/.test(cu.verdict), cu.verdict);
+const cuBad = clone(cuHead); cuBad.compute_proof.journal.output.penalty_per_violation_usd = 1;
+const c4 = await evaluateNode(cuIn({ head: cuBad }), stubSeal);
+check('RED C4: catch-up output matches no fixtures vector', c4.klass === 'catch-up' && rules(c4).join() === 'C4', JSON.stringify(rules(c4)));
+const cuWrongDigest = clone(cuHead); cuWrongDigest.compute_proof.journal.kernel_digest = 'sha256:' + '22'.repeat(32);
+check('RED C1: head journal digest is not today\'s kernel', has(await evaluateNode(cuIn({ head: cuWrongDigest }), stubSeal), 'C1'));
+const staleRec = (s) => { const c = clone(s); c.compute_images.find((e) => e.system === 'sha256-source').image_id = 'sha256:' + '33'.repeat(32); return c; };
+check('RED C2: stale sha256-source record (art-02/08/99/qfa-02 shape)', has(await evaluateNode(cuIn({ base: staleRec(staleBase), head: staleRec(cuHead) }), stubSeal), 'C2'));
+const cuVer = clone(cuHead); cuVer.compute_proof.journal.chaingraph_version = '0.5.0';
+check('RED C3: chaingraph_version moved', has(await evaluateNode(cuIn({ head: cuVer }), stubSeal), 'C3'));
+check('RED C4: quarantined node is never batched', has(await evaluateNode(cuIn({ quarantined: true }), stubSeal), 'C4'));
+const priv = await evaluateNode(cuIn({ head: cuBad, privateInput: true }), stubSeal);
+check('§25 private input: no recompute, verdict says seal + image id only', !priv.failures.length && /seal \+ image id only/.test(priv.verdict), priv.verdict);
+check('catch-up with the real seal over a moved journal fails S4 (no stub)', has(await evaluateNode(cuIn({ head: cuBad }), realDeps), 'S4'));
+check('sanity: the digest the controls use is the real one', cuHead.compute_proof.journal.kernel_digest === digest);
+
+// ── gate: first proof (RISC0-310-R5-FIRSTPROOF-GATE-1), real verifier + real recompute ──────────────────
+// The base is the real art-313 shard turned into a deferred, never-proved shard by the builder's own text surgery
+// (no compute_proof, no risc0 entry, compute_proof_ready 'deferred', a deferred_reason). The head is the builder's
+// first-proof splice of the real risc0 3.1.0 receipt onto it, so the receipt, seal and recompute are all genuine.
+const fpBaseText = appendTopLevelKey(appendTopLevelKey(
+  replaceTopLevel(removeTopLevelKey(shardText, 'compute_proof'), 'compute_images', base.compute_images.filter((e) => e.system !== 'risc0')),
+  'compute_proof_ready', 'deferred'), 'deferred_reason', 'never proved (test control)');
+const fpBase = JSON.parse(fpBaseText);
+check('surgery: deferred base has no compute_proof and no risc0 entry', !fpBase.compute_proof && !fpBase.compute_images.some((e) => e.system === 'risc0') && fpBase.compute_proof_ready === 'deferred');
+const fpRec = { node: ID, class: 'firstproof', compute_proof: r310, compute_images_risc0: rec.compute_images_risc0, replaces_risc0: [] };
+const fpPlan = planFirstProof(fpBase, fpRec);
+const fpHeadText = spliceFirstProofText(fpBaseText, fpPlan);
+const fpHead = JSON.parse(fpHeadText);
+check('splice: first proof adds compute_proof, one risc0 entry, ready, drops deferred_reason', jcs(fpHead.compute_proof) === jcs(r310) && fpHead.compute_images.filter((e) => e.system === 'risc0').length === 1 && fpHead.compute_proof_ready === 'ready' && !('deferred_reason' in fpHead));
+let fpThrew = false; try { planFirstProof(base, fpRec); } catch { fpThrew = true; }
+check('planFirstProof refuses a shard that already has a receipt', fpThrew);
+const fpIn = (o = {}) => ({ id: ID, base: fpBase, head: fpHead, kernelSrc, fixtureBase: null, fixtureHead: null, quarantined: false, privateInput: false, ...o });
+check('firstProofScope: deferred base + receipted head, kernel unchanged', firstProofScope({ base: fpBase, head: fpHead, kernelChanged: false }));
+check('firstProofScope: kernel changed in the same diff stays out (kernel lane)', !firstProofScope({ base: fpBase, head: fpHead, kernelChanged: true }));
+check('firstProofScope: brand-new node (no base shard) stays out', !firstProofScope({ base: null, head: fpHead, kernelChanged: false }));
+check('firstProofScope: a re-seal is not a first proof', !firstProofScope({ base, head, kernelChanged: false }));
+const fp = await evaluateNode(fpIn(), realDeps);
+check('GREEN first-proof: real 3.1.0 receipt on a deferred shard passes F1-F5', fp.klass === 'first-proof' && !fp.failures.length, JSON.stringify(fp.failures));
+check('GREEN first-proof verdict names the class, seal=current and the vector', /^PASS art-313.*\[first-proof\] seal=current · recompute matches vector/.test(fp.verdict), fp.verdict);
+check('GREEN first-proof with an equal standalone fixture', !(await evaluateNode(fpIn({ fixtureHead: clone(r310) }), realDeps)).failures.length);
+
+// NEGATIVE F3: one seal byte flipped (real verifier)
+const fpSeal = clone(fpHead); fpSeal.compute_proof.seal = fpSeal.compute_proof.seal.replace(/^./, (c) => (c === 'A' ? 'B' : 'A'));
+const f3 = await evaluateNode(fpIn({ head: fpSeal }), realDeps);
+check('RED F3: first-proof receipt with one seal byte flipped', rules(f3).join() === 'F3', JSON.stringify(rules(f3)));
+// NEGATIVE F4: output matches no fixtures vector (seal stubbed so only F4 can fire)
+const fpOut = clone(fpHead); fpOut.compute_proof.journal.output.penalty_per_violation_usd = 1;
+const f4 = await evaluateNode(fpIn({ head: fpOut }), stubSeal);
+check('RED F4: first-proof output matches no fixtures vector', rules(f4).join() === 'F4', JSON.stringify(rules(f4)));
+check('RED F4: first proof of a quarantined node', has(await evaluateNode(fpIn({ quarantined: true }), realDeps), 'F4'));
+const fpPriv = await evaluateNode(fpIn({ head: fpOut, privateInput: true }), stubSeal);
+check('§25 first proof: no recompute, verdict says seal + image id only', !fpPriv.failures.length && /seal \+ image id only/.test(fpPriv.verdict), fpPriv.verdict);
+// NEGATIVE F2: two risc0 entries; image id outside the 3.1.0 set
+const fpTwo = clone(fpHead); fpTwo.compute_images.push(clone(base.compute_images.find((e) => e.system === 'risc0')));
+const f2a = await evaluateNode(fpIn({ head: fpTwo }), realDeps);
+check('RED F2: first proof with two risc0 entries', rules(f2a).join() === 'F2' && f2a.failures.some((f) => /2 risc0 entries/.test(f.msg)), JSON.stringify(f2a.failures));
+const fpOld = clone(fpHead); fpOld.compute_proof.imageId = 'sha256:' + '00'.repeat(32); fpOld.compute_images.find((e) => e.system === 'risc0').image_id = fpOld.compute_proof.imageId;
+check('RED F2: first-proof image id outside the 3.1.0 set', has(await evaluateNode(fpIn({ head: fpOld }), stubSeal), 'F2'));
+// NEGATIVE F1: journal names a kernel digest other than the source; stale sha256-source record
+const fpDig = clone(fpHead); fpDig.compute_proof.journal.kernel_digest = 'sha256:' + '22'.repeat(32);
+const f1 = await evaluateNode(fpIn({ head: fpDig }), stubSeal);
+check('RED F1: first proof naming a kernel digest other than the source', has(f1, 'F1') && !has(f1, 'F2') && !has(f1, 'F5'), JSON.stringify(rules(f1)));
+check('RED F1: stale sha256-source record on a first proof', has(await evaluateNode(fpIn({ base: staleRec(fpBase), head: staleRec(fpHead) }), stubSeal), 'F1'));
+// NEGATIVE F5: shape
+const fpField = clone(fpHead); fpField.mcp_name = 'renamed_tool';
+check('RED F5: a field outside the receipt changed in a first proof', has(await evaluateNode(fpIn({ head: fpField }), realDeps), 'F5'));
+const fpReady = clone(fpHead); fpReady.compute_proof_ready = 'deferred-again';
+check('RED F5: compute_proof_ready moved anywhere but deferred -> ready/absent', has(await evaluateNode(fpIn({ head: fpReady }), realDeps), 'F5'));
+const fpNoReady = clone(fpHead); delete fpNoReady.compute_proof_ready;
+check('GREEN F5: compute_proof_ready dropped on a first proof is allowed', !(await evaluateNode(fpIn({ head: fpNoReady }), realDeps)).failures.length);
+const fpCyc = clone(fpHead); fpCyc.cycle_preflight = 'exec-only runq-cpu, MAX over all fixture vectors (test control)';
+check('GREEN F5: cycle_preflight added by the prover is allowed (#3127 shape)', !(await evaluateNode(fpIn({ head: fpCyc }), realDeps)).failures.length);
+const fpCycDrop = clone(fpHead); delete fpCycDrop.cycle_preflight;
+check('RED F5: cycle_preflight dropped on a first proof', has(await evaluateNode(fpIn({ base: { ...fpBase, cycle_preflight: 'x' }, head: fpCycDrop }), realDeps), 'F5'));
+const fpReason = clone(fpHead); fpReason.deferred_reason = 'edited';
+check('RED F5: deferred_reason edited instead of dropped', has(await evaluateNode(fpIn({ head: fpReason }), realDeps), 'F5'));
+const fpSrc = clone(fpHead); fpSrc.compute_images.find((e) => e.system === 'sha256-source').valid_from = '2026-11-28';
+check('RED F5: sha256-source record changed in a first proof', has(await evaluateNode(fpIn({ head: fpSrc }), realDeps), 'F5'));
+check('RED F5: first-proof standalone fixture differs from head.compute_proof', has(await evaluateNode(fpIn({ fixtureHead: JSON.parse(fixText) }), realDeps), 'F5'));
+check('RED F5: first-proof standalone fixture deleted', has(await evaluateNode(fpIn({ fixtureBase: clone(r310) }), realDeps), 'F5'));
+
+// D2: a standalone fixture deleted while its shard is unchanged (fixture-only branch)
+const d2 = fixtureOnlyCheck({ id: ID, fixtureBase: JSON.parse(fixText), fixtureHead: null, headShard: base });
+check('RED D2: standalone fixture deleted with its shard unchanged', d2.length === 1 && d2[0].rule === 'S5' && /was deleted/.test(d2[0].msg), JSON.stringify(d2));
+check('fixture-only: an unchanged-equal fixture passes', fixtureOnlyCheck({ id: ID, fixtureBase: JSON.parse(fixText), fixtureHead: JSON.parse(fixText), headShard: base }).length === 0);
+check('fixture-only: a divergent fixture still fails S5', fixtureOnlyCheck({ id: ID, fixtureBase: JSON.parse(fixText), fixtureHead: clone(r310), headShard: base }).length === 1);
+
+// Optional positive control from a re-seal store (read only): `--store <dir>` holding <id>.receipt.json records.
+// CI passes no store and reports a skip.
+const storeIdx = process.argv.indexOf('--store');
+const STORE_REC = storeIdx > 0 ? resolve(process.argv[storeIdx + 1], `${ID}.receipt.json`) : null;
+if (STORE_REC && existsSync(STORE_REC)) {
+  const sr = JSON.parse(readFileSync(STORE_REC, 'utf8'));
+  const sPlan = planFirstProof(fpBase, { ...sr, replaces_risc0: [] });
+  const sHead = JSON.parse(spliceFirstProofText(fpBaseText, sPlan));
+  const sRes = await evaluateNode(fpIn({ head: sHead }), realDeps);
+  check('GREEN store-mirror record (verifier store, read only) passes F1-F5 as a first proof', !sRes.failures.length, JSON.stringify(sRes.failures));
+  console.log(`     ${sRes.verdict}`);
+} else console.log(`skip store positive: ${STORE_REC ? `${STORE_REC} not found` : 'no --store given'}`);
+
+// ── batch purity ─────────────────────────────────────────────────────────────────────────────────────────
+const shardOnly = ['chaingraph/graph/nodes/a.json', 'chaingraph/kernels/fixtures/compute-proof/a.receipt.json', 'chaingraph/a.html'];
+check('PURITY: shards + fixtures + pages are clean', batchPurity(shardOnly).length === 0);
+for (const f of ['scripts/recompute-equality-quarantine.json', 'scripts/compute-proof-baseline.json', 'scripts/s18-digest-freshness-baseline.json']) {
+  check(`RED PURITY: batch carries ${f}`, batchPurity([...shardOnly, f]).length === 1);
+}
+check('RED PURITY: LEGACY_CEILING moved inside a batch', batchPurity(shardOnly, ['scripts/check-ledger-proof-parity.mjs']).length === 1);
+
+console.log(fails ? `\ncheck-reseal-batch.test: ${fails} FAILED` : '\ncheck-reseal-batch.test: all controls pass');
+process.exit(fails ? 1 : 0);

@@ -2014,6 +2014,10 @@ export const DERIVED_ROOT_GATES = new Set([
   // derivedResolve, so the queue judges the assembled speculative tree (a chain-add PR's new
   // chain) instead of the committed monolith that main's later regen would then red (#2736).
   'node scripts/check-webmcp-chain-execute.mjs',             // chain-execute (reads the monolith's chains)
+  // RISC0-310-R5-BATCH-ROUTE-1: the re-seal batch gate reads the head SHARDS (never the monolith) plus the
+  // recompute quarantine for rule C4; the quarantine is main-prune-owned, so it is read through derivedResolve
+  // and the queue judges the assembled quarantine.
+  'node scripts/check-reseal-batch.mjs',                     // re-seal batch acceptance (reads the quarantine)
   // REGEN-VALIDATORS-IN-QUEUE-1 (mechanism A): the two post-regen copy
   // validators (derived-artifacts-regen.yml "Validate the regenerated
   // reader-facing copy") are DERIVED_ROOT-aware — under the merge_group
@@ -2091,6 +2095,11 @@ export const DERIVED_ROOT_GATES = new Set([
   'node scripts/check-chain-l2-contracts.mjs --quiet --json', // L2 chain contract composition (reads the monolith's chains + nodes + manifests)
   // DERIVED-READER-BURNDOWN-KERNEL-COVERAGE-1: kernel-coverage overlay-reads the monolith and the kernel index through derivedResolve, so a new gpu:false node whose registration is still regen-pending reds in the queue on the assembled tree, not post-regen.
   'node scripts/check-kernel-coverage.mjs',                  // kernel coverage (reads the monolith + kernels/index.mjs)
+  // DERIVED-READER-BURNDOWN-MANIFEST-PARITY-1: manifest parity overlay-reads the monolith and the
+  // manifests/ tree through derivedResolve (node pages stay authored), so an inline-MANIFEST name or
+  // example-hash drift reds in the queue on the assembled tree, not post-regen; its
+  // derived-reader-allowlist entry leaves the list.
+  'node scripts/check-manifest-parity.mjs',                  // manifest parity (reads the monolith + manifests/)
 ]);
 
 // S18-FRESHNESS-MERGEGROUP-DERIVED-ROOT-1 (2026-10-31): derivedRoot/derivedResolve moved VERBATIM
