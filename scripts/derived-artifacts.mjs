@@ -2143,6 +2143,13 @@ export const DERIVED_ROOT_GATES = new Set([
   // example-hash drift reds in the queue on the assembled tree, not post-regen; its
   // derived-reader-allowlist entry leaves the list.
   'node scripts/check-manifest-parity.mjs',                  // manifest parity (reads the monolith + manifests/)
+  // DERIVED-READER-BURNDOWN-WEBMCP-NAME-UNIQUENESS-1: name-uniqueness overlay-reads the monolith's
+  // live-node mcp_names through derivedResolve, so a collision (a duplicated registration on one
+  // origin, a page registering a foreign node's mcp_name, two nodes sharing one mcp_name) reds in
+  // the queue on the assembled tree, not post-regen; its derived-reader-allowlist entry leaves the
+  // list. Spelled exactly as preflight.mjs's GATES list runs it; the --self-test sibling is a
+  // hermetic fixture proof that never overlays, so it stays out of the set.
+  'node scripts/check-webmcp-name-uniqueness.mjs',           // WebMCP name uniqueness (reads the monolith's live-node mcp_names)
 ]);
 
 // S18-FRESHNESS-MERGEGROUP-DERIVED-ROOT-1 (2026-10-31): derivedRoot/derivedResolve moved VERBATIM
