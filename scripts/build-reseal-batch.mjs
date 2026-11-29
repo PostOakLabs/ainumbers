@@ -95,14 +95,34 @@ export function topLevelValueSpan(text, key) {
 }
 
 // The serialisation styles a value may be written in. indentPrefix = whitespace before the key on its line.
+// exp2 variants (RISC0-310-R5-BUILDER-SERIAL-2): exponent tokens padded to two digits — art-325-tvm-irr and
+// art-326-tvm-xirr write `"tolerance": 1e-09` where JSON.stringify emits `1e-9` (Python-repr convention).
+// Padding is applied to number tokens OUTSIDE strings only, and every candidate is still gated on byte equality
+// in restyle, so a text the padded form does not reproduce exactly keeps the refusal.
+const padExp = (s) => {
+  let out = ''; let i = 0;
+  while (i < s.length) {
+    if (s[i] === '"') {
+      let j = i + 1;
+      while (j < s.length) { if (s[j] === '\\') j += 2; else if (s[j] === '"') { j++; break; } else j++; }
+      out += s.slice(i, j); i = j; continue;
+    }
+    let j = i;
+    while (j < s.length && s[j] !== '"') j++;
+    out += s.slice(i, j).replace(/([eE][-+])(\d)(?![\d])/g, '$10$2');
+    i = j;
+  }
+  return out;
+};
 const STYLES = [
   { name: 'compact', fmt: (v) => JSON.stringify(v) },
   { name: 'compact-spaced', fmt: (v) => JSON.stringify(v).replace(/","/g, '", "').replace(/":/g, '": ') },
   ...[2, 4, '\t'].map((ind) => ({ name: `indent-${ind === '\t' ? 'tab' : ind}`, ind })),
-];
+].flatMap((s) => [s, { ...s, name: `${s.name}-exp2`, padExp: true }]);
 function render(style, v, prefix) {
-  if (style.fmt) return style.fmt(v);
-  return JSON.stringify(v, null, style.ind).split('\n').map((l, i) => (i === 0 ? l : prefix + l)).join('\n');
+  const out = style.fmt ? style.fmt(v)
+    : JSON.stringify(v, null, style.ind).split('\n').map((l, i) => (i === 0 ? l : prefix + l)).join('\n');
+  return style.padExp ? padExp(out) : out;
 }
 // The whitespace before the closing bracket of a multi-line value (its last line), or null for a one-line value.
 export function closingPrefix(text) {
@@ -116,6 +136,8 @@ export function closingPrefix(text) {
 // (RISC0-310-R5-BUILDER-SERIAL-1: art-123..134, 189, 190, 195..197 carry a 2-space value whose continuation lines
 // are indented from the closing bracket's column, not the key's). When the key prefix reproduces a multi-line value
 // the two prefixes are equal, so the second candidate never changes the output for a text the first rule matched.
+// Styles tried in the same order with the padded-exponent variants after their plain forms, so a text an earlier
+// candidate reproduces is unaffected (RISC0-310-R5-BUILDER-SERIAL-2: art-325/art-326 `tolerance: 1e-09`).
 // Every candidate must reproduce `oldText` byte for byte before anything is rendered; anything else is refused.
 export function restyle(oldText, oldValue, newValue, prefix) {
   const prefixes = [prefix];
