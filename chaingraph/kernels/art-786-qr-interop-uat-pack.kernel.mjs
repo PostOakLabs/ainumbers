@@ -32,6 +32,8 @@ const PROFILES = {
   pix_brcode: { currency: '986', static_amount_allowed: false },
 };
 
+const PROFILE_MAP = new Map(Object.entries(PROFILES));
+
 const ROLES = ['issuer', 'acquirer', 'wallet', 'aggregator'];
 // A payer side needs an account it can debit from; a presenter (merchant/payee) side needs
 // an acquiring capability. An aggregator alone can hold neither seat.
@@ -144,7 +146,7 @@ function pairKey(presenter, payer) { return presenter + '->' + payer; }
  *           cross-border phase,
  *   include: optional { reversal: bool, refund: bool, dispute: bool, payee_name_outcome: bool }
  * }
- * @param {object} pp policy_parameters
+ * @param {object} rawPp policy_parameters
  * @returns {{ output_payload: object, compliance_flags: string[] }}
  */
 export function compute(rawPp) {
@@ -163,7 +165,7 @@ export function compute(rawPp) {
   const pp = Object.fromEntries(Object.entries(rawPp));
 
   if (typeof pp.scheme_profile !== 'string' || !Object.hasOwn(PROFILES, pp.scheme_profile)) {
-    return refusal('PROFILE_UNKNOWN', 'scheme_profile must be one of generic, fjqr, pix_brcode; got ' + (typeof pp.scheme_profile === 'string' ? JSON.stringify(pp.scheme_profile.slice(0, 40)) : (pp.scheme_profile === undefined ? 'absent' : pp.scheme_profile === null ? 'null' : typeof pp.scheme_profile)) + '.');
+    return refusal('PROFILE_UNKNOWN', 'scheme_profile must be one of generic, fjqr, pix_brcode; got ' + (typeof pp.scheme_profile === 'string' ? JSON.stringify(pp.scheme_profile.slice(0, 40)) : 'a non-string value') + '.');
   }
   const profile = PROFILES[pp.scheme_profile];
   if (!Array.isArray(pp.participants) || pp.participants.length < 2) {
@@ -191,9 +193,11 @@ export function compute(rawPp) {
       }
     }
   }
-  // Optional inputs: absent (undefined) takes the declared default; a present null or wrong
-  // type refuses.
-  if (pp.link_profiles !== undefined) {
+  // Optional inputs link_profiles, include and phases: absent and an explicit null give the
+  // same answer (the R4 null relation, MR-R4-NULL-REGRESSION-GATE-1) and take the declared
+  // default; any other wrong type refuses. The required fields refuse on null as on absent.
+  const given = (v) => v !== undefined && v !== null;
+  if (given(pp.link_profiles)) {
     if (!Array.isArray(pp.link_profiles) || pp.link_profiles.length === 0 || pp.link_profiles.length > MAX_LINK_PROFILES) {
       return refusal('LINK_PROFILES_MALFORMED', 'link_profiles, when given, must be an array of one to ' + MAX_LINK_PROFILES + ' foreign scheme profile ids.');
     }
@@ -205,21 +209,21 @@ export function compute(rawPp) {
   }
 
   let include = {};
-  if (pp.include !== undefined) {
+  if (given(pp.include)) {
     if (!isPlainObject(pp.include)) {
       return refusal('INCLUDE_MALFORMED', 'include, when given, must be an object of boolean toggles.');
     }
     include = Object.fromEntries(Object.entries(pp.include));
-    for (const k of Object.keys(include)) {
-      if (!INCLUDE_KEYS.includes(k) || typeof include[k] !== 'boolean') {
+    for (const [k, val] of Object.entries(include)) {
+      if (!INCLUDE_KEYS.includes(k) || typeof val !== 'boolean') {
         return refusal('INCLUDE_MALFORMED', 'include may carry only the boolean toggles reversal, refund, dispute, payee_name_outcome.');
       }
     }
   }
-  const crossBorder = pp.link_profiles !== undefined;
+  const crossBorder = given(pp.link_profiles);
   const phases = ['domestic'];
   if (crossBorder) phases.push('cross_border');
-  if (pp.phases !== undefined) {
+  if (given(pp.phases)) {
     if (!Array.isArray(pp.phases) || pp.phases.length > 2) {
       return refusal('PHASE_UNKNOWN', 'phases, when given, must be an array naming only domestic and cross_border.');
     }
@@ -273,7 +277,7 @@ export function compute(rawPp) {
   // foreign link profile, following the ASEAN order (bilateral pilot, then commercial).
   if (crossBorder) {
     for (const link of pp.link_profiles) {
-      const linkProfile = PROFILES[link];
+      const linkProfile = PROFILE_MAP.get(link);
       for (const presenter of pp.participants) {
         if (!hasRole(presenter, PRESENTER_ROLES)) continue;
         const pair = pairKey(presenter.code, link);
@@ -294,14 +298,14 @@ export function compute(rawPp) {
 
   const counts = {};
   for (const ph of phases) {
-    const byKind = {};
+    const byKind = new Map();
     let total = 0;
     for (const c of cases) {
       if (c.phase !== ph) continue;
       total++;
-      byKind[c.kind] = (byKind[c.kind] || 0) + 1;
+      byKind.set(c.kind, (byKind.get(c.kind) || 0) + 1);
     }
-    counts[ph] = { total, by_kind: byKind };
+    counts[ph] = { total, by_kind: Object.fromEntries(byKind) };
   }
 
   const exit_criteria = {};

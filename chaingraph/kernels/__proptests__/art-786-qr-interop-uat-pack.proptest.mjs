@@ -1,7 +1,7 @@
 // art-786-qr-interop-uat-pack — class-K property-test floor.
-// kernel_digest_at_authoring: sha256:b062e52ab8fcf53e7b50bf42b3a399977e4f3dd6a79a865afc05102bfdbd903d
+// kernel_digest_at_authoring: sha256:214ed42f771cf08bdae5294a0c025ee1e754dc19969423cac6de4acc4fb21b70
 // spec: board/queued/QR-UAT-PACK-1.md contract · FV-PBT-FLOOR-BUILD-SPEC.md
-// human_sign_off: builder-authored per row QR-UAT-PACK-1 (2026-10-29)
+// human_sign_off: builder-authored per row QR-UAT-PACK-1 (2026-10-29); rebuilt per QR-UAT-PACK-REFRESH-1-RESUME-2 (2026-11-29)
 //
 // Properties:
 //   P1 matrix-count formula: |matrix| + |excluded role-impossible| == N x (N-1), and
@@ -206,14 +206,11 @@ function checkInputContract() {
     { pp: { ...base(), participants: [good[0], { code: 'P2', roles: null }] }, code: 'participant_roles_missing' },
     { pp: { ...base(), participants: [good[0], { code: 'P2', roles: [null] }] }, code: 'role_unknown' },
     { pp: { ...base(), participants: [good[0], { code: 'P2', roles: ['__proto__'] }] }, code: 'role_unknown' },
-    { pp: { ...base(), link_profiles: null }, code: 'link_profiles_malformed' },
     { pp: { ...base(), link_profiles: 'fjqr' }, code: 'link_profiles_malformed' },
     { pp: { ...base(), link_profiles: ['constructor'] }, code: 'profile_unknown' },
-    { pp: { ...base(), include: null }, code: 'include_malformed' },
     { pp: { ...base(), include: { reversal: 1 } }, code: 'include_malformed' },
     { pp: { ...base(), include: { reversal: 'true' } }, code: 'include_malformed' },
     { pp: { ...base(), include: { unknown_toggle: true } }, code: 'include_malformed' },
-    { pp: { ...base(), phases: null }, code: 'phase_unknown' },
     { pp: { ...base(), phases: [1] }, code: 'phase_unknown' },
     { pp: { ...base(), note: 1e300 }, code: 'refused_input_unsafe_number' },
     { pp: { ...base(), note: Infinity }, code: 'refused_input_unsafe_number' },
@@ -223,7 +220,7 @@ function checkInputContract() {
   const tooMany = [];
   for (let i = 0; i < 51; i++) tooMany.push({ code: 'T' + i, roles: ['wallet'] });
   attempts.push({ pp: { ...base(), participants: tooMany }, code: 'participants_too_many' });
-  let deep = 1; for (let i = 0; i < 600; i++) deep = [deep];
+  /** @type {any} */ let deep = 1; for (let i = 0; i < 600; i++) deep = [deep];
   attempts.push({ pp: { ...base(), note: deep }, code: 'refused_input_hash_limit' });
   let checked = 0, violations = 0;
   for (const t of attempts) {
@@ -233,6 +230,13 @@ function checkInputContract() {
     if (r.output_payload.error !== t.code || r.compliance_flags.indexOf('INPUT_REFUSED') === -1 || r.output_payload.matrix.length !== 0) {
       violations++; console.log('P6 violation: expected ' + t.code + ' got ' + r.output_payload.error);
     }
+  }
+  // R4: an optional field given as null answers exactly as when it is absent
+  for (const k of ['link_profiles', 'include', 'phases']) {
+    checked++;
+    const absent = JSON.stringify(compute(base()).output_payload);
+    const nulled = JSON.stringify(compute({ ...base(), [k]: null }).output_payload);
+    if (absent !== nulled) { violations++; console.log('P6 violation: null ' + k + ' differs from absent'); }
   }
   // a prototype-name key on the caller object is an ordinary key and changes nothing
   checked++;
@@ -246,7 +250,7 @@ function checkInputContract() {
 async function checkBuildArtifactNeverThrows() {
   const good = [{ code: 'P1', roles: ['issuer', 'wallet'] }, { code: 'P2', roles: ['acquirer'] }];
   const base = () => ({ scheme_profile: 'fjqr', participants: good });
-  let deep = 1; for (let i = 0; i < 600; i++) deep = [deep];
+  /** @type {any} */ let deep = 1; for (let i = 0; i < 600; i++) deep = [deep];
   const wide = new Array(1000001).fill(0);
   const hostile = [{ note: 1e300 }, { note: Infinity }, { note: NaN }, { note: { a: [Number.MAX_SAFE_INTEGER + 2] } }, { note: deep }, { note: wide }];
   let checked = 0, violations = 0;
