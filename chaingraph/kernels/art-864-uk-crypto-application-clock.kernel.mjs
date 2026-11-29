@@ -17,7 +17,7 @@ const TOOL_VERSION = '1.0.0';
 
 export const meta = {
   tool_id: TOOL_ID, tool_version: TOOL_VERSION,
-  mcp_name: 'compute_uk_crypto_application_clock',
+  mcp_name: 'compute_uk_crypto_app_clock',
   mandate_type: 'compliance_control', gpu: false,
 };
 

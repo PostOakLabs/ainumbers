@@ -1,5 +1,5 @@
 // art-864-uk-crypto-application-clock — class-A property-test FLOOR (FV-PBT-FLOOR-BUILD-SPEC.md).
-// kernel_digest_at_authoring: sha256:0e2e0a119fadb3b0733853784e2828c3c4b182c95f135274c6edadb933977d43
+// kernel_digest_at_authoring: sha256:8542a121d0d7d338282bfed0c95306681ad9d0ae30853c12c9f75991be646f76
 // spec: board row FCA-CRYPTO-CLOCK-NODE-1-RESUME-1 (SPEC.md section 4 execution_hash, section 18 deferred landing)
 // human_sign_off: PENDING
 //
