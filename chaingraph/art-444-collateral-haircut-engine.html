@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- WEBMCP:OT-META-BEGIN generator=scripts/gen-webmcp-registrations.mjs -->
+<meta http-equiv="origin-trial" content="AvjPE9Ubhx2ZAiql3vUsqFtXvuHuGVZq9xxwxs6FXkgBXIRAnf+mFu3UmPHszhqN3NW8YvRNXbVbAGvEsuFG7w0AAABfeyJvcmlnaW4iOiJodHRwczovL2FpbnVtYmVycy5jbzo0NDMiLCJmZWF0dXJlIjoiV2ViTUNQIiwiZXhwaXJ5IjoxODA2MzY0ODAwLCJpc1N1YmRvbWFpbiI6dHJ1ZX0=">
+<!-- WEBMCP:OT-META-END -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
@@ -237,7 +240,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
   <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `compute_basel_haircut_adjusted_exposure`. Task: Basel CRE22 comprehensive-approach collateral haircut engine for counterparty credit risk: applies a caller-supplied, versioned supervisory haircut table (policy input, not hardcoded) to each collateral item's asset class/maturity bucket, scales for a non-standard holding period via the CRE22.68 square-root-of-time rule, adds an FX-mismatch haircut where collateral currency differs from exposure currency, and computes net exposure E* = max(0, E*(1+He) - sum(C*(1-Hc-Hfx))).
 Call it with arguments: {"policy_parameters":{"haircut_table_version":"2026-07-01","holding_period_days":10,"fx_haircut_pct":8,"min_haircut_floor_pct":0,"haircut_table":[{"asset_class":"sovereign_aaa_aa","maturity_bucket":"0-1y","haircut_pct":0.5},{"asset_class":"sovereign_aaa_aa","maturity_bucket":"1-5y","haircut_pct":2},{"asset_class":"sovereign_aaa_aa","maturity_bucket":"&gt;5y","haircut_pct":4},{"asset_class":"corporate_aaa_a","maturity_bucket":"1-5y","haircut_pct":4},{"asset_class":"corporate_bbb","maturity_bucket":"1-5y","haircut_pct":6},{"asset_class":"equity_main_index","maturity_bucket":null,"haircut_pct":15}],"exposure":{"amount":100000000,"currency":"USD","asset_class":"cash"},"collateral_items":[{"item_id":"c0","asset_class":"sovereign_aaa_aa","maturity_bucket":"1-5y","market_value":60000000,"currency":"USD"},{"item_id":"c1","asset_class":"corporate_aaa_a","maturity_bucket":"1-5y","market_value":30000000,"currency":"USD"},{"item_id":"c2","asset_class":"equity_main_index","maturity_bucket":null,"market_value":20000000,"currency":"EUR"}]}}
-Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string.
+Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string, or re-run the in-page WebMCP tool `compute_basel_haircut_adjusted_exposure`.
 Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
 PII rule: All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.
 Over MCP, the run happens on the AINumbers worker. No AINumbers server stores your inputs.
@@ -397,37 +400,24 @@ function lookupHaircut(table, assetClass, maturityBucket) {
   return null;
 }
 
-function runCombined() {
-  var table = [0,1,2,3].map(function(i) {
-    var bkt = tv('t'+i+'bkt', '') || null;
-    return { asset_class: tv('t'+i+'cls', ''), maturity_bucket: bkt, haircut_pct: gv('t'+i+'h', 0) };
-  }).filter(function(r){ return r.asset_class; });
+/* Pure compute entry: reads only pp, touches no DOM and writes no globals.
+   The run wrapper below builds pp from the form; WebMCP direct execution calls this. */
+function computeHaircutExposure(pp) {
+  var table = pp.haircut_table || [];
+  var nr = pp.holding_period_days;
+  var scale = Math.sqrt((nr > 0 ? nr : 10) / 10);
+  var fxHaircutPct = safe(pp.fx_haircut_pct, 8);
+  var minFloorPct = safe(pp.min_haircut_floor_pct, 0);
 
-  var nr = gv('nr', 10) || 10;
-  var scale = Math.sqrt(nr / 10);
-  var fxHaircutPct = gv('fxh', 8);
-  var minFloorPct = 0;
-
-  var expAmount = gv('expAmt', 0);
-  var expCcy = tv('expCcy', 'USD');
-  var expClass = tv('expClass', 'cash');
+  var expAmount = safe(pp.exposure && pp.exposure.amount, 0);
+  var expCcy = (pp.exposure && pp.exposure.currency) || 'USD';
+  var expClass = (pp.exposure && pp.exposure.asset_class) || 'cash';
+  var items = pp.collateral_items || [];
   var expIsCash = expClass === 'cash';
-  var heTable = expIsCash ? 0 : lookupHaircut(table, expClass, null);
+  var heTable = expIsCash ? 0 : lookupHaircut(table, expClass, pp.exposure.maturity_bucket || null);
   var expUnclassified = false;
   if (heTable === null) { heTable = expIsCash ? 0 : 100; expUnclassified = !expIsCash; }
   var heScaled = clampPct(heTable * scale);
-
-  var items = [0,1,2].map(function(i) {
-    return {
-      item_id: 'c'+i,
-      asset_class: tv('c'+i+'cls', ''),
-      maturity_bucket: tv('c'+i+'bkt', '') || null,
-      market_value: gv('c'+i+'mv', 0),
-      currency: tv('c'+i+'ccy', expCcy),
-      haircut_override_pct: (function(){ var v = document.getElementById('c'+i+'ov').value; return v === '' ? null : Number(v); })(),
-      override_reason_code: tv('c'+i+'rc', '') || null
-    };
-  }).filter(function(it){ return it.asset_class; });
 
   var overrideCount = 0, overrideMissingReason = 0, unclassifiedCount = 0;
   var classified = items.map(function(item) {
@@ -461,12 +451,6 @@ function runCombined() {
   var exposureAdjusted = r2(expAmount * (1 + heScaled / 100));
   var netExposure = r2(Math.max(0, exposureAdjusted - collateralAdjustedTotal));
 
-  var pp = {
-    haircut_table_version: tv('tblVer', null), holding_period_days: nr, fx_haircut_pct: fxHaircutPct,
-    min_haircut_floor_pct: minFloorPct, haircut_table: table,
-    exposure: { amount: expAmount, currency: expCcy, asset_class: expClass },
-    collateral_items: items
-  };
   var op = {
     haircut_table_version: pp.haircut_table_version, holding_period_days: nr, time_scale_factor: r2(scale),
     exposure_amount: r2(expAmount), exposure_currency: expCcy, exposure_asset_class: expClass,
@@ -483,7 +467,46 @@ function runCombined() {
   if (unclassifiedCount > 0 || expUnclassified) flags.push('CRE22_UNCLASSIFIED_ASSET_CLASS');
   if (netExposure > 0) flags.push('CRE22_NET_EXPOSURE_UNCOLLATERALIZED');
 
-  _lastResult = { pp: pp, output_payload: op, compliance_flags: flags };
+  return { pp: pp, output_payload: op, compliance_flags: flags };
+}
+
+function runCombined() {
+  var table = [0,1,2,3].map(function(i) {
+    var bkt = tv('t'+i+'bkt', '') || null;
+    return { asset_class: tv('t'+i+'cls', ''), maturity_bucket: bkt, haircut_pct: gv('t'+i+'h', 0) };
+  }).filter(function(r){ return r.asset_class; });
+
+  var nr = gv('nr', 10) || 10;
+  var fxHaircutPct = gv('fxh', 8);
+  var minFloorPct = 0;
+
+  var expAmount = gv('expAmt', 0);
+  var expCcy = tv('expCcy', 'USD');
+  var expClass = tv('expClass', 'cash');
+
+  var items = [0,1,2].map(function(i) {
+    return {
+      item_id: 'c'+i,
+      asset_class: tv('c'+i+'cls', ''),
+      maturity_bucket: tv('c'+i+'bkt', '') || null,
+      market_value: gv('c'+i+'mv', 0),
+      currency: tv('c'+i+'ccy', expCcy),
+      haircut_override_pct: (function(){ var v = document.getElementById('c'+i+'ov').value; return v === '' ? null : Number(v); })(),
+      override_reason_code: tv('c'+i+'rc', '') || null
+    };
+  }).filter(function(it){ return it.asset_class; });
+
+  var pp = {
+    haircut_table_version: tv('tblVer', null), holding_period_days: nr, fx_haircut_pct: fxHaircutPct,
+    min_haircut_floor_pct: minFloorPct, haircut_table: table,
+    exposure: { amount: expAmount, currency: expCcy, asset_class: expClass },
+    collateral_items: items
+  };
+  var res = computeHaircutExposure(pp);
+  var op = res.output_payload, flags = res.compliance_flags;
+  var overrideMissingReason = op.override_missing_reason_count, netExposure = op.net_exposure;
+  var classified = op.collateral_items;
+  _lastResult = res;
 
   var ok = overrideMissingReason === 0 && netExposure === 0;
   var vColor = ok ? 'var(--green)' : (overrideMissingReason > 0 ? 'var(--red)' : 'var(--warn)');
@@ -562,5 +585,150 @@ function toggleMfst() {
   } else { b.style.display = 'none'; }
 }
 </script>
+<!-- WEBMCP:GEN-BEGIN manifest=manifests/art-444-collateral-haircut-engine.manifest.json generator=scripts/gen-webmcp-registrations.mjs mode=direct -->
+<script>
+// WebMCP registration generated by scripts/gen-webmcp-registrations.mjs from
+// manifests/art-444-collateral-haircut-engine.manifest.json (mcp_tool_definition reused verbatim; the generator computes
+// nothing and restates no computed value). DIRECT emission mode
+// (WEBMCP-DIRECT-MODE-1): this page's manifest inputs have no single control
+// to prefill, so execute() calls the manifest-declared function with the
+// agent's params, stores the result in the page's result global, lets the
+// page's render function paint it, and shows the mandatory "Inputs used by
+// the agent" echo panel so a human still sees exactly what the agent ran.
+// Feature-detected: absent API registers nothing, so this page is
+// byte-identical without the API.
+// Eligibility is static and re-proven on every --check: kernel-digest
+// sentinel matches the kernel; the declared function takes one parameter
+// and reads no DOM; the kernel reproduces fixture 0 execution_hash. Same
+// kernel, same hash, zero network I/O.
+// Trust annotations, truthful-hint posture: deterministic local compute, no
+// untrusted content, so untrustedContentHint is not applicable per tool (n/a);
+// exposedTo intentionally omitted: no cross-origin exposure. A browser agent
+// is untrusted input like any form submission; the never-trust-client rule is
+// honored by construction because the tool is zero-server and only returns
+// computed JSON derived from declared inputs.
+// Browser support (dated observation): WebMCP origin trial from Chrome 149
+// (May 2026) per developer.chrome.com/docs/ai/webmcp (retrieved 2026-09-01).
+const mc = document.modelContext;
+if (mc) {
+  Promise.resolve(mc.registerTool({
+    name: 'compute_basel_haircut_adjusted_exposure',
+    description: 'Basel CRE22 comprehensive-approach collateral haircut engine for counterparty credit risk: applies a caller-supplied, versioned supervisory haircut table (policy input, not hardcoded) to each collateral item\'s asset class/maturity bucket, scales for a non-standard holding period via the CRE22.68 square-root-of-time rule, adds an FX-mismatch haircut where collateral currency differs from exposure currency, and computes net exposure E* = max(0, E*(1+He) - sum(C*(1-Hc-Hfx))). An item haircut override without a reason_code is flagged -- the item-level basis for a separate signed §27 human_accountability_record, not minted by this kernel. An unmatched asset_class/maturity_bucket defaults to a conservative 100% haircut, flagged, never silently valued. Deterministic per-item haircut application and summation only -- no collateral-to-exposure allocation/optimization solver. Not calculate_repo_haircut (508, Canton 24/7 timing-gap-specific SFT calculator) or compute_stock_token_collateral_haircut (art-320, RHC liquidation-risk layering) -- this is the generic Basel comprehensive-approach net-exposure engine across asset classes and currencies. Not a capital-return filing tool -- evidence artifact only, never regulator-submittable.',
+    title: 'Collateral Haircut Engine (Basel CRE22)',
+    inputSchema: {
+      "type": "object",
+      "required": [
+        "collateral_items",
+        "exposure",
+        "haircut_table",
+        "haircut_table_version"
+      ],
+      "properties": {
+        "collateral_items": {
+          "description": "type not evidenced by kernel source",
+          "items": {
+            "properties": {
+              "maturity_bucket": {
+                "x_null_distinct": true
+              }
+            }
+          }
+        },
+        "exposure": {
+          "description": "type not evidenced by kernel source"
+        },
+        "fx_haircut_pct": {
+          "type": "number",
+          "default": 8,
+          "description": "Percentage value"
+        },
+        "haircut_table": {
+          "description": "type not evidenced by kernel source",
+          "items": {
+            "properties": {
+              "maturity_bucket": {
+                "x_null_distinct": true
+              }
+            }
+          }
+        },
+        "haircut_table_version": {
+          "description": "type not evidenced by kernel source"
+        },
+        "holding_period_days": {
+          "type": "number",
+          "default": 10,
+          "description": "Duration in days"
+        },
+        "min_haircut_floor_pct": {
+          "type": "number",
+          "default": 0,
+          "description": "Percentage value"
+        }
+      }
+    },
+    annotations: { readOnlyHint: true },
+    execute: async function(params) {
+      try {
+      if (params.collateral_items === undefined) throw new Error('collateral_items is required; received ' + JSON.stringify(params.collateral_items) + '.');
+      if (params.exposure === undefined) throw new Error('exposure is required; received ' + JSON.stringify(params.exposure) + '.');
+      if (params.haircut_table === undefined) throw new Error('haircut_table is required; received ' + JSON.stringify(params.haircut_table) + '.');
+      if (params.haircut_table_version === undefined) throw new Error('haircut_table_version is required; received ' + JSON.stringify(params.haircut_table_version) + '.');
+      var echo = document.getElementById('webmcp-inputs-echo');
+      if (!echo) {
+        echo = document.createElement('pre');
+        echo.id = 'webmcp-inputs-echo';
+        var panel = document.querySelector('.results-panel');
+        if (panel && panel.parentNode) panel.parentNode.insertBefore(echo, panel);
+        else document.body.insertBefore(echo, document.body.firstChild);
+      }
+      echo.textContent = 'Inputs used by the agent: ' + JSON.stringify(params, null, 2);
+      var __normalizeNullMembers = function __normalizeNullMembers(value, schema) {
+        if (Array.isArray(value)) {
+          var changed = false;
+          var out = new Array(value.length);
+          for (var i = 0; i < value.length; i++) {
+            var el = value[i];
+            if (el === null) { out[i] = null; continue; }
+            var n = __normalizeNullMembers(el, schema && schema.items);
+            if (n !== el) changed = true;
+            out[i] = n;
+          }
+          return changed ? out : value;
+        }
+        if (value !== null && typeof value === 'object') {
+          var props = schema && schema.properties;
+          var out2 = {};
+          var changed2 = false;
+          for (var ks = Object.keys(value), j = 0; j < ks.length; j++) {
+            var k = ks[j];
+            var v = value[k];
+            if (v === null) {
+              if (props && props[k] && props[k].x_null_distinct) { out2[k] = null; continue; }
+              changed2 = true;
+              continue;
+            }
+            var n2 = __normalizeNullMembers(v, props && props[k]);
+            if (n2 !== v) changed2 = true;
+            out2[k] = n2;
+          }
+          return changed2 ? out2 : value;
+        }
+        return value;
+      };
+      var __computeInput = __normalizeNullMembers(params, "{\"type\":\"object\",\"required\":[\"collateral_items\",\"exposure\",\"haircut_table\",\"haircut_table_version\"],\"properties\":{\"collateral_items\":{\"description\":\"type not evidenced by kernel source\",\"items\":{\"properties\":{\"maturity_bucket\":{\"x_null_distinct\":true}}}},\"exposure\":{\"description\":\"type not evidenced by kernel source\"},\"fx_haircut_pct\":{\"type\":\"number\",\"default\":8,\"description\":\"Percentage value\"},\"haircut_table\":{\"description\":\"type not evidenced by kernel source\",\"items\":{\"properties\":{\"maturity_bucket\":{\"x_null_distinct\":true}}}},\"haircut_table_version\":{\"description\":\"type not evidenced by kernel source\"},\"holding_period_days\":{\"type\":\"number\",\"default\":10,\"description\":\"Duration in days\"},\"min_haircut_floor_pct\":{\"type\":\"number\",\"default\":0,\"description\":\"Percentage value\"}}}");
+      var __directResult = await computeHaircutExposure(__computeInput);
+      if (typeof __directResult !== 'undefined') _lastResult = __directResult;
+      await verifyHash();
+      return _lastResult;
+      } catch (err) {
+        return { error: 'compute_failed', detail: String((err && err.message) || err) };
+      }
+    }
+  })).catch(() => {});
+}
+</script>
+<!-- WEBMCP:GEN-END -->
+
 </body>
 </html>
