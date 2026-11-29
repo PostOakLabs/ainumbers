@@ -2853,7 +2853,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "Multilateral Cash Netting",
     "mandate_type": "analytics_mandate",
     "url": "https://ainumbers.co/chaingraph/art-259-compute-multilateral-netting.html",
-    "description": "Computes N-entity corporate cash netting: gross inter-company positions to net positions to minimum settlement legs using the BIS CPMI greed",
+    "description": "Computes N-entity corporate cash netting: gross inter-company positions to net positions to minimum settlement legs using a greedy matching ",
     "consumes": [],
     "feeds": [
       "art-260-allocate-ihb-interest"
