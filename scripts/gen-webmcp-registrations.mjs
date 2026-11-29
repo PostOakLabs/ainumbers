@@ -3614,6 +3614,48 @@ export const DIRECT_MODE_OPT_OUT = {
 /** The DOM-read tokens condition (c) bans from an execution function's body. */
 const DIRECT_DOM_TOKENS = ['document.', 'getElementById', 'querySelector', '.value', '.checked', 'localStorage'];
 
+/** Tokens banned anywhere in the body, whatever the receiver. */
+const DIRECT_DOM_STRICT_TOKENS = ['document.', 'getElementById', 'querySelector', 'localStorage'];
+/** Receiver callees that return a DOM element or a DOM-read value: the pages'
+ *  own helpers `$`, `$$`, `gv`, `tv` (seen across tools/*.html) plus the DOM calls. */
+const DIRECT_DOM_CALLEES = ['\\$\\$?', 'gv', 'tv', 'getElementById', 'querySelector(?:All)?'];
+
+/**
+ * WEBMCP-GEN-DOM-SCAN-RECEIVER-1 (Tim, "'.value'/'.checked' count as DOM only on
+ * DOM-shaped receivers, and the ban stays strict wherever document./
+ * getElementById/querySelector/localStorage appear"). Returns the first DOM-read
+ * token found in a comment/string-stripped function body, or null.
+ * `.value`/`.checked` fail only when the receiver is a DOM call (`$('#x').value`)
+ * or an identifier the body assigns from one (`var el = $('#x'); el.value`).
+ */
+export function domReadHit(body) {
+  const strict = DIRECT_DOM_STRICT_TOKENS.find((t) => body.includes(t));
+  if (strict) return strict;
+  const callee = `(?:${DIRECT_DOM_CALLEES.join('|')})`;
+  const domVars = new Set();
+  const assign = new RegExp(`([A-Za-z_$][\\w$]*)\\s*=\\s*${callee}\\s*\\(`, 'g');
+  let a;
+  while ((a = assign.exec(body)) !== null) domVars.add(a[1]);
+  const re = /\.(value|checked)\b/g;
+  let m;
+  while ((m = re.exec(body)) !== null) {
+    const before = body.slice(0, m.index);
+    if (before.endsWith(')')) {
+      // receiver is a call expression: walk back to its opening paren, read the callee.
+      let depth = 0;
+      let k = before.length - 1;
+      for (; k >= 0; k--) {
+        if (before[k] === ')') depth++; else if (before[k] === '(' && --depth === 0) break;
+      }
+      if (k >= 0 && new RegExp(`(?:^|[^\\w$.])${callee}\\s*$`).test(before.slice(0, k))) return '.' + m[1];
+      continue;
+    }
+    const root = /([A-Za-z_$][\w$]*)(?:\s*(?:\.\s*[A-Za-z_$][\w$]*|\[[^\]]*\]))*$/.exec(before);
+    if (root && domVars.has(root[1])) return '.' + m[1];
+  }
+  return null;
+}
+
 /** JSON Schema types the emitted validation knows how to check. A required
  * property with no type (or a type outside this set) gets a presence check
  * only — MCP-SCHEMA-CONFORMANCE-1 removes `"type":"unknown"`, and validating
@@ -3798,7 +3840,7 @@ export async function directAdjudication(toolId, manifestIndex, mcpNameByTool, r
 
   // (c) no DOM read in the function body — a DOM read means it ignores params.
   const fnBody = codeBodyText(pageSrc.slice(span.start, span.end));
-  const domHit = DIRECT_DOM_TOKENS.find((t) => fnBody.includes(t));
+  const domHit = domReadHit(fnBody);
   if (domHit) {
     return { toolId, eligible: false, code: 'dom-read', reason: `direct-probe: function ${fn} body contains DOM read '${domHit}' — a DOM-reading function ignores params` };
   }
@@ -4917,6 +4959,16 @@ async function selftest(){
     // The row's second fixture: a DOM-reading page is REFUSED, not emitted.
     const dDomPage = await directAdjudication('fx-301-dompage', dIdx, mcpNameByTool, tmp);
     check('direct probe RED: DOM-reading fixture page refused', !dDomPage.eligible && dDomPage.code === 'dom-read');
+
+    // WEBMCP-GEN-DOM-SCAN-RECEIVER-1: receiver-aware .value/.checked scan.
+    check('dom scan: plain-object a.value passes', domReadHit('const a = {value: 1}; return a.value + b.checked;') === null);
+    check('dom scan: document.getElementById(..).value fails', domReadHit("return document.getElementById('x').value;") === 'document.');
+    check('dom scan: var el = document.getElementById; el.value fails', domReadHit("var el = document.getElementById('x'); return el.value;") === 'document.');
+    check('dom scan: $(..).value fails', domReadHit("return $('#x').value;") === '.value');
+    check('dom scan: var el = $(..); el.checked fails', domReadHit("var el = $('#x'); return el.checked;") === '.checked');
+    check('dom scan: gv(..).value fails', domReadHit("return gv('x').value;") === '.value');
+    check('dom scan: localStorage.getItem fails', domReadHit("return localStorage.getItem('k');") === 'localStorage');
+    check('dom scan: a.value plus querySelector fails', domReadHit('const t = a.value; x.querySelector(y);') === 'querySelector');
 
     // The direct emitter: shape assertions against the probe-verified inputs.
     const dBlock = buildDirectBlockForPage(dManifest, 'manifests/953-fx-300-direct.manifest.json', '_lastResult', 'renderDirect');
