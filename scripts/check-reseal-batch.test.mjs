@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // check-reseal-batch.test.mjs — controls for the §18 re-seal batch acceptance gate and the batch builder's
-// text surgery (RISC0-310-R5-BATCH-ROUTE-1). Uses only in-repo data: the art-313 shard (legacy receipt) and the
-// real risc0 3.1.0 re-seal of it at chaingraph/kernels/fixtures/compute-proof-310/ (R4). The same-bytes cases run
-// the REAL verifier and the REAL sandbox recompute; the catch-up cases stub only the seal verdict (no catch-up
-// 3.1.0 receipt is in the repo) and keep the real digest + recompute, so C1-C4 are exercised for real.
+// text surgery (RISC0-310-R5-BATCH-ROUTE-1). Uses only frozen in-repo snapshots (scripts/fixtures/reseal-batch/):
+// the art-313 LEGACY shard, its standalone fixture, its kernel and the real risc0 3.1.0 re-seal receipt
+// (compute-proof-310, R4), plus the art-123/art-189 shard snapshots for the closing-bracket style round-trips.
+// The snapshots are byte-exact copies of origin/main state at freeze time (RISC0-310-R5-CENSUS-EXPORT-1): a
+// re-seal batch may rewrite the LIVE art-313 shard + fixture and must not move any control here. The same-bytes
+// cases run the REAL verifier and the REAL sandbox recompute; the catch-up cases stub only the seal verdict (no
+// catch-up 3.1.0 receipt is in the repo) and keep the real digest + recompute, so C1-C4 are exercised for real.
 //
 // Negative controls (each must go RED on the named rule): one journal byte changed in a same-bytes receipt (S2),
 // a catch-up output that matches no fixtures vector (C4), two risc0 entries (S3), a legacy/unchanged seal (S3+S4),
@@ -14,10 +17,11 @@
 // (F4), two risc0 entries (F2), a kernel digest other than the source (F1), shape moves outside the allowed
 // bookkeeping (F5), and a standalone fixture deleted with its shard unchanged (D2, fixture-only branch).
 
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { readFileSync, existsSync, readdirSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve, dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { evaluateNode, inScope, firstProofScope, fixtureOnlyCheck, batchPurity, jcs } from './check-reseal-batch.mjs';
+import { evaluateNode, inScope, firstProofScope, fixtureOnlyCheck, batchPurity, jcs, censusReceipts, classifyReceipt } from './check-reseal-batch.mjs';
 import {
   planNode, spliceShardText, spliceFixtureText, topLevelValueSpan, restyle,
   replaceTopLevel, removeTopLevelKey, appendTopLevelKey, planFirstProof, spliceFirstProofText,
@@ -28,10 +32,13 @@ import { recomputeJournalOutput } from './recompute-lib.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ID = 'art-313-traiga-exposure-assessor';
-const shardText = readFileSync(resolve(REPO, 'chaingraph/graph/nodes', `${ID}.json`), 'utf8');
-const fixText = readFileSync(resolve(REPO, 'chaingraph/kernels/fixtures/compute-proof', `${ID}.receipt.json`), 'utf8');
-const r310 = JSON.parse(readFileSync(resolve(REPO, 'chaingraph/kernels/fixtures/compute-proof-310', `${ID}.receipt.json`), 'utf8'));
-const kernelSrc = readFileSync(resolve(REPO, 'chaingraph/kernels', `${ID}.kernel.mjs`), 'utf8');
+// FROZEN snapshots of origin/main state at freeze time: the controls must not depend on the LIVE art-313 shard,
+// standalone fixture or kernel — a re-seal batch (or a kernel-lane re-prove) may rewrite all three.
+const SNAP = resolve(REPO, 'scripts/fixtures/reseal-batch');
+const shardText = readFileSync(resolve(SNAP, 'art-313-legacy.shard.json'), 'utf8');
+const fixText = readFileSync(resolve(SNAP, 'art-313-legacy.fixture.json'), 'utf8');
+const r310 = JSON.parse(readFileSync(resolve(SNAP, 'art-313-reseal-310.json'), 'utf8'));
+const kernelSrc = readFileSync(resolve(SNAP, 'art-313-legacy.kernel.mjs'), 'utf8');
 const base = JSON.parse(shardText);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const rec = {
@@ -82,10 +89,13 @@ check('closing-prefix style: splice rewrites only the changed line', cbNew === c
 threw = false; try { restyle('{\n      "a": 1\n   }', { a: 1 }, { a: 2 }, '  '); } catch { threw = true; }
 check('closing-prefix style: a closing prefix that still does not reproduce the body is refused', threw);
 check('closing-prefix style: key-prefix match keeps the original rule (same output)', restyle('{\n    "a": 1\n  }', { a: 1 }, { a: 2 }, '  ') === '{\n    "a": 2\n  }');
-for (const nid of ['art-123-c2pa-manifest-validator', 'art-189-markdown-document-converter']) {
-  const t = readFileSync(resolve(REPO, 'chaingraph/graph/nodes', `${nid}.json`), 'utf8');
+for (const [nid, snap] of [
+  ['art-123-c2pa-manifest-validator', 'art-123-legacy.shard.json'],
+  ['art-189-markdown-document-converter', 'art-189-legacy.shard.json'],
+]) {
+  const t = readFileSync(resolve(SNAP, snap), 'utf8');
   const cp = JSON.parse(t).compute_proof;
-  check(`closing-prefix style: real ${nid} shard round-trips (compute_proof + compute_images)`, replaceTopLevel(replaceTopLevel(t, 'compute_proof', cp), 'compute_images', JSON.parse(t).compute_images) === t);
+  check(`closing-prefix style: frozen ${nid} shard round-trips (compute_proof + compute_images)`, replaceTopLevel(replaceTopLevel(t, 'compute_proof', cp), 'compute_images', JSON.parse(t).compute_images) === t);
 }
 
 // ── gate: same-bytes, real verifier ──────────────────────────────────────────────────────────────────────
@@ -231,6 +241,44 @@ if (STORE_REC && existsSync(STORE_REC)) {
   check('GREEN store-mirror record (verifier store, read only) passes F1-F5 as a first proof', !sRes.failures.length, JSON.stringify(sRes.failures));
   console.log(`     ${sRes.verdict}`);
 } else console.log(`skip store positive: ${STORE_REC ? `${STORE_REC} not found` : 'no --store given'}`);
+
+// ── census (RISC0-310-R5-CENSUS-EXPORT-1): read-only {id, imageId, class} per shard ──────────────────────
+{
+  const cenRoot = mkdtempSync(join(tmpdir(), 'reseal-census-'));
+  try {
+    const kText = 'export const CENSUS_FIXTURE_KERNEL = 1;\n';
+    const kDigest = await sourceDigest(kText);
+    mkdirSync(resolve(cenRoot, 'chaingraph', 'graph', 'nodes'), { recursive: true });
+    mkdirSync(resolve(cenRoot, 'chaingraph', 'kernels'), { recursive: true });
+    const shard = (id, body) => writeFileSync(resolve(cenRoot, 'chaingraph', 'graph', 'nodes', `${id}.json`), body);
+    const kernel = (id) => writeFileSync(resolve(cenRoot, 'chaingraph', 'kernels', `${id}.kernel.mjs`), kText);
+    const proof = (imageId, digest) => ({ imageId, journal: { kernel_digest: digest } });
+    kernel('zz-census-same');
+    shard('zz-census-same', JSON.stringify({ compute_proof: proof('sha256:' + 'aa'.repeat(32), kDigest) }));
+    kernel('zz-census-catchup');
+    shard('zz-census-catchup', JSON.stringify({ compute_proof: proof('sha256:' + 'bb'.repeat(32), 'sha256:' + '00'.repeat(32)) }));
+    shard('zz-census-noproof', JSON.stringify({ mcp_name: 'zz-census-noproof' }));
+    shard('zz-census-nokernel', JSON.stringify({ compute_proof: proof('sha256:' + 'cc'.repeat(32), kDigest) }));
+    const cen = await censusReceipts({ root: cenRoot });
+    const byId = Object.fromEntries(cen.map((r) => [r.id, r]));
+    check('census: same-bytes shard classed by the shared CLASS rule', byId['zz-census-same']?.class === 'same-bytes' && byId['zz-census-same']?.imageId === 'sha256:' + 'aa'.repeat(32), JSON.stringify(byId['zz-census-same']));
+    check('census: catch-up shard when the journal names another kernel', byId['zz-census-catchup']?.class === 'catch-up', JSON.stringify(byId['zz-census-catchup']));
+    check('census: no compute_proof => none with a reason', byId['zz-census-noproof']?.class === 'none' && typeof byId['zz-census-noproof']?.reason === 'string' && byId['zz-census-noproof']?.imageId === null, JSON.stringify(byId['zz-census-noproof']));
+    check('census: missing kernel file => none with a reason (fail closed)', byId['zz-census-nokernel']?.class === 'none' && /kernel/.test(byId['zz-census-nokernel']?.reason ?? ''), JSON.stringify(byId['zz-census-nokernel']));
+    check('census: receipted entries carry exactly id/imageId/class; none adds reason', JSON.stringify(Object.keys(byId['zz-census-same']).sort()) === JSON.stringify(['class', 'id', 'imageId']) && JSON.stringify(Object.keys(byId['zz-census-nokernel']).sort()) === JSON.stringify(['class', 'id', 'imageId', 'reason']));
+    check('census: sorted by id', JSON.stringify(cen.map((r) => r.id)) === JSON.stringify([...cen.map((r) => r.id)].sort()));
+    check('census: classifyReceipt is the one CLASS rule the gate uses', classifyReceipt(kDigest, kDigest).klass === 'same-bytes' && classifyReceipt('sha256:' + '00'.repeat(32), kDigest).klass === 'catch-up' && classifyReceipt(kDigest, null).klass === 'catch-up' && classifyReceipt(kDigest, kDigest).sameBytes === true);
+  } finally { rmSync(cenRoot, { recursive: true, force: true }); }
+
+  // Real tree: the census must cover every shard exactly once, classed, sorted, read-only.
+  const real = await censusReceipts();
+  const kc = {};
+  for (const r of real) kc[r.class] = (kc[r.class] ?? 0) + 1;
+  const shardTotal = readdirSync(resolve(REPO, 'chaingraph', 'graph', 'nodes')).filter((n) => n.endsWith('.json')).length;
+  check('census: real tree — one entry per shard, classes sum to the shard total', real.length === shardTotal && (kc['same-bytes'] ?? 0) + (kc['catch-up'] ?? 0) + (kc['none'] ?? 0) === shardTotal, `census=${real.length} shards=${shardTotal} ${JSON.stringify(kc)}`);
+  check('census: real tree — sorted, and every receipted entry names an imageId', JSON.stringify(real.map((r) => r.id)) === JSON.stringify([...real.map((r) => r.id)].sort()) && real.every((r) => r.class === 'none' || (typeof r.imageId === 'string' && r.imageId.startsWith('sha256:'))));
+  console.log(`     census on the real tree: ${real.length} shards — same-bytes ${kc['same-bytes'] ?? 0}, catch-up ${kc['catch-up'] ?? 0}, none ${kc['none'] ?? 0}`);
+}
 
 // ── batch purity ─────────────────────────────────────────────────────────────────────────────────────────
 const shardOnly = ['chaingraph/graph/nodes/a.json', 'chaingraph/kernels/fixtures/compute-proof/a.receipt.json', 'chaingraph/a.html'];
