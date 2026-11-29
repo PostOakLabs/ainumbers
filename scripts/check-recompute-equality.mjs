@@ -122,13 +122,36 @@ export function touchedBy(changedFiles) {
  * Which node records the gate judges in this context.
  *   - main / merge_group (mainContext true): the monolith as read (in merge_group that is already the
  *     queue's assembled tree via derivedResolve), unchanged.
- *   - pull_request: the committed monolith.
- * `assembledNodes` is a thunk so the caller only assembles when it is needed.
+ *   - pull_request (RECOMPUTE-EQUALITY-PR-OVERLAY-1): every node the PR's diff touches is judged against the
+ *     PR's ASSEMBLED tree (its own shards over main), the same input merge_group judges; every node it does
+ *     not touch keeps the committed monolith record (same object, byte-identical verdict). A touched node
+ *     new in the assembled tree is examined; one absent from it (removed by the PR) is not — exactly the
+ *     set merge_group examines. Without this, an OUTPUT-CHANGING re-prove (#3392, art-259) could not pass
+ *     both contexts: the committed monolith is main-regen-owned (SO #35) and still carries the old receipt.
+ *   - pull_request with an undeterminable diff (changedFiles not an array): today's monolith reading.
+ * `assembledNodes` is a thunk, called only when at least one monolith or diff node is touched.
  */
 export function selectNodesForContext({ mainContext, monolithNodes, assembledNodes, changedFiles }) {
-  void assembledNodes; void changedFiles;
-  if (mainContext) return { nodes: monolithNodes, overlaid: [] };
-  return { nodes: monolithNodes, overlaid: [] };
+  if (mainContext || !Array.isArray(changedFiles) || !changedFiles.length) return { nodes: monolithNodes, overlaid: [] };
+  const touched = touchedBy(changedFiles);
+  // Cheap pre-check: assemble only if some path could name a node (the monolith ids, or a node shard path).
+  const mayTouch = monolithNodes.some((n) => touched(n.tool_id)) || changedFiles.some((f) => /chaingraph\/graph\/nodes\//.test(String(f).replaceAll('\\', '/')));
+  if (!mayTouch) return { nodes: monolithNodes, overlaid: [] };
+  const assembled = assembledNodes();
+  const assembledById = new Map(assembled.map((n) => [n.tool_id, n]));
+  const overlaid = [];
+  const nodes = [];
+  for (const n of monolithNodes) {
+    if (!touched(n.tool_id)) { nodes.push(n); continue; }
+    const a = assembledById.get(n.tool_id);
+    if (a) { nodes.push(a); overlaid.push(n.tool_id); }
+    // touched and absent from the assembled tree: the PR removed it, merge_group will not examine it.
+  }
+  const monolithIds = new Set(monolithNodes.map((n) => n.tool_id));
+  for (const a of assembled) {
+    if (!monolithIds.has(a.tool_id) && touched(a.tool_id)) { nodes.push(a); overlaid.push(a.tool_id); }
+  }
+  return { nodes, overlaid };
 }
 
 /** Live nodes carrying a compute_proof — the gate's candidate set. */
