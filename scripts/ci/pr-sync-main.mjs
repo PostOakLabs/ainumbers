@@ -14,8 +14,13 @@
  *   `no-bot-sync` label, PRs in the merge queue, and heads pushed in the last
  *   few minutes, where a builder may still be pushing):
  *     - current (head already contains main)      -> nothing to do
- *     - BEHIND, merges clean, head green, main     -> nothing (queue tests on main)
- *       changed none of the PR's files
+ *     - BEHIND, merges clean, head green, main     -> nothing (queue tests on main),
+ *       changed none of the PR's files                EXCEPT a lineage-class PR
+ *       (scripts/ci/auto-arm.mjs isLineageClass) whose merge ref's first parent
+ *       is not main's tip: merge origin/main in, push (reason
+ *       lineage-stale-merge-ref). lineage-arm keeps the fresh-ref rule
+ *       (MERGE-LANE-STALE-REF-1) and would refuse to arm the PR forever;
+ *       the refresh gives it a fresh green head to arm (LINEAGE-SYNC-REFRESH-1129).
  *     - BEHIND, merges clean, head red or no CI    -> merge origin/main in, push
  *       (red only when main can repair it; see decide())
  *     - DIRTY only in main-owned derived paths     -> merge, take main's side of
@@ -70,6 +75,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { COVERED, REPO } from '../derived-artifacts.mjs';
 import { gitEnv } from '../_git-env-lib.mjs';
 import { MAIN_OWNED_FRESHNESS_STEPS, holdMainMovedCause, isHoldComment, recordedSha } from '../mq-eject-hold.mjs';
+// LINEAGE-SYNC-REFRESH-1129: the lineage classifier is lineage-arm's own
+// ("the most authoritative text", scripts/lib/lineage-class.mjs mirrors it);
+// imported, never forked. Importing is side-effect free (auto-arm's CLI runs
+// under its own isMain guard).
+import { isLineageClass } from './auto-arm.mjs';
 
 export const BOT_LOGIN = 'ainumbers-spec-sync[bot]';
 export const BOT_EMAIL = 'ainumbers-spec-sync[bot]@users.noreply.github.com';
@@ -410,6 +420,29 @@ export function decide(input) {
   if (conflicts.length === 0 && pr.checksState === 'SUCCESS'
       && !labels.includes(SYNC_ANYWAY_LABEL) && !ejectForce
       && Array.isArray(input.sharedFiles) && input.sharedFiles.length === 0) {
+    // LINEAGE-SYNC-REFRESH-1129 (2026-11-29): this skip parks a green,
+    // conflict-free lineage-class PR forever once main moves. lineage-arm
+    // keeps the fresh-ref rule (MERGE-LANE-STALE-REF-1,
+    // scripts/lineage-arm.mjs:305) and refuses to arm a PR whose merge ref's
+    // first parent is not main's tip, so once main moves nothing ever arms
+    // the PR until a seat hand-labels it (#3404 sat 05:00-05:38Z in exactly
+    // this state; #3372 stalled 2h45m the same way). For that one class act
+    // as the update-branch: the existing clean-sync action (merge-clean) —
+    // a bot-sync merge of main, a new head, one CI cycle. The synchronize
+    // event clears the automerge label and lineage-arm re-arms at the next
+    // green head through its normal path; nothing here arms or labels. One
+    // CI cycle per main move per green lineage PR is the accepted cost;
+    // every non-lineage green PR keeps today's skip. Unreadable merge-ref
+    // facts keep today's skip too (fail to the cheaper path, never a blind
+    // sync storm), with the why in the skip reason the tables carry.
+    if (Array.isArray(input.files) && input.files.length > 0 && isLineageClass(input.files)) {
+      if (typeof input.mergeRefFirstParent !== 'string' || typeof input.mainTip !== 'string') {
+        return skip(`green-queue-rebuilds (merge-ref unreadable: ${input.mergeRefReadError || 'facts not read'})`);
+      }
+      if (input.mergeRefFirstParent !== input.mainTip) {
+        return { action: 'merge-clean', reason: 'lineage-stale-merge-ref', paths: [] };
+      }
+    }
     return skip('green-queue-rebuilds');
   }
 
@@ -547,12 +580,68 @@ function sharedFilesWithMain(headSha, mainSha) {
   const mine = new Set(lines(h.out));
   return lines(m.out).filter((f) => mine.has(f));
 }
+/** The PR's own changed files: merge-base(head, main)..head, the same local
+ * git read sharedFilesWithMain() uses, so the lineage classifier sees the
+ * same paths the overlap probe sees. null when git cannot say (the refresh
+ * then cannot classify and stays off). */
+function prFilesLocal(headSha, mainSha) {
+  const base = gitOk(['merge-base', headSha, mainSha]);
+  if (!base.ok) return null;
+  const names = gitOk(['diff', '--name-only', '--no-renames', '--no-ext-diff', base.out.trim(), headSha]);
+  if (!names.ok) return null;
+  return names.out.split(String.fromCharCode(10)).map((l) => l.trim()).filter(Boolean);
+}
+
+/**
+ * The merge ref's first parent, read exactly as scripts/ci/auto-arm.mjs reads
+ * it (its decide() rule (b), the fresh-ref rule MERGE-LANE-STALE-REF-1 arms
+ * against): refs/pull/<n>/merge, then that commit's first parent. Returns
+ * {sha, why}: sha null + why set when any leg is unreadable — decide() then
+ * keeps today's green-queue-rebuilds skip (fail to the cheaper path).
+ */
+function mergeRefFirstParent(repo, number) {
+  try {
+    const ref = JSON.parse(gh(['api', `repos/${repo}/git/ref/pull/${number}/merge`])).object?.sha;
+    if (typeof ref !== 'string') return { sha: null, why: 'no refs/pull/merge ref' };
+    const first = JSON.parse(gh(['api', `repos/${repo}/git/commits/${ref}`])).parents?.[0]?.sha;
+    if (typeof first !== 'string') return { sha: null, why: 'no parents on the merge commit' };
+    return { sha: first, why: null };
+  } catch (e) {
+    return { sha: null, why: String(e.message).split('\n')[0].slice(0, 140) };
+  }
+}
+
 /** predict() plus the overlap probe (red or green clean-BEHIND PR; local git
- * only) and the CI facts the red-head skip exceptions read (red only). */
+ * only) and the CI facts the red-head skip exceptions read (red only). For a
+ * green clean-BEHIND PR whose files main has not touched (the PRs the
+ * green-queue-rebuilds skip parks), also the PR's own file list and — when
+ * that list is lineage-class — the merge-ref first parent and main tip the
+ * LINEAGE-SYNC-REFRESH-1129 refresh needs. Any unreadable piece stays unset
+ * with the why logged; decide() keeps today's skip on it, never syncs blind. */
 function predictFor(pr, mainSha, repo = REPO) {
   const pred = pr.isCrossRepository ? { behind: false, conflicts: [] } : predict(pr.headRefOid, mainSha);
   const cleanBehind = pred.behind && pred.conflicts && pred.conflicts.length === 0;
-  if (cleanBehind && pr.checksState === 'SUCCESS') pred.sharedFiles = sharedFilesWithMain(pr.headRefOid, mainSha);
+  if (cleanBehind && pr.checksState === 'SUCCESS') {
+    pred.sharedFiles = sharedFilesWithMain(pr.headRefOid, mainSha);
+    if (Array.isArray(pred.sharedFiles) && pred.sharedFiles.length === 0) {
+      const files = prFilesLocal(pr.headRefOid, mainSha);
+      if (Array.isArray(files)) {
+        pred.files = files;
+        if (isLineageClass(files)) {
+          const mref = mergeRefFirstParent(repo, pr.number);
+          if (typeof mref.sha === 'string') {
+            pred.mergeRefFirstParent = mref.sha;
+            pred.mainTip = mainSha;
+          } else {
+            pred.mergeRefReadError = mref.why;
+            console.error(`pr-sync-main: #${pr.number} merge-ref first parent unreadable (${mref.why}); the lineage stale-ref refresh stays off`);
+          }
+        }
+      } else {
+        console.error(`pr-sync-main: #${pr.number} PR file list unreadable locally; the lineage stale-ref refresh cannot classify`);
+      }
+    }
+  }
   if (cleanBehind && RED_STATES.has(pr.checksState)) {
     pred.sharedFiles = sharedFilesWithMain(pr.headRefOid, mainSha);
     Object.assign(pred, headRunFacts(repo, pr.headRefOid));
