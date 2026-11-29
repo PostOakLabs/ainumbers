@@ -219,17 +219,40 @@ if (MERGE_GROUP_DERIVED_ROOT) {
 // full-estate scan, so nothing here weakens what CI checks.
 const changedIdx = process.argv.indexOf('--changed');
 const changedRef = changedIdx !== -1 ? process.argv[changedIdx + 1] : null;
-// DERIVED-SELFTEST-SPEED-1: on merge_group CI the workflow invokes preflight
-// bare (no --changed), so the live scan used to execute the ENTIRE declared set
-// — measured 1,455,996 ms / 1,226,873 ms on runs 44951224902 / 44949079663 —
-// even for a kernel-only or workflow-only push touching none of those entries'
-// inputs. `origin/main` is resolvable in that job (asserted in scripts-verify.yml).
-// The gate's --changed mode selects by regen/gate script and declared artifact
-// (a SUPERSET of what the push can affect), so every command the touched paths
-// can affect still runs; pull_request and the workflow_run/main leg still run
-// the FULL live scan as the coverage backstop. DERIVED_REGEN_LIVE_FULL=1 forces
-// the full scan unchanged.
-const regenLiveChangedRef = changedRef || (process.env.GITHUB_EVENT_NAME === 'merge_group' ? 'origin/main' : null);
+// DERIVED-SET-SELFTEST-1 context switch (DERIVED-SET-SELFTEST-PR-SCOPE-1,
+// RULINGS DERIVED-SET-SCOPE-PR-1129 + DERIVED-SET-SCOPE-PR-MQ-FULL-CONFIRM-1129;
+// reverses DERIVED-SELFTEST-SPEED-1, which had scoped merge_group and left
+// pull_request full). Which `--changed` ref the live regen gate gets, by context:
+//   · local / pre-push (`--changed <ref>` on preflight's own argv): that ref,
+//     unchanged.
+//   · pull_request CI (GITHUB_EVENT_NAME=pull_request, no --changed): SCOPED,
+//     `--changed origin/<GITHUB_BASE_REF>` (default origin/main). scripts-verify.yml
+//     checks out with fetch-depth 0 and its "Assert base ref resolvable" step reds
+//     the job if that exact ref does not resolve. The gate diffs `<ref>...HEAD`
+//     (merge-base), so only the PR's own paths count.
+//   · merge_group, push/workflow_run on main, dispatch, schedule: FULL scan (no
+//     --changed). This is the backstop that makes the pull_request scoping safe,
+//     so nothing lands without the full live scan. A push:main run with the
+//     scratch tree mounted is presented to preflight as merge_group by
+//     scripts/ci/run-gate.mjs, and it lands here too: full.
+//   · DERIVED_REGEN_LIVE_FULL=1 forces the full scan in every context (applied
+//     where the command is built).
+// Fail closed: a base ref that is not a plain branch name gives null (full
+// scan). A ref that does not resolve, or a diff git cannot compute, already
+// fails open to ALL entries inside the gate (selectCoveredByDiff).
+// Whether the live gate runs at all is still decided separately, in every
+// context, by derivedRegenLiveScopeTouched() below; this switch does not change it.
+function derivedRegenLiveChangedRef(changedRefArg, e) {
+  if (changedRefArg) return changedRefArg;
+  if (e.GITHUB_EVENT_NAME !== 'pull_request') return null;
+  const base = (e.GITHUB_BASE_REF || '').trim() || 'main';
+  return /^[A-Za-z0-9._/-]+$/.test(base) && !base.startsWith('-') ? `origin/${base}` : null;
+}
+function derivedRegenLiveCommand(ref, e) {
+  return 'node scripts/check-derived-regen-live.mjs --check'
+    + ((ref && e.DERIVED_REGEN_LIVE_FULL !== '1') ? ' --changed ' + ref : '');
+}
+const regenLiveChangedRef = derivedRegenLiveChangedRef(changedRef, process.env);
 const BUDGET_MS = 60_000;
 
 // The two §18 freshness commands (ratchet + fixture proof) that read the PR-only scratch assembly.
@@ -803,6 +826,30 @@ function runSelfTest() {
   const quietPlan = affectedPlan(hygGates, ['README.md']);
   check('a determinable diff keeps the hygiene gates and stays quiet', quietPlan.picked.length === hygGates.length && quietPlan.loud === false, quietPlan.note);
   check('a hygiene command missing from the gate list is reported, not skipped silently', missingHygiene(hygGates.slice(1)).length === 1, missingHygiene(hygGates.slice(1)).join(', '));
+
+  // DERIVED-SET-SELFTEST-PR-SCOPE-1: the live regen gate's context switch. Drives the
+  // REAL derivedRegenLiveChangedRef()/derivedRegenLiveCommand() the gate list uses.
+  console.log('\nDERIVED-SET-SELFTEST-1 context — pull_request scoped, merge_group/main full, pre-push unchanged:');
+  const LIVE = 'node scripts/check-derived-regen-live.mjs --check';
+  const liveCmd = (argRef, e) => derivedRegenLiveCommand(derivedRegenLiveChangedRef(argRef, e), e);
+  for (const [name, argRef, e, want] of [
+    ['pull_request, base main: scoped to origin/main', null, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'main' }, `${LIVE} --changed origin/main`],
+    ['pull_request, base unset: scoped to origin/main', null, { GITHUB_EVENT_NAME: 'pull_request' }, `${LIVE} --changed origin/main`],
+    ['pull_request, other base branch: scoped to that base', null, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'release/v2' }, `${LIVE} --changed origin/release/v2`],
+    ['pull_request, unsafe base ref: fails closed to FULL', null, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'main;rm -rf x' }, LIVE],
+    ['pull_request, option-shaped base ref: fails closed to FULL', null, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: '--output=x' }, LIVE],
+    ['pull_request + DERIVED_REGEN_LIVE_FULL=1: FULL', null, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'main', DERIVED_REGEN_LIVE_FULL: '1' }, LIVE],
+    ['merge_group: FULL (DERIVED-SELFTEST-SPEED-1 scoping removed)', null, { GITHUB_EVENT_NAME: 'merge_group' }, LIVE],
+    ['push to main: FULL', null, { GITHUB_EVENT_NAME: 'push' }, LIVE],
+    ['workflow_run on main: FULL', null, { GITHUB_EVENT_NAME: 'workflow_run' }, LIVE],
+    ['workflow_dispatch: FULL', null, { GITHUB_EVENT_NAME: 'workflow_dispatch' }, LIVE],
+    ['local pre-push (--changed origin/main, no event): unchanged', 'origin/main', {}, `${LIVE} --changed origin/main`],
+    ['local pre-push + DERIVED_REGEN_LIVE_FULL=1: FULL', 'origin/main', { DERIVED_REGEN_LIVE_FULL: '1' }, LIVE],
+    ['bare local run (no --changed, no event): FULL', null, {}, LIVE],
+  ]) {
+    const got = liveCmd(argRef, e);
+    check(name, got === want, got);
+  }
 
   // END-TO-END RENDERER PROOF. Drives the REAL reporting path — the same
   // gateUnavailable() and printUnavailableBlock() the live advisories call — over a
@@ -2742,7 +2789,7 @@ const GATES = [
   // touch derived-artifacts.mjs or a generator/gate script it names.
   ['Derived-set regen selftest fixture proof (SO #40b pairing)', 'node scripts/check-derived-regen-live.test.mjs'],
   ...(DERIVED_REGEN_LIVE_SCOPE_TOUCHED
-    ? [['Derived-set live regen selftest (DERIVED-SET-SELFTEST-1)', 'node scripts/check-derived-regen-live.mjs --check' + ((regenLiveChangedRef && process.env.DERIVED_REGEN_LIVE_FULL !== '1') ? ' --changed ' + regenLiveChangedRef : '')]]
+    ? [['Derived-set live regen selftest (DERIVED-SET-SELFTEST-1)', derivedRegenLiveCommand(regenLiveChangedRef, process.env)]]
     : [['Derived-set live regen selftest (DERIVED-SET-SELFTEST-1: no derived-artifacts/generator path touched, skipped)', 'node -e "1"',
         { notRun: 'DERIVED-SET-SELFTEST-1 scoping — this push touches no scripts/derived-artifacts.mjs or generator/gate script it names, so the live regen self-test (which actually executes every regen command) was not run' }]]),
   // MERGEQUEUE-GATE-PARITY-1: the control for the merge-queue repairability probe
