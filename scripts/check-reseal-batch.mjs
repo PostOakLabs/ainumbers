@@ -73,8 +73,10 @@
 //   node scripts/check-reseal-batch.mjs                 gate (exit 1 on any failed rule)
 //   node scripts/check-reseal-batch.mjs --base <ref>    explicit base
 //   node scripts/check-reseal-batch.mjs --json          machine-readable report
+//   import { censusReceipts } from this module          read-only whole-tree receipt census
+//                                                       ({ id, imageId, class } per shard; no CLI)
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -121,6 +123,15 @@ export function firstProofScope({ base, head, kernelChanged }) {
   if (!base || typeof base !== 'object') return false; // brand-new node: kernel lane
   if (cpOf(base) || !cpOf(head)) return false;
   return !kernelChanged;
+}
+
+/**
+ * The CLASS rule (header above: base journal names today's kernel digest => SAME-BYTES, else CATCH-UP) in ONE
+ * place, shared by evaluateNode and censusReceipts. No kernel source (digest null) is never same-bytes. Pure.
+ */
+export function classifyReceipt(journalKernelDigest, kernelDigest) {
+  const sameBytes = kernelDigest != null && journalKernelDigest === kernelDigest;
+  return { sameBytes, klass: sameBytes ? 'same-bytes' : 'catch-up' };
 }
 
 // Fields a first proof may move besides compute_proof/compute_images (F5), and how.
@@ -209,8 +220,7 @@ export async function evaluateNode(input, deps) {
   // CLASS by the kernel, not by the journal: the base receipt names today's kernel digest => the kernel has not
   // moved since proving => same-bytes, and the journal MUST be byte-identical (S2). Otherwise catch-up. (Classing
   // by journal equality would turn a same-bytes receipt with one changed journal byte into a "catch-up".)
-  const sameBytes = digest != null && b?.journal?.kernel_digest === digest;
-  const klass = sameBytes ? 'same-bytes' : 'catch-up';
+  const { sameBytes, klass } = classifyReceipt(b?.journal?.kernel_digest, digest);
   if (digest == null) fail('S1/C1', `no kernel source at ${KERNELS_DIR}/${id}.kernel.mjs`);
 
   // S3 (both classes; C5 for catch-up)
@@ -363,6 +373,37 @@ export async function runGate({ root = REPO, base } = {}) {
   }
   const ok = examined.every((r) => !r.failures.length) && !purity.length && !fixtureOnly.length;
   return { base: baseSha, examined, skipped, purity, fixtureOnly, ok };
+}
+
+/**
+ * Read-only whole-tree receipt census (RISC0-310-R5-CENSUS-EXPORT-1): one entry per shard under NODES_DIR,
+ * sorted by id — { id, imageId, class } where class is the gate's own CLASS rule (classifyReceipt over
+ * sourceDigest of the kernel file). A shard with no compute_proof, an unparseable shard, or a missing kernel
+ * file gets class 'none' plus a reason (fail closed: unclassable is reported, never guessed). Reads the tree;
+ * never writes, never gates.
+ */
+export async function censusReceipts({ root = REPO } = {}) {
+  const nodesDir = resolve(root, NODES_DIR);
+  const files = readdirSync(nodesDir).filter((n) => n.endsWith('.json')).sort();
+  const out = [];
+  for (const f of files) {
+    const id = f.slice(0, -'.json'.length);
+    const shard = parseOrNull(readOrNull(resolve(nodesDir, f)));
+    const cp = cpOf(shard);
+    if (!cp) {
+      out.push({ id, imageId: null, class: 'none', reason: shard == null ? `${NODES_DIR}/${f} is not valid JSON` : 'no compute_proof (no risc0 receipt)' });
+      continue;
+    }
+    const imageId = typeof cp.imageId === 'string' ? cp.imageId : null;
+    const kernelSrc = readOrNull(resolve(root, KERNELS_DIR, `${id}.kernel.mjs`));
+    if (kernelSrc == null) {
+      out.push({ id, imageId, class: 'none', reason: `no kernel source at ${KERNELS_DIR}/${id}.kernel.mjs` });
+      continue;
+    }
+    const { klass } = classifyReceipt(cp.journal?.kernel_digest, await sourceDigest(kernelSrc));
+    out.push({ id, imageId, class: klass });
+  }
+  return out;
 }
 
 const IS_MAIN = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
