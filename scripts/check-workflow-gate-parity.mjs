@@ -2466,6 +2466,7 @@ const PUSH_ONLY = new Map([
   ["scheduled-red-issue.mjs", "Tracking-issue reporter for main-side reds; opens issues, gates nothing."],
   ["check-prepush-attestation.mjs", "Main-side by construction (see NOT_A_GATE prepush-attestation.yml): reads git notes that exist only after a merge."],
   ["ruleset-diff.mjs", "ruleset-apply.yml's post-merge apply step; diffs a live ruleset, nothing exists pre-merge."],
+  ["check-hub-autosweep.mjs", "derived-artifacts-regen.yml runs the --main form on the regenerated tree: it reads the hub cards gen-guides-hub-nodes.mjs writes after the merge, so nothing exists pre-merge. The PR-mode form is in preflight GATES (merge_group inherits it)."],
 ]);
 
 /** Trigger keys under the workflow's top-level `on:` block. */
