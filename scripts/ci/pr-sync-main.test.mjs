@@ -218,6 +218,62 @@ t('green + overlap unknown (null/undefined) → syncs, never skips blind', () =>
   assert.equal(run({ pr: { checksState: 'SUCCESS' }, sharedFiles: null }).action, 'merge-clean');
   assert.equal(run({ pr: { checksState: 'SUCCESS' } }).action, 'merge-clean');
 });
+// LINEAGE-SYNC-REFRESH-1129 (staged 2026-11-29): the green skip parks a green
+// conflict-free lineage-class PR forever once main moves — lineage-arm keeps
+// the fresh-ref rule (MERGE-LANE-STALE-REF-1) and refuses to arm a stale
+// merge ref, so the PR waits for a hand label (#3404 sat 05:00-05:38Z in
+// exactly this state; #3372 stalled 2h45m the same way). For that one class
+// pr-sync acts as the update-branch: the existing clean-sync action, reason
+// lineage-stale-merge-ref; every other green PR keeps the skip. The
+// RED control replays #3404: green SUCCESS, no conflicts, sharedFiles [],
+// lineage-class files, merge-ref first parent 2552ba3090… != main e9be3a9ac2….
+const LIN = [
+  'chaingraph/kernels/art-215-reg-z-appendix-j-apr.kernel.mjs',
+  'chaingraph/receipt-bundles/art-215-reg-z-appendix-j-apr.bundle.json',
+  'chaingraph/graph/nodes/art-215-reg-z-appendix-j-apr.json',
+  'chaingraph/art-215-reg-z-appendix-j-apr.html',
+];
+const SHA_STALE = '2552ba3090aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const SHA_MAIN = 'e9be3a9ac2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+// #3404's own classification path: 104 files, none under chaingraph/kernels/
+// or registry/, lineage-class via auto-arm's file-cap rule alone (>= 100).
+const CAP104 = Array.from({ length: 104 }, (_, i) => `chaingraph/fv/dafny/n${i}/model.dfy`);
+t('RED control (#3404 05:00-05:38Z state): green lineage PR, merge-ref first parent not main tip → merge-clean lineage-stale-merge-ref', () => {
+  assert.deepEqual(
+    run({ pr: { checksState: 'SUCCESS' }, sharedFiles: [], files: LIN, mergeRefFirstParent: SHA_STALE, mainTip: SHA_MAIN }),
+    { action: 'merge-clean', reason: 'lineage-stale-merge-ref', paths: [] },
+  );
+});
+t('RED control variant: lineage-class via the file cap (104 files, no kernels/registry path) → same refresh', () => {
+  assert.equal(
+    run({ pr: { checksState: 'SUCCESS' }, sharedFiles: [], files: CAP104, mergeRefFirstParent: SHA_STALE, mainTip: SHA_MAIN }).reason,
+    'lineage-stale-merge-ref',
+  );
+});
+t('a non-lineage green PR still skips, byte-identical to today (a stale merge ref alone is not enough)', () => {
+  assert.deepEqual(
+    run({ pr: { checksState: 'SUCCESS' }, sharedFiles: [], files: ['tools/1-x.html', 'oss/fv-dafny/model.dfy'], mergeRefFirstParent: SHA_STALE, mainTip: SHA_MAIN }),
+    { action: 'skip', reason: 'green-queue-rebuilds', paths: [] },
+  );
+});
+t('a lineage green PR with a FRESH merge ref (first parent == main tip) still skips', () => {
+  assert.deepEqual(
+    run({ pr: { checksState: 'SUCCESS' }, sharedFiles: [], files: LIN, mergeRefFirstParent: SHA_MAIN, mainTip: SHA_MAIN }),
+    { action: 'skip', reason: 'green-queue-rebuilds', paths: [] },
+  );
+});
+t('an unreadable merge ref still skips, naming why (fail to the cheaper path, never a blind sync storm)', () => {
+  assert.deepEqual(
+    run({ pr: { checksState: 'SUCCESS' }, sharedFiles: [], files: LIN, mergeRefFirstParent: null, mergeRefReadError: 'no refs/pull/3404/merge ref' }),
+    { action: 'skip', reason: 'green-queue-rebuilds (merge-ref unreadable: no refs/pull/3404/merge ref)', paths: [] },
+  );
+});
+t('an armed green lineage PR with a stale merge ref still skips (the queue rebuilds it; the refresh is for unarmed PRs)', () => {
+  assert.equal(
+    run({ pr: { checksState: 'SUCCESS', labels: ['automerge'] }, sharedFiles: [], files: LIN, mergeRefFirstParent: SHA_STALE, mainTip: SHA_MAIN }).reason,
+    'armed-queue-rebuilds',
+  );
+});
 // Eject hold: force a sync only when the hold says main moving on caused the
 // eject (the shared rule that also lifts the hold), and before the armed skip,
 // since a real ejected PR keeps `automerge`. Fixtures come from
