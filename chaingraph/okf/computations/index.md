@@ -690,6 +690,7 @@ status: stable
 - [Home Office and Augusta Rule](./art-753-home-office-augusta.md)
 - [Equity Exit Waterfall Modeler](./art-754-equity-exit-waterfall.md)
 - [Sales OTE & Commission Analyzer](./art-756-sales-ote-commission-analyzer.md)
+- [Dual-Career Household Optimizer](./art-757-dual-career-household-optimizer.md)
 - [HDHP vs. PPO Break-Even](./art-758-hdhp-ppo-break-even.md)
 - [ISO AMT Exposure Modeler](./art-759-iso-amt-exposure-modeler.md)
 - [Climate Scenario Applicator (NGFS / Fit-for-55)](./art-76-climate-scenario-applicator.md)
