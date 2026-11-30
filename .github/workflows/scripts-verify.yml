@@ -450,6 +450,13 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci/run-gate.mjs preflight
 
+      # ADVISORY. Any gate whose recorded wall time is over 50% of this
+      # job's timeout-minutes WARNs in the job summary. Never fails the build.
+      - name: Slow-gate advisory
+        if: always() && matrix.shard == 0
+        continue-on-error: true
+        run: node scripts/check-slow-gates.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
       # ── the per-PR derivables row: the four per-PR derivable gates, HARD on pull_request ──
       # The four-week red census of failed merge_group runs measured 44 §18
       # ratchet/provenance ejects, ~8 manifest-example drift ejects and ~24 missing
