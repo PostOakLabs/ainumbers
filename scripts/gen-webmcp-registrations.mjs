@@ -1908,25 +1908,33 @@ export const PRIVATE_PROFILE_H3_PATTERNS = [
 
 /**
  * H1 input: which input fields a worker registration of this tool accepts.
- * The rule mirrors the MCP worker as measured on mcp-apps-poc origin/master
- * (2026-11-29): generate.mjs buildInputSchemas() projects EVERY site manifest's
- * input_schema.properties into data/mcp/input-schemas.json, and worker.mjs
- * publishes those keys as the tool's policy_parameters.properties for every
- * live graph node (server-side compute for gpu:false nodes with a kernel).
- * There is no private-profile exclusion there, so a live node accepts every
- * manifest schema key. A tool with no graph-node shard has no worker
- * registration ('absent'). There is no verify-only registration form to detect.
- * When the worker gains a private-profile exclusion, change this function in
- * the same pair of PRs.
+ * The rule mirrors the MCP worker private-profile exclusion
+ * (WORKER-PRIVATE-PROFILE-EXCLUSION-1, ainumbers-mcp-apps PR #674):
+ * generate.mjs buildInputSchemas() projects each site manifest's
+ * input_schema.properties into data/mcp/input-schemas.json, EXCEPT a property
+ * whose schema carries "x-private": true or "writeOnly": true. Such a witness
+ * key is left out of the published policy_parameters (`p`/`r`) and listed
+ * under the entry's `x`; worker.mjs refuses any call whose policy_parameters
+ * carries an `x` key before any kernel runs (per-node tool,
+ * emit_chaingraph_artifact and run_chain alike), naming only the key. So a
+ * live graph node (registration 'server-compute') accepts every unmarked
+ * schema key and refuses every marked one (`refuses`). A tool with no
+ * graph-node shard has no worker registration ('absent'). There is no
+ * verify-only registration form to detect. A witness key the sweep infers
+ * from the golden vectors but the manifest does not mark is still accepted
+ * by the worker, so H1 still refuses it.
  */
 export function workerAcceptedInputFields(toolId, manifest, repoRoot) {
   const shard = resolve(repoRoot, 'chaingraph', 'graph', 'nodes', `${toolId}.json`);
-  if (!existsSync(shard)) return { registration: 'absent', mcp_name: null, accepts: [] };
+  if (!existsSync(shard)) return { registration: 'absent', mcp_name: null, accepts: [], refuses: [] };
   let mcpName = null;
   try { mcpName = JSON.parse(readFileSync(shard, 'utf8')).mcp_name || null; } catch { mcpName = null; }
   const props = manifest?.input_schema?.properties;
-  const accepts = props && typeof props === 'object' && !Array.isArray(props) ? Object.keys(props) : [];
-  return { registration: 'server-compute', mcp_name: mcpName, accepts };
+  const keys = props && typeof props === 'object' && !Array.isArray(props) ? Object.keys(props) : [];
+  const isWitness = (v) => !!v && typeof v === 'object' && (v['x-private'] === true || v.writeOnly === true);
+  const refuses = keys.filter((k) => isWitness(props[k]));
+  const accepts = keys.filter((k) => !refuses.includes(k));
+  return { registration: 'server-compute', mcp_name: mcpName, accepts, refuses };
 }
 
 function loadJsonOrNull(abs) {
