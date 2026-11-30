@@ -126,7 +126,23 @@ function checkIdentity(id) {
 }
 
 // ── (b) registration — parses check-shard-assembly.mjs's own stdout for this one id, no second impl ──
-function checkRegistration(id) {
+// NODE-COMPLETE-ONE-ASSEMBLY-SCAN-1 (2026-11-30): check-shard-assembly.mjs takes NO per-node
+// argument — every invocation returns the SAME whole-estate scan (~781 schema-validate children;
+// ~53 s standalone measured on this host at origin/main b338d4321f), so running it once PER ID
+// made a 33-node re-seal batch pay 33 identical estate scans (~26k child processes, 39–97 min
+// measured; source doc NODE-COMPLETENESS-CONTENTION-2026-11-30T01-50Z). The scan now runs AT
+// MOST ONCE per process — memo below, lazily filled by the first checkRegistration call — and
+// every later id parses the SAME captured {stdout, failed}. The per-id section parse, every
+// status string and every detail string below are byte-identical to the per-id-exec version,
+// and the `failed` (non-zero exit) handling is unchanged for every id — only the redundant
+// re-exec is gone. __setAssemblyScanForTest is the injection/reset seam the selftest drives
+// (null = forget the memo, so the next call re-runs the real scan).
+let assemblyScanMemo = null;
+export function __setAssemblyScanForTest(scan) {
+  assemblyScanMemo = scan;
+}
+function assemblyScanOnce() {
+  if (assemblyScanMemo) return assemblyScanMemo;
   let stdout = '';
   let failed = false;
   try {
@@ -135,6 +151,12 @@ function checkRegistration(id) {
     failed = true;
     stdout = (e.stdout || '') + (e.stderr || '');
   }
+  assemblyScanMemo = { stdout, failed };
+  return assemblyScanMemo;
+}
+
+function checkRegistration(id) {
+  const { stdout, failed } = assemblyScanOnce();
   const lines = stdout.split('\n');
   const idLineRe = new RegExp(`^\\s*-\\s+${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
   let section = null;
@@ -288,10 +310,12 @@ function allIds() {
 // Pure: given the CURRENT legacyFails list and an ALREADY-VALIDATED baseline object (loaded via the
 // shared loader — never a raw JSON.parse here), decide PASS/FAIL for the (c)/(d) ratchet and format
 // the same messages the CLI used to print inline. Split out so a self-test can drive it directly
-// against fixture baseline objects without paying for a full --all sweep (evaluateNode() alone spawns
-// two subprocesses per node — see checkIdentity/checkRegistration above — so a 600+ node estate makes
-// re-running the CLI end-to-end per mutation prohibitively slow; this function is the exact code path
-// the CLI calls, just addressable without the expensive discovery phase around it).
+// against fixture baseline objects without paying for a full --all sweep (evaluateNode() spawns one
+// subprocess per node for the identity axis, and its registration axis runs the estate-sized
+// check-shard-assembly scan AT MOST ONCE per process since NODE-COMPLETE-ONE-ASSEMBLY-SCAN-1 —
+// see assemblyScanOnce above — so a 600+ node estate still makes re-running the CLI end-to-end per
+// mutation slow; this function is the exact code path the CLI calls, just addressable without the
+// expensive discovery phase around it).
 export function legacyRatchetVerdict(legacyFails, baseline) {
   const ceiling = baseline.legacy_count;
   const known = new Set(baseline.legacy_ids);
