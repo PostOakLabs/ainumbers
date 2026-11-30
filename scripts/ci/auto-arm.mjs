@@ -181,7 +181,9 @@ export function pickLineageHead(prs, checksOf, queuedSet = new Set(), log = () =
     .filter((p) => !p.labels.includes(LABEL) && !queuedSet.has(p.number))
     .sort((a, b) => a.number - b.number)
     .filter((p) => {
-      const why = p.files.some((f) => f.startsWith('.github/workflows/')) ? 'touches-.github/workflows'
+      // An at-cap PR never arms (decideLabeled waits on it unconditionally), so it must not hold the head.
+      const why = p.files.length >= FILE_CAP ? `file-list-at-cap:${p.files.length}>=${FILE_CAP}`
+        : p.files.some((f) => f.startsWith('.github/workflows/')) ? 'touches-.github/workflows'
         : !(checksOf(p.number) || []).length && staleHead(p) ? 'no-required-checks-reported' : null;
       if (why) log(`lineage head skip: #${p.number} (${why})`);
       return !why;

@@ -223,13 +223,26 @@ test('CURE: a third lineage PR waits on the parallel cap', () => {
   assert.match(decideLabeled(pr, green, lctx({ lineageHead: 10, armedLineage: two, lineageParallel: par })).reason, /lineage-parallel-full:2\/2/);
   assert.equal(decideLabeled(pr, green, lctx({ lineageHead: 10, armedLineage: two.slice(0, 1), lineageParallel: par })).action, 'arm');
 });
-test('CURE: a 100-file PR is serial and waits while another lineage PR is armed', () => {
+test('CURE: a 100-file PR waits at the file cap', () => {
   const files = ['chaingraph/kernels/a.mjs', ...Array.from({ length: 99 }, (_, i) => `docs/f${i}.md`)];
   const pr = kpr(10, files);
   const other = [{ number: 9, files: ['chaingraph/kernels/b.mjs'] }];
   // R5 (RISC0-310-R5-BATCH-ROUTE-1: FILE_CAP fails closed for every class) beats the label; seat ruling 2026-11-30.
   assert.match(decideLabeled(pr, green, lctx({ lineageHead: 10, armedLineage: [] })).reason, /file-list-at-cap:100>=100/);
   assert.equal(decideLabeled(pr, green, lctx({ lineageHead: 10, armedLineage: [] })).action, 'wait');
+});
+const capFiles = () => ['chaingraph/kernels/a.mjs', ...Array.from({ length: 99 }, (_, i) => `docs/f${i}.md`)];
+test('CAP-SKIP: an at-cap head is skipped and logged, so the next lineage PR becomes head', () => {
+  const lines = [];
+  assert.equal(pickLineageHead([kpr(10, capFiles()), kpr(20)], () => green, new Set(), (l) => lines.push(l)), 20);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /#10.*file-list-at-cap:100>=100/);
+});
+test('CAP-SKIP: the skipped at-cap PR itself still waits and never arms', () => {
+  const pr = kpr(10, capFiles());
+  const d = decideLabeled(pr, green, lctx({ lineageHead: 10, armedLineage: [] }));
+  assert.equal(d.action, 'wait');
+  assert.match(d.reason, /^file-list-at-cap:100>=100/);
 });
 test('CURE: a workflow-touching head is skipped, so the next PR becomes head', () => {
   const lines = [];
