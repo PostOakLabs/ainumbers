@@ -86,7 +86,7 @@ status: stable
 - [IOLTA Three-Way Trust Reconciliation](../tools/art-566-iolta-three-way-reconciliation.md)
 - [Muni Arbitrage Spending-Exception Checker](../tools/art-569-muni-arbitrage-spending-exception-checker.md)
 - [UCP 600 / ISBP 745 Document Examination Assembler](../tools/art-570-ucp600-document-examination-assembler.md)
-- [Lease Schedule Recompute — ASC 842 / IFRS 16](../tools/art-571-lease-schedule-recompute-asc842-ifrs16.md)
+- [Lease Schedule Recompute: ASC 842 / IFRS 16](../tools/art-571-lease-schedule-recompute-asc842-ifrs16.md)
 - [TMPG Fails-Charge Recompute](../tools/art-575-tmpg-fails-charge-recompute.md)
 - [Exchange Access-Fee / Maker-Taker Tier Recompute](../tools/art-577-exchange-fee-tier-recompute.md)
 - [ETF PCF Create/Redeem Basket Verification](../tools/art-578-etf-pcf-basket-verification.md)
