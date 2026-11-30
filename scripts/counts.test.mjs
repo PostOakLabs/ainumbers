@@ -21,8 +21,9 @@ import {
   chainGuideNodesIn, chainGuideChainsIn,
   countHubTools, countHubNodes, countHubChains,
   countChainGuideNodes, countChainGuideChains,
-  claimedToolNumeral, deriveHubCounts, hubReportLines,
+  claimedToolNumeral, deriveHubCounts, hubReportLines, repoRoot,
 } from './counts.mjs'
+import { resolve, join } from 'path'
 
 let passed = 0
 function check(label, actual, expected) {
@@ -188,10 +189,15 @@ for (const [slug, expectedKey] of [
 }
 passed++
 // tradetech-hub is the calibration case for the noun ruling: it ships all three families, and
-// its sentinel must stay on the browser-tool count (11) and never absorb its 7 nodes.
+// its sentinel must stay on the browser-tool count (11) and never absorb its node count.
+// PRE-EXISTING-MAIN-RED repair (COUNTS-HUB-PAGE-OVERLAY-READ-1): the node figure moved 7→10 on
+// main in 86ff1de410 (#2318, 2026-10-08 — three GEN:HUB-NODES cards), while this known-answer
+// was last touched 2026-09-18 — so the file has been red on main since, unnoticed because it
+// is not a preflight GATES entry (the row's consumer run is what surfaced it). The tool count
+// is unchanged: plain-main verify-counts --check still passes with hubTools.tradetech=11.
 check('tradetech-hub families stay separate', [
   hubCounts['tradetech-hub'].tools, hubCounts['tradetech-hub'].nodes, hubCounts['tradetech-hub'].chains,
-], [11, 7, 3])
+], [11, 10, 3])
 
 // ── 11. hubReportLines verdicts ──────────────────────────────────────────────
 const report = hubReportLines({
@@ -208,5 +214,73 @@ assert.ok(/guide-d\s+chaingraph\s+0\s+4\s+8\s+4\s+agree/.test(report), 'guide-d 
 assert.ok(report.includes('4 hub(s): 2 agree, 1 DISAGREE, 1 claim no number.'), 'summary line wrong:\n' + report)
 assert.ok(report.includes('b-hub: claims 7, measures 5 (tools=5 nodes=0 chains=0)'), 'disagreement detail wrong:\n' + report)
 passed += 6
+
+// ── 12. MERGEGROUP overlay RED control (COUNTS-HUB-PAGE-OVERLAY-READ-1) ──────
+// merge-group-shadow assembles the PR tree into DERIVED_ROOT and regenerates the
+// GEN:HUB-NODES region of every guides/*-hub.html page in that scratch tree
+// (derived-artifacts' 'guides-hub-nodes' writer — the region is regen-written,
+// so the hub page BODY is a derived input exactly like tools.html). On a
+// hub-tag-sweep PR the scratch page carries N+2 cards where the committed
+// checkout page still carries N — the #3416 measured shape
+// (hubTools.capitalMarkets expected=11 got=13 at 2 sentinel sites). The hub
+// counters must therefore read each hub page's BODY through readDerived (the
+// scratch copy when DERIVED_ROOT has one, the checkout otherwise); the SET of
+// hub pages (the directory scan in deriveHubCounts) stays repo-rooted, because
+// those files are authored. DERIVED_ROOT is captured at module load, so every
+// case below re-imports counts.mjs in a subprocess with its own environment.
+// The file wrapper countHubTools is what the gate and the aliases ride, so it
+// is what this control drives.
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, writeFileSync as writeFixture, rmSync, readFileSync as readFixture } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { pathToFileURL, fileURLToPath as pathFromUrl } from 'node:url'
+
+const HUB_FILE = 'capital-markets-settlement-hub.html'
+const checkoutHtml = readFixture(resolve(repoRoot, 'guides', HUB_FILE), 'utf8')
+const checkoutTools = hubToolsIn(checkoutHtml)
+// The sweep's 2 extra cards land inside the GEN:HUB-NODES region as tool-family
+// cards (the measured drift moved hubTools, not hubNodes), so the fixture adds
+// exactly that: two ../tools/ tool-card anchors before the region's END marker.
+const REGION_END = '<!--GEN:HUB-NODES:END-->'
+assert.ok(checkoutHtml.includes(REGION_END), 'fixture anchor: GEN:HUB-NODES END marker missing from the shipped page')
+const fixtureHtml = checkoutHtml.replace(
+  REGION_END,
+  '<a class="tool-card-link" href="../tools/9999-overlay-fixture-alpha.html">fixture alpha</a>\n' +
+  '<a class="tool-card-link" href="../tools/9999-overlay-fixture-beta.html">fixture beta</a>\n' + REGION_END)
+check('fixture itself carries 2 more tool cards than the checkout copy', hubToolsIn(fixtureHtml), checkoutTools + 2)
+
+const overlayRoot = mkdtempSync(join(tmpdir(), 'counts-overlay-'))
+mkdirSync(resolve(overlayRoot, 'guides'), { recursive: true })
+writeFixture(resolve(overlayRoot, 'guides', HUB_FILE), fixtureHtml)
+const emptyRoot = mkdtempSync(join(tmpdir(), 'counts-overlay-empty-'))
+// The probe runs from a FILE, not --eval: counts.mjs's main-module detection
+// calls resolve(process.argv[1]), which throws under --eval (argv[1] undefined).
+const probeRoot = mkdtempSync(join(tmpdir(), 'counts-overlay-probe-'))
+const probePath = resolve(probeRoot, 'probe.mjs')
+writeFixture(probePath,
+  `const m = await import(${JSON.stringify(pathToFileURL(pathFromUrl(new URL('./counts.mjs', import.meta.url))).href)});` +
+  `process.stdout.write(String(m.countHubTools(${JSON.stringify(HUB_FILE)})))\n`)
+function probeHubTools(withRoot) {
+  const env = { ...process.env }
+  if (withRoot === null) delete env.DERIVED_ROOT
+  else env.DERIVED_ROOT = withRoot
+  const r = spawnSync(process.execPath, [probePath], { env, encoding: 'utf8' })
+  assert.ok(!r.error && r.status === 0, `overlay probe subprocess failed: ${r.error ? r.error.message : (r.stderr || r.status)}`)
+  const n = Number(String(r.stdout).trim())
+  assert.ok(Number.isInteger(n), `overlay probe returned a non-integer: ${JSON.stringify(r.stdout)} ${r.stderr}`)
+  return n
+}
+try {
+  check('no DERIVED_ROOT → checkout value (11-style)', probeHubTools(null), checkoutTools)
+  check('DERIVED_ROOT without the hub page → checkout fallback (S18-shape scratch)', probeHubTools(emptyRoot), checkoutTools)
+  // The RED control: with the scratch copy present the counter must measure the
+  // SCRATCH page (13-style). Before the read-path cure this returns the checkout
+  // value and the merge-group Count-drift gate reds (expected=N got=N+2).
+  check('DERIVED_ROOT with the hub page → scratch value (13-style)', probeHubTools(overlayRoot), checkoutTools + 2)
+} finally {
+  rmSync(overlayRoot, { recursive: true, force: true })
+  rmSync(emptyRoot, { recursive: true, force: true })
+  rmSync(probeRoot, { recursive: true, force: true })
+}
 
 console.log(`counts.test.mjs PASS — ${passed} assertion group(s), ${slugs.length} hubs measured by the directory loop`)

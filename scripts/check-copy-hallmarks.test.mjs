@@ -4,10 +4,11 @@
 // Run:  node scripts/check-copy-hallmarks.test.mjs
 import { execFileSync, spawnSync } from 'node:child_process';
 import { gitEnv } from './_git-env-lib.mjs';
-import { readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { readFileSync, writeFileSync, rmSync, mkdtempSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cosignVocabHits, insiderHits, aiVocabHits, absolutesHits, notXCount, visibleText, panelHits, fragHeadHits, pairHeadHits } from './check-copy-hallmarks.mjs';
+import { cosignVocabHits, insiderHits, aiVocabHits, absolutesHits, anchorWordingHits, notXCount, visibleText, panelHits, fragHeadHits, pairHeadHits, metaDescriptionTags, META_DESC_PLACEHOLDER } from './check-copy-hallmarks.mjs';
 
 let fail = 0;
 const ok = (c, m) => { if (!c) { fail++; console.error('  ✗ ' + m); } else console.log('  ✓ ' + m); };
@@ -238,6 +239,231 @@ for (const h of pairGreen) {
 // product name still fires.
 ok(pairHeadHits('<h2>x402 Header Decoder, and Payload Linter</h2>').length === 0, 'PAIRHEAD allowlist: the comma-and x402 product-list form stays legal (measured one-heading need)');
 ok(pairHeadHits('<h2>widget Header Decoder, and Payload Linter</h2>').length === 1, 'PAIRHEAD: a lowercase-initial name outside the literal allowlist still fires');
+
+// ── REGEN-VALIDATORS-IN-QUEUE-1 step 7 (SO #34c RED/GREEN, four controls) ────
+// The 2026-10-23 blind spot: PR #2349 put two em-dashes in a node shard's
+// top-level description; PR checks + the merge queue passed (the queue
+// assembled $DERIVED_ROOT but ran no post-regen validator against it), then
+// main's derived regen failed 14 merges in a row at its copy-validation step.
+// These controls prove that blind spot closed: with DERIVED_ROOT set the
+// #descriptions check reads the assembled tree and goes RED; the source-shard
+// lint goes RED on the shard itself; removing the dash turns both GREEN; and
+// the no-DERIVED_ROOT in-tree read is unchanged.
+{
+  const { mkdtempSync, mkdirSync, writeFileSync: w } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const scratch = mkdtempSync(join(tmpdir(), 'regen-validators-dr-'));
+  const cgDir = join(scratch, 'chaingraph');
+  mkdirSync(cgDir, { recursive: true });
+  const monolith = (desc) => JSON.stringify({ spec_version: '0.1', nodes: [{ tool_id: 'fixture-node', description: desc }], chains: [] }, null, 2);
+  const gate = (env, args = []) => spawnSync(process.execPath, ['scripts/check-copy-hallmarks.mjs', ...args], { cwd: REPO, env, encoding: 'utf8' });
+  const withDR = () => ({ ...process.env, DERIVED_ROOT: scratch });
+  const withoutDR = () => { const e = { ...process.env }; delete e.DERIVED_ROOT; return e; };
+
+  // (a) RED: em-dash in the DERIVED_ROOT monolith only — the in-tree file is
+  // clean, so without DERIVED_ROOT the same command exits 0 (exactly the
+  // 10-23 blind spot), and with DERIVED_ROOT it exits 1 naming #descriptions.
+  w(join(cgDir, 'chaingraph.json'), monolith('Checks settlement exposure — across venues.'));
+  let run = gate(withDR());
+  let out = `${run.stdout}\n${run.stderr}`;
+  ok(run.status === 1, `(a RED) DERIVED_ROOT-aware run exits 1 on the assembled fixture — got exit ${run.status}${run.status === 1 ? '' : ':\n' + out.slice(0, 800)}`);
+  ok(out.includes('chaingraph/chaingraph.json#descriptions') && out.includes('em-dash'), '(a RED) failure names the #descriptions em-dash finding');
+  ok(out.includes('DERIVED_ROOT copy'), '(a RED) run printed the DERIVED_ROOT read line');
+  run = gate(withoutDR());
+  out = `${run.stdout}\n${run.stderr}`;
+  ok(run.status === 0, `(a RED, control) same command WITHOUT DERIVED_ROOT over the clean committed tree exits 0 — got exit ${run.status}${run.status === 0 ? '' : ':\n' + out.slice(0, 800)}`);
+
+  // (b)/(c) shard lint: RED on a fixture shard, GREEN once the dash is removed.
+  const fixtureShardRel = 'chaingraph/graph/nodes/zz-regen-validators-fixture.tmp.json';
+  const fixtureShard = resolve(REPO, fixtureShardRel);
+  try {
+    w(fixtureShard, JSON.stringify({ tool_id: 'fixture-node', description: 'Checks settlement exposure — across venues.' }, null, 2) + '\n');
+    const lint = (env) => spawnSync(process.execPath, ['scripts/check-copy-hallmarks.mjs', '--source-shards'], { cwd: REPO, env, encoding: 'utf8' });
+    run = lint(withoutDR());
+    out = `${run.stdout}\n${run.stderr}`;
+    ok(run.status === 1, `(b RED) source-shard lint exits 1 on the em-dash shard — got exit ${run.status}${run.status === 1 ? '' : ':\n' + out.slice(0, 800)}`);
+    ok(out.includes(fixtureShardRel), '(b RED) lint names the offending shard file');
+    // (c) GREEN: remove the dash -> both the shard lint and the DERIVED_ROOT
+    // gate run go green.
+    w(fixtureShard, JSON.stringify({ tool_id: 'fixture-node', description: 'Checks settlement exposure across venues.' }, null, 2) + '\n');
+    run = lint(withoutDR());
+    ok(run.status === 0, `(c GREEN) source-shard lint exits 0 after the dash is removed — got exit ${run.status}`);
+    w(join(cgDir, 'chaingraph.json'), monolith('Checks settlement exposure across venues.'));
+    run = gate(withDR());
+    out = `${run.stdout}\n${run.stderr}`;
+    ok(run.status === 0, `(c GREEN) DERIVED_ROOT-aware run exits 0 on the clean fixture — got exit ${run.status}${run.status === 0 ? '' : ':\n' + out.slice(0, 800)}`);
+  } finally {
+    rmSync(fixtureShard, { force: true });
+  }
+  rmSync(scratch, { recursive: true, force: true });
+
+  // (d) GREEN: no DERIVED_ROOT gives the in-tree read, unchanged.
+  run = gate(withoutDR());
+  out = `${run.stdout}\n${run.stderr}`;
+  ok(run.status === 0 && out.includes('read from in-tree file'), `(d GREEN) no DERIVED_ROOT: in-tree read line printed, exit 0 — got exit ${run.status}`);
+}
+
+// ── COPY-CODENAME-PR-GATE-2: row codename in a node shard's `description` ────
+// Two node PRs (#2701, #2711) merged green, then main's post-merge derived
+// regen turned red on the codename heuristic — the gate scanned only the .html
+// pages a PR touches, and the hub/sitemap pages carrying node copy are
+// regenerated on main AFTER merge. Controls: (historical) the pre-heal
+// descriptions at 4f7750abb trip insiderHits while the healed bytes on main
+// score zero; (CLI) a fixture shard carrying a codename in its description
+// fails both the plain gate and the --source-shards lint, naming the field.
+{
+  const leakRe = /spec\/WU codename/;
+  for (const [rev, file] of [
+    ['4f7750abb', 'chaingraph/graph/nodes/art-488-model-replication-diff.json'],
+    ['4f7750abb', 'chaingraph/graph/nodes/art-489-model-test-battery.json'],
+  ]) {
+    const desc = String(JSON.parse(gitShow(rev, file)).description || '');
+    ok(leakRe.test(insiderHits(desc).join('; ')), `RED historical: pre-heal description at ${rev} (${file.split('/').pop()}) trips the codename detector`);
+  }
+  for (const file of ['chaingraph/graph/nodes/art-488-model-replication-diff.json', 'chaingraph/graph/nodes/art-489-model-test-battery.json']) {
+    const desc = String(JSON.parse(readFileSync(resolve(REPO, file), 'utf8')).description || '');
+    ok(insiderHits(desc).length === 0, `GREEN historical: healed description on disk (${file.split('/').pop()}) scores zero insider hits`);
+  }
+  const fixtureRel = 'chaingraph/graph/nodes/zz-copy-codename-fixture.tmp.json';
+  const fixtureAbs = resolve(REPO, fixtureRel);
+  try {
+    writeFileSync(fixtureAbs, JSON.stringify({ tool_id: 'fixture-node', description: 'Runs the WB-BRIDGE-1 workbench bridge.' }, null, 2) + '\n');
+    let run = spawnSync(process.execPath, ['scripts/check-copy-hallmarks.mjs'], { cwd: REPO, encoding: 'utf8' });
+    let out = `${run.stdout}\n${run.stderr}`;
+    ok(run.status === 1, `RED control: gate exits 1 on a fixture shard with a codename in description — got exit ${run.status}${run.status === 1 ? '' : ':\n' + out.slice(0, 800)}`);
+    ok(out.includes(fixtureRel) && out.includes('top-level description') && out.includes('WB-BRIDGE-1'), 'RED control: failure names the shard, the field and the codename');
+    run = spawnSync(process.execPath, ['scripts/check-copy-hallmarks.mjs', '--source-shards'], { cwd: REPO, encoding: 'utf8' });
+    out = `${run.stdout}\n${run.stderr}`;
+    ok(run.status === 1 && out.includes(fixtureRel), `RED control: source-shards lint exits 1 naming the fixture — got exit ${run.status}`);
+    writeFileSync(fixtureAbs, JSON.stringify({ tool_id: 'fixture-node', description: 'Bridges workbench sessions to signed verification runs.' }, null, 2) + '\n');
+    run = spawnSync(process.execPath, ['scripts/check-copy-hallmarks.mjs', '--source-shards'], { cwd: REPO, encoding: 'utf8' });
+    ok(run.status === 0, `GREEN control: source-shards lint exits 0 once the codename is rewritten — got exit ${run.status}`);
+    run = spawnSync(process.execPath, ['scripts/check-copy-hallmarks.mjs'], { cwd: REPO, encoding: 'utf8' });
+    out = `${run.stdout}\n${run.stderr}`;
+    ok(run.status === 0 && !out.includes(fixtureRel), `GREEN control: plain gate exits 0 on the rewritten shard — got exit ${run.status}${run.status === 0 ? '' : ':\n' + out.slice(0, 800)}`);
+  } finally {
+    rmSync(fixtureAbs, { force: true });
+  }
+}
+
+// ANCHOR-WORDING-GATE-1: banned anchoring wording, scoped to pages that mention
+// anchoring. tamper-proof stays with ABSOLUTES (no double count).
+{
+  const bad = '<p>We anchor it for you on an immutable, trustless ledger. A qualified timestamp, Base-only and Coinbase-first.</p>';
+  const labels = anchorWordingHits(bad).map((h) => h.replace(/ ×\d+$/, '')).sort();
+  ok(labels.length === 6, `anchorWording flags all six banned phrasings on an anchor page — got ${JSON.stringify(labels)}`);
+  ok(anchorWordingHits('<p>This ledger is immutable and trustless.</p>').length === 0, 'anchorWording is a no-op on a page that never mentions anchoring');
+  ok(anchorWordingHits('Anchors prove time, not truth: the receipt hash is committed to a public chain and the verifier recomputes it.').length === 0, 'anchorWording passes scoped, falsifiable anchoring copy');
+  ok(anchorWordingHits('The anchor is tamper-proof.').length === 0, 'tamper-proof is left to ABSOLUTES (no double count)');
+  const fixtureRel = 'anchorwording-red-control.tmp.html';
+  const fixtureAbs = resolve(REPO, fixtureRel);
+  writeFileSync(fixtureAbs, `<!doctype html>\n<html><body>${bad}</body></html>\n`);
+  try {
+    const run = spawnSync(process.execPath, ['scripts/check-copy-hallmarks.mjs'], { cwd: REPO, encoding: 'utf8' });
+    const out = `${run.stdout}\n${run.stderr}`;
+    ok(run.status === 1 && out.includes(fixtureRel) && out.includes('banned anchoring wording'), `RED control: failing fixture exits nonzero and names the page — got exit ${run.status}`);
+  } finally {
+    rmSync(fixtureAbs, { force: true });
+  }
+  const greenRel = 'anchorwording-green-control.tmp.html';
+  const greenAbs = resolve(REPO, greenRel);
+  writeFileSync(greenAbs, '<!doctype html>\n<html><body><p>Anchors prove time, not truth: the receipt hash is committed to a public chain and the verifier recomputes it.</p></body></html>\n');
+  try {
+    const run = spawnSync(process.execPath, ['scripts/check-copy-hallmarks.mjs'], { cwd: REPO, encoding: 'utf8' });
+    ok(run.status === 0, `GREEN control: passing fixture exits 0 — got exit ${run.status}${run.status === 0 ? '' : ':\n' + `${run.stdout}\n${run.stderr}`.slice(0, 1200)}`);
+  } finally {
+    rmSync(greenAbs, { force: true });
+  }
+}
+
+// ── HALLMARK-CAP-PR-SIDE-1 (2026-11-16): assembled hub/sitemap ",-not X" caps ──
+// chaingraph/chaingraph-hub.html and sitemap.html are shared derived artifacts
+// a PR never edits, so the CLI's per-file scan above always judges the
+// COMMITTED copies. With DERIVED_ROOT mounted, the gate must additionally
+// judge the ASSEMBLED copies under it at the SAME caps (the hub's baseline
+// notX entry — 11 on current main — and DEFAULT_NOTX_CAP for sitemap). This
+// is the check main's derived regen validation applies post-merge (measured
+// red there, run 43382731385: assembled hub 12 vs cap 11, sitemap 4 vs cap 3,
+// art-832's node description), moved to before the merge. Mutation control
+// (GATE-SELFTEST-META-1): RED = an assembled hub one hit over cap fails the
+// gate naming file, count and cap; GREEN = a within-cap assembled tree
+// passes with both targets resolved from the mounted root; INERT = the
+// identical over-cap fixture with DERIVED_ROOT unset is invisible to the
+// plain run — the main-side regen validation (this same gate on main, where
+// DERIVED_ROOT is never set) is byte-for-byte unchanged.
+{
+  const hits = (n) => Array.from({ length: n }, (_, i) => `<p>Claim ${i + 1}, not the other kind.</p>`).join('\n');
+  const page = (body) => `<!doctype html>\n<html><body>\n${body}\n</body></html>\n`;
+  const tmp = mkdtempSync(join(tmpdir(), 'hallmark-cap-pr-side-'));
+  mkdirSync(join(tmp, 'chaingraph'), { recursive: true });
+  // RED fixture: hub one hit OVER its baseline cap (11 on current main), sitemap within cap.
+  const redHub = join(tmp, 'chaingraph', 'chaingraph-hub.html');
+  writeFileSync(redHub, page(hits(12)));
+  const redSitemap = join(tmp, 'sitemap.html');
+  writeFileSync(redSitemap, page(hits(1)));
+  try {
+    const redRun = spawnSync(process.execPath, ['scripts/check-copy-hallmarks.mjs'], { cwd: REPO, encoding: 'utf8', env: { ...process.env, DERIVED_ROOT: tmp } });
+    const redOut = `${redRun.stdout}\n${redRun.stderr}`;
+    ok(redRun.status === 1, `RED control: over-cap assembled hub fails the gate — got exit ${redRun.status}${redRun.status === 1 ? '' : ':\n' + redOut.slice(0, 1500)}`);
+    ok(redOut.includes('chaingraph/chaingraph-hub.html (assembled'), 'RED control: failure names the assembled file');
+    ok(redOut.includes('12 ",-not X" defensive-negation hit(s) — over cap (max 11)'), 'RED control: failure names the count versus the cap (12 vs max 11)');
+    ok(redOut.includes('"not the other"'), 'RED control: failure names the offending phrase');
+    ok(!redOut.includes('sitemap.html (assembled'), 'RED control: within-cap sitemap does not fail');
+
+    // GREEN fixture: both targets within cap, both resolved from the mounted root.
+    writeFileSync(redHub, page(hits(2)));
+    writeFileSync(redSitemap, page(hits(1)));
+    const greenRun = spawnSync(process.execPath, ['scripts/check-copy-hallmarks.mjs'], { cwd: REPO, encoding: 'utf8', env: { ...process.env, DERIVED_ROOT: tmp } });
+    const greenOut = `${greenRun.stdout}\n${greenRun.stderr}`;
+    ok(greenRun.status === 0, `GREEN control: within-cap assembled tree passes — got exit ${greenRun.status}${greenRun.status === 0 ? '' : ':\n' + greenOut.slice(0, 1500)}`);
+    ok((greenOut.match(/reads assembled copy from DERIVED_ROOT/g) || []).length === 2, 'GREEN control: both cap targets resolved from the DERIVED_ROOT copies');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+
+  // INERT control: the identical over-cap fixture with DERIVED_ROOT unset —
+  // the plain run (preflight, main's regen validation) never sees this block.
+  mkdirSync(join(tmp, 'chaingraph'), { recursive: true });
+  writeFileSync(join(tmp, 'chaingraph', 'chaingraph-hub.html'), page(hits(12)));
+  try {
+    const inertEnv = { ...process.env };
+    delete inertEnv.DERIVED_ROOT;
+    const inertRun = spawnSync(process.execPath, ['scripts/check-copy-hallmarks.mjs'], { cwd: REPO, encoding: 'utf8', env: inertEnv });
+    const inertOut = `${inertRun.stdout}\n${inertRun.stderr}`;
+    ok(inertRun.status === 0, `INERT control: without DERIVED_ROOT the over-cap fixture is invisible (main-side regen validation unchanged) — got exit ${inertRun.status}${inertRun.status === 0 ? '' : ':\n' + inertOut.slice(0, 1500)}`);
+    ok(!inertOut.includes('(assembled'), 'INERT control: no assembled-cap output on a plain run');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+// --- META-DESC-COPY-DEFECTS-1 (2026-11-27): head meta-description integrity ---
+// metaDescriptionTags() must extract exactly the three reader-facing description
+// fields from script/style/comment-stripped HTML (a <meta> inside a <script>
+// template literal or a JSON-LD sample is not head chrome), and the placeholder
+// detector must trip on the generator's template sentence and not on real copy.
+const metaFixture = `<!DOCTYPE html><html><head>
+<meta charset="UTF-8">
+<meta name="description" content="Real page description.">
+<meta property="og:description" content="Social card line.">
+<meta name="twitter:description" content="Card fallback.">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script type="application/ld+json">{"@type":"WebApplication","description":"JSON-LD sample description, not head chrome"}</script>
+<script>var tpl = '<meta name="description" content="script template description">';</script>
+<!-- <meta name="description" content="commented-out description"> -->
+</head><body></body></html>`;
+const metaTags = metaDescriptionTags(metaFixture);
+ok(metaTags.length === 3, `META-DESC: extracts exactly the 3 description metas from a mixed head — got ${metaTags.length}: ${JSON.stringify(metaTags)}`);
+ok(metaTags.some((t) => t.kind === 'description' && t.content === 'Real page description.'), 'META-DESC: name="description" extracted with its content');
+ok(metaTags.some((t) => t.kind === 'og:description' && t.content === 'Social card line.'), 'META-DESC: og:description extracted with its content');
+ok(metaTags.some((t) => t.kind === 'twitter:description' && t.content === 'Card fallback.'), 'META-DESC: twitter:description extracted with its content');
+ok(!metaTags.some((t) => /JSON-LD sample|script template|commented-out/.test(t.content)), 'META-DESC: descriptions inside <script> (JSON-LD or template literal) or comments are NOT extracted');
+const phTag = metaDescriptionTags('<meta property="og:description" content="Replace this sentence with what the page explains and what a reader can check for themselves.">');
+ok(phTag.length === 1 && META_DESC_PLACEHOLDER.test(phTag[0].content), 'META-DESC: placeholder detector trips on the template sentence in og:description');
+ok((metaDescriptionTags('<meta name="description" content="Replace this sentence with what the page explains and what a reader can check for themselves.">')).length === 1
+  && META_DESC_PLACEHOLDER.test(metaDescriptionTags('<meta name="description" content="Replace this sentence with what the page explains and what a reader can check for themselves.">')[0].content), 'META-DESC: placeholder detector trips on the template sentence in name="description"');
+ok(!META_DESC_PLACEHOLDER.test('Checks a book of pasted event-contract positions against caller-declared accountability levels and position limits.'), 'META-DESC: placeholder detector does not fire on real page copy');
 
 if (fail) {
   console.error(`\ncheck-copy-hallmarks.test.mjs: ${fail} FAILURE(s)`);

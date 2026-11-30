@@ -9,7 +9,8 @@
  *
  * Usage:
  *   node scripts/new-kernel.mjs <art-id> <slug> [--class A|B|K] [--mandate-type <value>]
- *                                [--mcp-name <value>] [--with-page --category "<hub category name>"]
+ *                                [--mcp-name <value>] [--with-page --category "<hub category name>"
+ *                                                           (--hub "<slug>[,<slug>]" | --hub-exempt "<reason>")]
  *
  *   <art-id>   e.g. art-999            (no trailing slug)
  *   <slug>     e.g. scaffold-probe     tool_id becomes "<art-id>-<slug>"
@@ -20,19 +21,30 @@
  *                    MUST be globally unique — this script does not check that; run
  *                    `node ../mcp-apps-poc/scripts/check-tool-names.mjs` after filling
  *                    compute() and before landing (CLAUDE.md's MCP invariant).
- *   --with-page      Emit chaingraph/<id>.html + a hub-categories.json entry (--category
- *                    required). DEFAULT IS OFF — see "PAGE-LESS BY DEFAULT" below.
+ *   --with-page      Emit chaingraph/<id>.html + chaingraph/hub-categories/<id>.json (--category
+ *                    required, plus exactly one of --hub/--hub-exempt). DEFAULT IS OFF — see
+ *                    "PAGE-LESS BY DEFAULT" below.
+ *   --hub            Comma-separated guides-hub slugs written as "hubs" into the per-node
+ *                    hub-categories file (HUB-AUTOSWEEP-SSOT-1). Requires --with-page.
+ *                    Prints PENDING-HUB / NEW-HUB-REQUIRED for slugs whose guides/<slug>-hub.html
+ *                    is absent (the 2+ live-node threshold, scoping doc §2(a)).
+ *   --hub-exempt     Reason string written as "hub_exempt" (with "hubs": []) when the node
+ *                    belongs to no guides hub. Requires --with-page; mutually exclusive with --hub.
  *
  * DECLARED FILE SET this command writes (SO #40(c) — `git status --porcelain` after one
  * run must touch exactly these paths, nothing else):
  *   chaingraph/graph/nodes/<id>.json
+ *   chaingraph/graph/reservations/<art-n>.json   ({row, pr, reserved}; pass --row <ROW-ID>)
  *   chaingraph/kernels/<id>.kernel.mjs
  *   chaingraph/kernels/__proptests__/<id>.proptest.mjs
  *   chaingraph/kernels/fixtures/<id>.fixtures.json
- *   chaingraph/kernels/index.mjs                  (regenerated via gen-index.mjs --write)
- *   chaingraph/<id>.html + chaingraph/hub-categories.json   (ONLY with --with-page)
+ *   chaingraph/<id>.html + chaingraph/hub-categories/<id>.json   (ONLY with --with-page)
  *
- * NEVER WRITTEN, by design, regardless of flags: chaingraph.json, chaingraph.meta.json.
+ * NEVER WRITTEN, by design, regardless of flags: chaingraph.json, chaingraph.meta.json,
+ * chaingraph/kernels/index.mjs. The kernel index is a main-regen single-writer artifact
+ * (derived-artifacts.mjs id 'kernel-index'); scripts/check-main-only-paths.mjs refuses it in a
+ * PR, and every PR-side gate that reads it passes without the new entry (measured on #2777's
+ * head with the entry removed, 2026-11-03), so main's regen registers the kernel after merge.
  * `order.nodes` registration is SO #35's single-writer artifact — it belongs to
  * ASSEMBLE-LAND, never a kernel row (RIDER-KERNEL.md SO #6/#35). This script prints the
  * exact line the assemble row runs instead of writing it.
@@ -53,7 +65,8 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { HUB_SLUG_RE, resolveNodeHubs } from './_hub-categories.mjs';
+import { loadStatusLens } from './_node-status.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..');
@@ -68,7 +81,7 @@ const flag = (name, def = null) => {
 
 const [artId, slug] = positional;
 if (!artId || !slug) {
-  console.error('Usage: node scripts/new-kernel.mjs <art-id> <slug> [--class A|B|K] [--mandate-type <v>] [--mcp-name <v>] [--with-page --category "<name>"]');
+  console.error('Usage: node scripts/new-kernel.mjs <art-id> <slug> [--class A|B|K] [--mandate-type <v>] [--mcp-name <v>] [--with-page --category "<name>" (--hub "<slug>[,<slug>]" | --hub-exempt "<reason>")]');
   process.exit(2);
 }
 
@@ -88,8 +101,41 @@ const MANDATE_TYPE = flag('mandate-type', 'compliance_control');
 const MCP_NAME = flag('mcp-name', `compute_${slug.replace(/-/g, '_')}`);
 const WITH_PAGE = argv.includes('--with-page');
 const CATEGORY = flag('category', null);
+const HUB_FLAG = flag('hub', null); // "<slug>[,<slug>,...]" — names guides/<slug>-hub.html
+const HUB_EXEMPT = flag('hub-exempt', null); // "<reason>" — explicit belong-to-no-hub opt-out
+const ROW = flag('row', 'TODO-ROW'); // board row / branch that owns the id reservation; edit before push if left default
+if (!WITH_PAGE && (HUB_FLAG !== null || HUB_EXEMPT !== null)) {
+  console.error('✗ --hub/--hub-exempt require --with-page: they are written into chaingraph/hub-categories/<id>.json, which only --with-page emits.');
+  process.exit(2);
+}
 if (WITH_PAGE && !CATEGORY) {
   console.error('✗ --with-page requires --category "<hub category name>" (must match a key in chaingraph/hub-categories.json).');
+  process.exit(2);
+}
+// HUB-AUTOSWEEP-SSOT-1: exactly one hub decision accompanies every new page node —
+// the topic SSOT resolves a node's hubs at creation time, never by a later sweep row.
+if (WITH_PAGE && (HUB_FLAG === null) === (HUB_EXEMPT === null)) {
+  console.error('✗ --with-page requires exactly ONE of --hub "<slug>[,<slug>]" or --hub-exempt "<reason>" alongside --category (HUB-AUTOSWEEP-SSOT-1).');
+  process.exit(2);
+}
+const HUB_SLUGS = [];
+if (HUB_FLAG !== null) {
+  for (const raw of String(HUB_FLAG).split(',')) {
+    const slug = raw.trim();
+    if (!slug) continue;
+    if (!HUB_SLUG_RE.test(slug)) {
+      console.error(`✗ --hub "${slug}" is not a valid hub slug — it must match ${HUB_SLUG_RE} because it names guides/<slug>-hub.html.`);
+      process.exit(2);
+    }
+    if (!HUB_SLUGS.includes(slug)) HUB_SLUGS.push(slug);
+  }
+  if (!HUB_SLUGS.length) {
+    console.error('✗ --hub needs at least one slug (comma-separated).');
+    process.exit(2);
+  }
+}
+if (HUB_EXEMPT !== null && (typeof HUB_EXEMPT !== 'string' || HUB_EXEMPT.trim() === '')) {
+  console.error('✗ --hub-exempt needs a non-empty "<reason>" string (why this node belongs to no guides hub).');
   process.exit(2);
 }
 
@@ -99,9 +145,11 @@ const PROPTEST_PATH = resolve(REPO, 'chaingraph', 'kernels', '__proptests__', `$
 const FIXTURES_PATH = resolve(REPO, 'chaingraph', 'kernels', 'fixtures', `${TOOL_ID}.fixtures.json`);
 const SHARD_PATH = resolve(REPO, 'chaingraph', 'graph', 'nodes', `${TOOL_ID}.json`);
 const PAGE_PATH = resolve(REPO, 'chaingraph', `${TOOL_ID}.html`);
+const RESERVATION_PATH = resolve(REPO, 'chaingraph', 'graph', 'reservations', `${artId}.json`);
 const HUB_CATEGORIES_PATH = resolve(REPO, 'chaingraph', 'hub-categories.json');
+const HUB_NODE_PATH = resolve(REPO, 'chaingraph', 'hub-categories', `${TOOL_ID}.json`);
 
-const declared = [KERNEL_PATH, PROPTEST_PATH, FIXTURES_PATH, SHARD_PATH];
+const declared = [KERNEL_PATH, PROPTEST_PATH, FIXTURES_PATH, SHARD_PATH, RESERVATION_PATH];
 if (WITH_PAGE) declared.push(PAGE_PATH);
 
 const existing = declared.filter((p) => existsSync(p));
@@ -146,7 +194,21 @@ const { sourceDigest } = await import(pathToFileURL(resolve(REPO, 'chaingraph', 
 const DIGEST = await sourceDigest(kernelContent);
 
 const proptestContent = render('proptest.template.mjs', { TOOL_ID, CLASS, DIGEST });
-const fixturesContent = render('fixtures.template.json', { TOOL_ID });
+// Pin each stub vector's golden_hash with the repo's own executionHash() so VM-1a parity and
+// golden-parity see a consistent fixture from the first commit (never a hand-built preimage).
+const { executionHash } = await import(pathToFileURL(resolve(REPO, 'chaingraph', 'kernels', '_hash.mjs')).href);
+const fixturesDoc = JSON.parse(render('fixtures.template.json', { TOOL_ID }));
+for (const v of fixturesDoc.vectors) {
+  const golden = await executionHash(v.policy_parameters, v.output_payload);
+  if (golden === null) {
+    // HASH-REFUSAL-GUARDS-SCRIPTS-1: HASH-REFUSAL-SHARED-1 makes executionHash
+    // return null on unhashable input. Fail loudly before anything is written —
+    // never scaffold a fixtures file whose golden_hash is null.
+    throw new Error(`new-kernel: executionHash returned null (unhashable stub vector) for ${TOOL_ID}.fixtures.json; refusing to write a null golden_hash`);
+  }
+  v.golden_hash = golden;
+}
+const fixturesContent = JSON.stringify(fixturesDoc, null, 2) + '\n';
 const shardContent = render('shard.template.json', {
   TOOL_ID, DISPLAY_NAME, MCP_NAME, MANDATE_TYPE, WAVE, URL_SLUG, DIGEST, TODAY,
 });
@@ -156,8 +218,14 @@ JSON.parse(shardContent);
 
 let pageContent = null;
 if (WITH_PAGE) {
-  pageContent = render('node-page.template.txt', { TOOL_ID, DISPLAY_NAME });
+  // The stamp line comes from check-page-kernel-digest.mjs's own emitter shape and the digest
+  // from sourceDigest() above -- never hand-rolled (PAGE-KERNEL-DIGEST-SENTINEL-1).
+  pageContent = render('node-page.template.txt', {
+    TOOL_ID, DISPLAY_NAME, KERNEL_DIGEST_META: `<meta name="kernel-digest" content="${DIGEST}">`,
+  });
 }
+// Reservation: one file per id (RESERVATIONS-REPOINT-1); the legacy RESERVATIONS.json is frozen.
+const reservationContent = JSON.stringify({ row: ROW, pr: null, reserved: TODAY }, null, 2) + '\n';
 
 // ── write (declared set only, in dependency order) ──────────────────────────
 mkdirSync(dirname(PROPTEST_PATH), { recursive: true });
@@ -167,31 +235,72 @@ writeFileSync(KERNEL_PATH, kernelContent);
 writeFileSync(PROPTEST_PATH, proptestContent);
 writeFileSync(FIXTURES_PATH, fixturesContent);
 writeFileSync(SHARD_PATH, shardContent);
+mkdirSync(dirname(RESERVATION_PATH), { recursive: true });
+writeFileSync(RESERVATION_PATH, reservationContent);
 if (WITH_PAGE) {
   writeFileSync(PAGE_PATH, pageContent);
+  // Membership is one file per node (HUB-CATEGORIES-DERIVE-1); the shared
+  // chaingraph/hub-categories.json (key/order/blurb) is never edited here.
   const hub = JSON.parse(readFileSync(HUB_CATEGORIES_PATH, 'utf8'));
   if (!hub[CATEGORY]) {
-    console.error(`✗ --category "${CATEGORY}" is not a key in chaingraph/hub-categories.json — pick an existing category (kernel-preflight's own hub-categories check reads this file verbatim; this script does not invent new categories).`);
+    console.error(`✗ --category "${CATEGORY}" is not a key in chaingraph/hub-categories.json — pick an existing category (this script does not invent new categories).`);
     process.exit(1);
   }
-  if (!Array.isArray(hub[CATEGORY].art_ids)) hub[CATEGORY].art_ids = [];
-  if (!hub[CATEGORY].art_ids.includes(TOOL_ID)) hub[CATEGORY].art_ids.push(TOOL_ID);
-  writeFileSync(HUB_CATEGORIES_PATH, JSON.stringify(hub, null, 2) + '\n');
+  mkdirSync(dirname(HUB_NODE_PATH), { recursive: true });
+  // HUB-AUTOSWEEP-SSOT-1: the hub decision rides along in the same per-node file.
+  // The extra keys are invisible to every current reader (loadHubCategories()
+  // destructures only "category"); resolveNodeHubs() is the one that reads them.
+  const hubNode = { category: CATEGORY };
+  if (HUB_SLUGS.length) hubNode.hubs = HUB_SLUGS;
+  if (HUB_EXEMPT !== null) {
+    hubNode.hubs = [];
+    hubNode.hub_exempt = HUB_EXEMPT;
+  }
+  writeFileSync(HUB_NODE_PATH, JSON.stringify(hubNode, null, 2) + '\n');
 }
-
-// chaingraph/kernels/index.mjs — regenerated, never hand-edited (CONTRACT.md §A4).
-execFileSync(process.execPath, [resolve(REPO, 'chaingraph', 'kernels', 'gen-index.mjs'), '--write'], { cwd: REPO, stdio: 'inherit' });
 
 // ── report ───────────────────────────────────────────────────────────────
 console.log(`\n✓ scaffolded ${TOOL_ID} (class ${CLASS}, digest ${DIGEST}):`);
-for (const p of [KERNEL_PATH, PROPTEST_PATH, FIXTURES_PATH, SHARD_PATH, ...(WITH_PAGE ? [PAGE_PATH, HUB_CATEGORIES_PATH] : [])]) {
+for (const p of [KERNEL_PATH, PROPTEST_PATH, FIXTURES_PATH, SHARD_PATH, RESERVATION_PATH, ...(WITH_PAGE ? [PAGE_PATH, HUB_NODE_PATH] : [])]) {
   console.log(`    ${p.replace(REPO + '\\', '').replace(REPO + '/', '')}`);
 }
-console.log('    chaingraph/kernels/index.mjs (regenerated)');
-console.log(`\nNOT written (SO #35 single-writer — ASSEMBLE-LAND's job): chaingraph.meta.json order.nodes.`);
+
+// ── HUB-AUTOSWEEP-SSOT-1: stage-time hub signal ─────────────────────────────
+// For each requested slug whose guides/<slug>-hub.html does not exist yet, tell the
+// builder where the topic stands BEFORE the autosweep gate does (scoping doc §2(a),
+// Tim's 2+ threshold): the PR that brings a topic to its 2nd live node must create
+// the hub page or point --hub at an existing slug; a 1-node topic is advisory only.
+// The count is live nodes resolving to the slug through resolveNodeHubs(), filtered
+// through the shard status lens (a departed node must not hold a topic at 1).
+if (WITH_PAGE && HUB_SLUGS.length) {
+  const cgPath = resolve(REPO, 'chaingraph', 'chaingraph.json');
+  let liveIds = null; // no assembled graph (bare scaffold estate) -> count every member
+  if (existsSync(cgPath)) {
+    liveIds = new Set(loadStatusLens(REPO).liveNodes.map((n) => n.tool_id));
+  }
+  const resolved = resolveNodeHubs(REPO);
+  for (const slug of HUB_SLUGS) {
+    if (existsSync(resolve(REPO, 'guides', `${slug}-hub.html`))) continue;
+    let count = 1; // the node this run is scaffolding
+    for (const [id, entry] of resolved) {
+      if (id === TOOL_ID) continue; // this run just wrote its own per-node file — not an existing member
+      if (!entry.hubs.includes(slug)) continue;
+      if (liveIds && !liveIds.has(id)) continue;
+      count += 1;
+    }
+    if (count >= 2) {
+      console.log(`NEW-HUB-REQUIRED ${slug} — guides/${slug}-hub.html is absent and ${TOOL_ID} is its ${count}th live node: create the hub page in this PR (prose shell + chrome is enough; the node GEN block fills on main) or point --hub at an existing slug.`);
+    } else {
+      console.log(`PENDING-HUB ${slug} — guides/${slug}-hub.html is absent, but the topic has ${count} live node so far; no hub page is required until a 2nd node picks the slug.`);
+    }
+  }
+}
+console.log(`\nNOT written (SO #35 single-writer): chaingraph/kernels/index.mjs. main's derived regen registers`);
+console.log(`  ${TOOL_ID} there after merge; do not commit index.mjs (check-main-only-paths.mjs refuses it).`);
+console.log(`NOT written (SO #35 single-writer — ASSEMBLE-LAND's job): chaingraph.meta.json order.nodes.`);
 console.log(`  Whoever runs the next ASSEMBLE-LAND adds: "${TOOL_ID}" to chaingraph.meta.json's order.nodes array.`);
 console.log(`\nNext steps:`);
-console.log(`  1. Fill compute() in chaingraph/kernels/${TOOL_ID}.kernel.mjs (replace the NOT_IMPLEMENTED throw).`);
+console.log(`  1. Fill compute() in chaingraph/kernels/${TOOL_ID}.kernel.mjs (replace the SCAFFOLD-STUB body; keep null-as-absent reads, conditional flag pushes and the warnings mirror).`);
 console.log(`  2. Replace the placeholder vector in chaingraph/kernels/fixtures/${TOOL_ID}.fixtures.json with real golden vectors.`);
 console.log(`  3. Replace the placeholder property in chaingraph/kernels/__proptests__/${TOOL_ID}.proptest.mjs with real properties.`);
 console.log(`  4. Cite primary text (SO #38) in chaingraph/graph/nodes/${TOOL_ID}.json's cited_clause_digest[], or set standards_basis to "not_applicable".`);

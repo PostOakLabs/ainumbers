@@ -1,13 +1,13 @@
 # US Treasury Clearing Chain
 
-Model clearing access economics → estimate FICC margin netting benefit → calculate repo haircut and collateral eligibility → estimate cross-margining benefit → mobilize margin call collateral and verify tokenized collateral eligibility. End-to-end US Treasury clearing and SEC Rule 17ad-22 journey.
+Model clearing access economics → estimate FICC margin netting benefit → calculate repo haircut and collateral eligibility → estimate cross-margining benefit → mobilize margin call collateral and verify tokenized collateral eligibility. End-to-end US Treasury clearing and SEC Rule 17ad-22 journey. Tokenized collateral eligibility now has a production basis: DTCC's July 15, 2026 live production trades and the October 28, 2026 launch of the DTCC Tokenization Service put DTC-tokenized securities into live use; as of November 2026 the service's cash leg settles by wire or ACH over fiat rails.
 
 - Page: https://ainumbers.co/chaingraph/chains/us-treasury-clearing.html
 - Markdown twin: https://ainumbers.co/chaingraph/chains/us-treasury-clearing.md
 
 ## Workflow chain: US Treasury Clearing Chain
 
-Model clearing access economics → estimate FICC margin netting benefit → calculate repo haircut and collateral eligibility → estimate cross-margining benefit → mobilize margin call collateral and verify tokenized collateral eligibility. End-to-end US Treasury clearing and SEC Rule 17ad-22 journey.
+Model clearing access economics → estimate FICC margin netting benefit → calculate repo haircut and collateral eligibility → estimate cross-margining benefit → mobilize margin call collateral and verify tokenized collateral eligibility. End-to-end US Treasury clearing and SEC Rule 17ad-22 journey. Tokenized collateral eligibility now has a production basis: DTCC's July 15, 2026 live production trades and the October 28, 2026 launch of the DTCC Tokenization Service put DTC-tokenized securities into live use; as of November 2026 the service's cash leg settles by wire or ACH over fiat rails.
 
 Domain: Treasury Clearing
 
@@ -34,7 +34,7 @@ Run the workflow through the MCP server (run_chain at https://mcp.ainumbers.co/m
 
 Question: The repo desk quotes haircuts off end-of-day marks. How much does the haircut change if the collateral is valued continuously around the clock?
 Run the AINumbers MCP tool `run_chain` with {"chain":"us-treasury-clearing"} and read `508-repo-haircut-collateral-calculator.active_haircut_pct`.
-Re-run with `inputs` for `508-repo-haircut-collateral-calculator`, reusing the values that result echoed, with `canton_247` set to true. Compare the same field.
+Re-run with `inputs` for `508-repo-haircut-collateral-calculator`, reusing the values that result echoed, with `canton247` set to true. Compare the same field.
 Verify: call `verify_execution_hash` (https://mcp.ainumbers.co/mcp) with `claimed_hash` set to `composite_execution_hash` and the full `composite_artifact`.
 Ledger, for a human re-check: https://ledger.ainumbers.co/
 PII rule: send synthetic or anonymised inputs only. The MCP server runs these kernels and logs no payloads.

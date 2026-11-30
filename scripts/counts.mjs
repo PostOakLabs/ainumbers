@@ -73,6 +73,7 @@ import { readFileSync, readdirSync, existsSync } from 'fs'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import { zkCoverage } from './check-compute-proof-coverage.mjs'
+import { deriveFromGraph, trustCountKeys } from './zk-trust-inventory.mjs'
 import { deriveLiveKernels, evaluateCoverage } from './check-fv-floor-coverage.mjs'
 import { sourceDigest } from '../chaingraph/kernels/_buildid.mjs'
 import { makeNumericCountProseRegex } from './check-count-prose.mjs'
@@ -82,11 +83,22 @@ const __dirname = dirname(__filename)
 export const repoRoot = resolve(__dirname, '..')
 
 // MERGEGROUP-HARD-GATES-1: overlay-read for the DERIVED inputs of these counts
-// (tools.html, chaingraph.json, mcp.html, data/mcp-counts.json). On merge_group
-// DERIVED_ROOT points at the ephemeral assembled tree — read the scratch copy
-// when the assembly produced one, the checkout otherwise. Authored inputs
-// (tools/, manifests/, guides/ directory scans) stay repo-rooted: they are not
-// derived, so the checkout is already authoritative for them.
+// (tools.html, chaingraph.json, mcp.html, data/mcp-counts.json) — and, since
+// COUNTS-HUB-PAGE-OVERLAY-READ-1, every hub page's BODY (readHub below). On
+// merge_group DERIVED_ROOT points at the ephemeral assembled tree — read the
+// scratch copy when the assembly produced one, the checkout otherwise. The hub
+// bodies belong here although the files are authored: their GEN:HUB-NODES
+// region (and the <!--COUNT:hubTools.*--> sentinels alongside it) is
+// regen-written by the 'guides-hub-nodes' writer, so on a hub-card-moving PR
+// the scratch page legitimately differs from the committed one, and a
+// checkout-rooted body read makes the Count-drift gate compare the scratch
+// sentinel against a stale figure (measured on #3416, HUB-AUTOSWEEP-NODE-TAGS-1:
+// DRIFT guides/capital-markets-settlement-hub.html hubTools.capitalMarkets
+// expected=11 got=13 at 2 sentinel sites). The DIRECTORY SCANS that define the
+// hub SET (guides/*-hub.html, chaingraph/guide-*.html) stay repo-rooted — the
+// scan is authoritative for which authored pages exist; the overlay is
+// authoritative for what a regenerated page says. Without DERIVED_ROOT every
+// read here is byte-identical to the checkout read it replaces.
 const DERIVED_ROOT = process.env.DERIVED_ROOT && process.env.DERIVED_ROOT.trim()
   ? resolve(repoRoot, process.env.DERIVED_ROOT.trim()) : null
 function readDerived(...parts) {
@@ -163,7 +175,14 @@ function countCards(html, classes, target) {
   return seen.size
 }
 
-const readHub = (dir, file) => readFileSync(resolve(repoRoot, dir, file), 'utf8')
+// Hub page BODY read — through the MERGEGROUP overlay (readDerived): the
+// GEN:HUB-NODES region of these pages is regen-written (COUNTS-HUB-PAGE-OVERLAY-READ-1),
+// so under DERIVED_ROOT the scratch copy is authoritative and the checkout copy
+// is the stale figure the Count-drift gate must not measure. Falls back to the
+// checkout when the scratch has no copy of the page (e.g. the §18-only
+// pull_request scratch, which carries chaingraph.json alone). Without
+// DERIVED_ROOT: byte-identical to reading the checkout file directly.
+const readHub = (dir, file) => readDerived(dir, file)
 
 // Each counter is a PURE html→number function (the *In form, exercised directly by
 // scripts/counts.test.mjs against inline fixtures — no fixture file ever lands in guides/ or
@@ -480,6 +499,50 @@ export async function deriveCounts() {
     showcasePrompts = Array.isArray(showcaseArr) ? showcaseArr.length : 0
   } catch { /* SSOT absent — sentinel stays unverified rather than guessing */ }
 
+  // vintage.* — VINTAGE-CALENDAR-1: the hero counts on chaingraph/vintage-calendar.html
+  // (facts tracked, dated entries, pinned sources), from data/vintages.json. The page
+  // renders the same three digits through its generator (gen-vintage-calendar.mjs,
+  // whose --check freshness gate pins every byte), so the sentinel sites cannot
+  // disagree with the table. Authored input — repo-rooted read, never the overlay.
+  // The page is NOT in verify-counts.mjs's scan list at birth: a page declared in the
+  // 'counts' COVERED entry classifies count-sentinel in check-main-only-paths.mjs,
+  // which refuses a PR that ADDS such a page; a successor row may move it under the
+  // counts entry with zero markup churn.
+  let vintageCountsDerived = { 'vintage.facts': 0, 'vintage.entries': 0, 'vintage.sources': 0 }
+  try {
+    const rawVintage = JSON.parse(readFileSync(resolve(repoRoot, 'data', 'vintages.json'), 'utf8'))
+    const vintageArr = Array.isArray(rawVintage.vintages) ? rawVintage.vintages : []
+    vintageCountsDerived = {
+      'vintage.facts': new Set(vintageArr.map(e => e.fact)).size,
+      'vintage.entries': vintageArr.length,
+      'vintage.sources': new Set(vintageArr.map(e => e.source && e.source.clause_digest)).size,
+    }
+  } catch { /* table absent — sentinel stays unverified rather than guessing */ }
+
+  // replay.* — REPLAY-ROLL-SURFACE-1: the three quoted figures of the witness-roll
+  // section on chaingraph/determinism-attestation-explainer.html (modules in the
+  // corpus window, distinct outside accounts that reproduced it, recorded
+  // disagreements), derived from data/replay-witness-roll.json. The section is
+  // rendered by scripts/gen-replay-roll-surface.mjs, whose self-test pins parity
+  // with this derivation (one rule, two callers, the vintage.* shape). The page is
+  // deliberately NOT in verify-counts.mjs's scan list: it is a REGION_WRITER page
+  // (check-main-only-paths.mjs), so the PR carries the sentinel lines and the
+  // region's own --check freshness gate pins every byte instead. Derived input —
+  // overlay-read like the other derived inputs above.
+  let replayCounts = { 'replay.modules': 0, 'replay.accounts': 0, 'replay.disagreements': 0 }
+  try {
+    const roll = JSON.parse(readDerived('data', 'replay-witness-roll.json'))
+    const witnesses = Array.isArray(roll.witnesses) ? roll.witnesses : []
+    replayCounts = {
+      'replay.modules': Object.keys(roll.modules ?? {}).length,
+      'replay.accounts': new Set(witnesses.filter(w => w && w.result === 'agree' && typeof w.account === 'string').map(w => w.account)).size,
+      'replay.disagreements': Array.isArray(roll.disagreements) ? roll.disagreements.length : 0,
+    }
+  } catch { /* roll absent — sentinel stays unverified rather than guessing */ }
+
+  // trust.* -- ZK-TRUST-INVENTORY-1: stage ladder counts from the same chaingraph and L1 report read above.
+  const trustInventory = await deriveFromGraph(chaingraph, l1ReportForL2, repoRoot)
+
   return {
     'tools.browser':     toolsBrowser,
     'manifests':         manifests,
@@ -517,6 +580,9 @@ export async function deriveCounts() {
     'infra_pages':       infraPages,
     'guide_pages':       guidePages,
     'showcase_prompts':  showcasePrompts,
+    ...vintageCountsDerived,
+    ...replayCounts,
+    ...trustCountKeys(trustInventory),
   }
 }
 

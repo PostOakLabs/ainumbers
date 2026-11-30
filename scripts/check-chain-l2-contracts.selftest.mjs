@@ -13,9 +13,13 @@ import {
   checkMappedField, checkGateRule, checkL2Edge, checkL2Chain, extractConstraint, resolvePointer,
   measuredL2Precision, ADJUDICATED_L2_EDGES,
   checkSharedInputField, checkSharedInputs, checkProvenanceThreading, gateAuthoringInstruction,
-  resolveSchemaPointer,
+  resolveSchemaPointer, manifestSidecarDisagreements, chooseOutputContract,
+  buildReport,
 } from './check-chain-l2-contracts.mjs';
 import { deriveField, deriveSidecar } from './gen-output-schema.mjs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 let failures = 0;
 function check(name, cond) {
@@ -25,8 +29,10 @@ function check(name, cond) {
 
 /** Build a ctx from plain manifest-shaped data. Mirrors the live wiring's shape exactly.
  *  `derived` (a Set of tool_ids) marks producers whose output-contract is a fixture-derived SIDECAR
- *  rather than a manifest — the RESCOPE-3 witness site. Their output x-sources use kind:"derived". */
-function makeCtx(manifests, { fixtureOutputs = {}, snapshotDigests = {}, derived = new Set() } = {}) {
+ *  rather than a manifest — the RESCOPE-3 witness site. Their output x-sources use kind:"derived".
+ *  `disagreements` (id -> descriptor[]) mirrors the live wiring's outContractDisagreement accessor
+ *  (CHAIN-FV-L2G-CHECKER-PRECEDENCE-1 scope guard). */
+function makeCtx(manifests, { fixtureOutputs = {}, snapshotDigests = {}, derived = new Set(), disagreements = {} } = {}) {
   function schemaOf(id, side) {
     const m = manifests[id];
     if (!m || !m[side] || !m[side].properties) return null;
@@ -64,6 +70,7 @@ function makeCtx(manifests, { fixtureOutputs = {}, snapshotDigests = {}, derived
       ? `chaingraph/graph/output-schemas/${id}.json → output_schema.properties`
       : `manifests/${id}.manifest.json → output_schema.properties`),
     outSchemaIsDerived: (id) => derived.has(id),
+    outContractDisagreement: (id) => disagreements[id] || [],
     fixtureObservedValues: () => [],
   };
 }
@@ -854,6 +861,216 @@ console.log('── GENERATOR-1 D: gen-output-schema.mjs deriveField/deriveSidec
   const resolved = resolveSchemaPointer(sidecar.output_schema, '/ratios/total_capital_pass');
   check('D-resolve: resolveSchemaPointer finds the nested leaf in a real generated sidecar', !!resolved && resolved.enum.includes(true));
   check('D-resolve: a pointer one segment too deep does not resolve', resolveSchemaPointer(sidecar.output_schema, '/ratios/total_capital_pass/x') === null);
+}
+
+/* ═══ CHAIN-FV-L2G-CHECKER-PRECEDENCE-1 — a witness sidecar outranks a bare manifest block ═══════ */
+// Tim's ruling 2026-10-23 ("Sidecar wins"): the three mandated precedence cases, each verified at
+// BOTH grades — the pure chooser (chooseOutputContract, the same function the live wiring calls)
+// and the checker's own gate path — plus mutations per SO #34 item 7.
+
+console.log('── PRECEDENCE-1 A: sidecar + bare block ⇒ SIDECAR WINS ──');
+{
+  // The MANIFEST-SCHEMA-BACKFILL-1 shape: a bare {type}-stub block over the SAME property set the
+  // sidecar witnessed (no enum/bounds/x-source anywhere, nothing the sidecar omits).
+  const sidecarOut = { type: 'object', properties: { status: { type: 'string', enum: ['ready'], 'x-source': DERIVED_SRC(2) } } };
+  const bareBlock = { type: 'object', properties: { status: { type: 'string' } } };
+  const choice = chooseOutputContract(bareBlock, sidecarOut);
+  check('A-chooser: the sidecar is the deciding schema', choice.schema === sidecarOut);
+  check('A-chooser: it decides as a DERIVED witness', choice.isDerived === true);
+  check('A-chooser: no disagreement is raised', choice.disagreement.length === 0);
+  check('A-chooser: no detail the sidecar lacks, so the guard list is empty',
+    manifestSidecarDisagreements(bareBlock, sidecarOut).length === 0);
+
+  // Checker-level: the gate the sidecar's enum WITNESSES decides pass — the bare block alone could
+  // not have decided it (no enum), so this pass is the sidecar's, not the block's.
+  const ctx = makeCtx({ prod: { output_schema: sidecarOut } }, { derived: new Set(['prod']) });
+  const r = checkGateRule({ input: '/status' }, { op: 'eq', value: 'ready', next: 'end' }, 'prod', ['prod'], ctx);
+  check('A-gate: the witness sidecar decides the gate (gate-value-witness), no finding',
+    r.findings.length === 0 && r.checks_run.includes('gate-value-witness'));
+}
+
+console.log('── PRECEDENCE-1 B: bare block ALONE ⇒ the block decides ──');
+{
+  const bareBlock = { type: 'object', properties: { status: { type: 'string' } } };
+  const choice = chooseOutputContract(bareBlock, null);
+  check('B-chooser: the manifest block is the deciding schema', choice.schema === bareBlock);
+  check('B-chooser: it decides at the DECLARED grade, not derived', choice.isDerived === false);
+
+  // Checker-level: a bare stub decides NOTHING by itself — no domain, so the gate stays
+  // indeterminate (a fixture sample is not a domain; the block is not shadowing anything here).
+  const bareCtx = makeCtx({ prod: { output_schema: bareBlock } });
+  const bare = checkGateRule({ input: '/status' }, { op: 'eq', value: 'ready', next: 'end' }, 'prod', ['prod'], bareCtx);
+  check('B-gate: a bare stub with no domain leaves the gate indeterminate(insufficient-declared-domain)',
+    bare.findings.length === 0 && bare.undecided_reasons.includes('insufficient-declared-domain'));
+
+  // ...but a block that DOES declare an authored domain (enum + x-source) still convicts — the
+  // manifest-only path is unchanged by this row.
+  const declaredBlock = { type: 'object', properties: { status: { type: 'string', enum: ['pending'], 'x-source': MANIFEST_SRC() } } };
+  const declared = checkGateRule({ input: '/status' }, { op: 'eq', value: 'ready', next: 'end' }, 'prod', ['prod'], makeCtx({ prod: { output_schema: declaredBlock } }));
+  check('B-gate: a manifest block alone still convicts a dead branch (gate-value-outside-guarantee)',
+    declared.findings.some((f) => f.code === 'gate-value-outside-guarantee'));
+}
+
+console.log('── PRECEDENCE-1 C: sidecar + RICHER block ⇒ disagreement FINDING, neither side preferred ──');
+{
+  const sidecarOut = { type: 'object', properties: { status: { type: 'string', enum: ['ready'], 'x-source': DERIVED_SRC(2) } } };
+  const richerBlock = { type: 'object', properties: { status: { type: 'string' }, aggregate: { type: 'object', properties: { count_total: { type: 'integer' } } } } };
+  const choice = chooseOutputContract(richerBlock, sidecarOut);
+  check('C-chooser: neither schema decides (schema null)', choice.schema === null);
+  check('C-chooser: no grade is assigned (isDerived null)', choice.isDerived === null);
+  check('C-chooser: the disagreement names the omitted subtree by path and kind',
+    choice.disagreement.length === 1 && choice.disagreement[0].field === 'aggregate'
+      && choice.disagreement[0].kind === 'property');
+  check('C-guard: a nested omission is ONE descriptor at the subtree top, not one per leaf',
+    manifestSidecarDisagreements(richerBlock, sidecarOut).length === 1);
+
+  // Checker-level: the finding fires and NO side is preferred — no gate-pointer-unresolved, no
+  // witness pass stolen from the sidecar, the verdict comes from the disagreement itself.
+  const dis = manifestSidecarDisagreements(richerBlock, sidecarOut);
+  const ctx = makeCtx({ prod: { output_schema: sidecarOut } }, { derived: new Set(['prod']), disagreements: { prod: dis } });
+  const r = checkGateRule({ input: '/status' }, { op: 'eq', value: 'ready', next: 'end' }, 'prod', ['prod'], ctx);
+  check('C-gate: the disagreement is a FINDING with the omitted detail as witness',
+    r.findings.some((f) => f.code === 'manifest-sidecar-domain-disagreement' && f.witness === 'aggregate:property'));
+  check('C-gate: ⛔ neither side decided the gate — no gate-pointer path ran at all',
+    !r.checks_run.includes('gate-pointer') && !r.checks_run.includes('gate-value-witness'));
+  check('C-gate: the reason names the disagreement', r.undecided_reasons.includes('manifest-sidecar-domain-disagreement'));
+  check('C-gate: the authoring instruction says RECONCILE first, not "author an enum"',
+    !!r.authoring && /reconcile the two published contracts first/.test(r.authoring.reconcile_first));
+
+  // MUTATION: reconcile by deleting the extra manifest detail — the finding vanishes and the
+  // sidecar's witness decides the gate again. Proves the guard fires on the disagreement itself.
+  const reconciled = makeCtx({ prod: { output_schema: sidecarOut } }, { derived: new Set(['prod']) });
+  const rm = checkGateRule({ input: '/status' }, { op: 'eq', value: 'ready', next: 'end' }, 'prod', ['prod'], reconciled);
+  check('C-MUTATION: reconciling the block (dropping its extra detail) flips finding -> sidecar witness pass',
+    rm.findings.length === 0 && rm.checks_run.includes('gate-value-witness'));
+}
+
+console.log('── PRECEDENCE-1 guard primitives: enum- and type-kind omissions; one-directional walk ──');
+{
+  // enum kind: the block declares membership the sidecar has no answer for.
+  const enumDis = manifestSidecarDisagreements(
+    { type: 'object', properties: { band: { type: 'string', enum: ['a', 'b'] } } },
+    { type: 'object', properties: { band: { type: 'string' } } },
+  );
+  check('guard: a manifest enum the sidecar omits is an enum-kind disagreement',
+    enumDis.length === 1 && enumDis[0].kind === 'enum' && enumDis[0].field === 'band');
+  // ...but the sidecar's numeric point-witness set (x-observed-values) IS its answer for membership.
+  const observedOk = manifestSidecarDisagreements(
+    { type: 'object', properties: { n: { type: 'number', enum: [0, 1] } } },
+    { type: 'object', properties: { n: { type: 'number', minimum: 0, maximum: 1, 'x-observed-values': [0, 1] } } },
+  );
+  check('guard: x-observed-values answers a manifest enum (no disagreement)',
+    observedOk.length === 0);
+  // type kind: the block declares a type the sidecar property omits entirely.
+  const typeDis = manifestSidecarDisagreements(
+    { type: 'object', properties: { v: { type: 'integer' } } },
+    { type: 'object', properties: { v: {} } },
+  );
+  check('guard: a manifest type the sidecar omits is a type-kind disagreement',
+    typeDis.length === 1 && typeDis[0].kind === 'type');
+  // One-directional: sidecar detail the manifest lacks is FINE — a fixture corpus may see more.
+  const sideRicher = manifestSidecarDisagreements(
+    { type: 'object', properties: { v: { type: 'number' } } },
+    { type: 'object', properties: { v: { type: 'number', minimum: 0, maximum: 1, 'x-source': DERIVED_SRC(1) }, extra_witnessed: { type: 'string' } } },
+  );
+  check('guard: sidecar-only detail (extra property, bounds) raises NOTHING — the walk is manifest→sidecar',
+    sideRicher.length === 0);
+  // Trivial cases: fewer than two sources is not this guard's question.
+  check('guard: no manifest properties -> no disagreement', manifestSidecarDisagreements({ type: 'object' }, { type: 'object', properties: {} }).length === 0);
+  check('guard: no sidecar at all -> no disagreement (the block just decides)', manifestSidecarDisagreements({ type: 'object', properties: { v: { type: 'string' } } }, null).length === 0);
+}
+
+/* ═══════════ MUSE52-CHAIN-L2-FRESH-SHARD-1: the estate judges chains from ON-DISK SHARDS ═══════════ */
+// The assembled monolith (chaingraph/chaingraph.json) is re-assembled on main by a single writer,
+// so on a PR its chain entries are stale by construction: a PR that fixes an L2-fail edge in its
+// shard (chaingraph/graph/chains/<name>.json) was still judged on the stale monolith copy, and the
+// hard leg exited 1 on a chain the PR had already healed. loadEstate must therefore overlay the
+// monolith's chains with the shard bytes before any verdict is computed — in a PR checkout AND on
+// merge_group alike (the shards are present in both; the hard leg keeps its teeth in both).
+// These controls are estate-level: a synthetic root on disk + a synthetic l1Report (the route the
+// loader's own docstring blesses), hermetic — no live chaingraph file, manifest, or kernel is read.
+console.log('── MUSE52-CHAIN-L2-FRESH-SHARD-1 estate controls: shard overlay over the monolith ──');
+{
+  // producer emits `score` in [0,100] and `score_safe` in [0,50]; consumer accepts `score` in [0,50].
+  // A mapping of /score is interval-not-contained (the L2-fail edge); /score_safe composes cleanly.
+  const manifests = {
+    p: { output_schema: { properties: {
+      score: { type: 'integer', minimum: 0, maximum: 100, 'x-unit': '1', 'x-source': MANIFEST_SRC() },
+      score_safe: { type: 'integer', minimum: 0, maximum: 50, 'x-unit': '1', 'x-source': MANIFEST_SRC() },
+    } } },
+    c: { input_schema: { properties: { score: { type: 'integer', minimum: 0, maximum: 50, 'x-unit': '1', 'x-source': MANIFEST_SRC() } } } },
+  };
+  const chainWith = (from) => ({
+    name: 'c-shape', domain: 'd', title: 't', description: 'synthetic',
+    steps: [{ tool_id: 'p' }, { tool_id: 'c', consumes_from: [{ from_step: 'p', from, to: 'score' }] }],
+  });
+  const l1 = { l2_readiness: { ranking: [
+    { chain: 'c-shape', spec_fraction: 1 },
+    { chain: 'd-shape', spec_fraction: 1 },
+  ] } };
+
+  function writeEstate(root, { monolithChains, shards }) {
+    mkdirSync(join(root, 'chaingraph', 'graph', 'chains'), { recursive: true });
+    mkdirSync(join(root, 'manifests'), { recursive: true });
+    writeFileSync(join(root, 'chaingraph', 'chaingraph.json'), JSON.stringify({ version: 1, chains: monolithChains }));
+    for (const [name, chain] of Object.entries(shards)) {
+      writeFileSync(join(root, 'chaingraph', 'graph', 'chains', `${name}.json`), JSON.stringify(chain));
+    }
+    for (const [id, m] of Object.entries(manifests)) {
+      writeFileSync(join(root, 'manifests', `${id}.manifest.json`), JSON.stringify(m));
+    }
+  }
+
+  // E1 — the Muse #52 defect itself: the PR FIXES the failing edge in its shard; the monolith on
+  // the PR branch still carries the stale failing entry. The verdict must come from the shard.
+  {
+    const root = mkdtempSync(join(tmpdir(), 'l2-estate-e1-'));
+    try {
+      writeEstate(root, { monolithChains: [chainWith('/score')], shards: { 'c-shape': chainWith('/score_safe') } });
+      const rep = buildReport(root, l1);
+      const c = rep.chains.find((x) => x.name === 'c-shape');
+      check('E1: a PR-fixed shard verdicts L2-pass even though the monolith entry still fails',
+        !!c && c.verdict === 'L2-pass');
+      check('E1: the report names the shard source of its chains', !!rep.chains_source);
+      check('E1: the report pins a digest over the shard bytes it judged', !!rep.chains_shards_digest);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  }
+
+  // E2 — the hard leg keeps its teeth: the shard STILL carries the failing edge (the monolith was
+  // assembled from an older fixed state). The verdict must be L2-fail — this is exactly what the
+  // preflight hard leg blocks on, in a PR checkout and on merge_group where DERIVED_ROOT is mounted.
+  {
+    const root = mkdtempSync(join(tmpdir(), 'l2-estate-e2-'));
+    try {
+      writeEstate(root, { monolithChains: [chainWith('/score_safe')], shards: { 'c-shape': chainWith('/score') } });
+      const rep = buildReport(root, l1);
+      const c = rep.chains.find((x) => x.name === 'c-shape');
+      check('E2: a still-failing shard verdicts L2-fail even though the monolith entry passes',
+        !!c && c.verdict === 'L2-fail');
+      check('E2: the finding is interval-not-contained with witness 75',
+        !!c && c.edges.some((e) => e.findings.some((f) => f.code === 'interval-not-contained' && f.witness === '75')));
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  }
+
+  // E3 — a brand-new chain shard absent from the monolith is ASSESSED from the shard (the old
+  // reader saw no chain at all and preflight could only report CHECKED-INCOMPLETE).
+  {
+    const root = mkdtempSync(join(tmpdir(), 'l2-estate-e3-'));
+    try {
+      writeEstate(root, { monolithChains: [], shards: { 'd-shape': { ...chainWith('/score_safe'), name: 'd-shape' } } });
+      let rep = buildReport(root, l1);
+      const d = rep.chains.find((x) => x.name === 'd-shape');
+      check('E3: a shard-only new chain is assessed (L2-pass), not missing from the report',
+        !!d && d.verdict === 'L2-pass');
+      // MUTATION: flip the shard's mapping to the failing one — the verdict must move to L2-fail,
+      // which is what makes the preflight hard leg fire on an additive chain PR (spec §6.1).
+      writeFileSync(join(root, 'chaingraph', 'graph', 'chains', 'd-shape.json'), JSON.stringify({ ...chainWith('/score'), name: 'd-shape' }));
+      rep = buildReport(root, l1);
+      const dm = rep.chains.find((x) => x.name === 'd-shape');
+      check('E3-MUTATION: flipping the shard mapping to the failing edge moves the verdict to L2-fail',
+        !!dm && dm.verdict === 'L2-fail');
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  }
 }
 
 console.log(failures === 0 ? '\n✓ chain L2 contract-composition selftest: all controls passed' : `\n✗ ${failures} control(s) FAILED`);

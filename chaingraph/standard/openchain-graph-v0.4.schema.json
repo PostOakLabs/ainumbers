@@ -72,7 +72,7 @@
       }
     },
     "anchorBinding": {
-      "description": "OCG Standard §20 Anchor Binding — portable, offline-verifiable evidence that execution_hash was included in a transparency log or timestamp service by a point in time. Optional; lives at the top-level anchor_bindings array. Attached AFTER hashing, EXCLUDED from execution_hash scope (like §16 audit_signature). anchored_hash MUST equal the artifact's execution_hash (enforced by anchor-binding.test.mjs; this schema validates shape). rfc3161-tst carries four additional REQUIRED members; the DER in proof is stored verbatim, never re-encoded. §20.4 solana-memo (v0.8.25) is the ONE exception to offline verification: that variant structurally requires a Solana RPC chosen by the verifier, and is a ledger-ordering anchor, not a timestamp token (see its variant description).",
+      "description": "OCG Standard §20 Anchor Binding — portable, offline-verifiable evidence that execution_hash was included in a transparency log or timestamp service by a point in time. Optional; lives at the top-level anchor_bindings array. Attached AFTER hashing, EXCLUDED from execution_hash scope (like §16 audit_signature). anchored_hash MUST equal the artifact's execution_hash (enforced by anchor-binding.test.mjs; this schema validates shape). rfc3161-tst carries four additional REQUIRED members; the DER in proof is stored verbatim, never re-encoded. §20.4 solana-memo (v0.8.25) and §20.5 evm-eas-timestamp (v0.8.26) are the two exceptions to offline verification: those variants structurally require a ledger RPC chosen by the verifier, and are ledger-ordering anchors, not timestamp tokens (see their variant descriptions).",
       "oneOf": [
         {
           "type": "object",
@@ -124,10 +124,27 @@
             "signature": { "type": "string", "pattern": "^[1-9A-HJ-NP-Za-km-z]{87,88}$", "description": "§20.4 — base58 transaction signature of the anchoring transaction (Ed25519, 64 bytes)." },
             "slot": { "type": "integer", "minimum": 0, "description": "§20.4 — the slot the transaction landed in. The claim is 'committed no later than slot N'." },
             "block_time": { "type": ["integer", "null"], "description": "§20.4 OPTIONAL — the RPC's stake-weighted validator ESTIMATE of block time (unix seconds). Never a signed time; MAY be null or absent, and absence means NO CLAIM." },
-            "commitment": { "const": "finalized", "description": "§20.4 — the only commitment level this section defines; a verifier MUST fetch at finalized." },
+            "commitment": { "const": "finalized", "description": "§20.4 — the only commitment level this section defines; a verifier MUST fetch at `finalized`." },
             "signer": { "type": "string", "pattern": "^[1-9A-HJ-NP-Za-km-z]{43,44}$", "description": "§20.4 — base58 pubkey of an account that signed the memo instruction. A verifier SHOULD pin it against its own published allowlist: without a signer pin anyone can write the same memo." },
             "anchored_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "§20.4 — equals execution_hash directly, or the §20.1 Merkle root when merkle_inclusion is present (the memo commits the root)." },
             "merkle_inclusion": { "$ref": "#/$defs/merkleInclusion", "description": "§20.4 OPTIONAL — §20.1 batch semantics unchanged: anchored_hash is the RFC 6962 root, the artifact execution_hash is a leaf." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "chain_id", "contract", "anchored_hash", "timestamp", "independence_class"],
+          "description": "OCG Standard §20.5 (v0.8.26) — verification-only EVM ledger anchor: the Ethereum Attestation Service (EAS) contract named by contract, on the EVM chain named by chain_id (chain-neutral: Ethereum L1, Base, Optimism), records a nonzero timestamp for the 32 bytes of anchored_hash. NO stamping leg, NO key custody, NO funding. Verification structurally REQUIRES an EVM JSON-RPC endpoint chosen by the verifier, read at block tag `finalized` (no offline path). The read returns NO signer and the contract is first-writer-wins: the binding shows the earliest recorded stamp of this hash on this chain, never who stamped it. Ledger ordering only, NOT an RFC 3161 token (no accountable time authority, no eIDAS status, no signed time); sequencer and RPC operators are trusted. Copy calling this type independent, a TSA, RFC 3161-aligned, eIDAS-qualified or signed is non-conformant (§20.5).",
+          "properties": {
+            "type": { "const": "evm-eas-timestamp" },
+            "chain_id": { "type": "integer", "minimum": 1, "description": "§20.5 — the EIP-155 chain id of the chain holding the stamp. A verifier MUST confirm its RPC reports this chain id before reading." },
+            "contract": { "type": "string", "pattern": "^0x[0-9a-fA-F]{40}$", "description": "§20.5 — address of the EAS contract read for the stamp. A verifier MUST use only an address on its per-chain contract allowlist for chain_id; the allowlist is data held outside this standard, and an address not on it MUST NOT verify." },
+            "anchored_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "§20.5 — equals execution_hash directly, or the §20.1 Merkle root when merkle_inclusion is present. The bytes32 key read from the contract is the 32-byte digest this hex encodes." },
+            "timestamp": { "type": "integer", "minimum": 1, "description": "§20.5 — the uint64 value (unix seconds) the contract returns for anchored_hash at `finalized`: the block timestamp of the block that first stamped it, set by that chain's block producer, never a signed time. A verifier MUST reject when the `finalized` read differs; zero means not timestamped and can never verify." },
+            "tx_hash": { "type": "string", "pattern": "^0x[0-9a-fA-F]{64}$", "description": "§20.5 OPTIONAL — locator of the stamping transaction. Informative: the contract state read is the evidence; a verifier that checks it MUST reject on mismatch." },
+            "block_number": { "type": "integer", "minimum": 0, "description": "§20.5 OPTIONAL — locator of the block holding the stamping transaction. Informative, same rule as tx_hash." },
+            "merkle_inclusion": { "$ref": "#/$defs/merkleInclusion", "description": "§20.5 OPTIONAL — §20.1 batch semantics unchanged: anchored_hash is the RFC 6962 root, the artifact execution_hash is a leaf." },
+            "independence_class": { "const": "single-chain-ledger", "description": "§20.5 — the trust-root class of this binding. An evm-eas-timestamp binding is never an independent authority; any number of them on one chain count as one single-chain-ledger root." }
           }
         }
       ]
@@ -155,6 +172,22 @@
         "imageId": { "$ref": "#/$defs/sha256ref" },
         "seal": { "type": "string", "minLength": 1, "description": "Standard-base64 proof bytes." },
         "journal": { "type": "object", "description": "Public outputs committed by the guest; MUST bind output_payload (§18.0)." }
+      }
+    },
+    "twinExecution": {
+      "type": "object",
+      "description": "OCG Standard §29 Twin Execution Record (§29 text new in v0.8.20; this schema shape lands with OCG-S29-GATE-ROW-1) — records the agreement/divergence result of executing a kernel's hand-written implementation and a formally-modeled twin of the same specification against the same inputs. Optional; lives at audit_signature.twin_execution, a sibling of §18 compute_proof (§29.4: either may appear without the other). Hash-excluded (§29.3): adding, removing, or altering it leaves every execution_hash byte-identical (twin-execution.test.mjs); absence is fully conformant and means NO CLAIM. All eight §29.0 members are REQUIRED when the object is present, and the object is CLOSED. kernel_digest restates audit_signature.build_identity.kernel_digest so this object stays independently checkable (§29.0); the equality itself is enforced by twin-execution.test.mjs, since a JSON schema cannot cross-reference a sibling property. agreement:false is a recorded finding for human adjudication, never an automatic refusal (§29.1): a gate that treats it as a rejection misreads the section, so this schema and its gate accept it as a valid value. checked_at is the ISO 8601 timestamp of the comparison; max_divergence is null when the comparison is exact/boolean-only. chaingraph_version stays 0.4.0.",
+      "additionalProperties": false,
+      "required": ["twin_digest", "kernel_digest", "agreement", "max_divergence", "tolerance", "method", "cases_checked", "checked_at"],
+      "properties": {
+        "twin_digest": { "$ref": "#/$defs/sha256ref", "description": "Identity of the compiled twin module, the same sha256:-prefixed construction as §17's kernel_digest (§29.0)." },
+        "kernel_digest": { "$ref": "#/$defs/sha256ref", "description": "The hand-written kernel's digest; MUST equal audit_signature.build_identity.kernel_digest (§29.0) — the equality is enforced by twin-execution.test.mjs." },
+        "agreement": { "type": "boolean", "description": "Whether the twin's output matched the hand-written kernel's output within tolerance across cases_checked. false is a recorded finding requiring human adjudication (§29.1), never an automatic refusal." },
+        "max_divergence": { "type": ["number", "null"], "description": "The largest measured divergence across the comparison, or null when the comparison is exact/boolean-only (§29.0)." },
+        "tolerance": { "type": "string", "description": "The tolerance the comparison was run against (e.g. \"1/8pp §1026.22(a)(2)\")." },
+        "method": { "enum": ["differential", "property-based"], "description": "How the comparison was conducted (§29.0)." },
+        "cases_checked": { "type": "integer", "minimum": 0, "description": "Integer count of cases the comparison covered (§29.0)." },
+        "checked_at": { "type": "string", "format": "date-time", "description": "ISO 8601 timestamp of when the comparison ran (§29.5: validity is enforced by twin-execution.test.mjs; this validator subset does not assert format)." }
       }
     },
     "dataIntegrityProof": {
@@ -533,7 +566,21 @@
             { "type": "array", "items": { "type": "string" } }
           ]
         },
-        "execution_hash": { "$ref": "#/$defs/sha256ref" },
+        "execution_hash": {
+          "type": ["string", "null"],
+          "pattern": "^(sha256:)?[0-9a-f]{64}$",
+          "description": "§4 — SHA-256 over the JCS-canonical {policy_parameters, output_payload}, or null when the preimage is unhashable under I-JSON (§4 hash refusal). Only the TYPE is widened to null: strings still carry the sha256ref pattern, and $defs/sha256ref itself stays string-only for every other consumer. null is never a hash; a null execution_hash requires hash_refusal beside it (enforced by the if/then pair at the end of this $defs/artifact and by schema-validate.mjs)."
+        },
+        "hash_refusal": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reason", "detail"],
+          "properties": {
+            "reason": { "type": "string" },
+            "detail": { "type": "string" }
+          },
+          "description": "§4 hash refusal (HASH-REFUSAL-SPEC-SCHEMA-1, 2026-11-22) — OPTIONAL refusal evidence carried BESIDE a null execution_hash: why the preimage was unhashable under I-JSON (reason) and the machine-readable detail (detail). Attached after hashing; excluded from the execution_hash preimage. The if/then pair at the end of this $defs/artifact requires it whenever execution_hash is null. The 797-family kernels already mint exactly {reason, detail}, both strings; absence on any hash-bearing artifact stays fully conformant."
+        },
         "chain": {
           "type": "object",
           "additionalProperties": false,
@@ -607,9 +654,19 @@
             "proof": { "$ref": "#/$defs/proofSetOrChain" },
             "build_identity": { "$ref": "#/$defs/buildIdentity" },
             "compute_proof": { "$ref": "#/$defs/computeProof" },
+            "twin_execution": { "$ref": "#/$defs/twinExecution" },
             "requesting_agent": { "$ref": "#/$defs/requestingAgent" }
           }
         }
+      },
+      "if": {
+        "required": ["execution_hash"],
+        "properties": { "execution_hash": { "type": "null" } },
+        "description": "§4 hash refusal selector (HASH-REFUSAL-SPEC-SCHEMA-1): the then-clause applies only when execution_hash is present AND null; a string execution_hash skips it, and the required[] above means the key is always present on a conformant artifact."
+      },
+      "then": {
+        "required": ["hash_refusal"],
+        "description": "§4: null is never a hash, so a null execution_hash MUST carry hash_refusal {reason, detail} beside it."
       }
     },
     "node": {
@@ -747,6 +804,23 @@
           "type": "string",
           "minLength": 1,
           "description": "OCG Standard §NODEPAGE-1, additive — record stays 0.8.13, no version bump — OPTIONAL waiver declaring that this node has NO composer page of its own; the value is the prose reason the waiver was taken. What it LICENSES: the axis-(d) node-page requirement of scripts/check-node-complete.mjs is satisfied WITHOUT a page. What it does NOT license: it is not an exemption from nav reachability for a page that DOES exist, not an exemption from the required url member, and not an exemption from the §15 catalog-parity rule that a live node's url resolves. A FALSE declaration is a HARD FAIL, machine-checked and never taken on trust: chaingraph/standard/check-pageless-consistency.mjs recomputes page existence from the filesystem and rejects any node declaring pageless while a page it owns exists (canonical chaingraph/<tool_id>.html, or its own url resolving to an .html under chaingraph/ or tools/). Absence is the default and means the node is expected to carry a page."
+        },
+        "control_refs": {
+          "type": "array",
+          "description": "OCG profile CTRLREF-1 (chaingraph/standard/CONTROL-REFS.md), additive, SPEC.md unchanged — OPTIONAL GRC-consumer tags: which control ids in which framework this node's output is meant to be cited against. Ids only, never a control title or control text. The framework enum matches the controlRefs member of the OCG Execution Receipt predicate v0.2. A tag is a pointer for a human reviewer, not a claim that any control is satisfied. Machine-checked by chaingraph/standard/check-control-refs.mjs.",
+          "items": {
+            "type": "object",
+            "required": ["framework", "id"],
+            "additionalProperties": false,
+            "properties": {
+              "framework": { "enum": ["nist-800-53r5", "aiuc-1", "nist-ai-rmf", "soc2-tsc", "iso27001-2022"] },
+              "id": { "type": "string", "minLength": 1 }
+            },
+            "allOf": [
+              { "if": { "properties": { "framework": { "const": "nist-800-53r5" } } }, "then": { "properties": { "id": { "pattern": "^[A-Z]{2}-\\d+(\\(\\d+\\))?$" } } } },
+              { "if": { "properties": { "framework": { "const": "aiuc-1" } } }, "then": { "properties": { "id": { "pattern": "^AIUC-[A-F]-\\d{2}$" } } } }
+            ]
+          }
         }
       }
     },
