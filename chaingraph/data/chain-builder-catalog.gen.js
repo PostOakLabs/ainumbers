@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (779 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (781 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -474,6 +474,16 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "compliance_control",
     "url": "https://ainumbers.co/chaingraph/845-je-period-lock-gate.html",
     "description": "Evaluates caller-declared journal entries against a caller-declared, time-varying period-lock policy and reports, per entry, whether the dec",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "858-fill-quality-summary",
+    "display_name": "Fill Quality Summary",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/858-fill-quality-summary.html",
+    "description": "Summarises the fill quality of one order from the fills the caller declares, in exact integer arithmetic. Given the order side and target qu",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -2843,7 +2853,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "Multilateral Cash Netting",
     "mandate_type": "analytics_mandate",
     "url": "https://ainumbers.co/chaingraph/art-259-compute-multilateral-netting.html",
-    "description": "Computes N-entity corporate cash netting: gross inter-company positions to net positions to minimum settlement legs using the BIS CPMI greed",
+    "description": "Computes N-entity corporate cash netting: gross inter-company positions to net positions to minimum settlement legs using a greedy matching ",
     "consumes": [],
     "feeds": [
       "art-260-allocate-ihb-interest"
@@ -7123,7 +7133,7 @@ window.CHAINBUILDER_CATALOG = [
     "description": "Verifies a plain-text-accounting journal supplied as synthetic text: parses dated transactions and their indented postings, checks each tran",
     "consumes": [],
     "feeds": [],
-    "status": "planned"
+    "status": "live"
   },
   {
     "tool_id": "art-654-perp-funding-implied-yield",
@@ -7906,6 +7916,16 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "sales_comp_record",
     "url": "https://ainumbers.co/chaingraph/art-756-sales-ote-commission-analyzer.html",
     "description": "Gross W-2 model for a sales OTE offer ported from ApexLogics Apex #89 (AL-96): base salary plus variable pay as a function of quota attainme",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "art-757-dual-career-household-optimizer",
+    "display_name": "Dual-Career Household Optimizer",
+    "mandate_type": "career_workforce",
+    "url": "https://ainumbers.co/chaingraph/art-757-dual-career-household-optimizer.html",
+    "description": "Dual-career household decision aid ported from ApexLogics Apex #92 (AL-99). Three coupled legs in one pass: (Tab 1) childcare break-even; to",
     "consumes": [],
     "feeds": [],
     "status": "live"

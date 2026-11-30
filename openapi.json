@@ -3,7 +3,7 @@
   "info": {
     "title": "AINumbers.co Fintech Intelligence Suite",
     "version": "1.0.0",
-    "description": "**1336 fintech intelligence tools** covering ISO 20022, A2A payments, CFPB §1033, EU AI Act, DORA, MiCA, AML/KYC, BaaS, DLT/tokenization, ESG/climate finance, agentic payments (AP2, ACP, x402, Visa TAP, Mastercard Agent Pay), PQC migration, sanctions screening, and OpenChainGraph v0.4 computation chains.\n\n## Transport\n\n> **The live transport is MCP JSON-RPC 2.0 at `https://mcp.ainumbers.co/mcp` — not REST.**\n>\n> This OpenAPI file is a **descriptive data-room artifact** — a machine-readable index of all tools and their input/output schemas. The REST paths (`POST /v1/tools/{name}`) described here are a projection; they become functional only if the optional REST shim (Area 2 Path B) is deployed.\n>\n> To call tools today, connect via the [official MCP client SDKs](https://docs.ainumbers.co). TypeScript: `@modelcontextprotocol/sdk`. Python: `mcp`.\n\n## Architecture\n\nAll tools run **entirely client-side** (browser JavaScript). Zero PII. Zero server calls after page load. Deterministic, reproducible outputs. Licensed CC BY 4.0.\n\nOpenChainGraph v0.4 compute-binding nodes additionally run **server-side on the MCP Worker** and emit verifiable artifacts with `execution_hash` (WebCrypto SHA-256 over RFC 8785 canonical JSON).",
+    "description": "**1338 fintech intelligence tools** covering ISO 20022, A2A payments, CFPB §1033, EU AI Act, DORA, MiCA, AML/KYC, BaaS, DLT/tokenization, ESG/climate finance, agentic payments (AP2, ACP, x402, Visa TAP, Mastercard Agent Pay), PQC migration, sanctions screening, and OpenChainGraph v0.4 computation chains.\n\n## Transport\n\n> **The live transport is MCP JSON-RPC 2.0 at `https://mcp.ainumbers.co/mcp` — not REST.**\n>\n> This OpenAPI file is a **descriptive data-room artifact** — a machine-readable index of all tools and their input/output schemas. The REST paths (`POST /v1/tools/{name}`) described here are a projection; they become functional only if the optional REST shim (Area 2 Path B) is deployed.\n>\n> To call tools today, connect via the [official MCP client SDKs](https://docs.ainumbers.co). TypeScript: `@modelcontextprotocol/sdk`. Python: `mcp`.\n\n## Architecture\n\nAll tools run **entirely client-side** (browser JavaScript). Zero PII. Zero server calls after page load. Deterministic, reproducible outputs. Licensed CC BY 4.0.\n\nOpenChainGraph v0.4 compute-binding nodes additionally run **server-side on the MCP Worker** and emit verifiable artifacts with `execution_hash` (WebCrypto SHA-256 over RFC 8785 canonical JSON).",
     "contact": {
       "name": "Post Oak Labs",
       "url": "https://postoaklabs.com",
@@ -4239,6 +4239,9 @@
       "name": "hours-saved"
     },
     {
+      "name": "household"
+    },
+    {
       "name": "hqla"
     },
     {
@@ -4963,6 +4966,9 @@
     },
     {
       "name": "mcp:derive_beacon_fair_sample_v2"
+    },
+    {
+      "name": "mcp:dual_career_optimizer"
     },
     {
       "name": "mcp:estimate_ai_token_spend"
@@ -6252,6 +6258,9 @@
       "name": "rejection"
     },
     {
+      "name": "relocation"
+    },
+    {
       "name": "relying party"
     },
     {
@@ -6493,6 +6502,9 @@
     },
     {
       "name": "sa-im"
+    },
+    {
+      "name": "sabbatical"
     },
     {
       "name": "safe"
@@ -36263,38 +36275,55 @@
                 "type": "object",
                 "properties": {
                   "collateral_type": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                      "ust_10y",
+                      "ust_30y",
+                      "agency_mbs",
+                      "ig_corp_bond",
+                      "gilt_10y",
+                      "eu_sovereign"
+                    ],
+                    "default": "ust_10y",
+                    "description": "Collateral class (case-insensitive). Unrecognised values fall back to a 4.0 percent base haircut."
                   },
-                  "notional": {
-                    "type": "number"
-                  },
-                  "currency": {
-                    "type": "string"
+                  "notional_usd": {
+                    "type": "number",
+                    "description": "Repo notional in US dollars. A missing or non-numeric value is treated as 0, which yields zero margin."
                   },
                   "tenor": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                      "overnight",
+                      "1w",
+                      "1m",
+                      "3m",
+                      "6m",
+                      "open_term"
+                    ],
+                    "default": "overnight",
+                    "description": "Repo tenor (case-insensitive). 6m and open_term add a roll-risk adjustment."
                   },
-                  "counterparty": {
-                    "type": "string"
+                  "counterparty_type": {
+                    "type": "string",
+                    "default": "bank",
+                    "description": "Counterparty type (case-insensitive). hedge_fund adds a counterparty surcharge; any other value, for example bank, adds none."
                   },
-                  "canton_247": {
-                    "type": "boolean"
-                  },
-                  "custodied": {
-                    "type": "boolean"
+                  "canton247": {
+                    "type": "boolean",
+                    "description": "True to value on Canton 24/7 atomic settlement (no weekend-gap adjustment) when computing initial margin."
                   },
                   "cross_border": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "description": "True to add the cross-border adjustment."
                   },
                   "concentration_pct": {
-                    "type": "number"
+                    "type": "number",
+                    "description": "Collateral concentration in percent. Above 20 adds a concentration adjustment."
                   }
                 },
                 "required": [
-                  "collateral_type",
-                  "notional",
-                  "tenor",
-                  "counterparty"
+                  "notional_usd"
                 ]
               }
             }
@@ -44957,7 +44986,7 @@
       "post": {
         "operationId": "verify_vcjcs_envelope",
         "summary": "VC-JCS Envelope Verifier",
-        "description": "Offline verifier for W3C VC 2.0 Data Integrity (eddsa-jcs-2022 / did:key) exports produced by AINumbers tools. Decodes the did:key verificationMethod directly to Ed25519 key bytes, recomputes the JCS-canonicalized proof hash and verifies the signature, and independently recomputes every embedded execution_hash from its policy_parameters/output_payload — never trusting either the proof or the execution_hash fields as stated in the pasted document. Zero network calls anywhere in the tool.\n\n**Tool URL:** https://ainumbers.co/tools/624-vcjcs-envelope-verifier.html\n**AP2/Policy Mandate export:** yes",
+        "description": "Offline verifier for W3C VC 2.0 Data Integrity exports over did:key, covering both eddsa-jcs-2022 (Ed25519) and ecdsa-jcs-2019 (P-256, vendored sha256-pinned @noble/curves 2.4.0). Decodes the did:key verificationMethod directly to key bytes, recomputes the JCS-canonicalized proof hash and verifies the signature, shows the exact canonical bytes the signature covers, and independently recomputes every embedded execution_hash from its policy_parameters/output_payload — never trusting either the proof or the execution_hash fields as stated in the pasted document. Zero network calls anywhere in the tool.\n\n**Tool URL:** https://ainumbers.co/tools/624-vcjcs-envelope-verifier.html\n**AP2/Policy Mandate export:** yes",
         "tags": [
           "VC-JCS",
           "eddsa-jcs-2022",
@@ -56561,10 +56590,12 @@
                 "type": "object",
                 "properties": {
                   "amount_usd": {
-                    "type": "number"
+                    "type": "number",
+                    "description": "Transaction amount in US dollars. Kernel falls back to 250 when missing or 0."
                   },
                   "monthly_volume": {
-                    "type": "number"
+                    "type": "number",
+                    "description": "Transactions per month. Kernel falls back to 5000 when missing or 0."
                   },
                   "payment_type": {
                     "type": "string",
@@ -56573,7 +56604,9 @@
                       "retail",
                       "b2b",
                       "cross_border"
-                    ]
+                    ],
+                    "default": "retail",
+                    "description": "Payment type. micropayment restricts to rails that support micropayments; cross_border to rails that support cross-border."
                   },
                   "finality_requirement": {
                     "type": "string",
@@ -56583,7 +56616,29 @@
                       "minutes",
                       "hours",
                       "days"
-                    ]
+                    ],
+                    "default": "fast",
+                    "description": "Required finality class."
+                  },
+                  "gas_tier": {
+                    "type": "string",
+                    "enum": [
+                      "low",
+                      "medium",
+                      "high"
+                    ],
+                    "default": "medium",
+                    "description": "Network fee tier used to pick each rail fixed fee. An unrecognised value falls back to medium fees."
+                  },
+                  "chargeback_profile": {
+                    "type": "string",
+                    "enum": [
+                      "low",
+                      "medium",
+                      "high"
+                    ],
+                    "default": "medium",
+                    "description": "Chargeback exposure profile. high favours rails with no chargeback risk."
                   }
                 },
                 "required": [
@@ -65418,7 +65473,10 @@
               "schema": {
                 "type": "object",
                 "required": [
+                  "as_of",
+                  "fee_regime",
                   "forecast_prob",
+                  "market_category",
                   "mode",
                   "no_ask",
                   "outcome",
@@ -65428,6 +65486,9 @@
                   "won"
                 ],
                 "properties": {
+                  "as_of": {
+                    "description": "type not evidenced by kernel source"
+                  },
                   "bankroll": {
                     "type": "number",
                     "default": 1000
@@ -65444,8 +65505,14 @@
                     "type": "number",
                     "default": 0.5
                   },
+                  "fee_regime": {
+                    "description": "type not evidenced by kernel source"
+                  },
                   "forecast_prob": {
                     "type": "number"
+                  },
+                  "market_category": {
+                    "description": "type not evidenced by kernel source"
                   },
                   "mode": {
                     "description": "type not evidenced by kernel source"
@@ -65522,8 +65589,41 @@
                         "number"
                       ]
                     },
+                    "fee_as_of": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "fee_market_category": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "crypto",
+                        "finance",
+                        "geopolitics",
+                        "other",
+                        null
+                      ]
+                    },
                     "fee_paid": {
                       "type": "number"
+                    },
+                    "fee_regime": {
+                      "type": "string",
+                      "enum": [
+                        "kalshi",
+                        "polymarket_global",
+                        "polymarket_us"
+                      ]
+                    },
+                    "fee_rounding": {
+                      "type": "string"
+                    },
+                    "fee_theta": {
+                      "type": "string"
                     },
                     "half_kelly_stake": {
                       "type": [
@@ -65643,10 +65743,22 @@
               "schema": {
                 "type": "object",
                 "required": [
+                  "as_of",
+                  "fee_regime",
+                  "market_category",
                   "venue_a",
                   "venue_b"
                 ],
                 "properties": {
+                  "as_of": {
+                    "description": "type not evidenced by kernel source"
+                  },
+                  "fee_regime": {
+                    "description": "type not evidenced by kernel source"
+                  },
+                  "market_category": {
+                    "description": "type not evidenced by kernel source"
+                  },
                   "no_price_b": {
                     "type": "number",
                     "default": 0.5
@@ -65701,8 +65813,44 @@
                     "fee_a": {
                       "type": "number"
                     },
+                    "fee_as_of": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
                     "fee_b": {
                       "type": "number"
+                    },
+                    "fee_market_category": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "fee_regime_a": {
+                      "type": "string",
+                      "enum": [
+                        "kalshi",
+                        "polymarket_global",
+                        "polymarket_us"
+                      ]
+                    },
+                    "fee_regime_b": {
+                      "type": "string",
+                      "enum": [
+                        "cme_event_legacy",
+                        "kalshi"
+                      ]
+                    },
+                    "fee_theta_a": {
+                      "type": "string"
+                    },
+                    "fee_theta_b": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "gross_profit": {
                       "type": "number"
@@ -65767,7 +65915,13 @@
                     "consensus_gap",
                     "disclaimer",
                     "fee_a",
+                    "fee_as_of",
                     "fee_b",
+                    "fee_market_category",
+                    "fee_regime_a",
+                    "fee_regime_b",
+                    "fee_theta_a",
+                    "fee_theta_b",
                     "gross_profit",
                     "gross_spread",
                     "gross_spread_pct",
@@ -72744,7 +72898,7 @@
       "post": {
         "operationId": "compute_multilateral_netting",
         "summary": "Multilateral Cash Netting",
-        "description": "Computes N-entity corporate cash netting: gross inter-company positions to net positions to minimum settlement legs using the BIS CPMI greedy matching algorithm (Net Settlement Framework 2012). Reports wire-count savings and netting_efficiency_pct. Corporate cash netting only -- NOT estimate_ficc_margin_netting (FICC US-Treasury clearing). Netting statement suitable for anchor_batch Merkle-leaf receipts. ZERO PII: aggregate entity balances only, no account-holder identifiers.\n\n**Tool URL:** https://ainumbers.co/chaingraph/art-259-compute-multilateral-netting.html",
+        "description": "Computes N-entity corporate cash netting: gross inter-company positions to net positions to minimum settlement legs using a greedy matching algorithm (deferred net settlement as described in CPSS-IOSCO PFMI 2012, Annex D). Reports wire-count savings and netting_efficiency_pct. Corporate cash netting only -- NOT estimate_ficc_margin_netting (FICC clearing). Netting statement suitable for anchor_batch Merkle-leaf receipts. ZERO PII: aggregate entity balances only, no account-holder identifiers.\n\n**Tool URL:** https://ainumbers.co/chaingraph/art-259-compute-multilateral-netting.html",
         "tags": [
           "TODO_TAGS_REVIEW",
           "TODO_AP2_EXPORT_REVIEW"
@@ -82306,20 +82460,67 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "as_of_date",
-                  "file_content",
-                  "records"
-                ],
                 "properties": {
                   "file_content": {
-                    "description": "type not evidenced by kernel source"
+                    "type": "string",
+                    "description": "CSV text, one address record per row, header optional. Used only when records is absent. Pipe-separate address_lines in one cell."
                   },
                   "records": {
-                    "type": "array"
+                    "type": "array",
+                    "description": "Pre-parsed address records; takes precedence over file_content. Every record field is optional.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "network": {
+                          "type": "string",
+                          "enum": [
+                            "fedwire",
+                            "chips"
+                          ],
+                          "default": "fedwire",
+                          "description": "Payment network (case-insensitive). Anything else is treated as fedwire."
+                        },
+                        "street_name": {
+                          "type": "string",
+                          "description": "Street name (structured StrtNm)."
+                        },
+                        "building_number": {
+                          "type": "string",
+                          "description": "Building number (structured BldgNb)."
+                        },
+                        "post_code": {
+                          "type": "string",
+                          "description": "Postal code (structured PstCd)."
+                        },
+                        "town_name": {
+                          "type": "string",
+                          "description": "Town or city name (structured TwnNm)."
+                        },
+                        "country": {
+                          "type": "string",
+                          "description": "Two-letter ISO 3166 country code (case-insensitive)."
+                        },
+                        "country_subdivision": {
+                          "type": "string",
+                          "description": "Country subdivision, for example a US state (structured CtrySubDvsn)."
+                        },
+                        "address_lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Unstructured AdrLine entries; over 2 lines or 70 chars each is flagged."
+                        },
+                        "as_of_date": {
+                          "type": "string",
+                          "description": "Per-record as-of date; overrides the top-level as_of_date."
+                        }
+                      }
+                    }
                   },
                   "as_of_date": {
-                    "description": "type not evidenced by kernel source"
+                    "type": "string",
+                    "description": "As-of date (YYYY-MM-DD) applied to records lacking their own."
                   }
                 }
               }
@@ -134201,6 +134402,145 @@
         "x-ap2-export": true
       }
     },
+    "/v1/tools/dual_career_optimizer": {
+      "post": {
+        "operationId": "dual_career_optimizer",
+        "summary": "Dual-Career Household Optimizer",
+        "description": "Port of ApexLogics Apex #92 (AL-99) Dual-Career Household Optimizer into the AINumbers chaingraph shape. Three coupled legs in one pass: childcare break-even (total childcare cost, the gross salary at which a partner's after-tax contribution covers it, the partner's net contribution, and household after-tax income with both working versus one); sabbatical true cost (direct income lost over the months out, lost employer 401k match on it, and a 10-year compounding opportunity cost of the reduced contribution track net of the direct loss already counted); and relocation (nominal household change plus a cost-of-living-adjusted restatement of the destination household in origin dollars, with a 3-months-per-$10k heuristic re-employment break-even for the lower earner's cut). Tax at or above 100%, a zero-current household, or a zero destination COL return null legs with a DIV_ZERO_GUARD flag instead of the page's Infinity/NaN. Port provenance: Apex page https://apexlogics.org/tools/92-dual-career-household-optimizer/ fetched 2026-10-13T20:56:01-04:00 (53859 bytes, sha256 b0e6c6712213c422910aa6659a4bfb18d4f5e96922e7b9837b49d473d88ae79a), tasking APEXPORT-92 (GRADES PASS-PENDING-XV 2026-10-14; Builder-verifies-at-land 22/22 fixture vectors per Tim 2026-10-18T21:20Z), landed by APEX-PORT-92-LAND-1 on 2026-10-19. The city COL index is the Apex page's own select table (UNGROUNDED, user-overridable); the BLS CES 2024 banner vintage is informational only (UNGROUNDED-1 per payload CITES.md) and no numeric vintage constant enters the arithmetic (payload DIFFERS.md Rows 1-3).\n\n**Tool URL:** https://ainumbers.co/chaingraph/art-757-dual-career-household-optimizer.html",
+        "tags": [
+          "career",
+          "household",
+          "childcare",
+          "relocation",
+          "sabbatical",
+          "mcp:dual_career_optimizer"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "partnerASalary",
+                  "partnerBSalary",
+                  "sabbaticalSalary",
+                  "geoACurrentSalary",
+                  "geoANewSalary"
+                ],
+                "properties": {
+                  "partnerASalary": {
+                    "type": "number",
+                    "description": "Partner A gross salary, USD/yr (default 110000)."
+                  },
+                  "partnerBSalary": {
+                    "type": "number",
+                    "description": "Partner B gross salary, USD/yr (default 75000)."
+                  },
+                  "combinedTaxRate": {
+                    "type": "number",
+                    "description": "Combined effective tax rate, percent (default 28; >=100 guards to null legs)."
+                  },
+                  "annualChildcareCost": {
+                    "type": "number",
+                    "description": "Annual childcare cost per child, USD/yr (default 25000)."
+                  },
+                  "numChildren": {
+                    "type": "integer",
+                    "description": "Children in childcare (default 1)."
+                  },
+                  "sabbaticalSalary": {
+                    "type": "number",
+                    "description": "Stepping-down partner salary, USD/yr (default 95000)."
+                  },
+                  "sabbaticalReduction": {
+                    "type": "number",
+                    "description": "Work reduction, percent (default 100)."
+                  },
+                  "sabbaticalMonths": {
+                    "type": "number",
+                    "description": "Sabbatical duration, months (default 12)."
+                  },
+                  "match401k": {
+                    "type": "number",
+                    "description": "Employer 401k match, percent (default 4)."
+                  },
+                  "incomeGrowthRate": {
+                    "type": "number",
+                    "description": "Annual growth rate, percent, for the 10-year opportunity leg (default 3)."
+                  },
+                  "geoACurrentSalary": {
+                    "type": "number",
+                    "description": "Partner A current salary, USD/yr (default 110000)."
+                  },
+                  "geoANewSalary": {
+                    "type": "number",
+                    "description": "Partner A post-move salary, USD/yr (default 120000)."
+                  },
+                  "geoBCurrentSalary": {
+                    "type": "number",
+                    "description": "Partner B current salary, USD/yr (default 75000)."
+                  },
+                  "geoBNewSalary": {
+                    "type": "number",
+                    "description": "Partner B post-move salary, USD/yr; 0 = no job lined up (default 65000)."
+                  },
+                  "geoOriginCity": {
+                    "type": "number",
+                    "description": "Origin city COL index, NYC = 100 (default 100)."
+                  },
+                  "geoDestCity": {
+                    "type": "number",
+                    "description": "Destination city COL index (default 75)."
+                  },
+                  "asOf": {
+                    "type": "string",
+                    "description": "Explicit determinism parameter (ISO date/datetime); optional."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful tool execution result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tab1": {
+                      "type": "object",
+                      "description": "Childcare break-even leg: totalChildcare, childcareBreakevenSalary (null when combinedTaxRate >= 100), netContribution, householdNetBothWorking, householdNetOneStops, netHouseholdGainFromBothWorking, verdicts {belowBreakEven, netPositive}."
+                    },
+                    "tab2": {
+                      "type": "object",
+                      "description": "Sabbatical leg: directIncomeLost, matchLost, opportunityCost10yr, totalTrueCost, verdicts {substantialCost}."
+                    },
+                    "tab3": {
+                      "type": "object",
+                      "description": "Relocation leg: currentHousehold, newHousehold, nominalChange, nominalPct, colAdjustedChange, colPct, breakEvenMonths (null unless Partner B takes a cut), verdicts {nominalGain, colGain, colTrap, partnerBCut, partnerBNoJob}."
+                    },
+                    "compliance_flags": {
+                      "type": "array",
+                      "description": "DIV_ZERO_GUARD appears when a guard branch engaged (taxRate >= 100, currentHousehold == 0, or destCOL == 0); Apex has no such guard and would emit Infinity/NaN."
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "description": "Flag-mirror doctrine (AUTHORING-STANDARD §2.2): the same conditional flag array as compliance_flags, truthy exactly when a guard branch engaged, so payload-only readers can route on it."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-mcp-tool-name": "dual_career_optimizer",
+        "x-tool-url": "https://ainumbers.co/chaingraph/art-757-dual-career-household-optimizer.html",
+        "x-source": "manifest"
+      }
+    },
     "/v1/tools/estimate_hdhp_ppo_breakeven": {
       "post": {
         "operationId": "estimate_hdhp_ppo_breakeven",
@@ -148359,6 +148699,46 @@
         "x-ocg-wave": 147
       }
     },
+    "/v1/tools/summarize_fill_quality": {
+      "post": {
+        "operationId": "summarize_fill_quality",
+        "summary": "Fill Quality Summary",
+        "description": "Summarises the fill quality of one order from the fills the caller declares, in exact integer arithmetic. Given the order side and target quantity, a currency from a closed ISO 4217 table, an optional price scale of 0 to 8 decimals (default: the currency's minor unit), up to 5,000 fills, a declared market volume with its window label, and the counts of orders placed and cancelled, it returns the filled and unfilled quantity, the fill rate, the volume-weighted average price with its exact signed residual (sum of price times quantity minus VWAP times filled quantity, so the rounding is visible), participation against the declared market volume, the share of the fill that came from auctions, the cancel ratio, and the order-to-trade ratio (orders placed divided by fills count, which mixes an order count with an execution count). Prices and quantities are integer strings; rates and ratios are strings with two decimals, rounded half away from zero. Every refused field is named and no figure is computed on a refusal; participation is never shown above 100%. A calculation check on caller-declared fills and market volume, not investment advice and not a best-execution determination. No market data is fetched; the market volume and its window are the caller's declaration. It computes no arrival shortfall and no opportunity cost.\n\n**Tool URL:** https://ainumbers.co/chaingraph/858-fill-quality-summary.html\n**Wave:** 153\n**mandate_type:** compliance_control\n**AP2/Policy Mandate export:** yes",
+        "tags": [
+          "compliance_control"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "See tool page for full input schema: https://ainumbers.co/chaingraph/858-fill-quality-summary.html"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful tool execution result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "OpenChainGraph v0.4 artifact envelope. mandate_type: compliance_control. Verify execution_hash at https://ainumbers.co/chaingraph/verify.html"
+                }
+              }
+            }
+          }
+        },
+        "x-mcp-tool-name": "summarize_fill_quality",
+        "x-tool-url": "https://ainumbers.co/chaingraph/858-fill-quality-summary.html",
+        "x-source": "chaingraph",
+        "x-ap2-export": true,
+        "x-mandate-type": "compliance_control",
+        "x-ocg-wave": 153
+      }
+    },
     "/v1/tools/assess_ai_act_conformity": {
       "post": {
         "operationId": "assess_ai_act_conformity",
@@ -149363,7 +149743,7 @@
       "post": {
         "operationId": "recompute_erc3643_transfer_decision",
         "summary": "ERC-3643 Transfer Decision Recompute",
-        "description": "Recomputes whether one proposed ERC-3643 (T-REX) transfer or mint would go through, from caller-declared state only: identity registry entries (identity present, investor country, claims with caller-declared validity), required claim topics, trusted issuers per topic, bound compliance modules and token state (paused, frozen wallets, frozen token amounts, balances, total supply). Gate order follows the reference implementation pinned at commit 2f0704d: for a transfer the pause gate, then either party frozen, then the amount against the sender's unfrozen balance, then receiver identity verification, then every bound module in declared order as a logical AND; a mint skips the first three. The output names the first failing gate (and the failing module or claim topics) while still reporting every gate. Four module rules are re-implemented from the pinned legacy compliance features: max balance per identity, supply limit on mints, country restriction and country whitelist, reading the receiver's registry country. Any other module can be declared as a pass-through outcome, which the node aggregates but does not judge. An optional fund covenant (jurisdiction allowlist, holder cap, lock-up date) is evaluated separately over the same state and any divergence from the token-level outcome is reported. Declared-state recompute only: no chain is read, claim signatures are not checked, and the node cannot confirm the declared state matches a deployed contract. The output is not legal advice and not a determination that a transfer is lawful. Malformed or missing inputs refuse with INPUT_REFUSED rather than being coerced: the required claim topics, the trusted-issuer map and the bound compliance modules are required inputs, so an absent or null one refuses with no decision and never ALLOWED, while an explicit empty list is the caller's own statement that nothing is required, trusted or bound.\n\n**Tool URL:** https://ainumbers.co/chaingraph/art-807-erc3643-transfer-decision.html\n**Wave:** 142\n**mandate_type:** compliance_mandate\n**AP2/Policy Mandate export:** yes",
+        "description": "Recomputes whether one proposed ERC-3643 (T-REX) transfer or mint would go through, from caller-declared state only: identity registry entries (identity present, investor country, claims with caller-declared validity), required claim topics, trusted issuers per topic, bound compliance modules and token state (paused, frozen wallets, frozen token amounts, balances, total supply). Gate order follows the reference implementation pinned at commit 2f0704d: for a transfer the pause gate, then either party frozen, then the amount against the sender's unfrozen balance, then receiver identity verification, then every bound module in declared order as a logical AND; a mint skips the first three. The output names the first failing gate (and the failing module or claim topics) while still reporting every gate. Four module rules are re-implemented from the pinned legacy compliance features: max balance per identity, supply limit on mints, country restriction and country whitelist, reading the receiver's registry country. Any other module can be declared as a pass-through outcome, which the node aggregates but does not judge. An optional fund covenant (jurisdiction allowlist, holder cap, lock-up date) is evaluated separately over the same state and any divergence from the token-level outcome is reported. Declared-state recompute only: no chain is read, claim signatures are not checked, and the node cannot confirm the declared state matches a deployed contract. The output is not legal advice and not a determination that a transfer is lawful. Malformed or missing inputs refuse with INPUT_REFUSED rather than being coerced: the required claim topics, the trusted-issuer map and the bound compliance modules are required inputs, so an absent or null one refuses with no decision and never ALLOWED, while an explicit empty list is the caller's own statement that nothing is required, trusted or bound. A mint without a supply-limit module also requires token_state: a deleted, null, non-object or empty token_state refuses with TOKEN_STATE_MISSING rather than evaluating against a defaulted empty state.\n\n**Tool URL:** https://ainumbers.co/chaingraph/art-807-erc3643-transfer-decision.html\n**Wave:** 142\n**mandate_type:** compliance_mandate\n**AP2/Policy Mandate export:** yes",
         "tags": [
           "compliance_mandate"
         ],

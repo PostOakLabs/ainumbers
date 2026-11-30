@@ -212,6 +212,12 @@ const BLOCKING_WORKFLOWS = [
 // rotted: automerge-label.yml, fullsuite-schedule.yml, mutation-full-scheduled.yml,
 // ruleset-apply.yml and ruleset-drift-gate.yml were all absent from it.
 const NOT_A_GATE = new Map([
+  ["dafny-verify.yml",
+    "the published-Dafny-proof quarantine: re-runs `dafny verify` on chaingraph/fv/dafny/*/model.dfy " +
+    "with the pinned toolchain and recomputes the recorded digests. A red on an UNCHANGED proof is a " +
+    "non-blocking quarantine annotation surfaced for review, never a merge blocker - it is deliberately " +
+    "NOT in branch protection's required checks, runs no estate gate, and kernel-edit staleness is " +
+    "enforced by the badge gate (scripts/check-fv-pilot-badge.mjs), not by this workflow."],
   ["replay-result-matrix.yml",
     "workflow_dispatch only; replays the fixture corpus on three OSes and uploads the result files. " +
     "No pull_request, push or merge_group trigger, never a required check, attests nothing."],
@@ -305,6 +311,11 @@ const NOT_A_GATE = new Map([
 // node gates that legitimately run ONLY in CI, each with the reason it cannot run
 // pre-push. Keep tight — every entry is a hole in "green preflight ⇒ green CI".
 const CI_ONLY = new Map([
+  ["mutation-verdict-from-pr.mjs",
+    "merge_group-only seeding step in scripts-verify.yml's tier shard: it reads the PR head's green " +
+    "run and downloads its verdict artifact through the GitHub API with the job's GITHUB_TOKEN, so " +
+    "there is nothing to run pre-push. It is fail-open to running (any error leaves the verdict " +
+    "directory empty) and has its own selftest, scripts/ci/mutation-verdict-from-pr.test.mjs."],
   ["check-node-surface-parity.mjs",
     "runs in unwired-gates.yml in REPORT MODE ONLY (continue-on-error + summary artifact): " +
     "it is red on main today (171/624 compared page<->kernel pairs divergent), so adding it " +
@@ -597,6 +608,24 @@ const PREFLIGHT_ONLY = new Map([
     "(advisory on a PR, blocking on main via the generic downgrade; main-side freshness is owned " +
     "by derived-artifacts-regen.yml). The write half is the regen command, never a PR step. Reads " +
     "only tracked repo files, no CI-only input. Self-test: --selftest."],
+  // ── HUB-AUTOSWEEP-GEN-1 (2026-11-29) ────────────────────────────────────────
+  ["gen-guides-hub-nodes.mjs",
+    "Guides-hub swept-member region freshness (HUB-AUTOSWEEP-GEN-1): re-renders each " +
+    "guides/*-hub.html's <!--GEN:HUB-NODES--> block (one .tool-card per live node the " +
+    "_hub-categories.mjs resolver maps to the hub's slug) from the committed tree in memory and " +
+    "compares; --check exits 1 on drift or a dead emitted href. Hard in preflight; its CI route is " +
+    "scripts-verify.yml's full preflight (the workflow runs `node scripts/preflight.mjs`), so a " +
+    "named workflow step would only duplicate the same suite. It is also the COVERED gate of " +
+    "derived-artifacts.mjs id 'guides-hub-nodes' (advisory on a PR, blocking on main via the " +
+    "generic downgrade; main-side freshness is owned by derived-artifacts-regen.yml). The write " +
+    "half is the regen command, never a PR step. Reads only tracked repo files, no CI-only input. " +
+    "Self-test: scripts/gen-guides-hub-nodes.selftest.mjs."],
+  ["gen-guides-hub-nodes.selftest.mjs",
+    "Paired self-test / mutation control, not an estate gate: it exercises the hub-node-sweep " +
+    "writer's own logic against a scratch fixture repo plus one real-tree GREEN control and can " +
+    "only be reddened by a change to that writer, which is precisely the PR shape scripts-verify" +
+    ".yml's path filter catches. Pairing itself is asserted by check-gate-selftest-pairing.mjs. " +
+    "Preflight-only is a deliberate CI-minutes trade, not an oversight."],
   // ── ZK-PAGES-SVG-PILOT-1 (2026-09-27) ───────────────────────────────────────
   ["sync-scene-kit.mjs",
     "SCENE-KIT inline-copy sync + WCAG 2.2.2 motion-timing scan (ZK-PAGES-SVG-PILOT-1). Hard in " +
@@ -798,6 +827,16 @@ const PREFLIGHT_ONLY = new Map([
     "only git objects of tracked files (no working tree, no CI-only input); fails CLOSED when no base " +
     "resolves. NOT a derived artifact and not a ratchet: no baseline file, nothing main-side writes."],
   ["check-sealed-kernel-receipt.test.mjs", SELF_TEST],
+  // ── RISC0-310-R5-BATCH-ROUTE-1 (2026-11-28) ─────────────────────────────────────
+  ["check-reseal-batch.mjs",
+    "§18 re-seal batch acceptance gate (RISC0-310-R5-BATCH-ROUTE-1): for every node shard whose " +
+    "compute_proof differs from merge-base(origin/main, HEAD) with its kernel unchanged, applies S1-S5 " +
+    "(same-bytes) / C1-C5 (catch-up) to the HEAD shard. Its CI route is scripts-verify.yml full " +
+    "preflight on pull_request and merge_group (chaingraph/graph/nodes/** is in its ci-paths relevance " +
+    "list; fetch-depth 0 with a base-ref tripwire, so origin/main resolves), and a named workflow step " +
+    "would only duplicate the same suite. Reads shards, kernels and fixtures (no derived file, no " +
+    "CI-only input); fails CLOSED when no base resolves. Not a ratchet: no baseline file."],
+  ["check-reseal-batch.test.mjs", SELF_TEST],
   // PR-AUTOFIX-DERIVABLES-1 removed the PREFLIGHT_ONLY entry for
   // gen-manifest-examples.mjs: scripts-verify.yml now runs the --check gate as a
   // NAMED, HARD-on-pull_request step (divergence from preflight's advisory
@@ -1338,6 +1377,14 @@ const PREFLIGHT_ONLY = new Map([
     "added the fourth."],
   ["ocg-verify-hash-tamper.test.mjs", SELF_TEST],
   ["ocg-receipt-verifier-568-tamper.test.mjs", SELF_TEST],
+  ["vcjcs-envelope-verifier-624-tamper.test.mjs",
+    "Estate tamper gate (TSURF-VC-INSPECTOR-1, T568 pattern): brace-extracts the SHIPPED " +
+    "tools/624-vcjcs-envelope-verifier.html verifier and its own fixtures, proves it rejects " +
+    "(Ed25519 and P-256 negative cases, unsupported-cryptosuite / unsupported-key-type declared " +
+    "FAIL branches), asserts zero change against the frozen pre-upgrade fixture outputs, and " +
+    "self-proves by in-memory verdict tampering. Preflight-only is the same deliberate CI-minutes " +
+    "trade as its T568 sibling: the shipped source it reads is tools/**, and a change to the gate " +
+    "itself is scripts/**, which scripts-verify.yml's path filter routes through a full preflight."],
   ["witness-checkpoint-424-tamper.test.mjs", SELF_TEST],
   ["check-gate-selftest-pairing.test.mjs", SELF_TEST],
   ["standards-vectors.test.mjs", SELF_TEST],
@@ -1363,7 +1410,7 @@ const PREFLIGHT_ONLY = new Map([
     "Actions only calls reusable workflows from a job; the step form parses but dies " +
     "at run time). Declared here because the parity extractor credits literal " +
     "`node <script>` invocations only, and the CI route is the gates array loop in " +
-    ".github/workflows/unwired-gates.yml (Run the 18 measured-green gates), which " +
+    ".github/workflows/unwired-gates.yml (Run the 19 measured-green gates), which " +
     "invokes via `node \"$g\"`. The array entry is real blocking CI enforcement; " +
     "this declaration records the shape, it does not excuse an unwired gate."],
   ["check-workflow-step-uses.test.mjs", SELF_TEST],
@@ -1945,7 +1992,10 @@ const DECLARED_SOFTENERS = new Map([
   // 2026-10-28 moved it :147 -> :153 — fetch-depth: 0 added to the checkout
   // step above the surface-parity step (the changelog gate fail-closes on
   // shallow PR merge-ref checkouts); same pin-move.
-  ["unwired-gates.yml:continue-on-error:153",
+  // OCG-S29-GATE-ROW-1 (2026-11-28) moved it :153 -> :154 — one array line
+  // (chaingraph/standard/twin-execution.test.mjs) in the measured-green gates
+  // loop above the surface-parity step; same pin-move.
+  ["unwired-gates.yml:continue-on-error:154",
    "surface-parity step is REPORT MODE by design — red on main (171/624 divergent); " +
    "continue-on-error is deliberate so the job surfaces drift without blocking. " +
    "Promotion to blocking removes this entry together with the continue-on-error."],

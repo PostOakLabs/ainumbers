@@ -32,6 +32,16 @@
  *     mcp_tool_definition (the generator computes nothing and restates no
  *     computed value; the emitted name equals the node's mcp_name, so page,
  *     manifest and worker agree on one name per tool);
+ *   - title / outputSchema (WEBMCP-OUTPUT-SCHEMA-1, Row B): `title` reused
+ *     verbatim from the manifest's top-level `title` (page-<title>-minus-site
+ *     suffix only as the no-manifest-title fallback), and `outputSchema`
+ *     reused verbatim from the manifest's `output_schema` — but only for the
+ *     CONFORMED set: outputSchema is emitted only when that schema validates
+ *     the tool's fixture-0 output_payload (the execute return on the first
+ *     fixture vector) through check-output-schema-coverage.mjs's exported
+ *     validator, so the registration can never promise a shape execute does
+ *     not return. Non-conforming and unmeasurable tools emit no outputSchema;
+ *     the return value is never reshaped to fit;
  *   - required-input validation with actionable errors (the type contract comes
  *     from the manifest's own schema — restating it is derivation, not invention);
  *   - annotations: { readOnlyHint: true } — truthful-hint posture (#1616):
@@ -101,6 +111,15 @@
  *      markers is never touched (pilot pages and index.html are other rows');
  *   G5 the manifest's execution.entry must be the page being written;
  *   G6 SWEEP GATE: the tool's kernel must re-verify CLEARED live.
+ *      Admission classes beside CLEARED: UNPARSEABLE -> manifest-schema fallback
+ *      (WEBMCP-SCHEMA-FROM-MANIFEST-1); a kernel declaring
+ *      meta.private_input_profile 'ocg-private-input@N' whose sweep verdict is
+ *      not CLEARED -> the private-input-profile admission
+ *      (WEBMCP-SWEEP-PRIVATE-INPUT-PROFILE-1, ruling ART809-SWEEP-PRIVATE-1129):
+ *      schema keys checked against the page's pure entry, never compute(), plus
+ *      H1-H3 no-egress conditions, and direct mode only, where every golden
+ *      vector is byte-checked from the disclosure witness. See
+ *      privateProfileAdmission().
  *
  * Modes:
  *   node scripts/gen-webmcp-registrations.mjs                 (report only)
@@ -151,7 +170,11 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { createHash, webcrypto } from 'node:crypto';
 import * as vm from 'node:vm';
-import { loadManifestIndex, loadMcpNameIndex, sweepKernel } from './check-schema-read-divergence.mjs';
+import { loadManifestIndex, loadMcpNameIndex, sweepKernel, stripJS, extractReads } from './check-schema-read-divergence.mjs';
+// WEBMCP-SWEEP-PRIVATE-INPUT-PROFILE-1: the §25 profile detection is the one in
+// check-recompute-equality.mjs (static source scan), reused, never re-derived.
+import { isPrivateInputKernel } from './check-recompute-equality.mjs';
+import { runPrivateEntry, assertNoWitnessEgress } from './webmcp-private-no-egress.mjs';
 import { gitEnv } from './_git-env-lib.mjs';
 import { buildDeeplinkScript, buildFileImportScript, DEEPLINK_MARKER, FILE_IMPORT_MARKER } from '../chaingraph/_page-chrome.mjs';
 // WEBMCP-DIRECT-MODE-1 probe inputs: (a) reuses the page↔kernel digest
@@ -161,7 +184,9 @@ import { buildDeeplinkScript, buildFileImportScript, DEEPLINK_MARKER, FILE_IMPOR
 import { classifyPage } from './check-page-kernel-digest.mjs';
 import { sourceDigest } from '../chaingraph/kernels/_buildid.mjs';
 import { executionHash } from '../chaingraph/kernels/_hash.mjs';
-import { readOutcome } from '../chaingraph/kernels/_shape.mjs';
+import { readOutcome, readCases } from '../chaingraph/kernels/_shape.mjs';
+import { validateSubset } from './check-output-schema-coverage.mjs';
+import { isValidOutputSchema } from './check-webmcp-spec.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..');
@@ -879,6 +904,9 @@ export const propertyIdMap = {
   // runArb reads every camelCase control explicitly:
   //   chaingraph/art-212-prediction-market-arbitrage.html:414-419
   'art-212-prediction-market-arbitrage': {
+    as_of: { element_id: 'asOf', via: 'string' },
+    fee_regime: { element_id: 'feeRegime', via: 'string' },
+    market_category: { element_id: 'marketCategory', via: 'string' },
     no_price_b: { element_id: 'noPriceB', via: 'string' },
     payout: { element_id: 'payoutArb', via: 'string' },
     stake_total: { element_id: 'stakeTotal', via: 'string' },
@@ -1359,15 +1387,16 @@ export function findWrapperName(pageSrc, fn) {
   const names = new Set();
   let m;
   while ((m = declRe.exec(pageSrc)) !== null) {
-    let depth = 1;
-    let j = m.index + m[0].length; // m[0] ends with the opening '{'
-    while (j < pageSrc.length && depth > 0) {
-      const c = pageSrc[j];
-      if (c === '{') depth++; else if (c === '}') depth--;
-      j++;
-    }
-    if (depth !== 0) continue;
-    if (callRe.test(pageSrc.slice(m.index, j))) names.add(m[1]);
+    // WEBMCP-DIRECT-RENDER-PICKS-EXPORT-1 (second defect): the body span is
+    // walked strings/comments-aware (balancedSpan) and the call is matched on
+    // code only (codeBodyText). Measured defect: art-373's getPP() carries a
+    // NAV-LIN-WIRE-1 comment with an unbalanced 'chain{' and the literal
+    // 'compute(' — the raw brace count ran getPP's span into run(), so both
+    // were zero-arg compute invokers and the page was refused. A wrapper needs
+    // a real call site in its own code.
+    const span = balancedSpan(pageSrc, m.index + m[0].length - 1); // m[0] ends with '{'
+    if (!span) continue;
+    if (callRe.test(codeBodyText(pageSrc.slice(m.index, span.end)))) names.add(m[1]);
   }
   return names.size === 1 ? [...names][0] : null;
 }
@@ -1506,12 +1535,92 @@ function deeplinkPrefillTable(manifest, idMap) {
   return JSON.stringify(table);
 }
 
+// ── WEBMCP-OUTPUT-SCHEMA-1 (Row B): title + outputSchema emission ────────────
+/**
+ * The registration's `title`: reused verbatim from the manifest's top-level
+ * `title`. Only when the manifest declares none does it fall back to the
+ * page's <title> text minus the site suffix (everything from the first
+ * `·`/`&middot;` separator on is the site suffix; the caller passes that text
+ * so builders stay page-source-free). Returns null when neither source offers
+ * a title: the field is never invented.
+ */
+export function toolTitle(manifest, pageTitleTextValue) {
+  const t = manifest && manifest.title;
+  if (typeof t === 'string' && t.trim().length > 0) return t;
+  if (typeof pageTitleTextValue === 'string' && pageTitleTextValue.trim().length > 0) {
+    const first = pageTitleTextValue.replace(/&middot;/gi, '·').split('·')[0].trim();
+    if (first.length > 0) return first;
+  }
+  return null;
+}
+
+/** A page's <title> element text (undecoded), or null when the page has none. */
+export function pageTitleText(pageSrc) {
+  const m = /<title>([^<]*)<\/title>/i.exec(String(pageSrc || ''));
+  return m ? m[1] : null;
+}
+
+/**
+ * WEBMCP-OUTPUT-SCHEMA-1 conformance gate (parent row JOB step 1). The emitted
+ * `outputSchema` promises the execute() return shape, so it is emitted ONLY
+ * when the manifest's `output_schema` validates the tool's fixture-0
+ * output_payload — the return on the first fixture vector, the same vector the
+ * direct-mode probe's hash-parity leg runs — re-validated with
+ * check-output-schema-coverage.mjs's exported draft-2020-12-subset validator
+ * (one validator, one verdict: this emission and the SO #34c fixture gate
+ * cannot disagree). No fixtures to measure, an unparseable fixture file, a
+ * fixture 0 without output_payload, or a validator mismatch all withhold the
+ * field: the tool is listed in the row's PR body, never reshaped to fit.
+ * `repoRoot` is taken from the caller so the selftest's synthetic tree
+ * exercises every verdict class.
+ */
+export function conformedOutputSchema(manifest, toolId, repoRoot) {
+  const os = manifest && manifest.output_schema;
+  if (!os || typeof os !== 'object' || Array.isArray(os)) return null;
+  // The emitted outputSchema must be a valid JSON Schema object, judged by the
+  // SAME structural validator the spec gate enforces over emitted pages
+  // (check-webmcp-spec.mjs isValidOutputSchema) — one verdict, so a schema the
+  // generator emits can never red its own gate. A manifest whose output_schema
+  // is structurally malformed (e.g. required/additionalProperties misplaced
+  // inside properties) is withheld here and listed in the row's PR body; the
+  // manifest fix is out of this row's fence.
+  if (!isValidOutputSchema(os)) return null;
+  const root = repoRoot || REPO;
+  const fp = resolve(root, 'chaingraph', 'kernels', 'fixtures', `${toolId}.fixtures.json`);
+  if (!existsSync(fp)) return null;
+  let doc;
+  try { doc = JSON.parse(readFileSync(fp, 'utf8')); } catch { return null; }
+  let cases;
+  try { cases = readCases(doc); } catch { return null; }
+  const payload = cases.length ? cases[0].output_payload : undefined;
+  if (payload === undefined) return null;
+  const errs = [];
+  try { validateSubset(os, payload, 'output_payload', errs); } catch { return null; }
+  return errs.length === 0 ? os : null;
+}
+
+/** toolId for the conformance lookup: the manifest's own `tool_id` (the id the
+ *  fixture files are keyed by — manifest FILENAMES carry a numeric prefix the
+ *  tool id does not, e.g. 950-fx-100-selftest vs fx-100-selftest), falling
+ *  back to the manifest path stem when the field is absent. */
+function toolIdOfManifest(manifest, manifestPath) {
+  const id = manifest && manifest.tool_id;
+  if (typeof id === 'string' && id.length > 0) return id;
+  return basename(String(manifestPath || '')).replace(/\.manifest\.json$/, '');
+}
+
 /**
  * Builds the marker-delimited block for one tool page. Pure: same inputs, same
- * bytes (RESULT_GLOBAL is substituted by buildBlockForPage).
+ * bytes (RESULT_GLOBAL is substituted by buildBlockForPage; the title/
+ * outputSchema conformance reads only the committed fixture tree named by the
+ * inputs, so it is byte-stable for a given tree). `opts.pageTitleText` is the
+ * page's <title> text for the no-manifest-title fallback; `opts.repoRoot`
+ * relocates the fixture read (selftest).
  */
-export function buildBlock(manifest, manifestPath, idMap, wrapper) {
+export function buildBlock(manifest, manifestPath, idMap, wrapper, opts = {}) {
   const def = manifest.mcp_tool_definition;
+  const pageTitle = toolTitle(manifest, opts.pageTitleText);
+  const outSchema = conformedOutputSchema(manifest, toolIdOfManifest(manifest, manifestPath), opts.repoRoot);
   const props = Object.entries(def.inputSchema.properties);
   const required = Array.isArray(def.inputSchema.required) ? def.inputSchema.required : [];
   const target = wrapper || manifest.execution.function_name;
@@ -1537,7 +1646,9 @@ export function buildBlock(manifest, manifestPath, idMap, wrapper) {
   lines.push('  Promise.resolve(mc.registerTool({');
   lines.push(`    name: '${jsStr(def.name)}',`);
   lines.push(`    description: '${jsStr(def.description)}',`);
+  if (pageTitle !== null) lines.push(`    title: '${jsStr(pageTitle)}',`);
   lines.push(`    inputSchema: ${JSON.stringify(def.inputSchema, null, 2).replace(/\n/g, '\n    ')},`);
+  if (outSchema !== null) lines.push(`    outputSchema: ${JSON.stringify(outSchema, null, 2).replace(/\n/g, '\n    ')},`);
   lines.push('    annotations: { readOnlyHint: true },');
   lines.push('    execute: async function(params) {');
   lines.push('      try {');
@@ -1577,8 +1688,8 @@ export function buildBlock(manifest, manifestPath, idMap, wrapper) {
 
 /** buildBlock with the page's verified result global substituted in. `wrapper`
  *  is the page-verified no-arg wrapper (G3b) the emitted call must target. */
-export function buildBlockForPage(manifest, manifestPath, resGlobal, idMap, wrapper) {
-  return buildBlock(manifest, manifestPath, idMap, wrapper).replace('return RESULT_GLOBAL;', `return ${resGlobal};`);
+export function buildBlockForPage(manifest, manifestPath, resGlobal, idMap, wrapper, opts = {}) {
+  return buildBlock(manifest, manifestPath, idMap, wrapper, opts).replace('return RESULT_GLOBAL;', `return ${resGlobal};`);
 }
 
 export function regionOf(pageSrc) {
@@ -1670,7 +1781,23 @@ export function adjudicateTool(toolId, repoRoot, manifestIndex, mcpNameByTool) {
   const kernelFile = `chaingraph/kernels/${toolId}.kernel.mjs`;
   const rec = sweepKernel(repoRoot, kernelFile, manifestIndex, mcpNameByTool);
   let fallback = null;
-  if (rec.verdict !== 'CLEARED') {
+  let privateAdm = null;
+  if (rec.verdict !== 'CLEARED' && kernelIsPrivateProfile(repoRoot, kernelFile)) {
+    // WEBMCP-SWEEP-PRIVATE-INPUT-PROFILE-1 (ruling ART809-SWEEP-PRIVATE-1129):
+    // a §25 private-input kernel's compute() is the §18.3 decoy, so the sweep's
+    // compute()-vs-schema verdict says nothing about the entry an agent call
+    // runs. Such a kernel is admitted ONLY through privateProfileAdmission()
+    // (entry reads == schema keys, H1, H2, H3); it never rides the UNPARSEABLE
+    // manifest fallback, and every refusal names its failing condition.
+    const t = rec.triage?.class ? ` [${rec.triage.class}]` : '';
+    const loadedP = loadManifestFor(toolId, manifestIndex, mcpNameByTool, repoRoot);
+    if (loadedP.error) return { toolId, ok: false, reason: `schema-read sweep verdict ${rec.verdict}${t}; private-input profile admission refused — ${loadedP.error}` };
+    const adm = privateProfileAdmission(toolId, repoRoot, loadedP.m, readFileSync(pageAbs, 'utf8'));
+    if (!adm.ok) {
+      return { toolId, ok: false, private_profile: adm.info, reason: `schema-read sweep verdict ${rec.verdict}${t}; private-input profile admission refused — ${adm.reason}` };
+    }
+    privateAdm = adm;
+  } else if (rec.verdict !== 'CLEARED') {
     if (rec.verdict !== 'UNPARSEABLE') {
       const t = rec.triage?.class ? ` [${rec.triage.class}]` : '';
       return { toolId, ok: false, reason: `schema-read sweep verdict ${rec.verdict}${t} — registration may not emit from an uncleared schema` };
@@ -1697,6 +1824,17 @@ export function adjudicateTool(toolId, repoRoot, manifestIndex, mcpNameByTool) {
     return { toolId, ok: false, reason: `manifest ${loaded.file} execution.entry (${entry}) is not this page` };
   }
 
+  // A private-profile tool admitted at G6 never binds in prefill mode: prefill
+  // fills form fields and runs the page's own wrapper, which no golden-vector
+  // byte check or egress trap covers. It goes to direct mode only, where
+  // directAdjudication runs privateByteCheck over every vector.
+  if (privateAdm) {
+    return {
+      toolId, ok: false, private_direct_only: true, private_profile: privateAdm.info,
+      reason: `private-input profile admitted at G6 (entry ${privateAdm.info.entry} reads exactly the schema; witness ${privateAdm.info.witness_fields.join(', ')}; worker registration ${privateAdm.info.worker}) — prefill mode never binds a private-profile page, direct mode only`,
+    };
+  }
+
   const pageSrc = readFileSync(pageAbs, 'utf8');
   const mapped = verifyPageMapping(loaded.m, pageSrc, pageRel, propertyIdMap[toolId]);
   if (mapped.error) return { toolId, ok: false, reason: mapped.error };
@@ -1716,14 +1854,224 @@ export function deriveTargets(repoRoot, monolithPath) {
   const mcpNameByTool = loadMcpNameIndex(repoRoot, monolithPath);
   const cleared = [];
   const manifestFallback = [];
+  const privateProfile = [];
   for (const kernelFile of listKernels(repoRoot)) {
     const rec = sweepKernel(repoRoot, kernelFile, manifestIndex, mcpNameByTool);
     if (rec.verdict === 'CLEARED') cleared.push(rec.tool_id);
+    // WEBMCP-SWEEP-PRIVATE-INPUT-PROFILE-1: a non-CLEARED §25 kernel is a
+    // private-profile CANDIDATE (adjudicateTool decides), never a fallback tool.
+    else if (kernelIsPrivateProfile(repoRoot, kernelFile)) privateProfile.push(rec.tool_id);
     else if (rec.verdict === 'UNPARSEABLE') manifestFallback.push(rec.tool_id);
   }
   cleared.sort();
   manifestFallback.sort();
-  return { cleared, manifestFallback, manifestIndex, mcpNameByTool };
+  privateProfile.sort();
+  return { cleared, manifestFallback, privateProfile, manifestIndex, mcpNameByTool };
+}
+
+// ── Private-input-profile admission (WEBMCP-SWEEP-PRIVATE-INPUT-PROFILE-1) ────
+// Ruling ART809-SWEEP-PRIVATE-1129 (Tim, 2026-11-29, "Sweep admits private
+// kernels"): a kernel declaring meta.private_input_profile 'ocg-private-input@N'
+// whose sweep verdict is not CLEARED is admitted only when ALL of these hold,
+// each checked below and each refusal naming the failing condition:
+//   ENTRY  the manifest input_schema keys equal the keys the page's pure entry
+//          (execution.function_name, one parameter) reads from that parameter —
+//          read statically with the sweep's own extractReads; any dynamic read,
+//          shadowing or whole-parameter hand-off to a helper refuses. compute()
+//          is never consulted (for these kernels it is the §18.3 decoy).
+//   H1     no server/worker registration accepts a witness field
+//          (workerAcceptedInputFields states the worker rule this checks).
+//   H2     no witness field in output_schema, in any golden output_payload or
+//          policy_parameters (the execution_hash preimage), and — at direct-mode
+//          probe time — no witness key or value in the entry's returned object
+//          (receipt) for any golden vector (privateByteCheck).
+//   H3     the tool-level description says plainly that the inputs are private,
+//          computed locally in the caller's runtime and never transmitted.
+// Witness fields = schema keys absent from every golden vector's
+// policy_parameters (the artifact's public side), plus any property marked
+// "x-private": true.
+
+/** True when the kernel source declares the §25 profile (check-recompute-equality's detector). */
+function kernelIsPrivateProfile(repoRoot, kernelFile) {
+  const abs = resolve(repoRoot, kernelFile);
+  if (!existsSync(abs)) return false;
+  return isPrivateInputKernel(readFileSync(abs, 'utf8'));
+}
+
+/** H3: each phrase class the tool-level description must carry. */
+export const PRIVATE_PROFILE_H3_PATTERNS = [
+  [/\bprivate\b/i, 'that the inputs are private'],
+  [/\bcomputed locally\b/i, 'that they are computed locally'],
+  [/\bcaller'?s?\b[^.]*\bruntime\b/i, "that this happens in the caller's runtime"],
+  [/\bnever transmitted\b/i, 'that they are never transmitted'],
+];
+
+/**
+ * H1 input: which input fields a worker registration of this tool accepts.
+ * The rule mirrors the MCP worker as measured on mcp-apps-poc origin/master
+ * (2026-11-29): generate.mjs buildInputSchemas() projects EVERY site manifest's
+ * input_schema.properties into data/mcp/input-schemas.json, and worker.mjs
+ * publishes those keys as the tool's policy_parameters.properties for every
+ * live graph node (server-side compute for gpu:false nodes with a kernel).
+ * There is no private-profile exclusion there, so a live node accepts every
+ * manifest schema key. A tool with no graph-node shard has no worker
+ * registration ('absent'). There is no verify-only registration form to detect.
+ * When the worker gains a private-profile exclusion, change this function in
+ * the same pair of PRs.
+ */
+export function workerAcceptedInputFields(toolId, manifest, repoRoot) {
+  const shard = resolve(repoRoot, 'chaingraph', 'graph', 'nodes', `${toolId}.json`);
+  if (!existsSync(shard)) return { registration: 'absent', mcp_name: null, accepts: [] };
+  let mcpName = null;
+  try { mcpName = JSON.parse(readFileSync(shard, 'utf8')).mcp_name || null; } catch { mcpName = null; }
+  const props = manifest?.input_schema?.properties;
+  const accepts = props && typeof props === 'object' && !Array.isArray(props) ? Object.keys(props) : [];
+  return { registration: 'server-compute', mcp_name: mcpName, accepts };
+}
+
+function loadJsonOrNull(abs) {
+  if (!existsSync(abs)) return null;
+  try { return JSON.parse(readFileSync(abs, 'utf8')); } catch { return null; }
+}
+
+function privateFixtureVectors(repoRoot, toolId) {
+  const doc = loadJsonOrNull(resolve(repoRoot, 'chaingraph', 'kernels', 'fixtures', `${toolId}.fixtures.json`));
+  return doc && Array.isArray(doc.vectors) ? doc.vectors : null;
+}
+
+function privateDisclosureWitnesses(repoRoot, toolId) {
+  const doc = loadJsonOrNull(resolve(repoRoot, 'chaingraph', 'kernels', 'fixtures', `${toolId}.disclosure.json`));
+  if (!doc || !Array.isArray(doc.vectors)) return null;
+  const byName = new Map();
+  for (const r of doc.vectors) {
+    if (r && r.pointer === '/witness' && typeof r.name === 'string' && !byName.has(r.name)) byName.set(r.name, r.input_value);
+  }
+  return byName;
+}
+
+/**
+ * Static G6 admission for a private-input-profile kernel. Returns
+ * { ok: true, info } or { ok: false, reason, info }. `info` carries
+ * { entry, witness_fields, public_fields, worker, mcp_name } as far as computed.
+ */
+export function privateProfileAdmission(toolId, repoRoot, manifest, pageSrc) {
+  const info = { entry: null, witness_fields: [], public_fields: [], worker: null, mcp_name: null };
+  const refuse = (reason) => ({ ok: false, reason, info });
+  const props = manifest?.input_schema?.properties;
+  if (!props || typeof props !== 'object' || Array.isArray(props) || !Object.keys(props).length) {
+    return refuse('ENTRY: manifest input_schema declares no properties to check against the entry');
+  }
+  const schemaKeys = Object.keys(props).sort();
+
+  // ENTRY — the pure entry's reads, never compute()'s.
+  const fn = manifest.execution?.function_name;
+  info.entry = fn || null;
+  if (typeof fn !== 'string' || !/^[A-Za-z_$][\w$]*$/.test(fn)) return refuse(`ENTRY: execution.function_name '${fn}' is not a function name`);
+  const span = functionSpan(pageSrc, fn);
+  if (!span) return refuse(`ENTRY: execution.function_name '${fn}' is not declared as a function on the page`);
+  const params = span.params.split(',').map((s) => s.trim()).filter(Boolean);
+  if (params.length !== 1 || !/^[A-Za-z_$][\w$]*$/.test(params[0])) {
+    return refuse(`ENTRY: '${fn}' takes ${params.length} parameter(s) (or a pattern); the entry must take exactly one named parameter`);
+  }
+  const raw = pageSrc.slice(span.start, span.end);
+  const body = stripJS(raw.slice(raw.indexOf('{', raw.indexOf(')')) + 1, -1));
+  const r = extractReads(body, params[0]);
+  if (r.shadowed) return refuse(`ENTRY: '${fn}' redeclares its parameter '${params[0]}' — reads not provable`);
+  const hard = r.dynamics.filter((d) => !d.startsWith('note:'));
+  if (hard.length) return refuse(`ENTRY: '${fn}' reads its parameter dynamically (${hard[0]}) — reads not provable`);
+  if (r.helpers.length) return refuse(`ENTRY: '${fn}' hands its whole parameter to ${r.helpers.join(', ')} — reads not provable from the entry`);
+  const reads = [...r.reads].sort();
+  const notRead = schemaKeys.filter((k) => !reads.includes(k));
+  const notDeclared = reads.filter((k) => !schemaKeys.includes(k));
+  if (notRead.length || notDeclared.length) {
+    return refuse(`ENTRY: input_schema keys != keys '${fn}' reads (declared not read: ${notRead.join(', ') || 'none'}; read not declared: ${notDeclared.join(', ') || 'none'})`);
+  }
+
+  // Witness / public split from the golden vectors.
+  const vectors = privateFixtureVectors(repoRoot, toolId);
+  if (!vectors || !vectors.length) return refuse('H2: no golden vectors (fixtures file) — the public side of the artifact cannot be established');
+  const publicKeys = new Set();
+  const outKeys = new Set();
+  for (const v of vectors) {
+    if (v && v.policy_parameters && typeof v.policy_parameters === 'object') for (const k of Object.keys(v.policy_parameters)) publicKeys.add(k);
+    if (v && v.output_payload && typeof v.output_payload === 'object') for (const k of Object.keys(v.output_payload)) outKeys.add(k);
+  }
+  const witness = schemaKeys.filter((k) => !publicKeys.has(k) || props[k]?.['x-private'] === true);
+  info.witness_fields = witness;
+  info.public_fields = schemaKeys.filter((k) => !witness.includes(k));
+  if (!witness.length) return refuse('ENTRY: the schema declares no witness field (every key is public in the golden policy_parameters) — not a private-input admission');
+
+  // H1 — no server/worker registration accepts a witness field.
+  const w = workerAcceptedInputFields(toolId, manifest, repoRoot);
+  info.worker = w.registration;
+  info.mcp_name = w.mcp_name;
+  const accepted = witness.filter((k) => w.accepts.includes(k));
+  if (accepted.length) {
+    return refuse(`H1: the MCP worker registration '${w.mcp_name}' (server-compute: mcp-apps-poc generate.mjs buildInputSchemas publishes every manifest input_schema key as policy_parameters, no private-profile exclusion) would accept witness field(s) ${accepted.join(', ')}`);
+  }
+
+  // H2 (static) — no witness field in output_schema or the hash preimage.
+  const outSchemaKeys = Object.keys(manifest.output_schema?.properties || {});
+  const inOutSchema = witness.filter((k) => outSchemaKeys.includes(k));
+  if (inOutSchema.length) return refuse(`H2: witness field(s) ${inOutSchema.join(', ')} declared in output_schema`);
+  const inOutput = witness.filter((k) => outKeys.has(k));
+  if (inOutput.length) return refuse(`H2: witness field(s) ${inOutput.join(', ')} present in a golden output_payload`);
+  const inPreimage = witness.filter((k) => publicKeys.has(k));
+  if (inPreimage.length) return refuse(`H2: x-private field(s) ${inPreimage.join(', ')} present in golden policy_parameters (the execution_hash preimage)`);
+
+  // H3 — the tool-level description says it plainly.
+  const desc = String(manifest.mcp_tool_definition?.description || '');
+  const missing = PRIVATE_PROFILE_H3_PATTERNS.filter(([re]) => !re.test(desc)).map(([, what]) => what);
+  if (missing.length) return refuse(`H3: mcp_tool_definition.description does not say ${missing.join('; ')}`);
+
+  // Byte-check precondition: every golden vector has its disclosure witness.
+  const wit = privateDisclosureWitnesses(repoRoot, toolId);
+  if (!wit) return refuse(`byte check: no ${toolId}.disclosure.json with /witness rows beside the fixtures`);
+  const noWit = vectors.map((v) => v?.name).filter((n) => !wit.has(n));
+  if (noWit.length) return refuse(`byte check: golden vector(s) without a /witness disclosure row: ${noWit.join(', ')}`);
+
+  return { ok: true, info };
+}
+
+/**
+ * Direct-mode probe for an admitted private-profile tool (replaces the
+ * compute()-based conditions (d)/(e)): for EVERY golden vector, run the entry
+ * on the disclosure /witness with egress trapped, then require (1) no egress
+ * and no witness key/value in the returned object (H2 at runtime), and (2)
+ * byte equality with the golden: executionHash(golden policy_parameters,
+ * returned output_payload), executionHash(returned policy_parameters,
+ * returned output_payload) and the returned execution_hash all equal
+ * golden_hash. Returns null when every vector passes, else { code, reason }.
+ */
+export async function privateByteCheck(repoRoot, toolId, pageSrc, fn, info) {
+  const vectors = privateFixtureVectors(repoRoot, toolId) || [];
+  const wit = privateDisclosureWitnesses(repoRoot, toolId) || new Map();
+  if (!vectors.length) return { code: 'private-byte-check', reason: 'no golden vectors' };
+  for (const v of vectors) {
+    const witness = wit.get(v.name);
+    if (!witness) return { code: 'private-byte-check', reason: `vector '${v.name}' has no /witness disclosure row` };
+    const run = await runPrivateEntry(pageSrc, fn, witness);
+    if (run.error) return { code: 'private-entry', reason: `vector '${v.name}': '${fn}' ${run.error}` };
+    const problems = assertNoWitnessEgress({ returned: run.returned, egress: run.egress, witness, witnessFields: info.witness_fields });
+    if (problems.length) return { code: 'private-egress', reason: `vector '${v.name}': ${problems.join('; ')}` };
+    const ret = run.returned;
+    if (!ret || typeof ret !== 'object' || !ret.output_payload || !ret.policy_parameters) {
+      return { code: 'private-byte-check', reason: `vector '${v.name}': '${fn}' returned no policy_parameters/output_payload` };
+    }
+    const golden = String(v.golden_hash || '').replace(/^sha256:/, '');
+    let viaGoldenPp, viaReturned;
+    try {
+      viaGoldenPp = String(await executionHash(v.policy_parameters, ret.output_payload)).replace(/^sha256:/, '');
+      viaReturned = String(await executionHash(ret.policy_parameters, ret.output_payload)).replace(/^sha256:/, '');
+    } catch (e) {
+      return { code: 'private-byte-check', reason: `vector '${v.name}': execution_hash recomputation failed: ${e.message}` };
+    }
+    const declared = String(ret.execution_hash || '').replace(/^sha256:/, '');
+    if (viaGoldenPp !== golden) return { code: 'private-byte-check', reason: `vector '${v.name}': output_payload differs from the golden (hash ${viaGoldenPp.slice(0, 16)}…, golden ${golden.slice(0, 16)}…)` };
+    if (viaReturned !== golden) return { code: 'private-byte-check', reason: `vector '${v.name}': policy_parameters differ from the golden (hash ${viaReturned.slice(0, 16)}…, golden ${golden.slice(0, 16)}…)` };
+    if (declared !== golden) return { code: 'private-byte-check', reason: `vector '${v.name}': returned execution_hash ${declared.slice(0, 16)}… is not the golden ${golden.slice(0, 16)}…` };
+  }
+  return null;
 }
 
 // ── Triage (WEBMCP-EXCLUSION-TRIAGE-1 — report only, never a binding) ────────
@@ -2153,11 +2501,14 @@ function expectedBlock(toolId, manifestIndex, mcpNameByTool, repoRoot) {
   const pageSrc = readRepoFile(`chaingraph/${toolId}.html`, repoRoot);
   const mapped = verifyPageMapping(loaded.m, pageSrc, toolId, propertyIdMap[toolId]);
   if (mapped.error) throw new Error(mapped.error);
-  return buildBlockForPage(loaded.m, loaded.file, mapped.resGlobal, propertyIdMap[toolId], mapped.wrapper);
+  return buildBlockForPage(loaded.m, loaded.file, mapped.resGlobal, propertyIdMap[toolId], mapped.wrapper, {
+    pageTitleText: pageTitleText(pageSrc),
+    repoRoot,
+  });
 }
 
 function runCheck() {
-  const { cleared, manifestFallback, manifestIndex, mcpNameByTool } = deriveTargets(REPO);
+  const { cleared, manifestFallback, privateProfile, manifestIndex, mcpNameByTool } = deriveTargets(REPO);
   const emittable = [];
   const excluded = [];
   const fallbackEmittable = [];
@@ -2181,7 +2532,7 @@ function runCheck() {
   // DIRECT-MODE-1: the static direct-mode eligibility probe re-runs over the
   // whole mapping-incomplete excluded set on every --check (parity re-proven
   // on every preflight; per-page verdicts, never a halt).
-  const directVerdicts = await collectDirectVerdicts(cleared, manifestIndex, mcpNameByTool);
+  const directVerdicts = await collectDirectVerdicts(cleared, manifestIndex, mcpNameByTool, privateProfile);
   const directEligible = new Map(directVerdicts.filter((v) => v.eligible).map((v) => [v.toolId, v]));
   // 1. Every emittable page carries a byte-exact generated region.
   for (const d of emittable) {
@@ -2503,6 +2854,13 @@ export function inputSchemaSha256(inputSchema) {
   return createHash('sha256').update(JSON.stringify(inputSchema), 'utf8').digest('hex');
 }
 
+/** sha256 over the compact JSON encoding of a manifest's output_schema — the
+ *  same construction as inputSchemaSha256 (WEBMCP-OUTPUT-SCHEMA-1: the
+ *  directory digest convention stays uniform across both schema digests). */
+export function outputSchemaSha256(outputSchema) {
+  return createHash('sha256').update(JSON.stringify(outputSchema), 'utf8').digest('hex');
+}
+
 /** One directory entry per emittable (registered) page. `targets` (optional)
  *  injects a precomputed deriveTargets result — the selftest's hermetic path;
  *  live callers derive from the tree. */
@@ -2524,12 +2882,27 @@ export function buildDirectoryEntries(repoRoot, targets) {
     const loaded = loadManifestFor(id, manifestIndex, mcpNameByTool, root);
     if (loaded.error) throw new Error(loaded.error);
     const def = loaded.m.mcp_tool_definition;
+    // WEBMCP-OUTPUT-SCHEMA-1: the entry mirrors the page registration. `title`
+    // comes from the manifest (page <title> minus the site suffix only as the
+    // fallback, read lazily) and is omitted when neither source offers one.
+    // `output_schema_sha256` is emitted exactly when the page emits
+    // outputSchema (the conformed set) — the directory can never promise an
+    // output shape the registered tool does not declare.
+    let title = toolTitle(loaded.m, null);
+    if (title === null) {
+      let pageSrc = null;
+      try { pageSrc = readRepoFile(d.detail.page, root); } catch { pageSrc = null; }
+      title = toolTitle(loaded.m, pageSrc === null ? null : pageTitleText(pageSrc));
+    }
+    const os = conformedOutputSchema(loaded.m, id, root);
     entries.push({
       url: `${SITE_ORIGIN}/chaingraph/${id}.html`,
       name: def.name,
       description: def.description,
       description_sha256: createHash('sha256').update(def.description, 'utf8').digest('hex'),
+      ...(title !== null ? { title } : {}),
       input_schema_sha256: inputSchemaSha256(def.inputSchema),
+      ...(os !== null ? { output_schema_sha256: outputSchemaSha256(os) } : {}),
       annotations: { readOnlyHint: true },
     });
   }
@@ -3466,10 +3839,72 @@ export const DIRECT_MODE_OPT_OUT = {
   // pre-fix status quo (not direct, zero page bytes) until a follow-up row
   // proves both legs and removes this entry.
   'art-561-currency-basket-index': 'newly direct-eligible only as a side effect of the ART704 render-finder literal-blanking fix; direct emission unproven (no leg-2 adapter), pinned to pre-fix status quo by ART704-DIRECT-EXECUTE-ARTIFACT-FIX-1',
+  // WEBMCP-DIRECT-RENDER-PICKS-EXPORT-1 (2026-11-27): dropping download/
+  // navigation helpers from the render candidates resolved the render
+  // ambiguity on these pages (most now elect verifyHash, a hash re-check, not
+  // a painter; art-109/art-285 resolve to no render call). 21 became newly
+  // direct-eligible and 2 (art-246, art-335) moved from refused:render to
+  // refused:fn-exec. This row's fence is the 8 export-picking direct pages
+  // only, so all 23 are pinned to their pre-fix status quo (not direct, zero
+  // page bytes) until a follow-up row proves both legs and removes the entry.
+  ...Object.fromEntries([
+    'art-109-dtc-tokenized-treasury', 'art-228-build-adverse-action-notice', 'art-231-compute-mla-mapr',
+    'art-246-lei-payment-binding-linter', 'art-251-compute-parametric-trigger-payout',
+    'art-253-run-illustration-selfsupport-test', 'art-255-compute-lcm-rate-derivation',
+    'art-257-calculate-claims-stp-economics', 'art-259-compute-multilateral-netting',
+    'art-261-test-hedge-effectiveness', 'art-262-validate-ebam-acmt-flow', 'art-264-validate-commission-hierarchy',
+    'art-265-amortize-asc606-commissions', 'art-266-reconcile-commission-statement',
+    'art-269-validate-w8-series-structural', 'art-285-acdc-delegation-chain-verifier', 'art-335-compute-dti-ratios',
+    'art-342-compute-escrow-analysis', 'art-352-etr-control-evidence-checker',
+    'art-355-erba-standardized-rwa-calculator', 'art-356-compute-oprisk-sma-2026',
+    'art-357-basel-2023-vs-2026-capital-delta-comparator', 'art-362-compute-raroc-loan-price',
+  ].map((id) => [id, 'render-ambiguity resolved only as a side effect of the WEBMCP-DIRECT-RENDER-PICKS-EXPORT-1 download-helper filter; direct emission unproven (no leg-2 adapter, no live probe), pinned to pre-fix status quo'])),
 };
 
 /** The DOM-read tokens condition (c) bans from an execution function's body. */
 const DIRECT_DOM_TOKENS = ['document.', 'getElementById', 'querySelector', '.value', '.checked', 'localStorage'];
+
+/** Tokens banned anywhere in the body, whatever the receiver. */
+const DIRECT_DOM_STRICT_TOKENS = ['document.', 'getElementById', 'querySelector', 'localStorage'];
+/** Receiver callees that return a DOM element or a DOM-read value: the pages'
+ *  own helpers `$`, `$$`, `gv`, `tv` (seen across tools/*.html) plus the DOM calls. */
+const DIRECT_DOM_CALLEES = ['\\$\\$?', 'gv', 'tv', 'getElementById', 'querySelector(?:All)?'];
+
+/**
+ * WEBMCP-GEN-DOM-SCAN-RECEIVER-1 (Tim, "'.value'/'.checked' count as DOM only on
+ * DOM-shaped receivers, and the ban stays strict wherever document./
+ * getElementById/querySelector/localStorage appear"). Returns the first DOM-read
+ * token found in a comment/string-stripped function body, or null.
+ * `.value`/`.checked` fail only when the receiver is a DOM call (`$('#x').value`)
+ * or an identifier the body assigns from one (`var el = $('#x'); el.value`).
+ */
+export function domReadHit(body) {
+  const strict = DIRECT_DOM_STRICT_TOKENS.find((t) => body.includes(t));
+  if (strict) return strict;
+  const callee = `(?:${DIRECT_DOM_CALLEES.join('|')})`;
+  const domVars = new Set();
+  const assign = new RegExp(`([A-Za-z_$][\\w$]*)\\s*=\\s*${callee}\\s*\\(`, 'g');
+  let a;
+  while ((a = assign.exec(body)) !== null) domVars.add(a[1]);
+  const re = /\.(value|checked)\b/g;
+  let m;
+  while ((m = re.exec(body)) !== null) {
+    const before = body.slice(0, m.index);
+    if (before.endsWith(')')) {
+      // receiver is a call expression: walk back to its opening paren, read the callee.
+      let depth = 0;
+      let k = before.length - 1;
+      for (; k >= 0; k--) {
+        if (before[k] === ')') depth++; else if (before[k] === '(' && --depth === 0) break;
+      }
+      if (k >= 0 && new RegExp(`(?:^|[^\\w$.])${callee}\\s*$`).test(before.slice(0, k))) return '.' + m[1];
+      continue;
+    }
+    const root = /([A-Za-z_$][\w$]*)(?:\s*(?:\.\s*[A-Za-z_$][\w$]*|\[[^\]]*\]))*$/.exec(before);
+    if (root && domVars.has(root[1])) return '.' + m[1];
+  }
+  return null;
+}
 
 /** JSON Schema types the emitted validation knows how to check. A required
  * property with no type (or a type outside this set) gets a presence check
@@ -3531,13 +3966,41 @@ export function detectResultGlobal(pageSrc) {
  * and neither calls the execution fn nor assigns the global — a painter, not a
  * producer. Zero or multiple candidates -> null (the generator never guesses;
  * pages that render differently go in DIRECT_MODE_OPT_OUT with a reason).
+ *
+ * WEBMCP-DIRECT-RENDER-PICKS-EXPORT-1: a candidate whose body starts a file
+ * download or a navigation (isDownloadOrNavigationBody) is never a painter.
+ * Measured defect: on art-280/284/286/287/291/292/104/374 the only candidate
+ * was the Policy Mandate export helper exportAP2, so every read-only agent call
+ * downloaded a .policy.json file. When such helpers were the ONLY candidates,
+ * the return is NO_RENDER ('') — the page stays direct-eligible and the
+ * emitted delegate makes no render call. null still means "no painter found /
+ * ambiguous" (a refusal).
  */
+export const NO_RENDER = '';
+
+/** True when a function body starts a download or a navigation: anchor
+ *  .click() with a download attribute, URL.createObjectURL, window.open, or a
+ *  location assignment / assign / replace. Matched on the RAW body, not
+ *  codeBodyText: a regex literal holding a quote (art-109 exportCSV's
+ *  .replace(/"/g, ...)) desynchronises the string blanker and hides the rest of
+ *  the body. A token in a comment can only drop a candidate (never elect one). */
+export function isDownloadOrNavigationBody(rawBody) {
+  const code = rawBody;
+  if (/\.click\s*\(\s*\)/.test(code) && /download/.test(rawBody)) return true;
+  if (/URL\s*\.\s*createObjectURL\s*\(/.test(code)) return true;
+  if (/window\s*\.\s*open\s*\(/.test(code)) return true;
+  if (/(?:^|[^\w$])location(?:\s*\.\s*href)?\s*=(?!=)/.test(code)) return true;
+  if (/(?:^|[^\w$])location\s*\.\s*(?:assign|replace)\s*\(/.test(code)) return true;
+  return false;
+}
+
 export function findRenderFunctionName(pageSrc, fn, resGlobal) {
   const refRe = new RegExp(`(?:^|[^\\w$.])${resGlobal}(?![\\w$])`);
   const assignRe = new RegExp(`(?:^|[^\\w$.])${resGlobal}\\s*=`);
   const fnCallRe = new RegExp(`(?:^|[^\\w$.])${fn}\\s*\\(`);
   const declRe = /(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(\s*\)\s*\{/g;
   const names = new Set();
+  let sideEffectOnly = 0;
   let m;
   while ((m = declRe.exec(pageSrc)) !== null) {
     if (m[1] === fn) continue;
@@ -3557,11 +4020,15 @@ export function findRenderFunctionName(pageSrc, fn, resGlobal) {
     // an IIFE-scoped name the emitted delegate could never resolve
     // (ReferenceError 'artifact is not defined' -> compute_failed on every
     // direct call). A painter must READ the global in code.
-    const body = codeBodyText(pageSrc.slice(m.index, j));
+    const rawBody = pageSrc.slice(m.index, j);
+    const body = codeBodyText(rawBody);
     if (!refRe.test(body) || fnCallRe.test(body) || assignRe.test(body)) continue;
+    if (isDownloadOrNavigationBody(rawBody)) { sideEffectOnly++; continue; }
     names.add(m[1]);
   }
-  return names.size === 1 ? [...names][0] : null;
+  if (names.size === 1) return [...names][0];
+  if (names.size === 0 && sideEffectOnly > 0) return NO_RENDER;
+  return null;
 }
 
 /**
@@ -3623,15 +4090,28 @@ export async function directAdjudication(toolId, manifestIndex, mcpNameByTool, r
 
   // (c) no DOM read in the function body — a DOM read means it ignores params.
   const fnBody = codeBodyText(pageSrc.slice(span.start, span.end));
-  const domHit = DIRECT_DOM_TOKENS.find((t) => fnBody.includes(t));
+  const domHit = domReadHit(fnBody);
   if (domHit) {
     return { toolId, eligible: false, code: 'dom-read', reason: `direct-probe: function ${fn} body contains DOM read '${domHit}' — a DOM-reading function ignores params` };
   }
 
   // The render function the emitted delegate paints through.
   const renderFn = findRenderFunctionName(stripMarkedRegions(pageSrc), fn, resGlobal);
-  if (!renderFn) {
+  if (renderFn === null) {
     return { toolId, eligible: false, code: 'render', reason: `direct-probe: no unique zero-arg render function reading ${resGlobal} (direct mode renders through it; list the page in DIRECT_MODE_OPT_OUT with a reason if it renders differently)` };
+  }
+
+  // WEBMCP-SWEEP-PRIVATE-INPUT-PROFILE-1: an admitted private-profile tool's
+  // compute() is the §18.3 decoy and fixture 0's policy_parameters hold only
+  // commitments, so (d)/(e) below cannot apply. privateByteCheck replaces both:
+  // every golden vector, from its disclosure witness, egress trapped.
+  if (opts.privateProfile) {
+    const bad = await privateByteCheck(root, toolId, pageSrc, fn, opts.privateProfile);
+    if (bad) return { toolId, eligible: false, code: bad.code, reason: `direct-probe: ${bad.reason}` };
+    return {
+      toolId, eligible: true, code: 'eligible', reason: null,
+      detail: { manifest: loaded.file, page: pageRel, resGlobal, render: renderFn, name: manifest.mcp_tool_definition.name, private_profile: true },
+    };
   }
 
   // (d) the kernel reproduces fixture 0's execution_hash — the hash-parity
@@ -3865,9 +4345,13 @@ function directValidationLine(name, type) {
  * stores the result in the page's result global, lets the page's render
  * function paint, and returns the result global. No form prefill, no deep-link
  * or file-import readers (they prefill controls; direct pages have none per
- * prop). Pure: same inputs, same bytes.
+ * prop). Pure: same inputs, same bytes (title/outputSchema conformance reads
+ * only the committed fixture tree named by the inputs). `opts` is the same
+ * { pageTitleText, repoRoot } as buildBlock's (WEBMCP-OUTPUT-SCHEMA-1).
  */
-export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn) {
+export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn, opts = {}) {
+  const pageTitle = toolTitle(manifest, opts.pageTitleText);
+  const outSchema = conformedOutputSchema(manifest, toolIdOfManifest(manifest, manifestPath), opts.repoRoot);
   const def = manifest.mcp_tool_definition;
   const props = Object.entries(def.inputSchema.properties);
   const required = Array.isArray(def.inputSchema.required) ? def.inputSchema.required : [];
@@ -3902,7 +4386,9 @@ export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn) {
   lines.push('  Promise.resolve(mc.registerTool({');
   lines.push(`    name: '${jsStr(def.name)}',`);
   lines.push(`    description: '${jsStr(def.description)}',`);
+  if (pageTitle !== null) lines.push(`    title: '${jsStr(pageTitle)}',`);
   lines.push(`    inputSchema: ${JSON.stringify(def.inputSchema, null, 2).replace(/\n/g, '\n    ')},`);
+  if (outSchema !== null) lines.push(`    outputSchema: ${JSON.stringify(outSchema, null, 2).replace(/\n/g, '\n    ')},`);
   lines.push('    annotations: { readOnlyHint: true },');
   lines.push('    execute: async function(params) {');
   lines.push('      try {');
@@ -3929,7 +4415,10 @@ export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn) {
   lines.push(`      var __computeInput = __normalizeNullMembers(params, ${JSON.stringify(JSON.stringify(def.inputSchema))});`);
   lines.push(`      var __directResult = await ${fn}(__computeInput);`);
   lines.push(`      if (typeof __directResult !== 'undefined') ${resGlobal} = __directResult;`);
-  lines.push(`      await ${renderFn}();`);
+  // WEBMCP-DIRECT-RENDER-PICKS-EXPORT-1: NO_RENDER ('') = the page's only
+  // post-compute functions download or navigate; a read-only tool call emits
+  // no render call rather than triggering a file download.
+  if (renderFn) lines.push(`      await ${renderFn}();`);
   lines.push(`      return ${resGlobal};`);
   lines.push('      } catch (err) {');
   lines.push("        return { error: 'compute_failed', detail: String((err && err.message) || err) };");
@@ -3944,8 +4433,8 @@ export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn) {
 
 /** buildDirectBlock with the probe-verified result global and render function
  *  substituted in (both come from directAdjudication's detail, never guessed). */
-export function buildDirectBlockForPage(manifest, manifestPath, resGlobal, renderFn) {
-  return buildDirectBlock(manifest, manifestPath, resGlobal, renderFn);
+export function buildDirectBlockForPage(manifest, manifestPath, resGlobal, renderFn, opts = {}) {
+  return buildDirectBlock(manifest, manifestPath, resGlobal, renderFn, opts);
 }
 
 /** A page's generated region is a DIRECT-mode region when its BEGIN line says so. */
@@ -3966,11 +4455,15 @@ export function directHistogram(verdicts) {
 
 /** Probe every mapping-incomplete sweep-cleared page (the excluded set the
  *  demand triage measures). Shared by --direct and --check. */
-async function collectDirectVerdicts(cleared, manifestIndex, mcpNameByTool) {
+async function collectDirectVerdicts(cleared, manifestIndex, mcpNameByTool, privateProfile = []) {
   const verdicts = [];
-  for (const id of cleared) {
+  // WEBMCP-SWEEP-PRIVATE-INPUT-PROFILE-1: private-profile candidates ride
+  // beside the cleared set; only those adjudicateTool admitted at G6
+  // (private_direct_only) are probed, with privateByteCheck in place of (d)/(e).
+  for (const id of [...cleared, ...privateProfile]) {
     const d = adjudicateTool(id, REPO, manifestIndex, mcpNameByTool);
     if (d.ok) continue; // prefill mode binds it — direct mode is the fallback
+    if (d.private_direct_only) { verdicts.push(await directAdjudication(id, manifestIndex, mcpNameByTool, REPO, { privateProfile: d.private_profile })); continue; }
     if (!d.reason.includes('form-element mapping incomplete')) continue; // G6/manifest-class exclusion, not a direct candidate
     verdicts.push(await directAdjudication(id, manifestIndex, mcpNameByTool, REPO));
   }
@@ -3981,8 +4474,8 @@ async function collectDirectVerdicts(cleared, manifestIndex, mcpNameByTool) {
  *  Report prints the per-page verdicts + histogram; write emits the block into
  *  eligible pages (the batch rows' writer — per batch, never in the gates). */
 async function runDirect({ write, onlyTool }) {
-  const { cleared, manifestIndex, mcpNameByTool } = deriveTargets(REPO);
-  if (onlyTool && !cleared.includes(onlyTool)) {
+  const { cleared, privateProfile = [], manifestIndex, mcpNameByTool } = deriveTargets(REPO);
+  if (onlyTool && !cleared.includes(onlyTool) && !privateProfile.includes(onlyTool)) {
     console.log(`--tool ${onlyTool}: not sweep-CLEARED (G6) — direct mode, like prefill mode, never emits from an uncleared schema`);
     return { verdicts: [], written: 0, exact: 0, skipped: 0 };
   }
@@ -3990,19 +4483,28 @@ async function runDirect({ write, onlyTool }) {
   const otBlock = ot.present ? otMetaBlock(ot.token) : null;
   const verdicts = [];
   let written = 0, exact = 0, skipped = 0;
-  for (const id of cleared) {
+  for (const id of [...cleared, ...privateProfile]) {
     if (onlyTool && id !== onlyTool) continue;
     const d = adjudicateTool(id, REPO, manifestIndex, mcpNameByTool);
-    if (!onlyTool && (d.ok || !d.reason.includes('form-element mapping incomplete'))) continue;
+    // WEBMCP-SWEEP-PRIVATE-INPUT-PROFILE-1: a private-profile candidate the
+    // G6 admission refused prints its named reason and never emits.
+    if (privateProfile.includes(id) && !d.private_direct_only) {
+      if (onlyTool) console.log(`--tool ${id}: ${d.reason}`);
+      continue;
+    }
+    if (!onlyTool && (d.ok || (!d.private_direct_only && !d.reason.includes('form-element mapping incomplete')))) continue;
     if (d.ok) { console.log(`--tool ${id}: prefill mode binds this page (mapping complete); direct mode is the fallback and does not apply`); skipped++; continue; }
-    const v = await directAdjudication(id, manifestIndex, mcpNameByTool, REPO);
+    const v = await directAdjudication(id, manifestIndex, mcpNameByTool, REPO, d.private_direct_only ? { privateProfile: d.private_profile } : {});
     verdicts.push(v);
     if (!v.eligible) continue;
     const loaded = loadManifestFor(id, manifestIndex, mcpNameByTool, REPO);
-    const block = buildDirectBlockForPage(loaded.m, v.detail.manifest, v.detail.resGlobal, v.detail.render);
     const pageAbs = resolve(REPO, v.detail.page);
+    const src = readFileSync(pageAbs, 'utf8');
+    const block = buildDirectBlockForPage(loaded.m, v.detail.manifest, v.detail.resGlobal, v.detail.render, {
+      pageTitleText: pageTitleText(src),
+      repoRoot: REPO,
+    });
     if (write) {
-      const src = readFileSync(pageAbs, 'utf8');
       const existing = regionOf(src);
       if (existing && !src.slice(existing.start, existing.start + 500).includes('mode=direct')) {
         console.error(`REFUSED ${v.detail.page}: page already carries a non-direct generated region — prefill mode owns it, direct mode never overwrites`);
@@ -4012,10 +4514,10 @@ async function runDirect({ write, onlyTool }) {
       if (next !== src) {
         writeFileSync(pageAbs, next, 'utf8');
         written++;
-        console.log(`✓ wrote ${v.detail.page} (direct mode: name: ${v.detail.name}, result: ${v.detail.resGlobal}, render: ${v.detail.render}${ot.present ? '; OT meta in head' : ''})`);
+        console.log(`✓ wrote ${v.detail.page} (direct mode: name: ${v.detail.name}, result: ${v.detail.resGlobal}, render: ${v.detail.render || '(none)'}${ot.present ? '; OT meta in head' : ''})`);
       } else { exact++; }
     } else {
-      console.log(`DIRECT-ELIGIBLE ${v.detail.page} (name: ${v.detail.name}, manifest: ${v.detail.manifest}, result: ${v.detail.resGlobal}, render: ${v.detail.render})`);
+      console.log(`DIRECT-ELIGIBLE ${v.detail.page} (name: ${v.detail.name}, manifest: ${v.detail.manifest}, result: ${v.detail.resGlobal}, render: ${v.detail.render || '(none)'})`);
     }
   }
   verdicts.filter((v) => !v.eligible).forEach((v) => console.log(`  EXCLUDED ${v.toolId}: ${v.reason}`));
@@ -4108,6 +4610,54 @@ async function selftest(){
     check('optional mapping guards undefined AND null (MR-R4-NULL-NORMALIZE-WEBMCP-1: a null optional is skipped, not stringified into the input), required unguarded', block.includes("if (params.flag !== undefined && params.flag !== null) document.getElementById('flag').checked") && block.includes("document.getElementById('principal').value = String(params.principal);"));
     check('feature-detect gates the registration', block.indexOf('document.modelContext') !== -1 && block.indexOf('registerTool') > block.indexOf('modelContext'));
     check('markers delimit the block', block.startsWith(beginLine('manifests/950-fx-100-selftest.manifest.json')) && block.endsWith(END));
+    check('Row B default: no title and no outputSchema when the manifest has neither (unmeasured schema never invented)', !block.includes('title:') && !block.includes('outputSchema:'));
+
+    // 3d. WEBMCP-OUTPUT-SCHEMA-1 (Row B): title + outputSchema emission over the
+    // conformed set. Synthetic fixture tree, all three verdict classes.
+    const fixturesDir = join(tmp, 'chaingraph', 'kernels', 'fixtures');
+    mkdirSync(fixturesDir, { recursive: true });
+    const osConform = { type: 'object', required: ['principal'], properties: { principal: { type: 'number' }, label: { type: 'string' } } };
+    writeFileSync(join(fixturesDir, 'fx-100-selftest.fixtures.json'), JSON.stringify({ tool_id: 'fx-100-selftest', note: 'selftest', vectors: [{ name: 'v0', policy_parameters: { principal: 1000, label: 'a' }, output_payload: { principal: 1000, label: 'a', flag: true, count: 0 } }] }));
+    const mTitle = JSON.parse(JSON.stringify(manifest));
+    mTitle.title = 'FX 100 Selftest Fixture Tool';
+    mTitle.output_schema = osConform;
+    const blockOS = buildBlockForPage(mTitle, 'manifests/950-fx-100-selftest.manifest.json', d.detail.resGlobal, undefined, wrap1, { repoRoot: tmp });
+    check('Row B: title emitted verbatim from the manifest title', blockOS.includes("title: 'FX 100 Selftest Fixture Tool',"));
+    check('Row B: outputSchema emitted verbatim from the conformed output_schema', blockOS.includes(`outputSchema: ${JSON.stringify(osConform, null, 2).replace(/\n/g, '\n    ')},`));
+    check('Row B: outputSchema sits between inputSchema and annotations', blockOS.indexOf('outputSchema:') > blockOS.indexOf('inputSchema:') && blockOS.indexOf('outputSchema:') < blockOS.indexOf('annotations:'));
+    writeFileSync(join(manifestsDir, '950-fx-100-selftest.manifest.json'), JSON.stringify(mTitle, null, 2));
+    const entriesOS = buildDirectoryEntries(tmp, { cleared: ['fx-100-selftest'], manifestFallback: [], manifestIndex, mcpNameByTool });
+    check('Row B: directory entry carries the manifest title', entriesOS.length === 1 && entriesOS[0].title === 'FX 100 Selftest Fixture Tool');
+    check('Row B: directory entry carries output_schema_sha256 (same construction as input_schema_sha256)', entriesOS.length === 1 && entriesOS[0].output_schema_sha256 === createHash('sha256').update(JSON.stringify(osConform), 'utf8').digest('hex'));
+    // fixture 0 mismatches the declared schema: outputSchema withheld everywhere,
+    // title unaffected, return value never reshaped.
+    writeFileSync(join(fixturesDir, 'fx-100-selftest.fixtures.json'), JSON.stringify({ tool_id: 'fx-100-selftest', note: 'selftest mismatch', vectors: [{ name: 'v0', policy_parameters: { principal: 1000, label: 'a' }, output_payload: { principal: 'not-a-number', label: 'a' } }] }));
+    const blockBad = buildBlockForPage(mTitle, 'manifests/950-fx-100-selftest.manifest.json', d.detail.resGlobal, undefined, wrap1, { repoRoot: tmp });
+    check('Row B: fixture-0 mismatch withholds outputSchema, title unaffected', blockBad.includes("title: 'FX 100 Selftest Fixture Tool',") && !blockBad.includes('outputSchema:'));
+    const entriesBad = buildDirectoryEntries(tmp, { cleared: ['fx-100-selftest'], manifestFallback: [], manifestIndex, mcpNameByTool });
+    check('Row B: directory withholds output_schema_sha256 for the non-conforming tool', entriesBad.length === 1 && entriesBad[0].title === 'FX 100 Selftest Fixture Tool' && !('output_schema_sha256' in entriesBad[0]));
+    // structurally invalid output_schema (the spec-gate validator's verdict,
+    // not just the fixture validator's): withheld even though fixture 0 would
+    // validate it — the emitted page can never red its own spec gate.
+    writeFileSync(join(fixturesDir, 'fx-100-selftest.fixtures.json'), JSON.stringify({ tool_id: 'fx-100-selftest', note: 'selftest', vectors: [{ name: 'v0', policy_parameters: { principal: 1000, label: 'a' }, output_payload: { principal: 1000, label: 'a' } }] }));
+    const mMalformed = JSON.parse(JSON.stringify(manifest));
+    mMalformed.title = 'FX 100 Selftest Fixture Tool';
+    mMalformed.output_schema = { type: 'object', properties: { principal: { type: 'number' }, required: ['principal'], additionalProperties: false } };
+    const blockMalformed = buildBlockForPage(mMalformed, 'manifests/950-fx-100-selftest.manifest.json', d.detail.resGlobal, undefined, wrap1, { repoRoot: tmp });
+    check('Row B: structurally invalid output_schema withheld (spec-gate verdict, not just the fixture verdict)', !blockMalformed.includes('outputSchema:') && blockMalformed.includes("title: 'FX 100 Selftest Fixture Tool',"));
+    // no fixtures file: unmeasurable, withheld.
+    rmSync(join(fixturesDir, 'fx-100-selftest.fixtures.json'));
+    const blockNoFx = buildBlockForPage(mTitle, 'manifests/950-fx-100-selftest.manifest.json', d.detail.resGlobal, undefined, wrap1, { repoRoot: tmp });
+    check('Row B: no fixtures to measure withholds outputSchema', !blockNoFx.includes('outputSchema:') && blockNoFx.includes("title: 'FX 100 Selftest Fixture Tool',"));
+    // page-title fallback (minus the site suffix) fires only without a manifest title.
+    const mNoTitle = JSON.parse(JSON.stringify(manifest));
+    mNoTitle.title = '';
+    const blockFallback = buildBlockForPage(mNoTitle, 'manifests/950-fx-100-selftest.manifest.json', d.detail.resGlobal, undefined, wrap1, { pageTitleText: 'Fallback Tool &middot; OpenChainGraph &middot; AINumbers.co', repoRoot: tmp });
+    check('Row B: page-title fallback strips the site suffix', blockFallback.includes("title: 'Fallback Tool',"));
+    const blockNoTitleSource = buildBlockForPage(mNoTitle, 'manifests/950-fx-100-selftest.manifest.json', d.detail.resGlobal, undefined, wrap1, { repoRoot: tmp });
+    check('Row B: no title line when neither the manifest nor the page offers one', !blockNoTitleSource.includes('title:'));
+    // restore the original manifest bytes for the later sections
+    writeFileSync(join(manifestsDir, '950-fx-100-selftest.manifest.json'), JSON.stringify(manifest, null, 2));
 
     // 3b. TOOLPAGE-DEEPLINK-1: the same region carries the chrome-sourced deep-link reader.
     check('deep-link reader present, sourced from _page-chrome.mjs', block.includes(DEEPLINK_MARKER) && block.includes('#p=v1.'));
@@ -4683,6 +5233,16 @@ async function selftest(){
     const dDomPage = await directAdjudication('fx-301-dompage', dIdx, mcpNameByTool, tmp);
     check('direct probe RED: DOM-reading fixture page refused', !dDomPage.eligible && dDomPage.code === 'dom-read');
 
+    // WEBMCP-GEN-DOM-SCAN-RECEIVER-1: receiver-aware .value/.checked scan.
+    check('dom scan: plain-object a.value passes', domReadHit('const a = {value: 1}; return a.value + b.checked;') === null);
+    check('dom scan: document.getElementById(..).value fails', domReadHit("return document.getElementById('x').value;") === 'document.');
+    check('dom scan: var el = document.getElementById; el.value fails', domReadHit("var el = document.getElementById('x'); return el.value;") === 'document.');
+    check('dom scan: $(..).value fails', domReadHit("return $('#x').value;") === '.value');
+    check('dom scan: var el = $(..); el.checked fails', domReadHit("var el = $('#x'); return el.checked;") === '.checked');
+    check('dom scan: gv(..).value fails', domReadHit("return gv('x').value;") === '.value');
+    check('dom scan: localStorage.getItem fails', domReadHit("return localStorage.getItem('k');") === 'localStorage');
+    check('dom scan: a.value plus querySelector fails', domReadHit('const t = a.value; x.querySelector(y);') === 'querySelector');
+
     // The direct emitter: shape assertions against the probe-verified inputs.
     const dBlock = buildDirectBlockForPage(dManifest, 'manifests/953-fx-300-direct.manifest.json', '_lastResult', 'renderDirect');
     check('direct block: mode=direct BEGIN marker', dBlock.startsWith(beginLine('manifests/953-fx-300-direct.manifest.json', 'direct')));
@@ -4698,6 +5258,21 @@ async function selftest(){
     check('direct block: no form-prefill mapping lines at all', !dBlock.includes('.value = String(params.'));
     check('direct block: annotations readOnlyHint only', dBlock.includes('annotations: { readOnlyHint: true },') && !dBlock.includes('untrustedContentHint:') && !dBlock.includes('exposedTo:'));
     check('direct block: no deep-link/file-import readers (no controls to prefill)', !dBlock.includes(DEEPLINK_MARKER) && !dBlock.includes(FILE_IMPORT_MARKER));
+    check('direct block Row B default: no title and no outputSchema without a manifest title or a conformed schema', !dBlock.includes('title:') && !dBlock.includes('outputSchema:'));
+    // Row B (WEBMCP-OUTPUT-SCHEMA-1): the direct block carries title and the
+    // CONFORMED outputSchema (fixture 0's output_payload validates), withheld
+    // on a fixture-0 mismatch exactly like the prefill block.
+    const dManifestOS = JSON.parse(JSON.stringify(dManifest));
+    dManifestOS.title = 'Direct Fixture Tool';
+    dManifestOS.output_schema = { type: 'object', required: ['echo'], properties: { echo: { type: 'array' } } };
+    const dBlockOS = buildDirectBlockForPage(dManifestOS, 'manifests/953-fx-300-direct.manifest.json', '_lastResult', 'renderDirect', { repoRoot: tmp });
+    check('direct block Row B: title verbatim from the manifest', dBlockOS.includes("title: 'Direct Fixture Tool',"));
+    check('direct block Row B: outputSchema emitted for the conformed fixture 0', dBlockOS.includes(`outputSchema: ${JSON.stringify(dManifestOS.output_schema, null, 2).replace(/\n/g, '\n    ')},`));
+    const dManifestBad = JSON.parse(JSON.stringify(dManifest));
+    dManifestBad.title = 'Direct Fixture Tool';
+    dManifestBad.output_schema = { type: 'object', required: ['nonexistent'], properties: { nonexistent: { type: 'string' } } };
+    const dBlockBad = buildDirectBlockForPage(dManifestBad, 'manifests/953-fx-300-direct.manifest.json', '_lastResult', 'renderDirect', { repoRoot: tmp });
+    check('direct block Row B: fixture-0 mismatch withholds outputSchema, title unaffected', dBlockBad.includes("title: 'Direct Fixture Tool',") && !dBlockBad.includes('outputSchema:'));
     check('direct block: parses as JavaScript', (() => { try { new Function(dBlock.match(/<script>([\s\S]*?)<\/script>/)[1]); return true; } catch { return false; } })());
     // Schema validation accepts a property with NO type keyword: required
     // members get a presence check, no shape is invented (MCP-SCHEMA-CONFORMANCE-1).
@@ -4713,6 +5288,81 @@ async function selftest(){
     // The histogram line format the PR body and --check quote.
     const dHist = directHistogram([{ code: 'eligible' }, { code: 'dom-read' }, { code: 'dom-read' }]);
     check('direct histogram: eligible and refused classes counted', dHist.includes('eligible=1') && dHist.includes('refused:dom-read=2'));
+
+    // 16b. WEBMCP-DIRECT-RENDER-PICKS-EXPORT-1: a download/navigation helper is
+    // never the render function. Measured defect: art-280 & co. elected the
+    // Policy Mandate export exportAP2 (Blob + a.click()), so every read-only
+    // agent call downloaded a file.
+    const dPaintLine = 'function renderDirect(){ statusEl.textContent = _lastResult ? "ready" : "idle"; }';
+    const dExportFn = [
+      'function exportAP2(){',
+      '  if (!_lastResult) return;',
+      '  const blob = new Blob([JSON.stringify(_lastResult)], { type: "application/json" });',
+      '  const url = URL.createObjectURL(blob);',
+      '  const a = document.createElement("a");',
+      '  a.href = url; a.download = "x.policy.json";',
+      '  document.body.appendChild(a); a.click(); document.body.removeChild(a);',
+      '}',
+    ].join('\n');
+    // Export-only page: the helper is the only post-compute function.
+    const dPageExportOnly = dPageGreen.replace(dPaintLine, dExportFn).replace('renderDirect();', '');
+    check('render picks: export-only page -> NO_RENDER (never the download helper)', findRenderFunctionName(dPageExportOnly, 'runDirect', '_lastResult') === NO_RENDER);
+    writeFileSync(join(tmp, 'chaingraph', 'fx-300-direct.html'), dPageExportOnly);
+    const dExpOnly = await directAdjudication('fx-300-direct', dIdx, mcpNameByTool, tmp);
+    check('render picks: export-only page stays direct-eligible with render NO_RENDER', dExpOnly.eligible === true && dExpOnly.detail.render === NO_RENDER);
+    const dExpBlock = buildDirectBlockForPage(dManifest, 'manifests/953-fx-300-direct.manifest.json', '_lastResult', dExpOnly.eligible ? dExpOnly.detail.render : 'exportAP2');
+    check('render picks: export-only block emits NO render call (no await exportAP2();)', !dExpBlock.includes('await exportAP2();') && !/await [A-Za-z_$][\w$]*\(\);/.test(dExpBlock));
+    check('render picks: export-only block still computes, stores and returns the result global', dExpBlock.includes('await runDirect(__computeInput);') && dExpBlock.includes('return _lastResult;'));
+    check('render picks: export-only block parses as JavaScript', (() => { try { new Function(dExpBlock.match(/<script>([\s\S]*?)<\/script>/)[1]); return true; } catch { return false; } })());
+    // RED control: the same helper renamed into a plain painter (download lines
+    // removed) IS elected — the filter keys on the download, not the name.
+    const dPageExportNamedPainter = dPageGreen.replace(dPaintLine, 'function exportAP2(){ statusEl.textContent = _lastResult ? "ready" : "idle"; }').replace('renderDirect();', '');
+    check('render picks RED control: a non-downloading function named exportAP2 is still a painter', findRenderFunctionName(dPageExportNamedPainter, 'runDirect', '_lastResult') === 'exportAP2');
+    // Paint + export page: the paint function is chosen (was ambiguous -> null).
+    const dPagePaintAndExport = dPageGreen.replace(dPaintLine, dPaintLine + '\n' + dExportFn);
+    check('render picks: paint + export page -> the paint function renderDirect', findRenderFunctionName(dPagePaintAndExport, 'runDirect', '_lastResult') === 'renderDirect');
+    writeFileSync(join(tmp, 'chaingraph', 'fx-300-direct.html'), dPagePaintAndExport);
+    const dPaintExp = await directAdjudication('fx-300-direct', dIdx, mcpNameByTool, tmp);
+    check('render picks: paint + export page adjudicates with render renderDirect', dPaintExp.eligible === true && dPaintExp.detail.render === 'renderDirect');
+    writeFileSync(join(tmp, 'chaingraph', 'fx-300-direct.html'), dPageGreen);
+    // Navigation helpers are refused the same way; two real painters stay ambiguous.
+    for (const [label, body] of [
+      ['window.open', 'function openIt(){ if (_lastResult) window.open("about:blank"); }'],
+      ['location.href assignment', 'function goIt(){ if (_lastResult) location.href = "#done"; }'],
+      ['location.assign', 'function goIt2(){ if (_lastResult) window.location.assign("#done"); }'],
+    ]) {
+      check(`render picks: ${label} helper is not a painter`, findRenderFunctionName(dPageGreen.replace(dPaintLine, dPaintLine + '\n' + body), 'runDirect', '_lastResult') === 'renderDirect');
+    }
+    check('render picks: a location comparison (==) is not a navigation', !isDownloadOrNavigationBody('function f(){ if (location == null) return; }'));
+    const dPageTwoPainters = dPageGreen.replace(dPaintLine, dPaintLine + '\nfunction paintToo(){ statusEl.title = _lastResult ? "y" : "n"; }');
+    check('render picks: two real painters stay ambiguous (null, refused)', findRenderFunctionName(dPageTwoPainters, 'runDirect', '_lastResult') === null);
+    check('render picks: no candidates at all stays null (refused, not NO_RENDER)', findRenderFunctionName(dPageNoRender, 'runDirect', '_lastResult') === null);
+
+    // 16c. WEBMCP-DIRECT-RENDER-PICKS-EXPORT-1 second defect: findWrapperName's
+    // brace scan ignores comments and needs a real call site. Measured on
+    // art-373: a getPP() comment holding an unbalanced 'chain{' and the literal
+    // 'compute(' ran getPP's span into run(), so both were candidates -> null.
+    const wcPage = [
+      '<script>',
+      'function compute(pp){ return pp; }',
+      'function getPP() {',
+      '  const pp = { a: 1 };',
+      '  // compute() never reads either key; only the chain{} envelope below does.',
+      '  /* and a block comment with an open brace { and compute( too */',
+      '  return pp;',
+      '}',
+      'async function run() {',
+      '  const pp = getPP();',
+      '  const result = compute(pp);',
+      '  return result;',
+      '}',
+      '</script>',
+    ].join('\n');
+    check('findWrapperName: comment with unbalanced brace + compute( literal does not elect getPP (art-373 shape) -> run', findWrapperName(wcPage, 'compute') === 'run');
+    const wcStrPage = wcPage.replace('  const result = compute(pp);\n  return result;', '  const label = "compute(pp)";\n  return label;');
+    check('findWrapperName: compute( only in comments/strings is not a call site -> null', findWrapperName(wcStrPage, 'compute') === null);
+    const wcTwoPage = wcPage.replace('  return pp;\n}', '  return compute(pp);\n}');
+    check('findWrapperName RED control: two real zero-arg callers stay ambiguous -> null', findWrapperName(wcTwoPage, 'compute') === null);
 
     // 17. Chain-mode composer_url resolution (WEBMCP-CHAIN-GEN-COMPOSER-URL-1):
     // resolution precedence, the frozen blocking set, and the advisory

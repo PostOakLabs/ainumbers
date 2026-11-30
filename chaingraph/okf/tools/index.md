@@ -52,6 +52,7 @@ status: stable
 - [Planning Materiality](./841-planning-materiality.md) — `compute_planning_materiality`
 - [Workload Identity Claims Lint](./844-workload-identity-claims.md) — `lint_workload_identity_token_claims`
 - [Je Period Lock Gate](./845-je-period-lock-gate.md) — `gate_je_period_lock`
+- [Fill Quality Summary](./858-fill-quality-summary.md) — `summarize_fill_quality`
 - [AP2 Mandate-Chain Validator](./art-01-ap2-mandate-chain-validator.md) — `validate_ap2_mandate_chain`
 - [Agent Spend-Policy Simulator](./art-02-agent-spend-policy-simulator.md) — `simulate_spend_policy`
 - [x402 Settlement Cost & Finality Modeler](./art-03-x402-settlement-modeler.md) — `model_x402_settlement`
@@ -615,6 +616,7 @@ status: stable
 - [AI Act Conformity Pack Builder](./art-65-ai-conformity-pack-builder.md) — `build_ai_conformity_pack`
 - [Authzen Conformance Fixture](./art-651-authzen-conformance-fixture.md) — `compute_authzen_conformance_fixture`
 - [Verify Receipt](./art-652-verify-receipt.md) — `compute_verify_receipt`
+- [Pta Verifier](./art-653-pta-verifier.md) — `compute_pta_verifier`
 - [Perp Funding Implied Yield](./art-654-perp-funding-implied-yield.md) — `compute_perp_funding_implied_yield`
 - [Publish Market Mark Head](./art-655-publish-market-mark-head.md) — `publish_market_mark_head`
 - [Derivatives Margin Workbench](./art-656-derivatives-margin-workbench.md) — `compute_derivatives_margin_workbench`
@@ -686,6 +688,7 @@ status: stable
 - [Home Office and Augusta Rule](./art-753-home-office-augusta.md) — `calculate_home_office_augusta`
 - [Equity Exit Waterfall Modeler](./art-754-equity-exit-waterfall.md) — `calc_equity_exit_waterfall`
 - [Sales OTE & Commission Analyzer](./art-756-sales-ote-commission-analyzer.md) — `analyze_sales_ote_commission`
+- [Dual-Career Household Optimizer](./art-757-dual-career-household-optimizer.md) — `dual_career_optimizer`
 - [HDHP vs. PPO Break-Even](./art-758-hdhp-ppo-break-even.md) — `estimate_hdhp_ppo_breakeven`
 - [ISO AMT Exposure Modeler](./art-759-iso-amt-exposure-modeler.md) — `estimate_iso_amt_exposure`
 - [Climate Scenario Applicator (NGFS / Fit-for-55)](./art-76-climate-scenario-applicator.md) — `apply_climate_scenario`
