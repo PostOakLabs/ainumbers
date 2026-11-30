@@ -1180,6 +1180,52 @@ const RUN_PATH_ADAPTERS = {
       sandbox.document.getElementById('aggregateDtaElection').checked = pp.aggregate_deferred_tax_adjustment ?? false;
     },
   },
+  'art-461-control-test-evidence-composer': {
+    // Scalar controls plus two line-per-item textareas: sample ids (one per
+    // line) and test results ("item_id,result" per line).
+    run: 'runControlTest',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const num = (v) => (v === undefined || v === null ? '' : String(v));
+      setVal(sandbox, 'controlId', pp.control_id ?? '');
+      setVal(sandbox, 'populationHash', pp.population_hash ?? '');
+      setVal(sandbox, 'reportingPeriod', pp.reporting_period ?? '');
+      setVal(sandbox, 'testerId', pp.tester_id ?? '');
+      setVal(sandbox, 'tolerableExceptionCount', num(pp.tolerable_exception_count));
+      setVal(sandbox, 'sampleIds', (pp.sample ?? []).map((x) => x.item_id).join('\n'));
+      setVal(sandbox, 'testResults', (pp.test_results ?? []).map((r) => `${r.item_id},${r.result}`).join('\n'));
+    },
+  },
+  'art-465-workpaper-bundle-composer': {
+    // runCompose() reads the kernel-artifact and exception rows OUT of the DOM
+    // (#artList .row-art, #excList .row-exc), so the adapter serves fixture
+    // rows through querySelectorAll; the three role blocks are scalar controls.
+    run: 'runCompose',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const str = (v) => (v === undefined || v === null ? '' : String(v));
+      setVal(sandbox, 'procId', pp.procedure_id ?? '');
+      setVal(sandbox, 'popHash', pp.population_hash ?? '');
+      setVal(sandbox, 'prepRole', pp.preparer?.role ?? '');
+      setVal(sandbox, 'prepStmt', pp.preparer?.statement ?? '');
+      setVal(sandbox, 'revRole', pp.reviewer?.role ?? '');
+      setVal(sandbox, 'revStmt', pp.reviewer?.statement ?? '');
+      setVal(sandbox, 'partRole', pp.partner?.role ?? '');
+      setVal(sandbox, 'partStmt', pp.partner?.statement ?? '');
+      const artRows = (pp.kernel_artifacts ?? []).map((a) => ({
+        querySelector: (sel) => ({ value: str(sel === '.a-tid' ? a.tool_id : a.execution_hash) }),
+      }));
+      const excRows = (pp.exceptions ?? []).map((e) => ({
+        querySelector: (sel) => ({ value: str({ '.e-item': e.item_id, '.e-reason': e.reason_code, '.e-disp': e.disposition, '.e-role': e.disposed_by_role }[sel]) }),
+      }));
+      const realQuerySelectorAll = sandbox.document.querySelectorAll.bind(sandbox.document);
+      sandbox.document.querySelectorAll = (sel) => {
+        if (sel === '#artList .row-art') return artRows;
+        if (sel === '#excList .row-exc') return excRows;
+        return realQuerySelectorAll(sel);
+      };
+    },
+  },
   'art-470-lookback-completeness-reconciler': {
     // runCheck() reads the period rows OUT of the DOM (#periodRows children:
     // one text input (label), three number inputs (source/extract/dedup
