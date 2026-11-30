@@ -26,7 +26,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { copySandboxDeps, shortCircuitFixtureOracle, neutralizationTargets, decomposeMoneyMath, decomposedGateDecision, kernelTimeoutSecondsFromEnv, kernelTimeoutSecondsForKernel, mutationTrialsForKernel, mutationEnvForKernel, runProcessBounded, resolveStrykerInvocation, findDetmathMarkerRange, surfaceSplitPatch, resolveSurfaceSplit, survivorLocations, assertSurvivorsComplete, buildJsonResult, artifactConstRanges, tierOfMutantWithArtifact, tierReportWithArtifact, loadConfig, kernelVerdictKey, readPassedVerdict, writePassedVerdict, runTier } from './run-mutation-tier.mjs';
+import { copySandboxDeps, shortCircuitFixtureOracle, neutralizationTargets, decomposeMoneyMath, decomposedGateDecision, kernelTimeoutSecondsFromEnv, kernelTimeoutSecondsForKernel, mutationTrialsForKernel, mutationEnvForKernel, runProcessBounded, resolveStrykerInvocation, findDetmathMarkerRange, surfaceSplitPatch, surfaceSplitPatchMapped, remapReportLines, resolveSurfaceSplit, survivorLocations, assertSurvivorsComplete, buildJsonResult, artifactConstRanges, tierOfMutantWithArtifact, tierReportWithArtifact, loadConfig, kernelVerdictKey, readPassedVerdict, writePassedVerdict, runTier } from './run-mutation-tier.mjs';
 import { mergeMutationSiblings, loadOriginalAuthorshipAllowlist } from './lib-per-kernel-config.mjs';
 import { classifyKernelSource, tierReport } from '../chaingraph/kernels/mutation-tier-split.mjs';
 
@@ -425,24 +425,89 @@ test('R15 findDetmathMarkerRange resolves the marker pair 1-indexed inclusive, a
     'a BEGIN without its END must resolve null (the caller fails loudly, never guesses)');
 });
 
-test('R16 surfaceSplitPatch appends the Stryker directive pair to the marker lines with ZERO line shift (CRLF preserved)', () => {
+// MUTATION-SPLIT-DIRECTIVE-PLACEMENT-1: a tiny comment tokenizer (string-aware)
+// returning every comment's text, so a test asserts the directive is a REAL
+// standalone comment — StrykerJS's instrumenter only parses a comment whose
+// text matches its strykerCommentDirectiveRegex from the start:
+// `Stryker (disable|restore)( (next-line))? ([a-zA-Z, ]+)[:reason]`.
+const STRYKER_DIRECTIVE_RE = /^\s*Stryker (disable|restore)( (next-line))? ([a-zA-Z, ]+)(:.*)?$/s;
+function commentTexts(src) {
+  const out = [];
+  let quote = null;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i], n = src[i + 1];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; else if (c === '\n' && quote !== '`') quote = null; continue; }
+    if (c === '/' && n === '/') { const e = src.indexOf('\n', i); const end = e < 0 ? src.length : e; out.push(src.slice(i + 2, end).replace(/\r$/, '')); i = end; }
+    else if (c === '/' && n === '*') { const e = src.indexOf('*/', i + 2); out.push(src.slice(i + 2, e < 0 ? src.length : e)); i = e < 0 ? src.length : e + 1; }
+    else if (c === '"' || c === "'" || c === '`') quote = c;
+  }
+  return out;
+}
+const directivesOf = (src, kind) => commentTexts(src).filter((t) => { const m = STRYKER_DIRECTIVE_RE.exec(t); return m && m[1] === kind && m[4].trim() === 'all'; });
+const stripDirectiveLines = (patched) => patched.split(/\r?\n/).filter((l) => !/^\/\/ Stryker (disable all|restore all)/.test(l)).join('\n');
+
+test('R16 surfaceSplitPatch inserts the Stryker directive pair as STANDALONE comment lines around the range (CRLF preserved)', () => {
   const patched = surfaceSplitPatch(SPLIT_SRC, [[2, 8]]);
   const pLines = patched.split('\n');
   const sLines = SPLIT_SRC.split('\n');
-  assert(pLines.length === sLines.length,
-    `appending to the marker lines must not shift any line number: ${sLines.length} -> ${pLines.length}`);
-  assert(/\/\/ Stryker disable all:/.test(pLines[1]) && /BEGIN deterministic transcendental math/.test(pLines[1]),
-    `the disable directive must ride ON the BEGIN marker line, got: ${pLines[1]}`);
-  assert(/\/\/ Stryker restore all$/.test(pLines[7]) && /END deterministic transcendental math/.test(pLines[7]),
-    `the restore directive must ride ON the END marker line — and must carry the mandatory 'all' (Stryker 8.7.1's grammar requires the mutator list on restore too; a bare restore never matches and leaves every later mutant ignored), got: ${pLines[7]}`);
-  assert(!/Stryker/.test(pLines.slice(8).join('\n')),
+  assert(pLines.length === sLines.length + 2, `exactly two inserted lines: ${sLines.length} -> ${pLines.length}`);
+  assert(/^\/\/ Stryker disable all:/.test(pLines[1]) && pLines[2] === sLines[1],
+    `the disable directive must be its own line immediately BEFORE the BEGIN marker line, got: ${pLines[1]}`);
+  assert(pLines[8] === sLines[7] && pLines[9] === '// Stryker restore all',
+    `the restore directive must be its own line immediately AFTER the END marker line — with the mandatory 'all' (Stryker 8.7.1's grammar requires the mutator list on restore too), got: ${pLines[9]}`);
+  assert(!/Stryker/.test(pLines.slice(10).join('\n')),
     'code after the END marker must carry no directive — TOOL_ID/meta/compute stay mutated');
-  // The unmutated patched source must still be a behaviorally identical module: only comments differ.
-  assert(patched.replace(/ ?\/\/ Stryker (disable all|restore)[^\n]*/g, '') === SPLIT_SRC,
-    'stripping the directives must reproduce the original source byte-for-byte (comment-only patch)');
+  assert(stripDirectiveLines(patched) === SPLIT_SRC,
+    'stripping the inserted directive lines must reproduce the original source byte-for-byte (comment-only patch)');
   const crlf = surfaceSplitPatch(SPLIT_SRC.replace(/\n/g, '\r\n'), [[2, 8]]);
-  assert(crlf.split('\r\n')[1].includes('// Stryker disable all'),
+  assert(crlf.split('\r\n')[1].startsWith('// Stryker disable all') && !/[^\r]\n/.test(crlf),
     'the CRLF convention must be preserved (no LF-normalization of the sandbox copy)');
+});
+
+test('R16b directive placement: start on a // line, start inside a block comment, end on a // line, code-line start/end, and two ranges ALL yield parseable directive comments', () => {
+  const countOf = (src, kind) => directivesOf(src, kind).length;
+  const origLineOf = (p, text) => p.indexOf(text);
+  // (a) start on a `//` line
+  const a = ['const x = 1;', '// ---- vendored utils ----', 'const v = 2;', 'const y = 3;'].join('\n');
+  const pa = surfaceSplitPatch(a, [[2, 3]], 'vendored');
+  assert(countOf(pa, 'disable') === 1 && countOf(pa, 'restore') === 1, 'start on a // line: one parseable disable and one restore');
+  assert(origLineOf(pa.split('\n'), '// Stryker disable all: vendored — sandbox copy only, tracked kernel bytes unchanged') === 1, 'disable is its own line before the // banner');
+  // (b) start inside a multi-line block comment -> hoisted before the block's opening line
+  const b = ['const x = 1;', '/* ===== BEGIN block', ' * body text', ' ===== */', 'const v = 2;', 'const y = 3;'].join('\n');
+  const pb = surfaceSplitPatch(b, [[3, 5]], 'vendored');
+  assert(countOf(pb, 'disable') === 1 && countOf(pb, 'restore') === 1, 'start inside a block comment: still one parseable pair');
+  assert(pb.split('\n')[1].startsWith('// Stryker disable all') && pb.split('\n')[2] === '/* ===== BEGIN block', 'the disable moved OUTSIDE the block, before its opening line');
+  assert(stripDirectiveLines(pb) === b, 'block comment is intact after the hoist');
+  // (c) end on a `//` line
+  const c = ['const x = 1;', 'const v = 2;', '// ---- end vendored ----', 'const y = 3;'].join('\n');
+  const pc = surfaceSplitPatch(c, [[2, 3]]);
+  assert(countOf(pc, 'disable') === 1 && countOf(pc, 'restore') === 1 && pc.split('\n')[4] === '// Stryker restore all', 'end on a // line: restore is its own line after it');
+  // (c2) end inside a block comment -> pushed after the closing line
+  const c2 = ['const x = 1;', 'const v = 2;', '/* tail', ' still comment */', 'const y = 3;'].join('\n');
+  const pc2 = surfaceSplitPatch(c2, [[2, 3]]);
+  assert(pc2.split('\n')[5] === '// Stryker restore all' && pc2.split('\n')[4] === ' still comment */', 'end in a block comment: restore moves after the closing line');
+  // (d) code-line start and end
+  const d = ['const x = 1;', 'const v = 2;', 'const w = 3;', 'const y = 4;'].join('\n');
+  const pd = surfaceSplitPatch(d, [[2, 3]]);
+  assert(countOf(pd, 'disable') === 1 && countOf(pd, 'restore') === 1, 'code-line boundaries: one parseable pair');
+  assert(pd.split('\n').slice(2, 4).join('|') === 'const v = 2;|const w = 3;', 'the range lines themselves are untouched');
+  // (e) two ranges
+  const e = ['// a', 'const a = 1;', '// b', 'const b = 2;', 'const c = 3;', '// c', 'const d = 4;'].join('\n');
+  const pe = surfaceSplitPatch(e, [[1, 2], [6, 7]]);
+  assert(countOf(pe, 'disable') === 2 && countOf(pe, 'restore') === 2, 'two ranges: two parseable pairs');
+  assert(stripDirectiveLines(pe) === e, 'two-range patch is comment-only');
+  // The OLD placement is inert under the same parser (control): directive appended to a // line is comment text.
+  assert(directivesOf('// banner // Stryker disable all: x\nconst a = 1;', 'disable').length === 0, 'control: an appended directive inside a // comment is NOT a directive');
+});
+
+test('R16c surfaceSplitPatchMapped maps patched lines back to tracked lines and remapReportLines restores report coordinates', () => {
+  const src = ['// h', '// vendored', 'const v = 2;', '// end', 'const y = 3;'].join('\n');
+  const { text, lineMap } = surfaceSplitPatchMapped(src, [[2, 4]]);
+  assert(text.split('\n').length === 7 && JSON.stringify(lineMap) === JSON.stringify([1, 0, 2, 3, 4, 0, 5]), `lineMap, got ${JSON.stringify(lineMap)}`);
+  const report = { files: { 'k.mjs': { mutants: [{ location: { start: { line: 7 }, end: { line: 7 } } }, { location: { start: { line: 4 }, end: { line: 4 } } }] }, 'o.mjs': { mutants: [{ location: { start: { line: 7 }, end: { line: 7 } } }] } } };
+  remapReportLines(report, 'k.mjs', lineMap);
+  assert(report.files['k.mjs'].mutants[0].location.start.line === 5 && report.files['k.mjs'].mutants[1].location.start.line === 3, 'kernel file lines remapped');
+  assert(report.files['o.mjs'].mutants[0].location.start.line === 7, 'other files untouched');
 });
 
 test('R17 resolveSurfaceSplit: no config entry -> null (every other kernel behaves exactly as before); malformed -> LOUD named throw', () => {
@@ -496,11 +561,11 @@ test('R20 ART699 vendored kind: a {kind:"vendored"} entry resolves on ANY kernel
     `a vendored entry must resolve without any markers, got ${JSON.stringify(resolved)}`);
   const patched = surfaceSplitPatch(vendoredSrc, resolved.excludedRanges, 'vendored');
   const pLines = patched.split('\n');
-  assert(pLines.length === vendoredSrc.split('\n').length, 'vendored patch must not shift any line number');
-  assert(/\/\/ Stryker disable all/.test(pLines[1]) && /vendored/.test(pLines[1]), `disable rides the vendored banner line, got: ${pLines[1]}`);
-  assert(/\/\/ Stryker restore all$/.test(pLines[4]), `restore rides the sourceMappingURL line, got: ${pLines[4]}`);
-  assert(!/Stryker/.test(pLines.slice(5).join('\n')), 'the kernel\'s OWN logic (lines after the vendored block) stays fully mutated');
-  assert(patched.replace(/ ?\/\/ Stryker (disable all|restore)[^\n]*/g, '') === vendoredSrc, 'stripping directives reproduces the original byte-for-byte — sandbox-only patch, zero tracked bytes');
+  assert(pLines.length === vendoredSrc.split('\n').length + 2, 'vendored patch inserts exactly the two directive lines');
+  assert(directivesOf(patched, 'disable').length === 1 && /^\/\/ Stryker disable all.*vendored/.test(pLines[1]) && pLines[2].startsWith('// ---- vendored inline'), `disable is its own parseable line before the vendored banner, got: ${pLines[1]}`);
+  assert(directivesOf(patched, 'restore').length === 1 && pLines[5] === '//# sourceMappingURL=sha3.js.map' && pLines[6] === '// Stryker restore all', `restore is its own parseable line after the sourceMappingURL line, got: ${pLines[6]}`);
+  assert(!/Stryker/.test(pLines.slice(7).join('\n')), 'the kernel\'s OWN logic (lines after the vendored block) stays fully mutated');
+  assert(stripDirectiveLines(patched) === vendoredSrc, 'stripping the inserted directive lines reproduces the original byte-for-byte — sandbox-only patch, zero tracked bytes');
 });
 
 test('R21 ART699 vendored kind: a stale sha256 or an out-of-source range fails LOUDLY naming the kernel, range and both hashes (drifted vendored block rots loudly)', () => {
