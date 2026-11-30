@@ -10,7 +10,7 @@
  *       Advisory through v3-baseline.json (a list that only shrinks); hard red for a
  *       kernel the baseline does not list, and for a baseline entry that no longer
  *       qualifies. (VINTAGE-COVERAGE-1-RESUME-1)
- *   V4  every vintage's source digest resolves in clause-snapshot-registry.json.
+ *   V4  every vintage's source digest resolves in the clause-snapshot registry (legacy file + shards).
  *   V6  a `mentions` declaration whose anchored value differs from the table is listed
  *       on stdout. Advisory: never affects the exit code. (VINTAGE-COVERAGE-1-RESUME-1)
  *
@@ -24,6 +24,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { loadRegistryUnion } from '../../standard/clause-snapshot-store.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const KERNELS = resolve(HERE, '..');
@@ -114,6 +115,9 @@ const YEAR_TOKEN = /\b20(2[4-9]|3[0-5])\b/;
 const NUM_ASSIGN = /[:=]\s*-?\d/;
 const YEAR_KEY_ASSIGN = /\b20(2[4-9]|3[0-5])\s*:/;
 
+/** Blank a quoted string literal holding a time of day (ISO date-time, HH:MM): its colon is not an assignment. */
+const stripTimeStrings = (line) => line.replace(/(['"`])(?:\d{4}-\d{2}-\d{2}[T ])?\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?\1/g, '$1$1');
+
 /**
  * Kernels whose text has a year literal (2024-2035) on a numeric assignment line
  * outside comments. `files` is [fileName, text] pairs; `declared` is the set of
@@ -124,7 +128,8 @@ export function findYearLiteralKernels(files, declared) {
   for (const [name, text] of files) {
     const kernel = name.replace(/\.kernel\.mjs$/, '');
     if (declared.has(kernel)) continue;
-    const hit = text.split('\n').some((line) => {
+    const hit = text.split('\n').some((raw) => {
+      const line = stripTimeStrings(raw);
       const t = line.trim();
       if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return false;
       if (!YEAR_TOKEN.test(line)) return false;
@@ -212,6 +217,8 @@ async function selfTest() {
   expect('V3 detector fires on a year-keyed table', findYearLiteralKernels([['k7.kernel.mjs', 'const T = {\n  2026: {\n    v: 1,\n  },\n};\n']], new Set()).join(','), 'k7');
   expect('GREEN V3 comment-only year does not fire', findYearLiteralKernels([['k6.kernel.mjs', '// 2026 planning note\nconst X = 1;\n']], new Set()).join(','), '');
   expect('GREEN V3 declared kernel is skipped', findYearLiteralKernels([['k5.kernel.mjs', 'const YEAR = 2026;\n']], new Set(['k5'])).join(','), '');
+  expect('RED V3 real rate assignment still fires', findYearLiteralKernels([['k8.kernel.mjs', "  rate: 2026,\n"]], new Set()).join(','), 'k8');
+  expect('GREEN V3 ISO timestamp string does not fire', findYearLiteralKernels([['k9.kernel.mjs', "  fetch_date: '2026-10-13T20:56:01-04:00',\n"]], new Set()).join(','), '');
   expect('RED V3 new undeclared kernel', gates(v3Check(['k5'], new Set())), 'V3');
   expect('GREEN V3 kernel baselined', gates(v3Check(['k5'], new Set(['k5']))), '');
   expect('RED V3 stale baseline entry shrinks', gates(v3Check([], new Set(['k5']))), 'V3');
@@ -231,7 +238,9 @@ async function selfTest() {
 async function main() {
   if (process.argv.includes('--self-test')) return selfTest();
   const table = JSON.parse(readFileSync(resolve(REPO, 'data/vintages.json'), 'utf8'));
-  const registry = JSON.parse(readFileSync(resolve(REPO, 'chaingraph/standard/clause-snapshot-registry.json'), 'utf8'));
+  // The legacy registry file is read-only; new pins land as per-digest shards (pin-clause-snapshot.mjs).
+  // Read the union, the same view check-clause-digest.mjs uses.
+  const registry = loadRegistryUnion(resolve(REPO, 'chaingraph/standard/clause-snapshot-registry.json'));
   const uses = loadUses();
   const reds = await check({ table, uses, registry, io: realIo() });
 

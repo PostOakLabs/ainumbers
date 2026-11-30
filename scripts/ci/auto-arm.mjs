@@ -18,6 +18,7 @@
 // decide() (legacy allowlist rules) labels a PR ONLY when ALL hold:
 //   (c) its head branch is in scripts/ci/auto-arm-allow.json (branch -> row id)
 //   (f) not draft, no `hold` label
+//   (g) its file list is under FILE_CAP (100): at the cap gh may hide paths, so it waits (fail closed)
 //   (d) the diff touches no .github/workflows/**
 //   (a) every REQUIRED check is green on the current head
 //   (b) merge ref's first parent is main's tip (else update-branch once, wait)
@@ -45,23 +46,29 @@ import { resolve } from 'node:path';
 
 export const LABEL = 'automerge';
 export const LINEAGE_PREFIXES = ['chaingraph/kernels/', 'registry/'];
+export const FILE_CAP = 100; // gh caps `--json files` at 100, so a full list may hide any path (registry, workflows, lineage)
 
 // Tooling-only files directly under chaingraph/kernels/ cannot move the
 // lineage key set, so they do not make a PR lineage-class on their own:
 // the shared hash helper, gen-* generators (except gen-index.mjs), lint-*,
 // fix-* and check-* scripts, and *.test.mjs / *.selftest.mjs files.
+// RISC0-310-R5-BATCH-ROUTE-1: files directly under chaingraph/kernels/fixtures/compute-proof/ (the standalone
+// §18 receipt copies a re-seal batch rewrites) are exempt too: a receipt cannot move the lineage key set,
+// and without the exemption every batch with a fixture would wait for the serial baton. Their content is
+// gated by scripts/check-reseal-batch.mjs (rule S5: a fixture must equal its shard's compute_proof).
 // Mirrors the workspace classifier scripts/lib/lineage-class.mjs exactly.
 export const LINEAGE_TOOLING_EXEMPT =
-  /^chaingraph\/kernels\/(?:_hash\.mjs|gen-(?!index\.mjs$)[^/]*\.mjs|(?:lint|fix|check)-[^/]*\.mjs|[^/]*\.(?:test|selftest)\.mjs)$/;
+  /^chaingraph\/kernels\/(?:_hash\.mjs|gen-(?!index\.mjs$)[^/]*\.mjs|(?:lint|fix|check)-[^/]*\.mjs|[^/]*\.(?:test|selftest)\.mjs|fixtures\/compute-proof\/[^/]+)$/;
 
-export const isLineageClass = (files) =>
-  files.some((f) => LINEAGE_PREFIXES.some((p) => f.startsWith(p))
+// FILE_CAP fails closed for EVERY class (RISC0-310-R5-BATCH-ROUTE-1): a list at the cap may hide lineage
+// paths, so it counts as lineage (and serial, below) even when no visible path carries a lineage prefix.
+export const isLineageClass = (files) => files.length >= FILE_CAP
+  || files.some((f) => LINEAGE_PREFIXES.some((p) => f.startsWith(p))
     && !LINEAGE_TOOLING_EXEMPT.test(f));
 
 // Paths only the post-merge regen may write. A lineage-class PR carrying one is "serial"; one carrying none is "mainside".
 export const LINEAGE_LOG_FILE = 'chaingraph/kernels/registry-lineage-records.json';
 export const RECEIPT_BUNDLE_PREFIX = 'chaingraph/receipt-bundles/';
-export const FILE_CAP = 100; // gh caps `--json files` at 100, so a full list may hide registry paths
 export const SHARED_RESIDUAL = [
   'chaingraph/standard/clause-snapshot-registry.json',
   'scripts/compute-proof-baseline.json',
@@ -112,6 +119,8 @@ export function decide(pr, checks, ctx) {
   if (pr.labels.includes(LABEL)) return wait('already-labelled');
   if (pr.isDraft) return wait('draft');
   if (pr.labels.includes('hold')) return wait('hold-label');
+  // Fail closed at the cap for every class: the hidden files could be workflows, registry or lineage paths.
+  if (pr.files.length >= FILE_CAP) return wait(`file-list-at-cap:${pr.files.length}>=${FILE_CAP}`);
   if (pr.files.some((f) => f.startsWith('.github/workflows/'))) {
     return wait('touches-.github/workflows');
   }
@@ -188,6 +197,8 @@ export function decideLabeled(pr, checks, ctx) {
   if (pr.labels.includes(LABEL)) return wait('already-labelled');
   if (pr.isDraft) return wait('draft');
   if (pr.labels.includes('hold')) return wait('hold-label');
+  // R5 (RISC0-310-R5-BATCH-ROUTE-1): the file cap fails closed for every PR, labelled or not, as in decide().
+  if (pr.files.length >= FILE_CAP) return wait(`file-list-at-cap:${pr.files.length}>=${FILE_CAP}`);
   if (pr.files.some((f) => f.startsWith('.github/workflows/'))) return wait('touches-.github/workflows');
   if (ctx.repoOwner !== undefined && pr.headOwner !== ctx.repoOwner) return wait('fork-or-foreign-head');
   const lineage = isLineageClass(pr.files);

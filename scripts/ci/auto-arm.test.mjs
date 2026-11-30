@@ -227,8 +227,9 @@ test('CURE: a 100-file PR is serial and waits while another lineage PR is armed'
   const files = ['chaingraph/kernels/a.mjs', ...Array.from({ length: 99 }, (_, i) => `docs/f${i}.md`)];
   const pr = kpr(10, files);
   const other = [{ number: 9, files: ['chaingraph/kernels/b.mjs'] }];
-  assert.match(decideLabeled(pr, green, lctx({ lineageHead: 10, armedLineage: other })).reason, /another-lineage-pr-armed-or-queued:#9/);
-  assert.equal(decideLabeled(pr, green, lctx({ lineageHead: 10, armedLineage: [] })).action, 'arm');
+  // R5 (RISC0-310-R5-BATCH-ROUTE-1: FILE_CAP fails closed for every class) beats the label; seat ruling 2026-11-30.
+  assert.match(decideLabeled(pr, green, lctx({ lineageHead: 10, armedLineage: [] })).reason, /file-list-at-cap:100>=100/);
+  assert.equal(decideLabeled(pr, green, lctx({ lineageHead: 10, armedLineage: [] })).action, 'wait');
 });
 test('CURE: a workflow-touching head is skipped, so the next PR becomes head', () => {
   const lines = [];
@@ -271,4 +272,40 @@ test('PARALLEL: with the opt-in two mainside PRs may arm', () => {
   const pr = kpr(10, ['chaingraph/kernels/z.mjs']);
   const one = [{ number: 9, files: ['chaingraph/kernels/y.mjs'] }];
   assert.equal(decideLabeled(pr, green, lctx({ lineageHead: 10, armedLineage: one, lineageParallel: par })).action, 'arm');
+});
+test('RISC0-310-R5: compute-proof fixtures are exempt, nothing else under fixtures/ is', () => {
+  const K = 'chaingraph/kernels/';
+  const batch = ['chaingraph/graph/nodes/art-313-x.json', K + 'fixtures/compute-proof/art-313-x.receipt.json', 'chaingraph/art-313-x.html'];
+  assert.equal(isLineageClass(batch), false);
+  assert.equal(lineageKind(batch), 'none');
+  assert.equal(isLineageClass([K + 'fixtures/art-313-x.fixtures.json']), true);
+  assert.equal(isLineageClass([K + 'fixtures/compute-proof-310/a.receipt.json']), true);
+  assert.equal(isLineageClass([K + 'fixtures/compute-proof/sub/a.receipt.json']), true);
+  assert.equal(isLineageClass([K + 'fixtures/compute-proof/a.receipt.json', K + 'art-1.kernel.mjs']), true);
+});
+test('RISC0-310-R5: FILE_CAP fails closed for every class (negative control: a 100-file PR)', () => {
+  const hundred = Array.from({ length: 100 }, (_, i) => `tools/${i}.html`);
+  assert.equal(isLineageClass(hundred), true);
+  assert.equal(lineageKind(hundred), 'serial');
+  const r = decide(mkPr({ files: hundred }), green, mkCtx());
+  assert.equal(r.action, 'wait'); assert.match(r.reason, /^file-list-at-cap:100>=100$/);
+  const fixtures = Array.from({ length: 100 }, (_, i) => `chaingraph/kernels/fixtures/compute-proof/n${i}.receipt.json`);
+  assert.equal(lineageKind(fixtures), 'serial');
+  assert.equal(decide(mkPr({ files: fixtures }), green, mkCtx()).action, 'wait');
+  // 99 files is under the cap and classes by content
+  assert.equal(lineageKind(hundred.slice(1)), 'none');
+  assert.equal(decide(mkPr({ files: hundred.slice(1) }), green, mkCtx()).action, 'arm');
+});
+// --- PR-3323-MAIN-REFRESH-1-RESUME-1: R5 beats the label ---
+test('LABEL x R5: an at-cap labelled PR still waits (FILE_CAP beats the auto-arm label)', () => {
+  const hundred = Array.from({ length: 100 }, (_, i) => `tools/${i}.html`);
+  const r = decideLabeled(mkPr({ labels: [L], files: hundred }), green, lctx());
+  assert.equal(r.action, 'wait'); assert.match(r.reason, /^file-list-at-cap:100>=100$/);
+});
+test('LABEL x R5: a fixture-only re-seal PR is exempt with or without the label', () => {
+  const K = 'chaingraph/kernels/';
+  const files = [K + 'fixtures/compute-proof/art-313-x.receipt.json'];
+  assert.equal(isLineageClass(files), false);
+  assert.equal(decideLabeled(mkPr({ labels: [L], files }), green, lctx()).action, 'arm');
+  assert.equal(decide(mkPr({ files }), green, mkCtx()).action, 'arm');
 });

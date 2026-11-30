@@ -219,17 +219,41 @@ if (MERGE_GROUP_DERIVED_ROOT) {
 // full-estate scan, so nothing here weakens what CI checks.
 const changedIdx = process.argv.indexOf('--changed');
 const changedRef = changedIdx !== -1 ? process.argv[changedIdx + 1] : null;
-// DERIVED-SELFTEST-SPEED-1: on merge_group CI the workflow invokes preflight
-// bare (no --changed), so the live scan used to execute the ENTIRE declared set
-// — measured 1,455,996 ms / 1,226,873 ms on runs 44951224902 / 44949079663 —
-// even for a kernel-only or workflow-only push touching none of those entries'
-// inputs. `origin/main` is resolvable in that job (asserted in scripts-verify.yml).
-// The gate's --changed mode selects by regen/gate script and declared artifact
-// (a SUPERSET of what the push can affect), so every command the touched paths
-// can affect still runs; pull_request and the workflow_run/main leg still run
-// the FULL live scan as the coverage backstop. DERIVED_REGEN_LIVE_FULL=1 forces
-// the full scan unchanged.
-const regenLiveChangedRef = changedRef || (process.env.GITHUB_EVENT_NAME === 'merge_group' ? 'origin/main' : null);
+// DERIVED-SET-SELFTEST-1 context switch (DERIVED-SET-SELFTEST-PR-SCOPE-1,
+// RULINGS DERIVED-SET-SCOPE-PR-1129 + DERIVED-SET-SCOPE-PR-MQ-FULL-CONFIRM-1129;
+// reverses DERIVED-SELFTEST-SPEED-1, which had scoped merge_group and left
+// pull_request full). Which `--changed` ref the live regen gate gets, by context:
+//   · local / pre-push (`--changed <ref>` on preflight's own argv): that ref,
+//     unchanged.
+//   · pull_request CI (GITHUB_EVENT_NAME=pull_request, no --changed): SCOPED,
+//     `--changed origin/<GITHUB_BASE_REF>` (default origin/main). scripts-verify.yml
+//     checks out with fetch-depth 0 and its "Assert base ref resolvable" step reds
+//     the job if that exact ref does not resolve. The gate diffs `<ref>...HEAD`
+//     (merge-base), so only the PR's own paths count.
+//   · merge_group, push/workflow_run on main, dispatch, schedule: FULL scan (no
+//     --changed). This is the backstop that makes the pull_request scoping safe,
+//     so nothing lands without the full live scan. A push:main run with the
+//     scratch tree mounted is presented to preflight as merge_group by
+//     scripts/ci/run-gate.mjs, and it lands here too: full.
+//   · DERIVED_REGEN_LIVE_FULL=1 forces the full scan in every context (applied
+//     where the command is built).
+// Fail closed: a base ref that is not a plain branch name gives null (full
+// scan). A ref that does not resolve, or a diff git cannot compute, already
+// fails open to ALL entries inside the gate (selectCoveredByDiff).
+// Whether the live gate runs at all is still decided separately, in every
+// context, by derivedRegenLiveScopeTouched() below; this switch does not change it.
+function derivedRegenLiveChangedRef(changedRefArg, e) {
+  if (changedRefArg) return changedRefArg;
+  if (e.GITHUB_EVENT_NAME !== 'pull_request') return null;
+  const base = (e.GITHUB_BASE_REF || '').trim() || 'main';
+  return /^[A-Za-z0-9._/-]+$/.test(base) && !base.startsWith('-') ? `origin/${base}` : null;
+}
+// The ` --changed <ref>` suffix appended to the gate's literal command in the GATES list (the
+// literal stays at the call site: check-workflow-gate-parity.mjs reads gate commands lexically).
+function derivedRegenLiveChangedSuffix(ref, e) {
+  return (ref && e.DERIVED_REGEN_LIVE_FULL !== '1') ? ' --changed ' + ref : '';
+}
+const regenLiveChangedRef = derivedRegenLiveChangedRef(changedRef, process.env);
 const BUDGET_MS = 60_000;
 
 // The two §18 freshness commands (ratchet + fixture proof) that read the PR-only scratch assembly.
@@ -804,6 +828,30 @@ function runSelfTest() {
   check('a determinable diff keeps the hygiene gates and stays quiet', quietPlan.picked.length === hygGates.length && quietPlan.loud === false, quietPlan.note);
   check('a hygiene command missing from the gate list is reported, not skipped silently', missingHygiene(hygGates.slice(1)).length === 1, missingHygiene(hygGates.slice(1)).join(', '));
 
+  // DERIVED-SET-SELFTEST-PR-SCOPE-1: the live regen gate's context switch. Drives the
+  // REAL derivedRegenLiveChangedRef()/derivedRegenLiveChangedSuffix() the gate list uses.
+  console.log('\nDERIVED-SET-SELFTEST-1 context — pull_request scoped, merge_group/main full, pre-push unchanged:');
+  const LIVE = 'node scripts/check-derived-regen-live.mjs --check';
+  const liveCmd = (argRef, e) => LIVE + derivedRegenLiveChangedSuffix(derivedRegenLiveChangedRef(argRef, e), e);
+  for (const [name, argRef, e, want] of [
+    ['pull_request, base main: scoped to origin/main', null, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'main' }, `${LIVE} --changed origin/main`],
+    ['pull_request, base unset: scoped to origin/main', null, { GITHUB_EVENT_NAME: 'pull_request' }, `${LIVE} --changed origin/main`],
+    ['pull_request, other base branch: scoped to that base', null, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'release/v2' }, `${LIVE} --changed origin/release/v2`],
+    ['pull_request, unsafe base ref: fails closed to FULL', null, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'main;rm -rf x' }, LIVE],
+    ['pull_request, option-shaped base ref: fails closed to FULL', null, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: '--output=x' }, LIVE],
+    ['pull_request + DERIVED_REGEN_LIVE_FULL=1: FULL', null, { GITHUB_EVENT_NAME: 'pull_request', GITHUB_BASE_REF: 'main', DERIVED_REGEN_LIVE_FULL: '1' }, LIVE],
+    ['merge_group: FULL (DERIVED-SELFTEST-SPEED-1 scoping removed)', null, { GITHUB_EVENT_NAME: 'merge_group' }, LIVE],
+    ['push to main: FULL', null, { GITHUB_EVENT_NAME: 'push' }, LIVE],
+    ['workflow_run on main: FULL', null, { GITHUB_EVENT_NAME: 'workflow_run' }, LIVE],
+    ['workflow_dispatch: FULL', null, { GITHUB_EVENT_NAME: 'workflow_dispatch' }, LIVE],
+    ['local pre-push (--changed origin/main, no event): unchanged', 'origin/main', {}, `${LIVE} --changed origin/main`],
+    ['local pre-push + DERIVED_REGEN_LIVE_FULL=1: FULL', 'origin/main', { DERIVED_REGEN_LIVE_FULL: '1' }, LIVE],
+    ['bare local run (no --changed, no event): FULL', null, {}, LIVE],
+  ]) {
+    const got = liveCmd(argRef, e);
+    check(name, got === want, got);
+  }
+
   // END-TO-END RENDERER PROOF. Drives the REAL reporting path — the same
   // gateUnavailable() and printUnavailableBlock() the live advisories call — over a
   // REAL failed subprocess, so what a session would actually see is printed here
@@ -1207,6 +1255,45 @@ if (TIER_LEG !== 'all') {
     : `▶ tier-leg scoping (SCRIPTS-VERIFY-TIER-SHARD-1): PREFLIGHT_TIER_LEG=only PREFLIGHT_TIER_SHARD=${TIER_SHARD.index}/${TIER_SHARD.count} — running ONLY the Mutation tier floor gate, on ${TIER_KERNEL_SUBSET.length} of ${TOUCHED_KERNEL_IDS.length} touched kernel id(s); every other gate is carried by the main suite job.`);
 }
 
+// ── QUEUE-SELFTEST-OWN-JOB-1: DERIVED-SET-SELFTEST-1 LEG SCOPING (CI job wiring) ──
+// RULINGS QUEUE-SELFTEST-OWN-JOB-1130 (Tim, 2026-11-30, "own job, 90-min cap"):
+// in merge_group the live regen selftest runs the FULL scan (about 49 min, measured
+// 2,945,705 ms on one shard 3/4 leg), which overran the 60-min preflight shard
+// timeout and cancelled 4 of 8 queue runs. scripts-verify.yml now runs it in its
+// own `scripts-verify-derived-selftest` job (timeout 90) on merge_group and
+// workflow_dispatch only. Same shape as PREFLIGHT_TIER_LEG, for exactly ONE gate:
+//
+//   PREFLIGHT_DERIVED_SELFTEST_LEG  (default 'all', i.e. UNSET = unchanged)
+//     'all'  — the entry is built exactly as before. pull_request (scoped),
+//              push/workflow_run on main (full), the pre-push hook and every local
+//              run are byte-identical.
+//     'skip' — the entry keeps its label but becomes a notRun naming the job that
+//              carries it, never a silent drop. Set by the shard legs on
+//              merge_group/workflow_dispatch only.
+//     'only' — the run list is that one entry (real or its own no-path-touched
+//              notRun, decided by the SAME DERIVED_REGEN_LIVE_SCOPE_TOUCHED), with no
+//              inline/post-loop work. Set by the new job.
+// `--shard-plan N` under 'skip' asserts the union: shards (notRun copy) + the 'only'
+// entry = the 'all' list, each gate executed exactly once.
+// Unknown values, or combining 'only' with a shard / --affected / the tier 'only'
+// scope, fail closed before any gate runs.
+const DSELF_GATE_LABEL_PREFIX = 'Derived-set live regen selftest (DERIVED-SET-SELFTEST-1';
+const DSELF_JOB = 'scripts-verify-derived-selftest';
+const DSELF_LEG = process.env.PREFLIGHT_DERIVED_SELFTEST_LEG || 'all'; // 'all' | 'skip' | 'only'
+if (!['all', 'skip', 'only'].includes(DSELF_LEG)) {
+  console.error(`❌ PREFLIGHT_DERIVED_SELFTEST_LEG="${process.env.PREFLIGHT_DERIVED_SELFTEST_LEG}" is not one of all|skip|only — refusing to guess (QUEUE-SELFTEST-OWN-JOB-1 scoping fails closed).`);
+  process.exit(2);
+}
+if (DSELF_LEG === 'only' && TIER_LEG === 'only') {
+  console.error('❌ PREFLIGHT_DERIVED_SELFTEST_LEG=only cannot combine with PREFLIGHT_TIER_LEG=only — each scopes the run list to a different single gate.');
+  process.exit(2);
+}
+if (DSELF_LEG !== 'all') {
+  console.log(DSELF_LEG === 'skip'
+    ? `▶ derived-selftest-leg scoping (QUEUE-SELFTEST-OWN-JOB-1): PREFLIGHT_DERIVED_SELFTEST_LEG=skip — the DERIVED-SET-SELFTEST-1 live regen selftest is carried by the ${DSELF_JOB} job; every OTHER gate runs here.`
+    : `▶ derived-selftest-leg scoping (QUEUE-SELFTEST-OWN-JOB-1): PREFLIGHT_DERIVED_SELFTEST_LEG=only — running ONLY the DERIVED-SET-SELFTEST-1 live regen selftest; every other gate is carried by the preflight shard jobs.`);
+}
+
 // ── PROPTEST-FLOOR-SHARD-1: the "Property-testing floor" gate is REPLICATED ────
 // One gate cannot be split across the CI-PREFLIGHT-SHARD-1 shards by the balancer
 // (planShards owns whole gates), and this one gate measured 515 s of a ~10 min
@@ -1258,10 +1345,18 @@ const GATES = [
   // helpers (automerge-label.yml dequeued path). Was authored with #2918 but never run.
   ['Merge-queue eject hold fixture proof (cancelled ejecting run, MQ-EJECT-CANCELLED-RUN-1)',
     'node --test scripts/mq-eject-hold.test.mjs'],
+  // The regen deadman retries a failed main regen only for a transient step,
+  // never for a deterministic gate red.
+  ['Regen deadman retry decision fixture proof (gate red skips the retry)',
+    'node --test scripts/ci/regen-retry-decide.test.mjs'],
   // PREPUSH-NARROW-1: red/green controls for the hook's full-suite trigger
   // (which diff paths owe the FULL leg; docs-only scripts/ edits no longer do).
   ['Pre-push full-suite trigger controls (RED/GREEN path classes, PREPUSH-NARROW-1)',
     'node scripts/prepush-full-trigger.mjs --self-test'],
+  // The push:main queue drain heartbeat (dispatch-heartbeat.yml): red when no
+  // schedule or dispatch run of the drain workflows came within the hour.
+  ['Queue drain heartbeat fixture proof (quiet over an hour is red)',
+    'node --test scripts/ci/dispatch-heartbeat.test.mjs'],
   // PREPUSH-PRID-ENV-1: red/green controls for the hook's PR_ID_COLLISION_PR export
   // (open PR on the pushed branch only; every error path exports nothing).
   ['Pre-push PR-id env export controls (RED/GREEN, PREPUSH-PRID-ENV-1)',
@@ -2122,6 +2217,15 @@ const GATES = [
   // (a DERIVED_ROOT_GATES member in derived-artifacts.mjs).
   ['Obligation page agreement (O6, OBLIGATION-PAGE-1)', 'node scripts/check-obligation-page.mjs'],
   ['Obligation page gate controls (RED/GREEN, GATE-SELFTEST-META-1 pair)', 'node scripts/check-obligation-page.selftest.mjs'],
+  // OBLIGATION-BACKFILL-1 (PR #3142): obligation map gates O1 (well-formed
+  // lists), O2 (coverage vectors are real), O3 (nothing outside the shrinking
+  // gap baseline) and O4 (cited digests are listed or baselined). Reads only
+  // tracked repo sidecars and fixtures; no network, no CI-only input. Its
+  // inputs chaingraph/obligations/** are in the scripts-verify relevance list
+  // (scripts/ci-paths.json), so a coverage-only PR still runs the full
+  // preflight that carries this gate.
+  ['Obligation coverage O1/O2/O3/O4 (OBLIGATION-BACKFILL-1)', 'node scripts/check-obligation-coverage.mjs'],
+  ['Obligation coverage gate controls (RED/GREEN, GATE-SELFTEST-META-1 pair)', 'node scripts/check-obligation-coverage.selftest.mjs'],
   // AI-CATALOG-1 (AGENT-REACH-BUILD-SPEC §3.2): both well-known catalogs from one
   // generator. Freshness is advisory on a PR via the generic ADVISORY_ON_PR
   // categorisation (derived-artifacts.mjs COVERED ids ai-catalog + api-catalog):
@@ -2465,6 +2569,11 @@ const GATES = [
   // QuickJS sandbox and requires the receipt's journal.output to reproduce. ~8s over the full estate.
   ['§18 recompute-equality (SO #34)', 'node scripts/check-recompute-equality.mjs'],
   ['§18 recompute-equality controls (canary + mutation)', 'node scripts/check-recompute-equality.test.mjs'],
+  // §18 RE-SEAL BATCH ACCEPTANCE (RISC0-310-R5-BATCH-ROUTE-1). Reads the HEAD SHARDS (not the monolith) and
+  // applies S1-S5 (same-bytes) / C1-C5 (catch-up) plus the single-risc0-entry rule to every shard receipt that
+  // differs from the merge-base, on pull_request and merge_group (scripts-verify runs this suite on both).
+  ['§18 re-seal batch acceptance (RISC0-310-R5)', 'node scripts/check-reseal-batch.mjs'],
+  ['§18 re-seal batch controls (S2/C4/two-risc0/purity negatives)', 'node scripts/check-reseal-batch.test.mjs'],
   // §18 QUARANTINE PRUNE (REGEN-QUARANTINE-PRUNE-1): the freshness half of the COVERED entry
   // 'recompute-quarantine-prune' (derived-artifacts.mjs, LAST in COVERED — the main-side regen
   // deletes reproducing quarantine entries in the same bot commit as the re-splice). The command
@@ -2530,6 +2639,19 @@ const GATES = [
   // relative href). Wiring here is also the generator coverage meta-gate's
   // requirement (SSOT-GATES-1 §G2.5): a --check generator must be wired here.
   ['Node-page proof-links freshness (PROOFLINKS-GEN-1)', 'node scripts/gen-proof-links.mjs --check'],
+  // HUB-AUTOSWEEP-GEN-1: the guides-hub swept-member region, COVERED id
+  // 'guides-hub-nodes' in derived-artifacts.mjs — one .tool-card card per live
+  // node the hub-categories resolver maps to the hub's slug, between
+  // <!--GEN:HUB-NODES:START-->..<!--GEN:HUB-NODES:END--> on every
+  // guides/*-hub.html. The command string is byte-identical to that entry's
+  // `gate`, so the generic ADVISORY_ON_PR rule classifies it: a PR authors the
+  // hub page, main's regen sweeps the cards after merge; blocking on main.
+  // --check is the alarm (exit 1 on drift or a dead emitted href). Wiring here
+  // is also the generator coverage meta-gate's requirement (SSOT-GATES-1
+  // §G2.5): a --check generator must be wired here. The self-test is the
+  // RED+GREEN pair (GATE-SELFTEST-META-1).
+  ['Guides hub node-sweep freshness (HUB-AUTOSWEEP-GEN-1)', 'node scripts/gen-guides-hub-nodes.mjs --check'],
+  ['Guides hub node-sweep writer self-test (RED+GREEN)', 'node scripts/gen-guides-hub-nodes.selftest.mjs'],
   // CHAIN-PROMPT-INFRA-1: the chain example prompt is mandatory for every chain
   // (CONTRACT §A3.1). The gate below is hard in both contexts — it reads the
   // authored SSOT and the assembled graph, neither of which a main-side regen
@@ -2580,6 +2702,7 @@ const GATES = [
   ['Ledger live channel de-dup + envelope (LEDGER-BRIDGE-LIVE-1, shipped source)', 'node scripts/ledger-dedup.test.mjs'],
   ['OCG verify.html proven-to-reject (AV-REJECT-FIX-1)', 'node scripts/ocg-verify-hash-tamper.test.mjs'],
   ['tools/568 receipt verifier proven-to-reject (AV-REJECT-FIX-1, shipped source)', 'node scripts/ocg-receipt-verifier-568-tamper.test.mjs'],
+  ['tools/624 VCJCS envelope verifier proven-to-reject + frozen-fixture regression (TSURF-VC-INSPECTOR-1, shipped source)', 'node scripts/vcjcs-envelope-verifier-624-tamper.test.mjs'],
   // TAMPER-GATE-SHIPPED-SOURCE-1: retitled off "proven-to-reject". That label claimed a
   // witness-signature rejection this gate never performs — it exercises the shipped
   // checkpoint-note parser and the root/origin cross-check only; the Ed25519 / ML-DSA-44
@@ -2659,6 +2782,10 @@ const GATES = [
   // local and owner/repo shapes RED, job-level and normal actions GREEN) plus the
   // ratchet states (missing baseline RED, ceiling never raised).
   ['Workflow step-uses controls (RED/GREEN + ratchet states)', 'node scripts/check-workflow-step-uses.test.mjs'],
+  // DEADMAN-RERUN-STALE-SHA-1: the deadman's retry-once re-runs a failed regen only while its
+  // commit is still main's head. A late re-run of an old commit takes the regen concurrency
+  // group's single pending slot and cancels the newest commit's regen (2026-11-25, 018b75f8).
+  ['Deadman retry skips a superseded commit (GREEN re-run / SKIP when main moved)', 'node scripts/derived-regen-deadman-retry.test.mjs'],
   // JSON-parse + no-read-only-fields check for .github/rulesets/*.json (RULESET-AS-CODE-1).
   // Purely local — the "does it match live" half needs an App token and stays CI-only
   // (ruleset-apply.yml / ruleset-drift-gate.yml).
@@ -2701,8 +2828,10 @@ const GATES = [
   // the REAL COVERED list is slow (2-3 minutes) and scoped to pushes that
   // touch derived-artifacts.mjs or a generator/gate script it names.
   ['Derived-set regen selftest fixture proof (SO #40b pairing)', 'node scripts/check-derived-regen-live.test.mjs'],
+  // QUEUE-SELFTEST-OWN-JOB-1: PREFLIGHT_DERIVED_SELFTEST_LEG is applied right after this
+  // list (DSELF_REAL_ENTRY), so this entry's text is unchanged.
   ...(DERIVED_REGEN_LIVE_SCOPE_TOUCHED
-    ? [['Derived-set live regen selftest (DERIVED-SET-SELFTEST-1)', 'node scripts/check-derived-regen-live.mjs --check' + ((regenLiveChangedRef && process.env.DERIVED_REGEN_LIVE_FULL !== '1') ? ' --changed ' + regenLiveChangedRef : '')]]
+    ? [['Derived-set live regen selftest (DERIVED-SET-SELFTEST-1)', 'node scripts/check-derived-regen-live.mjs --check' + derivedRegenLiveChangedSuffix(regenLiveChangedRef, process.env)]]
     : [['Derived-set live regen selftest (DERIVED-SET-SELFTEST-1: no derived-artifacts/generator path touched, skipped)', 'node -e "1"',
         { notRun: 'DERIVED-SET-SELFTEST-1 scoping — this push touches no scripts/derived-artifacts.mjs or generator/gate script it names, so the live regen self-test (which actually executes every regen command) was not run' }]]),
   // MERGEQUEUE-GATE-PARITY-1: the control for the merge-queue repairability probe
@@ -2796,6 +2925,23 @@ const GATES = [
   ['Output-contract sidecars in sync with fixtures (CHAIN-FV-L2-G-RESCOPE-3)', 'node scripts/gen-output-schema.mjs --check --quiet'],
 ];
 
+// QUEUE-SELFTEST-OWN-JOB-1: apply PREFLIGHT_DERIVED_SELFTEST_LEG to the one
+// DERIVED-SET-SELFTEST-1 entry. DSELF_REAL_ENTRY is that entry as the default ('all')
+// list builds it: the real command when DERIVED_REGEN_LIVE_SCOPE_TOUCHED, else its own
+// no-path-touched notRun. Under 'skip' a real entry is swapped, in place and under the
+// same label, for a notRun naming the job that runs it; an already-notRun entry stays
+// as it is. 'only' leaves GATES alone and narrows the run list below.
+const DSELF_IDXS = GATES.map(([l], i) => (l.startsWith(DSELF_GATE_LABEL_PREFIX) ? i : -1)).filter((i) => i !== -1);
+if (DSELF_IDXS.length !== 1) {
+  console.error(`❌ derived-selftest-leg scoping: ${DSELF_IDXS.length} GATES entries match label prefix "${DSELF_GATE_LABEL_PREFIX}" (expected exactly 1) — refusing to scope a list this file cannot account for.`);
+  process.exit(2);
+}
+const DSELF_IDX = DSELF_IDXS[0];
+const DSELF_REAL_ENTRY = GATES[DSELF_IDX];
+const DSELF_SKIP_ENTRY = [DSELF_REAL_ENTRY[0], 'node -e "1"',
+  { notRun: `PREFLIGHT_DERIVED_SELFTEST_LEG=skip: the live regen selftest runs in .github/workflows/scripts-verify.yml’s ${DSELF_JOB} job (timeout 90; scripts-verify / required needs it to be exactly success on merge_group/workflow_dispatch); this leg runs every other gate` }];
+if (DSELF_LEG === 'skip' && !DSELF_REAL_ENTRY[2]?.notRun) GATES[DSELF_IDX] = DSELF_SKIP_ENTRY;
+
 // The one inline gate that lives below the loop rather than in GATES. Named once
 // here so the totals can be derived from the real run list instead of a literal.
 const MFSTSEC_LABEL = 'mfstSec presence (every tool)';
@@ -2864,8 +3010,15 @@ function affectedRunList(gates) {
   AFFECTED_LOUD = plan.loud && !HYGIENE_ONLY;
   return plan.picked;
 }
+// QUEUE-SELFTEST-OWN-JOB-1: PREFLIGHT_DERIVED_SELFTEST_LEG=only narrows the same way,
+// to the one DERIVED-SET-SELFTEST-1 entry (checked against --affected / --shard below).
+if (DSELF_LEG === 'only' && AFFECTED) {
+  console.error('❌ PREFLIGHT_DERIVED_SELFTEST_LEG=only cannot combine with --affected / --hygiene — refusing to guess.');
+  process.exit(2);
+}
 const FULL_RUN_GATES = TIER_LEG === 'only'
   ? GATES.filter(([l]) => l.startsWith(TIER_GATE_LABEL_PREFIX))
+  : DSELF_LEG === 'only' ? [DSELF_REAL_ENTRY]
   : AFFECTED ? affectedRunList(GATES) : GATES;
 if (AFFECTED) {
   console.log(`▶ ${HYGIENE_ONLY ? '--hygiene' : '--affected'} (PREPUSH-HYGIENE-ALWAYS-1): ${AFFECTED_NOTE}. The full suite still runs in CI.`);
@@ -2924,8 +3077,8 @@ if (SHARD_PLAN_IDX !== -1 && !(Number.isInteger(SHARD_PLAN_COUNT) && SHARD_PLAN_
   console.error('❌ --shard-plan needs a shard count N >= 1 (e.g. --shard-plan 4).');
   process.exit(2);
 }
-if ((SHARD || SHARD_PLAN_IDX !== -1) && (QUICK || PUSH_SAFETY || AFFECTED || TIER_LEG === 'only')) {
-  console.error('❌ --shard / --shard-plan partitions the FULL suite only; it cannot combine with --quick, --push-safety, --affected or PREFLIGHT_TIER_LEG=only.');
+if ((SHARD || SHARD_PLAN_IDX !== -1) && (QUICK || PUSH_SAFETY || AFFECTED || TIER_LEG === 'only' || DSELF_LEG === 'only')) {
+  console.error('❌ --shard / --shard-plan partitions the FULL suite only; it cannot combine with --quick, --push-safety, --affected, PREFLIGHT_TIER_LEG=only or PREFLIGHT_DERIVED_SELFTEST_LEG=only.');
   process.exit(2);
 }
 const SHARD_TIMINGS_PATH = resolve(REPO, 'scripts', 'ci', 'preflight-gate-timings.json');
@@ -3000,7 +3153,35 @@ if (SHARD_PLAN_IDX !== -1) {
   const slicesOk = diff.length === 0;
   console.log(`PROPTEST-SLICE-UNION unsharded=${sliceFull.length} slices=${JSON.stringify(perSlice)} union=${sliceUnion.length}: ${slicesOk ? 'EQUAL (diff empty — every floor file in exactly one slice)' : 'MISMATCH'}`);
   if (!slicesOk) for (const f of diff.slice(0, 20)) console.log(`  SLICE-DIFF\t${f}`);
-  process.exit(onceOk && slicesOk ? 0 : 1);
+  // QUEUE-SELFTEST-OWN-JOB-1 union invariant: what EXECUTES across the shards (entries
+  // without notRun, by label + command) plus, under 'skip', the
+  // scripts-verify-derived-selftest job's 'only' entry, must equal what executes in the
+  // default ('all') list, each gate exactly once. The label sets are already equal (the
+  // skip entry keeps its label), so this checks the commands: a skip that dropped the
+  // selftest without the job carrying it, or ran it in both places, is a MISMATCH.
+  const execKey = ([l, c, o]) => (o && o.notRun ? null : `${l}\t${SHARD_INVARIANT_COMMAND(c)}`);
+  const allList = FULL_RUN_GATES.map((g, i) => (i === DSELF_IDX ? DSELF_REAL_ENTRY : g));
+  const expectExec = allList.map(execKey).filter(Boolean).sort();
+  const gotExec = [];
+  for (let s = 0; s < SHARD_PLAN_COUNT; s++) {
+    FULL_RUN_GATES.forEach((g, i) => {
+      if ((owner[i] === s || (owner[i] === -1 && s === 0)) && execKey(g)) gotExec.push(execKey(g));
+    });
+  }
+  const onlyLeg = DSELF_LEG === 'skip' ? [DSELF_REAL_ENTRY] : [];
+  for (const g of onlyLeg) if (execKey(g)) gotExec.push(execKey(g));
+  gotExec.sort();
+  const dselfOk = JSON.stringify(gotExec) === JSON.stringify(expectExec);
+  const shardDself = FULL_RUN_GATES[DSELF_IDX];
+  console.log(`DERIVED-SELFTEST-LEG leg=${DSELF_LEG} selftest-in-shards=${shardDself[2]?.notRun ? 'notRun' : 'runs'} (${shardDself[1]}) only-job=${onlyLeg.length ? `${DSELF_JOB} runs (${DSELF_REAL_ENTRY[2]?.notRun ? 'notRun: no path touched' : DSELF_REAL_ENTRY[1]})` : 'not used'} executed shards+job=${gotExec.length} vs all=${expectExec.length}: ${dselfOk ? 'EQUAL (every executed gate exactly once)' : 'MISMATCH'}`);
+  if (!dselfOk) {
+    const ge = new Set(gotExec), ex = new Set(expectExec);
+    for (const k of expectExec.filter((k) => !ge.has(k)).slice(0, 10)) console.log(`  DSELF-MISSING\t${k}`);
+    for (const k of gotExec.filter((k) => !ex.has(k)).slice(0, 10)) console.log(`  DSELF-EXTRA\t${k}`);
+    // Same keys, different multiplicity (a gate run in both a shard and the job).
+    if (!expectExec.some((k) => !ge.has(k)) && !gotExec.some((k) => !ex.has(k))) console.log(`  DSELF-COUNT\tsame gates, ${gotExec.length} executions vs ${expectExec.length}: something runs twice`);
+  }
+  process.exit(onceOk && slicesOk && dselfOk ? 0 : 1);
 }
 const SHARD_OWNER = SHARD ? shardPlanFor(SHARD.count).owner : null;
 // PROPTEST-FLOOR-SHARD-1: owner -1 is the replicated marker — every shard keeps that
@@ -3015,7 +3196,14 @@ if (TIER_LEG === 'only' && RUN_GATES.length !== 1) {
   console.error(`❌ tier-leg scoping: PREFLIGHT_TIER_LEG=only matched ${RUN_GATES.length} GATES entries by label prefix "${TIER_GATE_LABEL_PREFIX}" (expected exactly 1) — refusing to run a scope this file cannot account for.`);
   process.exit(2);
 }
-const TIER_ONLY_SCOPE = TIER_LEG === 'only'; // read by the inline mfstSec guard below
+// QUEUE-SELFTEST-OWN-JOB-1: PREFLIGHT_DERIVED_SELFTEST_LEG=only is the same kind of
+// single-gate scope, so it shares the guard (no inline mfstSec, no post-loop reports).
+const DSELF_ONLY_SCOPE = DSELF_LEG === 'only';
+if (DSELF_ONLY_SCOPE && RUN_GATES.length !== 1) {
+  console.error(`❌ derived-selftest-leg scoping: PREFLIGHT_DERIVED_SELFTEST_LEG=only built ${RUN_GATES.length} run-list entries (expected exactly 1) — refusing to run a scope this file cannot account for.`);
+  process.exit(2);
+}
+const TIER_ONLY_SCOPE = TIER_LEG === 'only' || DSELF_ONLY_SCOPE; // read by the inline mfstSec guard below
 // PREFLIGHT-KEEPGOING-1: the run list is GATES plus that inline check. DERIVED at
 // runtime — a gate added to GATES raises this by itself, and nothing anywhere
 // hardcodes how many gates preflight runs.
@@ -3315,6 +3503,28 @@ function psParityGateChecks(files) {
   return [['Workflow gate parity (no CI↔preflight drift)', 'node scripts/check-workflow-gate-parity.mjs']];
 }
 
+// KERNEL-SURFACE-STATIC-GATES-1 (2026-11-25, PR #2763 lesson): a kernel-surface diff
+// (chaingraph/kernels/, manifests/, registry/kernel/) is judged in CI by two static
+// registry/schema checks this leg otherwise never runs. #2763 passed every local gate
+// but first-failed CI on both: REGISTRY-RESOLVE-STATIC-1 (land-verify.yml runs
+// `gen-registry-kernel-resolve.mjs --check` HARD on the kernels/** path filter; an
+// in-place kernel edit strands a stale registry/kernel/<hex>.json record) and
+// OUTPUTSCHEMA-GAP-1 (scripts-verify.yml's full preflight; a manifest's declared
+// output_schema must keep validating against the node fixture output_payloads the
+// kernel edit may have moved). The leg caught the parity-gate class the same way
+// (PREPUSH-SAFETY-LEG-1's psParityGateChecks); this is the same shape for the
+// kernel-surface pair. Both are ~1.5 s static scans of tracked files only, and both
+// are repairable in-branch (--write / --update-baseline per their own output), so
+// running them here blocks a push only when a one-command fix exists.
+const PS_KERNEL_SURFACE = /^(chaingraph\/kernels\/|manifests\/|registry\/kernel\/)/;
+function psKernelSurfaceChecks(files) {
+  if (!files.some((f) => PS_KERNEL_SURFACE.test(f))) return [];
+  return [
+    ['Registry kernel-resolve current (REGISTRY-RESOLVE-STATIC-1)', 'node scripts/gen-registry-kernel-resolve.mjs --check'],
+    ['MCP output-schema coverage (OUTPUTSCHEMA-GAP-1)', 'node scripts/check-output-schema-coverage.mjs'],
+  ];
+}
+
 async function runPushSafetySuite(selfTest) {
   const files = psChangedFiles();
   const kernelIds = psTouchedKernelIds(files);
@@ -3322,6 +3532,7 @@ async function runPushSafetySuite(selfTest) {
     ...QUICK_GATES,
     ['Changed-file secret scan (PREPUSH-SAFETY-LEG-1)', '__SECRET_SCAN__'],
     ...kernelIds.map((id) => [`Kernel gates (touched kernel ${id}, --fast --keep-going)`, `node scripts/kernel-preflight.mjs ${id} --fast --keep-going`]),
+    ...psKernelSurfaceChecks(files),
     ...psParityGateChecks(files),
     ...psChangedGateChecks(files),
   ];
@@ -3355,6 +3566,27 @@ async function runPushSafetySuite(selfTest) {
     }
     if (files.some((f) => PS_PARITY_TRIGGER.test(f)) && !labels.some((l) => l.includes('Workflow gate parity'))) {
       failures.push('push-safety is missing the workflow gate parity gate for a gate-machinery diff');
+    }
+    // KERNEL-SURFACE-STATIC-GATES-1: same probe shape as the parity block above —
+    // structural for each of the three kernel-surface path classes, plus the
+    // real-changed-set assertion that the leg actually carries both gates when the
+    // tree's own diff touches any of them.
+    const ksProbe = psKernelSurfaceChecks(['chaingraph/kernels/999-example.kernel.mjs']);
+    if (ksProbe.length !== 2
+        || !ksProbe.some(([l]) => l.includes('REGISTRY-RESOLVE-STATIC-1'))
+        || !ksProbe.some(([l]) => l.includes('OUTPUTSCHEMA-GAP-1'))) {
+      failures.push('push-safety kernel-surface probe broken for a kernel diff');
+    }
+    for (const f of ['manifests/999-example.manifest.json', 'registry/kernel/999f00d.json']) {
+      if (psKernelSurfaceChecks([f]).length !== 2) failures.push(`push-safety kernel-surface probe broken for ${f}`);
+    }
+    if (psKernelSurfaceChecks(['tools/1-example.html', 'README.md']).length !== 0) {
+      failures.push('push-safety kernel-surface gates must not ride an unrelated diff');
+    }
+    if (files.some((f) => PS_KERNEL_SURFACE.test(f))
+        && !labels.some((l) => l.includes('REGISTRY-RESOLVE-STATIC-1'))
+        && !labels.some((l) => l.includes('OUTPUTSCHEMA-GAP-1'))) {
+      failures.push('push-safety is missing the kernel-surface static gates for a kernel-surface diff');
     }
     if (failures.length) {
       for (const f of failures) console.error(`   ✗ ${f}`);
@@ -3816,6 +4048,10 @@ if (failed && !KEEP_GOING) {
 // llms.txt audit, …): none of it is a gate, none of it is in RUN_LIST_SIZE, and
 // the main suite job runs all of it — so a tier-shard job exits here instead of
 // re-running those reports N shards times.
+if (DSELF_ONLY_SCOPE) {
+  console.log(`\n✅ derived-selftest leg run complete (PREFLIGHT_DERIVED_SELFTEST_LEG=only: ${DSELF_REAL_ENTRY[2]?.notRun ? 'no derived-artifacts/generator path touched, the selftest was notRun' : 'the live regen selftest ran'}) — every other gate and the estate-wide advisory report blocks are carried by the preflight shard jobs.`);
+  process.exit(0);
+}
 if (TIER_ONLY_SCOPE) {
   console.log(`\n✅ tier-leg shard run complete (PREFLIGHT_TIER_LEG=only${TIER_SHARD ? `, PREFLIGHT_TIER_SHARD=${TIER_SHARD.index}/${TIER_SHARD.count}` : ''}, ${TIER_KERNEL_SUBSET.length} kernel id(s)) — the estate-wide advisory report blocks are carried by the full-suite job and were not re-run here.`);
   process.exit(0);

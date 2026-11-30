@@ -14,8 +14,13 @@
  *   `no-bot-sync` label, PRs in the merge queue, and heads pushed in the last
  *   few minutes, where a builder may still be pushing):
  *     - current (head already contains main)      -> nothing to do
- *     - BEHIND, merges clean, head green, main     -> nothing (queue tests on main)
- *       changed none of the PR's files
+ *     - BEHIND, merges clean, head green, main     -> nothing (queue tests on main),
+ *       changed none of the PR's files                EXCEPT a lineage-class PR
+ *       (scripts/ci/auto-arm.mjs isLineageClass) whose merge ref's first parent
+ *       is not main's tip: merge origin/main in, push (reason
+ *       lineage-stale-merge-ref). lineage-arm keeps the fresh-ref rule
+ *       (MERGE-LANE-STALE-REF-1) and would refuse to arm the PR forever;
+ *       the refresh gives it a fresh green head to arm (LINEAGE-SYNC-REFRESH-1129).
  *     - BEHIND, merges clean, head red or no CI    -> merge origin/main in, push
  *       (red only when main can repair it; see decide())
  *     - DIRTY only in main-owned derived paths     -> merge, take main's side of
@@ -69,6 +74,12 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { COVERED, REPO } from '../derived-artifacts.mjs';
 import { gitEnv } from '../_git-env-lib.mjs';
+import { MAIN_OWNED_FRESHNESS_STEPS, holdMainMovedCause, isHoldComment, recordedSha } from '../mq-eject-hold.mjs';
+// LINEAGE-SYNC-REFRESH-1129: the lineage classifier is lineage-arm's own
+// ("the most authoritative text", scripts/lib/lineage-class.mjs mirrors it);
+// imported, never forked. Importing is side-effect free (auto-arm's CLI runs
+// under its own isMain guard).
+import { isLineageClass } from './auto-arm.mjs';
 
 export const BOT_LOGIN = 'ainumbers-spec-sync[bot]';
 export const BOT_EMAIL = 'ainumbers-spec-sync[bot]@users.noreply.github.com';
@@ -98,6 +109,24 @@ export const CHECKS_PENDING_MAX_MIN = 45;
 export const SYNC_ANYWAY_LABEL = 'sync-anyway';
 // The merge-queue eject hold (automerge-label.yml, scripts/mq-eject-hold.mjs).
 export const EJECTED_LABEL = 'mq-ejected';
+// A merge of current main is forced into an ejected PR only when the hold says
+// main moving on caused the eject: holdMainMovedCause() in mq-eject-hold.mjs,
+// a main-moved eject class or a main-owned failing step (the dead-link gate
+// included). It is the same rule automerge-label.yml's should-clear uses to
+// lift the hold, so a forced sync always clears it and lets the hourly re-arm
+// pick the PR up. Any other hold stays until the PR's own files change, so
+// syncing it would only re-run CI on a PR that cannot re-arm.
+export function ejectFromMainMove(holdBody) {
+  return typeof holdBody === 'string' && holdMainMovedCause(holdBody) !== null;
+}
+// The newest eject-hold comment, when it was recorded at this head, or null.
+export function ejectHoldFor(bodies, headSha) {
+  const hold = [...(bodies || [])].reverse().find(isHoldComment);
+  if (!hold) return null;
+  const sha = recordedSha(hold);
+  if (!sha || !headSha || !headSha.startsWith(sha)) return null;
+  return String(hold);
+}
 export const RED_STATES = new Set(['FAILURE', 'ERROR']);
 // The red-head skip below yields to two main-repairable red classes:
 //   (a) every failing step on the head's latest Scripts Verify / Land Verify
@@ -122,13 +151,8 @@ export const RED_STATES = new Set(['FAILURE', 'ERROR']);
 //   'Count-drift gate (...)' = the COVERED counts gate's own step.
 //   'Manifest examples drift (...)' = the COVERED manifest-examples gate's
 //     own Scripts Verify step.
-export const MAIN_OWNED_FRESHNESS_STEPS = Object.freeze(new Set([
-  'Derived-freshness, index-sync, sitemap (HARD on merge_group)',
-  'chaingraph.json shard freshness (CGSHARD-1 CS-1)',
-  'Count-drift gate (advisory on PR, HARD on merge_group via DERIVED_ROOT, blocking on main)',
-  'Manifest examples drift (HARD on pull_request — per-PR derivables promotion)',
-  'Ask-agent block freshness (HARD on pull_request — per-PR derivables promotion)',
-]));
+// The set lives in mq-eject-hold.mjs, which shares it with the eject hold.
+export { MAIN_OWNED_FRESHNESS_STEPS };
 // (a) every failing step on the head's latest required run is a main-owned
 // freshness step. An empty or unreadable failingSteps keeps this false.
 const redHeadFreshnessOnly = (input) => Array.isArray(input.failingSteps) && input.failingSteps.length > 0
@@ -255,6 +279,7 @@ export function parseMergeTree(stdout) {
  * @param {Set<string>} [input.sentinelOk]  sentinel-owned pages whose PR diff is sentinel-only
  * @param {number} [input.attempts]   failed bot-sync attempts already on this head
  * @param {string[]|null} [input.sharedFiles]  files changed by both main and the PR since their merge base (null/undefined = unknown, allows a sync)
+ * @param {string|null} [input.ejectHold]  the eject-hold comment recorded at this head (ejectHoldFor)
  * @param {string[]|null} [input.failingSteps]  failing step names on the head's latest required Scripts Verify / Land Verify runs (null/undefined = unreadable, keeps the red-head skip)
  * @param {number|null} [input.headRunStartedAt]  epoch ms: start of the head's latest required run
  * @param {number|null} [input.mainRecoveredAt]  epoch ms: completion of main's latest Scripts Verify recovery from a red episode
@@ -320,6 +345,16 @@ export function planReservations({ base, ours, theirs, existingShard }) {
   return refuse.length ? { ok: false, why: refuse.join('; ') } : { ok: true, shards };
 }
 
+// True when the predicted merge conflicts, and only in main-owned derived
+// paths or sentinel-only pages: the conflicts decide() resolves as
+// `merge-derived`. Unknown (null) or empty conflict lists are false.
+export function derivedOnlyConflict(input) {
+  const { conflicts, mainOwned } = input;
+  if (!Array.isArray(conflicts) || conflicts.length === 0 || !mainOwned) return false;
+  const sentinelOk = input.sentinelOk || new Set();
+  return conflicts.every((p) => mainOwned.has(p) || sentinelOk.has(p));
+}
+
 export function decide(input) {
   const { pr, behind, conflicts, mainOwned } = input;
   const attempts = input.attempts || 0;
@@ -331,7 +366,14 @@ export function decide(input) {
   if (pr.baseRefName !== 'main') return skip('base-not-main');
   if (pr.headRefName === 'main') return skip('head-is-main');
   if (pr.isDraft) return skip('draft');
-  if ((pr.labels || []).includes(SKIP_LABEL)) return skip(`label:${SKIP_LABEL}`);
+  // `no-bot-sync` opts a PR out of syncs, with one exception
+  // (BOT-SYNC-OPTOUT-DERIVED-CONFLICT-1): a merge whose every conflict is in a
+  // main-owned derived path (or a sentinel-only page) still resolves, taking
+  // main's side. Main is the single writer of those paths, the merge queue
+  // cannot take a conflicting PR, and nobody else resolves them, so the
+  // opt-out would otherwise park the PR (armed ones included) until a builder
+  // pushes. A clean merge, a real conflict or an unknown merge still skips.
+  if ((pr.labels || []).includes(SKIP_LABEL) && !derivedOnlyConflict(input)) return skip(`label:${SKIP_LABEL}`);
   if (pr.inMergeQueue) return skip('in-merge-queue');
   if (!behind && (!conflicts || conflicts.length === 0)) return skip('current');
   if (conflicts === null) return skip('merge-unknown');
@@ -339,7 +381,13 @@ export function decide(input) {
   const committed = pr.headCommittedAt ? Date.parse(pr.headCommittedAt) : NaN;
   if (Number.isFinite(committed) && now - committed < minAge) return skip('fresh-head');
   if (pr.checksState === 'PENDING' && Number.isFinite(committed) && now - committed < CHECKS_PENDING_MAX_MIN * 60_000) return skip('checks-running');
-  if (conflicts.length === 0 && (pr.labels || []).includes(ARMED_LABEL)) return skip('armed-queue-rebuilds');
+  // Eject hold, main-moved cause: the hold says main moving on caused the
+  // eject (ejectFromMainMove). An ejected PR keeps its
+  // automerge label, so this check runs before the armed skip, or it could
+  // never fire. A PR-owned eject cause never forces a sync, so a red PR cannot
+  // loop through sync, clear-mq-eject and the hourly re-arm (the #3222 shape).
+  const ejectForce = (pr.labels || []).includes(EJECTED_LABEL) && ejectFromMainMove(input.ejectHold);
+  if (conflicts.length === 0 && (pr.labels || []).includes(ARMED_LABEL) && !ejectForce) return skip('armed-queue-rebuilds');
   // Red head: a clean merge cannot fix it. Conflicting PRs, unknown overlap
   // and the opt-in label keep syncing. The skip yields to the two
   // main-repairable red classes documented on MAIN_OWNED_FRESHNESS_STEPS:
@@ -367,12 +415,35 @@ export function decide(input) {
   // reds, unknown CI and the opt-in label still sync. So does a green head
   // whose files main has also changed since their merge base (its green may
   // not hold on current main; unknown overlap syncs, never skips blind), and a
-  // PR carrying the eject-hold label (the queue saw it fail on main, so its own
-  // CI should re-run on current main and show why).
+  // PR the queue ejected for a main-moved cause (ejectForce above).
   const labels = pr.labels || [];
   if (conflicts.length === 0 && pr.checksState === 'SUCCESS'
-      && !labels.includes(SYNC_ANYWAY_LABEL) && !labels.includes(EJECTED_LABEL)
+      && !labels.includes(SYNC_ANYWAY_LABEL) && !ejectForce
       && Array.isArray(input.sharedFiles) && input.sharedFiles.length === 0) {
+    // LINEAGE-SYNC-REFRESH-1129 (2026-11-29): this skip parks a green,
+    // conflict-free lineage-class PR forever once main moves. lineage-arm
+    // keeps the fresh-ref rule (MERGE-LANE-STALE-REF-1,
+    // scripts/lineage-arm.mjs:305) and refuses to arm a PR whose merge ref's
+    // first parent is not main's tip, so once main moves nothing ever arms
+    // the PR until a seat hand-labels it (#3404 sat 05:00-05:38Z in exactly
+    // this state; #3372 stalled 2h45m the same way). For that one class act
+    // as the update-branch: the existing clean-sync action (merge-clean) —
+    // a bot-sync merge of main, a new head, one CI cycle. The synchronize
+    // event removes nothing from the automerge label (automerge-label.yml
+    // only removes mq-ejected, l.478), so lineage-arm re-evaluates the new
+    // head on its normal path once CI is green; nothing here arms or labels. One
+    // CI cycle per main move per green lineage PR is the accepted cost;
+    // every non-lineage green PR keeps today's skip. Unreadable merge-ref
+    // facts keep today's skip too (fail to the cheaper path, never a blind
+    // sync storm), with the why in the skip reason the tables carry.
+    if (Array.isArray(input.files) && input.files.length > 0 && isLineageClass(input.files)) {
+      if (typeof input.mergeRefFirstParent !== 'string' || typeof input.mainTip !== 'string') {
+        return skip(`green-queue-rebuilds (merge-ref unreadable: ${input.mergeRefReadError || 'facts not read'})`);
+      }
+      if (input.mergeRefFirstParent !== input.mainTip) {
+        return { action: 'merge-clean', reason: 'lineage-stale-merge-ref', paths: [] };
+      }
+    }
     return skip('green-queue-rebuilds');
   }
 
@@ -510,12 +581,68 @@ function sharedFilesWithMain(headSha, mainSha) {
   const mine = new Set(lines(h.out));
   return lines(m.out).filter((f) => mine.has(f));
 }
+/** The PR's own changed files: merge-base(head, main)..head, the same local
+ * git read sharedFilesWithMain() uses, so the lineage classifier sees the
+ * same paths the overlap probe sees. null when git cannot say (the refresh
+ * then cannot classify and stays off). */
+function prFilesLocal(headSha, mainSha) {
+  const base = gitOk(['merge-base', headSha, mainSha]);
+  if (!base.ok) return null;
+  const names = gitOk(['diff', '--name-only', '--no-renames', '--no-ext-diff', base.out.trim(), headSha]);
+  if (!names.ok) return null;
+  return names.out.split(String.fromCharCode(10)).map((l) => l.trim()).filter(Boolean);
+}
+
+/**
+ * The merge ref's first parent, read exactly as scripts/ci/auto-arm.mjs reads
+ * it (its decide() rule (b), the fresh-ref rule MERGE-LANE-STALE-REF-1 arms
+ * against): refs/pull/<n>/merge, then that commit's first parent. Returns
+ * {sha, why}: sha null + why set when any leg is unreadable — decide() then
+ * keeps today's green-queue-rebuilds skip (fail to the cheaper path).
+ */
+function mergeRefFirstParent(repo, number) {
+  try {
+    const ref = JSON.parse(gh(['api', `repos/${repo}/git/ref/pull/${number}/merge`])).object?.sha;
+    if (typeof ref !== 'string') return { sha: null, why: 'no refs/pull/merge ref' };
+    const first = JSON.parse(gh(['api', `repos/${repo}/git/commits/${ref}`])).parents?.[0]?.sha;
+    if (typeof first !== 'string') return { sha: null, why: 'no parents on the merge commit' };
+    return { sha: first, why: null };
+  } catch (e) {
+    return { sha: null, why: String(e.message).split('\n')[0].slice(0, 140) };
+  }
+}
+
 /** predict() plus the overlap probe (red or green clean-BEHIND PR; local git
- * only) and the CI facts the red-head skip exceptions read (red only). */
+ * only) and the CI facts the red-head skip exceptions read (red only). For a
+ * green clean-BEHIND PR whose files main has not touched (the PRs the
+ * green-queue-rebuilds skip parks), also the PR's own file list and — when
+ * that list is lineage-class — the merge-ref first parent and main tip the
+ * LINEAGE-SYNC-REFRESH-1129 refresh needs. Any unreadable piece stays unset
+ * with the why logged; decide() keeps today's skip on it, never syncs blind. */
 function predictFor(pr, mainSha, repo = REPO) {
   const pred = pr.isCrossRepository ? { behind: false, conflicts: [] } : predict(pr.headRefOid, mainSha);
   const cleanBehind = pred.behind && pred.conflicts && pred.conflicts.length === 0;
-  if (cleanBehind && pr.checksState === 'SUCCESS') pred.sharedFiles = sharedFilesWithMain(pr.headRefOid, mainSha);
+  if (cleanBehind && pr.checksState === 'SUCCESS') {
+    pred.sharedFiles = sharedFilesWithMain(pr.headRefOid, mainSha);
+    if (Array.isArray(pred.sharedFiles) && pred.sharedFiles.length === 0) {
+      const files = prFilesLocal(pr.headRefOid, mainSha);
+      if (Array.isArray(files)) {
+        pred.files = files;
+        if (isLineageClass(files)) {
+          const mref = mergeRefFirstParent(repo, pr.number);
+          if (typeof mref.sha === 'string') {
+            pred.mergeRefFirstParent = mref.sha;
+            pred.mainTip = mainSha;
+          } else {
+            pred.mergeRefReadError = mref.why;
+            console.error(`pr-sync-main: #${pr.number} merge-ref first parent unreadable (${mref.why}); the lineage stale-ref refresh stays off`);
+          }
+        }
+      } else {
+        console.error(`pr-sync-main: #${pr.number} PR file list unreadable locally; the lineage stale-ref refresh cannot classify`);
+      }
+    }
+  }
   if (cleanBehind && RED_STATES.has(pr.checksState)) {
     pred.sharedFiles = sharedFilesWithMain(pr.headRefOid, mainSha);
     Object.assign(pred, headRunFacts(repo, pr.headRefOid));
@@ -898,11 +1025,17 @@ async function main() {
   const rows = [];
   for (const pr of prs) {
     const pred = predictFor(pr, mainSha, o.repo);
-    let attempts = 0, notified = false;
+    let attempts = 0, notified = false, bodies = null;
+    // An eject-held PR's hold comment says why it was ejected (one API call,
+    // held PRs only); decide() forces a sync only for a main-moved cause.
+    if ((pr.labels || []).includes(EJECTED_LABEL)) {
+      bodies = botComments(o.repo, pr.number);
+      pred.ejectHold = ejectHoldFor(bodies, pr.headRefOid);
+    }
     // Comment markers are read only for PRs that would act (one API call each).
     const first = decide({ pr, ...pred, mainOwned: owned, minHeadAgeMs: o.minHeadAgeMin * 60_000 });
     if (o.apply && first.action !== 'skip') {
-      const bodies = botComments(o.repo, pr.number);
+      bodies ??= botComments(o.repo, pr.number);
       attempts = markerCount(bodies, MARK_ATTEMPT, pr.headRefOid);
       notified = markerCount(bodies, MARK_CONFLICT, pr.headRefOid) > 0;
     }
