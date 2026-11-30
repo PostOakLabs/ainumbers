@@ -311,6 +311,11 @@ const NOT_A_GATE = new Map([
 // node gates that legitimately run ONLY in CI, each with the reason it cannot run
 // pre-push. Keep tight — every entry is a hole in "green preflight ⇒ green CI".
 const CI_ONLY = new Map([
+  ["check-slow-gates.mjs",
+    "advisory job-summary step in scripts-verify.yml's shard-0 leg: it compares the recorded " +
+    "per-gate wall times against that job's timeout-minutes and prints WARN lines. It always " +
+    "exits 0 (never a pass/fail gate) and reads a timings file refreshed from CI runs, so " +
+    "there is nothing preflight.mjs could usefully assert. Own selftest: scripts/check-slow-gates.test.mjs."],
   ["mutation-verdict-from-pr.mjs",
     "merge_group-only seeding step in scripts-verify.yml's tier shard: it reads the PR head's green " +
     "run and downloads its verdict artifact through the GitHub API with the job's GITHUB_TOKEN, so " +
