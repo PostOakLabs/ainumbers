@@ -1711,6 +1711,49 @@ const RUN_PATH_ADAPTERS = {
       setVal(sandbox, 'dupKeyScheme', pp.duplicate_key_commitment_scheme ?? '');
     },
   },
+  'art-519-payment-data-migration-completeness': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'migId', pp.migration_id ?? '');
+      setVal(sandbox, 'asOf', pp.as_of ?? '');
+      setVal(sandbox, 'currency', pp.currency ?? '');
+      setVal(sandbox, 'tolerance', pp.reconciliation_tolerance_minor_units === undefined || pp.reconciliation_tolerance_minor_units === null ? '' : String(pp.reconciliation_tolerance_minor_units));
+      setVal(sandbox, 'partitionsJson', pp.partitions === undefined ? '[]' : JSON.stringify(pp.partitions));
+      setVal(sandbox, 'rulesJson', pp.declared_transformation_rules === undefined ? '[]' : JSON.stringify(pp.declared_transformation_rules));
+      setVal(sandbox, 'observedJson', pp.observed_changed_fields === undefined ? '[]' : JSON.stringify(pp.observed_changed_fields));
+    },
+  },
+  'art-521-settlement-asset-backing-invariant': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const n = (v) => (v === undefined || v === null ? '' : String(v));
+      setVal(sandbox, 'asOf', pp.as_of ?? '');
+      setVal(sandbox, 'backingModel', pp.backing_model ?? '');
+      setVal(sandbox, 'circulation', n(pp.value_in_circulation_minor_units));
+      setVal(sandbox, 'ratioBps', n(pp.backing_ratio_bps));
+      setVal(sandbox, 'idleBps', n(pp.idle_cost_bps));
+      setVal(sandbox, 'crossCost', n(pp.cost_per_crossing_minor_units));
+      setVal(sandbox, 'buffersJson', pp.buffers === undefined ? '[]' : JSON.stringify(pp.buffers));
+      setVal(sandbox, 'movementsJson', pp.movements === undefined ? '[]' : JSON.stringify(pp.movements));
+    },
+  },
+  'art-528-cross-ccp-pqd-comparator': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const th = pp.threshold ?? {};
+      setVal(sandbox, 'ccpA', pp.entity_a?.ccp ?? '');
+      setVal(sandbox, 'divA', pp.entity_a?.division ?? '');
+      setVal(sandbox, 'ccpB', pp.entity_b?.ccp ?? '');
+      setVal(sandbox, 'divB', pp.entity_b?.division ?? '');
+      setVal(sandbox, 'fieldsJson', pp.fields === undefined ? '[]' : JSON.stringify(pp.fields));
+      setVal(sandbox, 'thFieldId', th.field_id ?? '');
+      setVal(sandbox, 'thOperator', th.operator ?? '');
+      setVal(sandbox, 'thValuePct', th.value_pct_of_default_fund === undefined || th.value_pct_of_default_fund === null ? '' : String(th.value_pct_of_default_fund));
+    },
+  },
   'art-520-operator-exit-data-portability': {
     run: 'runCheck',
     prefill(sandbox, fx) {
