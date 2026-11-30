@@ -46,6 +46,7 @@ import { resolve, dirname, basename } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveNodeHubs } from './_hub-categories.mjs';
 import { isLive, nodePagePath } from './_node-status.mjs';
+import { derivedResolve } from './_derived-resolve-lib.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const GRANDFATHER_REL = 'scripts/hub-autosweep-grandfather.json';
@@ -81,7 +82,10 @@ export function loadGrandfather(repo = REPO) {
  * failures are ALL failures (grandfather is applied by the caller).
  */
 export function evaluate({ repo = REPO, main = false } = {}) {
-  const graph = JSON.parse(readFileSync(resolve(repo, 'chaingraph', 'chaingraph.json'), 'utf8'));
+  // DERIVED_ROOT-aware (DERIVED_ROOT_GATES): under the merge_group ephemeral tree the monolith is
+  // read from the assembled copy (same pattern as check-reseal-batch.mjs); fixture roots never overlay.
+  const graphPath = repo === REPO ? derivedResolve('chaingraph', 'chaingraph.json') : resolve(repo, 'chaingraph', 'chaingraph.json');
+  const graph = JSON.parse(readFileSync(graphPath, 'utf8'));
   const live = (Array.isArray(graph?.nodes) ? graph.nodes : []).filter((n) => n && typeof n.tool_id === 'string' && isLive(n));
   const resolved = resolveNodeHubs(repo);
   const hubs = hubSlugsOnDisk(repo);

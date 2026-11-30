@@ -2077,6 +2077,7 @@ export const DERIVED_ROOT_GATES = new Set([
   // recompute quarantine for rule C4; the quarantine is main-prune-owned, so it is read through derivedResolve
   // and the queue judges the assembled quarantine.
   'node scripts/check-reseal-batch.mjs',                     // re-seal batch acceptance (reads the quarantine)
+  'node scripts/check-hub-autosweep.mjs',                    // hub autosweep (HUB-AUTOSWEEP-GATE-1; reads the monolith via derivedResolve)
   // REGEN-VALIDATORS-IN-QUEUE-1 (mechanism A): the two post-regen copy
   // validators (derived-artifacts-regen.yml "Validate the regenerated
   // reader-facing copy") are DERIVED_ROOT-aware — under the merge_group
