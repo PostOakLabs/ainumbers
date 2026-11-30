@@ -4,8 +4,10 @@
 //
 //   (a) art-809 with a private schema (witness declared) is NOT sweep-CLEARED: its
 //       compute() is the §18.3 decoy. With its live graph-node shard present (the MCP
-//       worker registers it as a server-compute tool that would accept every manifest
-//       schema key), the admission refuses on H1. With no worker registration it is
+//       worker registers it as a server-compute tool that accepts every UNMARKED schema
+//       key and refuses x-private / writeOnly keys, WORKER-PRIVATE-PROFILE-EXCLUSION-1),
+//       the marked manifest passes H1 and the same manifest without the markers refuses
+//       on H1. With no worker registration it is
 //       admitted at G6, direct mode only, and every golden vector byte-checks from the
 //       disclosure witness.
 //   (b) a seeded private-profile kernel whose pure entry leaks a witness field into the
@@ -74,14 +76,18 @@ const SCHEMA_809 = {
 // does not follow), so direct mode's pre-existing render condition refuses it before
 // any private check runs. `oneRender` makes exportArtifact take a parameter in the
 // tmp copy only, so the private-profile probe itself is exercised end to end.
-function build809(withShard, oneRender = false, tag = withShard ? '809-live' : '809-absent') {
+// `markers: false` strips every "x-private" marker: the witness split then comes from the
+// golden vectors alone, and the worker (which only excludes MARKED keys) accepts them.
+function build809(withShard, oneRender = false, tag = withShard ? '809-live' : '809-absent', { markers = true } = {}) {
   const r = newRoot(tag);
   const live = JSON.parse(readFileSync(join(REPO, 'manifests', `${A809}.manifest.json`), 'utf8'));
   const m = structuredClone(live);
+  const schema = structuredClone(SCHEMA_809);
+  if (!markers) for (const v of Object.values(schema.properties)) delete v['x-private'];
   m.description = `${H3_SENTENCE} ${live.description}`;
-  m.input_schema = structuredClone(SCHEMA_809);
+  m.input_schema = structuredClone(schema);
   m.mcp_tool_definition.description = m.description;
-  m.mcp_tool_definition.inputSchema = structuredClone(SCHEMA_809);
+  m.mcp_tool_definition.inputSchema = structuredClone(schema);
   m.execution.function_name = 'computeReservesCover';
   writeFileSync(join(r, 'manifests', `${A809}.manifest.json`), JSON.stringify(m, null, 2));
   const page = readFileSync(join(REPO, 'chaingraph', `${A809}.html`), 'utf8');
@@ -99,6 +105,7 @@ function build809(withShard, oneRender = false, tag = withShard ? '809-live' : '
 }
 
 const live809 = build809(true);
+const live809Unmarked = build809(true, false, '809-live-unmarked', { markers: false });
 const absent809 = build809(false);
 const absent809OneRender = build809(false, true, '809-absent-one-render');
 
@@ -109,16 +116,29 @@ test('(a) art-809 with the private schema is not sweep-CLEARED (compute() is the
   assert.ok(rec.declared_not_read.includes('reserves'), 'the decoy never reads the witness');
 });
 
-test('(a) live worker registration: art-809 refused on H1, naming the four witness fields', () => {
+test('(a) live worker registration, witness keys marked x-private: art-809 passes H1 (the worker refuses marked keys)', () => {
   const mi = loadManifestIndex(live809);
   const d = adjudicateTool(A809, live809, mi, loadMcpNameIndex(live809));
+  assert.equal(d.ok, false, 'never prefill');
+  assert.doesNotMatch(String(d.reason), /H1:/, d.reason);
+  assert.deepEqual(d.private_profile.witness_fields, ['outstanding', 'outstanding_salt', 'reserves', 'reserves_salt']);
+  assert.equal(d.private_profile.worker, 'server-compute');
+  const m = JSON.parse(readFileSync(join(live809, 'manifests', `${A809}.manifest.json`), 'utf8'));
+  const w = workerAcceptedInputFields(A809, m, live809);
+  assert.deepEqual(w.accepts, ['unit', 'as_of']);
+  assert.deepEqual(w.refuses, ['reserves', 'outstanding', 'reserves_salt', 'outstanding_salt']);
+});
+
+test('(a) live worker registration, same manifest WITHOUT the markers: art-809 still refused on H1, naming the four witness fields', () => {
+  const mi = loadManifestIndex(live809Unmarked);
+  const d = adjudicateTool(A809, live809Unmarked, mi, loadMcpNameIndex(live809Unmarked));
   assert.equal(d.ok, false);
   assert.ok(!d.private_direct_only);
   assert.match(d.reason, /private-input profile admission refused — H1: the MCP worker registration 'check_reserves_cover_private'/);
   assert.match(d.reason, /witness field\(s\) outstanding, outstanding_salt, reserves, reserves_salt/);
   assert.deepEqual(d.private_profile.witness_fields, ['outstanding', 'outstanding_salt', 'reserves', 'reserves_salt']);
   assert.equal(d.private_profile.worker, 'server-compute');
-  const t = deriveTargets(live809);
+  const t = deriveTargets(live809Unmarked);
   assert.deepEqual(t.privateProfile, [A809]);
   assert.ok(!t.cleared.includes(A809) && !t.manifestFallback.includes(A809), 'a private kernel never rides cleared or the fallback');
 });
@@ -165,9 +185,16 @@ test('byte check: computeReservesCover on each disclosure witness reproduces out
   }
 });
 
-test('H1 rule: a live graph node accepts every manifest schema key; no shard = absent', () => {
+test('H1 rule: a live graph node accepts every unmarked schema key and refuses x-private / writeOnly keys; no shard = absent', () => {
   const m = { input_schema: { properties: { a: {}, b: {} } } };
   assert.deepEqual(workerAcceptedInputFields(A809, m, live809).accepts, ['a', 'b']);
+  assert.deepEqual(workerAcceptedInputFields(A809, m, live809).refuses, []);
+  assert.equal(workerAcceptedInputFields(A809, m, live809).registration, 'server-compute');
+  const pm = { input_schema: { properties: { a: {}, s: { 'x-private': true }, w: { writeOnly: true }, f: { 'x-private': false } } } };
+  const w = workerAcceptedInputFields(A809, pm, live809);
+  assert.equal(w.registration, 'server-compute');
+  assert.deepEqual(w.accepts, ['a', 'f']);
+  assert.deepEqual(w.refuses, ['s', 'w']);
   assert.equal(workerAcceptedInputFields(A809, m, absent809).registration, 'absent');
 });
 
