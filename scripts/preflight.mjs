@@ -3191,7 +3191,19 @@ if (SHARD_PLAN_IDX !== -1) {
     // Same keys, different multiplicity (a gate run in both a shard and the job).
     if (!expectExec.some((k) => !ge.has(k)) && !gotExec.some((k) => !ex.has(k))) console.log(`  DSELF-COUNT\tsame gates, ${gotExec.length} executions vs ${expectExec.length}: something runs twice`);
   }
-  process.exit(onceOk && slicesOk && dselfOk ? 0 : 1);
+  // QUEUE-SELFTEST-OWN-JOB-2 event shape: on pull_request the derived-selftest job (not
+  // a shard) now runs the selftest, and it must run the SCOPED command
+  // (DERIVED-SET-SCOPE-PR-1129), never the full scan. With GITHUB_EVENT_NAME=pull_request,
+  // a safe base ref and no DERIVED_REGEN_LIVE_FULL=1, the job's real entry must carry
+  // ` --changed origin/<base>`; a full-scan entry there is a SCOPE-MISMATCH. Off
+  // pull_request (or when the entry is its own no-path-touched notRun) this prints n/a.
+  const evName = process.env.GITHUB_EVENT_NAME || '';
+  const dselfReal = !DSELF_REAL_ENTRY[2]?.notRun;
+  const wantScope = evName === 'pull_request' && dselfReal && process.env.DERIVED_REGEN_LIVE_FULL !== '1'
+    ? derivedRegenLiveChangedRef(null, process.env) : null;
+  const scopeOk = !wantScope || DSELF_REAL_ENTRY[1].endsWith(` --changed ${wantScope}`);
+  console.log(`DERIVED-SELFTEST-SCOPE event=${evName || '<none>'} entry=${dselfReal ? DSELF_REAL_ENTRY[1] : 'notRun (no derived path touched)'}: ${wantScope ? (scopeOk ? `SCOPED (--changed ${wantScope})` : `SCOPE-MISMATCH (pull_request must pass --changed ${wantScope})`) : 'n/a (scoping asserted on pull_request only)'}`);
+  process.exit(onceOk && slicesOk && dselfOk && scopeOk ? 0 : 1);
 }
 const SHARD_OWNER = SHARD ? shardPlanFor(SHARD.count).owner : null;
 // PROPTEST-FLOOR-SHARD-1: owner -1 is the replicated marker — every shard keeps that
