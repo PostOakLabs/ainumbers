@@ -44,10 +44,11 @@ const ALL_LIST = ALL_DIGESTS ? [...ALL_DIGESTS] : ['c34b449deffbcaba90e9e3d2df64
 function byteLen(text) { return /** @type {any} */ (Buffer).byteLength(text, 'utf8'); }
 function sha(text) { return createHash('sha256').update(text, 'utf8').digest('hex'); }
 // One schema fixture per vector of this kernel's own fixtures file: the same 48 cases under
-// the same verdicts, re-expressed in the schema-fixture shape loadFixtures returns. Used
-// when the schema-row fixture directory is absent — the mutation tier's sandbox stages only
-// the static-import closure plus this kernel's fixtures siblings (never
-// chaingraph/standard/fixtures/), and the directory itself has not landed in the tree yet.
+// the same verdicts, re-expressed in the schema-fixture shape loadFixtures returns. The
+// schema-row fixture directory (chaingraph/standard/fixtures/document-span/, 48 files) is in
+// the tree; this fallback serves the mutation tier's sandbox only, which stages just the
+// static-import closure plus this kernel's fixtures siblings and never
+// chaingraph/standard/fixtures/. In a normal checkout the directory is read directly.
 // Same degraded-source pattern as the digest-list fallback above.
 function vectorToFixture(v) {
   const pp = (v && v.policy_parameters) || {};
