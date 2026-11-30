@@ -2433,6 +2433,100 @@ export function reversePresence(input, opts = {}) {
   return { problems, census, pfScripts };
 }
 
+// ── AXIS 4 — PUSH-ONLY LINTS (MQ-MAIN-LINT-PARITY-1, 2026-11-30) ──────────────
+// merge_group runs the FULL sharded `node scripts/preflight.mjs`, and a PR-reachable
+// workflow runs in the queue too. A node/python command that a main-side workflow
+// (push / workflow_run, no pull_request or merge_group trigger) runs, and that
+// neither preflight's GATES nor any PR-reachable workflow runs under the same command,
+// is a check that can only first fail AFTER the merge: #2980 merged green, then
+// `lint-forbidden-hash` went red on main. Such a command must be listed in PUSH_ONLY
+// with the reason it is main-side only (the expensive or live-site ones). A cheap lint
+// that is not listed fails here, which forces the choice: add it to preflight GATES
+// (merge_group inherits it) or declare it with a reason. Keyed by script basename.
+// ⛔ AN ENTRY IS A DECLARATION, NOT A FIX; it changes no gate's wiring.
+const MAIN_WRITER = "Main-side single writer or post-merge regen step: it writes or republishes derived artifacts after the merge, so there is no PR-side verdict to mirror. Its freshness verdict reaches the queue through derived-artifacts.mjs --verify under DERIVED_ROOT.";
+const PUSH_ONLY = new Map([
+  ["auto-arm.mjs", "Arming automation, not a gate: it labels PRs and blocks nothing."],
+  ["gen-openapi.mjs", "deploy-docs.yml's WRITE step (no --check), post-merge docs deploy. Its --check leg is in preflight and deploy-to-dreamhost.yml."],
+  ["check-deploy-superseded.mjs", "Classifier for the deploy `supersede` job; always exits 0 (see CI_ONLY)."],
+  ["run-proptests.mjs", "deploy-to-dreamhost.yml runs the --base/--head scoped form; preflight's 'Property-testing floor' gate runs the same script in merge_group (full scan, shard suffix), so the lint is not push-only."],
+  ["check-served-egress.mjs", "Post-deploy smoke against the LIVE site (see CI_ONLY): nothing to fetch before the deploy exists."],
+  ["derived-artifacts.mjs", MAIN_WRITER],
+  ["gen-registry-lineage.mjs", MAIN_WRITER],
+  ["gen-receipt-bundles.mjs", MAIN_WRITER],
+  ["regen-reader-leg.mjs", MAIN_WRITER],
+  ["assemble-chaingraph.mjs", "regen workflow's --refusal-status report leg after the writer ran; the --check freshness leg is in preflight."],
+  ["scheduled-red-issue.mjs", "Tracking-issue reporter for main-side reds; opens issues, gates nothing."],
+  ["check-prepush-attestation.mjs", "Main-side by construction (see NOT_A_GATE prepush-attestation.yml): reads git notes that exist only after a merge."],
+  ["ruleset-diff.mjs", "ruleset-apply.yml's post-merge apply step; diffs a live ruleset, nothing exists pre-merge."],
+]);
+
+/** Trigger keys under the workflow's top-level `on:` block. */
+export function triggerKeys(text) {
+  const lines = String(text).split(/\r?\n/);
+  const start = lines.findIndex((l) => /^on:/.test(l));
+  const keys = [];
+  if (start === -1) return keys;
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    if (/^\S/.test(line)) break;
+    const m = line.match(/^ {2}([a-z_]+):/);
+    if (m) keys.push(m[1]);
+  }
+  return keys;
+}
+
+const stripSuffix = (c) => normalizeCmd(c).replace(/ --changed \S+/, "").replace(/ \/$/, "");
+
+/**
+ * @param {object} input
+ * @param {Map<string,number[]>} input.preflight  command -> line numbers
+ * @param {Array<{file:string,text:string}>} input.workflows  every tracked workflow
+ * @param {object} [opts]
+ * @param {Map<string,string>} [opts.allowlist]
+ * @param {boolean} [opts.useAllowlist=true]
+ */
+export function pushOnlyParity(input, opts = {}) {
+  const allowlist = opts.useAllowlist === false ? new Map() : (opts.allowlist ?? PUSH_ONLY);
+  const problems = [];
+  const census = { covered: [], allowlisted: [], undeclared: [], inline: 0 };
+  if (!input.preflight || input.preflight.size === 0) {
+    problems.push({ kind: "pushonly-empty", detail: "axis 4 found ZERO preflight gate commands; failing closed rather than asserting parity over an empty set." });
+    return { problems, census };
+  }
+  const covered = new Set([...input.preflight.keys()].map(stripSuffix));
+  const mainSide = [];
+  for (const wf of input.workflows) {
+    if (prReachable(wf.text).value) {
+      for (const { command } of workflowCommands(wf.text)) covered.add(stripSuffix(unwrapRunGate(command).inner));
+    } else if (triggerKeys(wf.text).some((k) => k === "push" || k === "workflow_run")) {
+      mainSide.push(wf);
+    }
+  }
+  const used = new Set();
+  for (const wf of mainSide) {
+    for (const { line, command } of workflowCommands(wf.text)) {
+      const inner = stripSuffix(unwrapRunGate(command).inner);
+      const s = scriptOf(inner);
+      if (!s) { if (/^node\s+(-e|--input-type)/.test(inner)) census.inline++; continue; }
+      const b = basename(s);
+      if (covered.has(inner)) { census.covered.push({ cmd: inner, site: `${wf.file}:${line}` }); continue; }
+      if (allowlist.has(b)) { used.add(b); census.allowlisted.push({ cmd: inner, site: `${wf.file}:${line}`, reason: allowlist.get(b) }); continue; }
+      census.undeclared.push({ cmd: inner, site: `${wf.file}:${line}` });
+      problems.push({
+        kind: "push-only-gate",
+        detail: `\`${inner}\` runs in ${wf.file}:${line} (main-side: push/workflow_run only) but in NEITHER preflight's GATES NOR a PR-reachable workflow, so merge_group never runs it and its first red is on main. ` +
+                `Cheap lint: add it to preflight's GATES (merge_group runs the full suite). Expensive, live or writer: declare \`${b}\` in PUSH_ONLY with the reason.`,
+      });
+    }
+  }
+  for (const b of allowlist.keys()) {
+    if (!used.has(b)) problems.push({ kind: "stale-declaration", detail: `PUSH_ONLY entry \`${b}\` matched no main-side command: delete it, an exemption may not outlive its reason.` });
+  }
+  return { problems, census };
+}
+
 // ── axis 1 (presence), unchanged ──────────────────────────────────────────────
 
 function nodeGates(text) {
@@ -2544,6 +2638,10 @@ async function main() {
   );
   for (const p of rev.problems) problems.push(`  - [${p.kind}] ${p.detail}`);
 
+  // ── axis 4: push-only lints (MQ-MAIN-LINT-PARITY-1) ─────────────────────────
+  const po = pushOnlyParity({ preflight: pf.commands, workflows: allWorkflows }, { useAllowlist });
+  for (const p of po.problems) problems.push(`  - [${p.kind}] ${p.detail}`);
+
   // ── census ──────────────────────────────────────────────────────────────────
   const line = (b, label) => `    ${String(b.length).padStart(3)}  ${label}`;
   const censusLines = [
@@ -2606,6 +2704,7 @@ async function main() {
   console.log(`✓ workflow gate parity — presence: every blocking-workflow node gate runs in preflight (${totalCi} CI gate invocations, ${CI_ONLY.size} CI-only allowlisted).`);
   console.log(`✓ workflow gate parity — status: no undeclared advisory/blocking split across call sites (${DECLARED_DIVERGENCES.size} declared, ${DISTINCT_LEGS.size} distinct leg(s), ${NO_CALL_SITE.size} uncalled).`);
   console.log(`✓ workflow gate parity — reverse presence: every preflight node gate is workflow-wired or declared (${rev.census.wired.length} wired, ${rev.census.allowlisted.length} declared preflight-only, of ${rev.pfScripts.size} distinct).`);
+  console.log(`✓ workflow gate parity — push-only: every main-side node/python command runs in merge_group (preflight or a PR-reachable workflow) or is declared (${po.census.covered.length} covered, ${po.census.allowlisted.length} declared push-only, ${po.census.inline} inline node -e out of scope).`);
   console.log(`✓ workflow classification: ${tracked.length} tracked workflows, ${BLOCKING_WORKFLOWS.length} blocking + ${NOT_A_GATE.size} not-a-gate, none unclassified.`);
   for (const l of censusLines) console.log(l);
 }
