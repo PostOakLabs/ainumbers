@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (780 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (781 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -2853,7 +2853,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "Multilateral Cash Netting",
     "mandate_type": "analytics_mandate",
     "url": "https://ainumbers.co/chaingraph/art-259-compute-multilateral-netting.html",
-    "description": "Computes N-entity corporate cash netting: gross inter-company positions to net positions to minimum settlement legs using the BIS CPMI greed",
+    "description": "Computes N-entity corporate cash netting: gross inter-company positions to net positions to minimum settlement legs using a greedy matching ",
     "consumes": [],
     "feeds": [
       "art-260-allocate-ihb-interest"
@@ -7916,6 +7916,16 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "sales_comp_record",
     "url": "https://ainumbers.co/chaingraph/art-756-sales-ote-commission-analyzer.html",
     "description": "Gross W-2 model for a sales OTE offer ported from ApexLogics Apex #89 (AL-96): base salary plus variable pay as a function of quota attainme",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "art-757-dual-career-household-optimizer",
+    "display_name": "Dual-Career Household Optimizer",
+    "mandate_type": "career_workforce",
+    "url": "https://ainumbers.co/chaingraph/art-757-dual-career-household-optimizer.html",
+    "description": "Dual-career household decision aid ported from ApexLogics Apex #92 (AL-99). Three coupled legs in one pass: (Tab 1) childcare break-even; to",
     "consumes": [],
     "feeds": [],
     "status": "live"

@@ -83,11 +83,22 @@ const __dirname = dirname(__filename)
 export const repoRoot = resolve(__dirname, '..')
 
 // MERGEGROUP-HARD-GATES-1: overlay-read for the DERIVED inputs of these counts
-// (tools.html, chaingraph.json, mcp.html, data/mcp-counts.json). On merge_group
-// DERIVED_ROOT points at the ephemeral assembled tree — read the scratch copy
-// when the assembly produced one, the checkout otherwise. Authored inputs
-// (tools/, manifests/, guides/ directory scans) stay repo-rooted: they are not
-// derived, so the checkout is already authoritative for them.
+// (tools.html, chaingraph.json, mcp.html, data/mcp-counts.json) — and, since
+// COUNTS-HUB-PAGE-OVERLAY-READ-1, every hub page's BODY (readHub below). On
+// merge_group DERIVED_ROOT points at the ephemeral assembled tree — read the
+// scratch copy when the assembly produced one, the checkout otherwise. The hub
+// bodies belong here although the files are authored: their GEN:HUB-NODES
+// region (and the <!--COUNT:hubTools.*--> sentinels alongside it) is
+// regen-written by the 'guides-hub-nodes' writer, so on a hub-card-moving PR
+// the scratch page legitimately differs from the committed one, and a
+// checkout-rooted body read makes the Count-drift gate compare the scratch
+// sentinel against a stale figure (measured on #3416, HUB-AUTOSWEEP-NODE-TAGS-1:
+// DRIFT guides/capital-markets-settlement-hub.html hubTools.capitalMarkets
+// expected=11 got=13 at 2 sentinel sites). The DIRECTORY SCANS that define the
+// hub SET (guides/*-hub.html, chaingraph/guide-*.html) stay repo-rooted — the
+// scan is authoritative for which authored pages exist; the overlay is
+// authoritative for what a regenerated page says. Without DERIVED_ROOT every
+// read here is byte-identical to the checkout read it replaces.
 const DERIVED_ROOT = process.env.DERIVED_ROOT && process.env.DERIVED_ROOT.trim()
   ? resolve(repoRoot, process.env.DERIVED_ROOT.trim()) : null
 function readDerived(...parts) {
@@ -164,7 +175,14 @@ function countCards(html, classes, target) {
   return seen.size
 }
 
-const readHub = (dir, file) => readFileSync(resolve(repoRoot, dir, file), 'utf8')
+// Hub page BODY read — through the MERGEGROUP overlay (readDerived): the
+// GEN:HUB-NODES region of these pages is regen-written (COUNTS-HUB-PAGE-OVERLAY-READ-1),
+// so under DERIVED_ROOT the scratch copy is authoritative and the checkout copy
+// is the stale figure the Count-drift gate must not measure. Falls back to the
+// checkout when the scratch has no copy of the page (e.g. the §18-only
+// pull_request scratch, which carries chaingraph.json alone). Without
+// DERIVED_ROOT: byte-identical to reading the checkout file directly.
+const readHub = (dir, file) => readDerived(dir, file)
 
 // Each counter is a PURE html→number function (the *In form, exercised directly by
 // scripts/counts.test.mjs against inline fixtures — no fixture file ever lands in guides/ or

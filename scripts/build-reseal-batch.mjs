@@ -29,7 +29,9 @@
 //   node scripts/build-reseal-batch.mjs --store <dir> --nodes <id,id,...> [--class firstproof]    [--dry]
 //   ... --write --branch <name>      create <name> off HEAD in --root, write the files, commit them (no push)
 //   --root <tree>                    target tree (default: this repo)
-//   --skip-open-pr-check             dry mode only: skip the gh open-kernel-PR lookup (offline)// Default is --dry: prints the file list and per-node rule results, writes nothing.
+//   --skip-open-pr-check             dry mode only: skip the gh open-kernel-PR lookup (offline)
+//   --debug-restyle                  on a style refusal, print per-candidate first-diff offsets (debug only)
+// Default is --dry: prints the file list and per-node rule results, writes nothing.
 
 import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -95,14 +97,98 @@ export function topLevelValueSpan(text, key) {
 }
 
 // The serialisation styles a value may be written in. indentPrefix = whitespace before the key on its line.
+// exp2 variants (RISC0-310-R5-BUILDER-SERIAL-2): exponent tokens padded to two digits — art-325-tvm-irr and
+// art-326-tvm-xirr write `"tolerance": 1e-09` where JSON.stringify emits `1e-9` (Python-repr convention).
+// Padding is applied to number tokens OUTSIDE strings only, and every candidate is still gated on byte equality
+// in restyle, so a text the padded form does not reproduce exactly keeps the refusal.
+const padExp = (s) => {
+  let out = ''; let i = 0;
+  while (i < s.length) {
+    if (s[i] === '"') {
+      let j = i + 1;
+      while (j < s.length) { if (s[j] === '\\') j += 2; else if (s[j] === '"') { j++; break; } else j++; }
+      out += s.slice(i, j); i = j; continue;
+    }
+    let j = i;
+    while (j < s.length && s[j] !== '"') j++;
+    out += s.slice(i, j).replace(/([eE][-+])(\d)(?![\d])/g, '$10$2');
+    i = j;
+  }
+  return out;
+};
 const STYLES = [
   { name: 'compact', fmt: (v) => JSON.stringify(v) },
   { name: 'compact-spaced', fmt: (v) => JSON.stringify(v).replace(/","/g, '", "').replace(/":/g, '": ') },
   ...[2, 4, '\t'].map((ind) => ({ name: `indent-${ind === '\t' ? 'tab' : ind}`, ind })),
-];
+  // RISC0-310-R5-BUILDER-SERIAL-3 additions — the legacy layouts the census still refused on main. As with the
+  // padded-exponent variants, every candidate stays gated on byte equality in restyle, so a text a style does not
+  // reproduce exactly keeps the refusal.
+  // `indent-1`: art-749-solana-paychan-voucher-verifier's compute_images — a 1-space-per-level layout.
+  { name: 'indent-1', ind: 1 },
+  // `array-lines-*`: art-563/565/661/664's (compact elements) and art-619's (elements spaced inside padded
+  // braces) compute_images — a multi-line array carrying exactly one single-line element per line at prefix+2,
+  // closing bracket at prefix.
+  { name: 'array-lines-compact', arrElem: (v) => JSON.stringify(v) },
+  { name: 'array-lines-spaced-braces', arrElem: (v) => (v && typeof v === 'object' && !Array.isArray(v) ? `{ ${oneLineSpaced(v).slice(1, -1)} }` : oneLineSpaced(v)) },
+  // `indent-2-mixed`: art-371/476/661/664's compute_proof — objects at 2-space indent EXCEPT flat objects whose
+  // every value is a number, which render inline; scalar and empty arrays render inline `"a", "b"`-spaced;
+  // arrays of objects render one single-line compact-spaced element per line.
+  { name: 'indent-2-mixed', mixed: true },
+  // RISC0-310-R5-BUILDER-SERIAL-4 addition — art-284-did-webvh-log-verifier's compute_proof and
+  // compute_images: a 6-space-per-level layout, the census's last refusal. Appended last, so every
+  // earlier candidate keeps first match; as with each style above, restyle still gates the candidate
+  // on byte equality, so anything indent-6 does not reproduce exactly keeps the refusal.
+  { name: 'indent-6', ind: 6 },
+].flatMap((s) => [s, { ...s, name: `${s.name}-exp2`, padExp: true }]);
+// Spacing for the single-line legacy renders: a space after every `,` and `:` OUTSIDE strings (the plain
+// compact-spaced style's blind `","`/`":` replaces only cover string-to-string joins and corrupt numbers
+// followed by `,"key"`). String-aware, like padExp: a wrong spacing simply fails the byte gate.
+const oneLineSpaced = (v) => {
+  const s = JSON.stringify(v);
+  let out = ''; let i = 0; let inStr = false;
+  while (i < s.length) {
+    const c = s[i];
+    if (inStr) {
+      out += c;
+      if (c === '\\') { out += s[i + 1] ?? ''; i += 2; continue; }
+      if (c === '"') inStr = false;
+      i++; continue;
+    }
+    if (c === '"') { inStr = true; out += c; i++; continue; }
+    out += c;
+    if (c === ',' || c === ':') out += ' ';
+    i++;
+  }
+  return out;
+};
+// indent-2-mixed renderer. `ind` is this level's closing-bracket indent; the result carries no prefix on its
+// first line, exactly like the JSON.stringify-based renders, so render()'s prefix pass applies unchanged.
+function renderMixed(v, ind) {
+  if (Array.isArray(v)) {
+    if (v.every((e) => e === null || typeof e !== 'object')) return oneLineSpaced(v);
+    return `[\n${v.map((e) => `${ind}  ${oneLineSpaced(e)}`).join(',\n')}\n${ind}]`;
+  }
+  if (v && typeof v === 'object') {
+    const entries = Object.entries(v);
+    if (!entries.length) return '{}';
+    if (entries.every(([, e]) => typeof e === 'number')) return oneLineSpaced(v);
+    return `{\n${entries.map(([k, e]) => `${ind}  ${JSON.stringify(k)}: ${renderMixed(e, `${ind}  `)}`).join(',\n')}\n${ind}}`;
+  }
+  return JSON.stringify(v);
+}
+// array-lines renderer. Non-arrays and empty arrays render in a form no historical text uses; the byte gate
+// in restyle is what decides, as for every other candidate.
+function renderArrLines(v, elem, prefix) {
+  if (!Array.isArray(v) || !v.length) return JSON.stringify(v);
+  return `[\n${v.map((e) => `${prefix}  ${elem(e)}`).join(',\n')}\n${prefix}]`;
+}
 function render(style, v, prefix) {
-  if (style.fmt) return style.fmt(v);
-  return JSON.stringify(v, null, style.ind).split('\n').map((l, i) => (i === 0 ? l : prefix + l)).join('\n');
+  const indented = (s) => s.split('\n').map((l, i) => (i === 0 ? l : prefix + l)).join('\n');
+  const out = style.fmt ? style.fmt(v)
+    : style.mixed ? indented(renderMixed(v, ''))
+    : style.arrElem ? renderArrLines(v, style.arrElem, prefix)
+    : indented(JSON.stringify(v, null, style.ind));
+  return style.padExp ? padExp(out) : out;
 }
 // The whitespace before the closing bracket of a multi-line value (its last line), or null for a one-line value.
 export function closingPrefix(text) {
@@ -116,13 +202,31 @@ export function closingPrefix(text) {
 // (RISC0-310-R5-BUILDER-SERIAL-1: art-123..134, 189, 190, 195..197 carry a 2-space value whose continuation lines
 // are indented from the closing bracket's column, not the key's). When the key prefix reproduces a multi-line value
 // the two prefixes are equal, so the second candidate never changes the output for a text the first rule matched.
+// Styles tried in the same order with the padded-exponent variants after their plain forms, so a text an earlier
+// candidate reproduces is unaffected (RISC0-310-R5-BUILDER-SERIAL-2: art-325/art-326 `tolerance: 1e-09`).
 // Every candidate must reproduce `oldText` byte for byte before anything is rendered; anything else is refused.
-export function restyle(oldText, oldValue, newValue, prefix) {
+// RISC0-310-R5-BUILDER-SERIAL-3: on a refusal the thrown error carries `restyleDetail` — the top-level key the
+// splice was on and, per tried candidate, the first differing offset against `oldText` — so an unknown style can
+// be diagnosed from the dry run (`--debug-restyle` prints the table). The refusal itself is unchanged.
+export function restyle(oldText, oldValue, newValue, prefix, key = null) {
   const prefixes = [prefix];
   const cp = closingPrefix(oldText);
   if (cp != null && cp !== prefix) prefixes.push(cp);
-  for (const p of prefixes) for (const s of STYLES) if (render(s, oldValue, p) === oldText) return render(s, newValue, p);
-  throw new Error('no known serialisation style reproduces the original text; refusing to rewrite it');
+  const tried = [];
+  for (const p of prefixes) for (const s of STYLES) {
+    let out;
+    try { out = render(s, oldValue, p); } catch (e) { tried.push({ style: s.name, prefix: p, error: e.message }); continue; }
+    if (out === oldText) return render(s, newValue, p);
+    let d = 0; const n = Math.min(out.length, oldText.length);
+    while (d < n && out[d] === oldText[d]) d++;
+    tried.push({
+      style: s.name, prefix: p, firstDiff: d, oldLen: oldText.length, candLen: out.length,
+      aroundOld: oldText.slice(Math.max(0, d - 24), d + 24), aroundCand: out.slice(Math.max(0, d - 24), d + 24),
+    });
+  }
+  const err = new Error('no known serialisation style reproduces the original text; refusing to rewrite it');
+  err.restyleDetail = { key, oldLen: oldText.length, candidates: tried };
+  throw err;
 }
 const linePrefix = (text, pos) => { const ls = text.lastIndexOf('\n', pos - 1) + 1; return (text.slice(ls, pos).match(/^\s*/) || [''])[0]; };
 
@@ -132,7 +236,7 @@ export function replaceTopLevel(text, key, newValue) {
   const [s, e] = span;
   const oldText = text.slice(s, e);
   const keyPos = text.lastIndexOf(`"${key}"`, s);
-  const out = restyle(oldText, JSON.parse(oldText), newValue, linePrefix(text, keyPos));
+  const out = restyle(oldText, JSON.parse(oldText), newValue, linePrefix(text, keyPos), key);
   return text.slice(0, s) + out + text.slice(e);
 }
 
@@ -213,7 +317,7 @@ export function spliceFirstProofText(text, plan) {
 export function spliceFixtureText(text, headCp) {
   const trail = (text.match(/\s*$/) || [''])[0];
   const body = text.slice(0, text.length - trail.length);
-  return restyle(body, JSON.parse(body), headCp, '') + trail;
+  return restyle(body, JSON.parse(body), headCp, '', '(fixture compute_proof body)') + trail;
 }
 
 // ── CLI ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -324,7 +428,18 @@ async function main() {
       if (plan.staleStore) throw new Error('store record replaces risc0 entries this tree does not carry (stale store vs tree)');
       newShardText = firstProofMode ? spliceFirstProofText(shardText, plan) : spliceShardText(shardText, plan);
       if (fixText != null) newFixText = spliceFixtureText(fixText, plan.headCp);
-    } catch (e) { console.error(`  ✗ ${id}: ${e.message}`); bad++; continue; }
+    } catch (e) {
+      console.error(`  ✗ ${id}: ${e.message}`);
+      if (argv.includes('--debug-restyle') && e.restyleDetail) {
+        const d = e.restyleDetail;
+        console.error(`    debug-restyle: key=${d.key ?? '(unknown)'} oldLen=${d.oldLen} candidates=${d.candidates.length}`);
+        for (const c of d.candidates) {
+          if (c.error != null) console.error(`      ${c.style} @ ${JSON.stringify(c.prefix)}: render error: ${c.error}`);
+          else console.error(`      ${c.style} @ ${JSON.stringify(c.prefix)}: first diff at ${c.firstDiff} (old ${c.oldLen}, candidate ${c.candLen}) old[..]=${JSON.stringify(c.aroundOld)} cand[..]=${JSON.stringify(c.aroundCand)}`);
+        }
+      }
+      bad++; continue;
+    }
     const head = JSON.parse(newShardText);
     const kernelSrc = readOrNull(resolve(root, KERNELS_DIR, `${id}.kernel.mjs`));
     const r = await evaluateNode({
