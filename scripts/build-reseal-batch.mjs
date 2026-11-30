@@ -134,6 +134,11 @@ const STYLES = [
   // every value is a number, which render inline; scalar and empty arrays render inline `"a", "b"`-spaced;
   // arrays of objects render one single-line compact-spaced element per line.
   { name: 'indent-2-mixed', mixed: true },
+  // RISC0-310-R5-BUILDER-SERIAL-4 addition — art-284-did-webvh-log-verifier's compute_proof and
+  // compute_images: a 6-space-per-level layout, the census's last refusal. Appended last, so every
+  // earlier candidate keeps first match; as with each style above, restyle still gates the candidate
+  // on byte equality, so anything indent-6 does not reproduce exactly keeps the refusal.
+  { name: 'indent-6', ind: 6 },
 ].flatMap((s) => [s, { ...s, name: `${s.name}-exp2`, padExp: true }]);
 // Spacing for the single-line legacy renders: a space after every `,` and `:` OUTSIDE strings (the plain
 // compact-spaced style's blind `","`/`":` replaces only cover string-to-string joins and corrupt numbers

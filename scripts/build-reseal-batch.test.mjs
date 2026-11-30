@@ -6,9 +6,11 @@
 // indent-1 compute_images; art-563/565/661/664's (compact) and art-619's (spaced-braces) array-lines
 // compute_images; art-371/476/661/664's indent-2-mixed compute_proof. Every case is a byte-for-byte
 // round-trip: the old value re-serialised in the detected style must equal the original bytes before any
-// splice, and the refusal must survive anything the added styles do not reproduce exactly (art-284's
-// indent-6 layout stays refused). The gate-side controls stay in check-reseal-batch.test.mjs
-// (RISC0-310-R5-CENSUS-EXPORT-1); this file only exercises the builder.
+// splice, and the refusal must survive anything the added styles do not reproduce exactly.
+// RISC0-310-R5-BUILDER-SERIAL-4: art-284-did-webvh-log-verifier's indent-6 compute_proof and
+// compute_images (the census's last refusal) unlock as the appended indent-6 style — still byte-gated,
+// so anything indent-6 does not reproduce exactly keeps the refusal. The gate-side controls stay in
+// check-reseal-batch.test.mjs (RISC0-310-R5-CENSUS-EXPORT-1); this file only exercises the builder.
 
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -111,13 +113,32 @@ for (const nid of ['art-371-simulate-var-monte-carlo', 'art-476-map-agent-paymen
   check(`${nid}: compute_images round-trips byte for byte`, replaceTopLevel(t, 'compute_images', parsed.compute_images) === t);
 }
 
-// ── SERIAL-3: art-284's indent-6 layout is NOT one of the found styles and stays refused ────────────────
-check('art-284-did-webvh-log-verifier (out of fence) is still refused for both keys', (() => {
+// ── SERIAL-4: art-284's indent-6 layout is the appended style and now round-trips byte for byte ─────────
+for (const k of ['compute_proof', 'compute_images']) {
   const t = readFileSync(resolve(REPO, 'chaingraph/graph/nodes', 'art-284-did-webvh-log-verifier.json'), 'utf8');
   const parsed = JSON.parse(t);
-  let refused = 0;
-  for (const k of ['compute_proof', 'compute_images']) { try { replaceTopLevel(t, k, parsed[k]); } catch { refused++; } }
-  return refused === 2;
+  check(`art-284-did-webvh-log-verifier: ${k} round-trips byte for byte (indent-6)`, replaceTopLevel(t, k, parsed[k]) === t);
+}
+
+// ── SERIAL-4 style: indent-6 (art-284 compute_proof/compute_images) ────────────────────────────────────
+{
+  const val = { system: 'risc0', journal: { output: { valid: true, failures: [] } } };
+  const oldText = JSON.stringify(val, null, 6).split('\n').map((l, i) => (i === 0 ? l : '      ' + l)).join('\n');
+  check('indent-6: round-trips and the new value re-renders at six spaces per level', (() => {
+    if (restyle(oldText, JSON.parse(oldText), JSON.parse(oldText), '      ') !== oldText) return false;
+    const out = restyle(oldText, JSON.parse(oldText), { ...val, system: 'sha256-source' }, '      ');
+    return out.startsWith('{\n            "system": "sha256-source"') && out.includes('"valid": true');
+  })(), JSON.stringify(oldText));
+}
+check('indent-6 fail-closed: a 3-space-per-level layout is still refused (no style matches)', (() => {
+  const val = { system: 'risc0', journal: { valid: true } };
+  const oldText = JSON.stringify(val, null, 3).split('\n').map((l, i) => (i === 0 ? l : '   ' + l)).join('\n');
+  return refuses(oldText, JSON.parse(oldText), '   ');
+})());
+check('indent-6 fail-closed: a 6-space layout with one off-width line is still refused', (() => {
+  const val = { system: 'risc0', journal: { valid: true } };
+  const oldText = JSON.stringify(val, null, 6).split('\n').map((l, i) => (i === 0 ? l : '      ' + l)).join('\n').replace('\n            ', '\n           ');
+  return refuses(oldText, JSON.parse(oldText), '      ');
 })());
 
 // ── SERIAL-3 style: indent-1 (art-749 compute_images) ──────────────────────────────────────────────────
