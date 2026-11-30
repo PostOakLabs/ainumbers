@@ -780,7 +780,14 @@ function runLiveScan({ dir, covered, timeoutMs = DEFAULT_ENTRY_TIMEOUT_MS, progr
       // write itself advances mtime, so a "before the probe" baseline would
       // make every entry look written even when regen touched nothing at all.
       const mtimeBefore = statSync(target.targetAbs).mtimeMs;
-      const preStatus = gitStatusPaths(dir);
+      // DERIVED-SET-SELFTEST-COST-1: the pre-regen status is DERIVED, not re-walked.
+      // `prevStatus` is the tree's exact status after the previous cycle's restore;
+      // the probe write above changed exactly one path (`targetRel`), so the
+      // status now is `prevStatus ∪ {targetRel}`. That removes one full-tree
+      // `git status` walk per probe cycle (measured ~0.6-1 s each against ~0.9 s
+      // of actual regen) without changing which paths Class B compares.
+      const preStatus = new Set(prevStatus);
+      preStatus.add(target.targetRel);
 
       progress(`entry ${entry.id} (${target.declaredPath}) … start`);
       let execError = null;
@@ -951,8 +958,13 @@ function runLiveScan({ dir, covered, timeoutMs = DEFAULT_ENTRY_TIMEOUT_MS, progr
       // Restore this probe before the next one — the dependency-chain safety
       // net described in the file header, point 5 (also prevents this probe's
       // leftover byte from being misattributed to the next target or entry).
-      try { execSync(`git checkout -- "${target.targetRel}"`, { cwd: dir, ...GIT_EXEC_OPTS }); } catch { /* best effort */ }
-      prevStatus = gitStatusPaths(dir);
+      let restored = true;
+      try { execSync(`git checkout -- "${target.targetRel}"`, { cwd: dir, ...GIT_EXEC_OPTS }); } catch { restored = false; /* best effort */ }
+      // DERIVED-SET-SELFTEST-COST-1: the status after the restore is `postStatus`
+      // minus the one restored path (checkout touches only `targetRel`), so the
+      // second per-cycle walk is derived too. A failed restore re-walks, as before.
+      if (restored) { prevStatus = new Set(postStatus); prevStatus.delete(target.targetRel); }
+      else prevStatus = gitStatusPaths(dir);
       sharedProbeResults.set(target.targetAbs, { ownerId: entry.id, verdict, rec: sharedRec });
       progress(`entry ${entry.id} (${target.declaredPath}) … ok ${(elapsedMs / 1000).toFixed(1)} s`);
     }
