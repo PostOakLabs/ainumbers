@@ -1,6 +1,5 @@
 // art-654-perp-funding-implied-yield — class-K property-test floor.
-// kernel_digest_at_authoring: sha256:1a7986042035938b1d91987d97e2c17a6b36146d4c214dbc02ef5507d324ebab
-// kernel_digest_at_authoring: sha256:1a7986042035938b1d91987d97e2c17a6b36146d4c214dbc02ef5507d324ebab (re-stamped 2026-09-04: art-654 Phase 0.2 narrative-vocab comment fix moved kernel bytes post-authoring; comment-only, proven bytes = current bytes, journal.kernel_digest sha256:1a798604 verified)
+// kernel_digest_at_authoring: sha256:31a77a206848e50efefdb490d1ef6f8c9a207571d2d116d86169c610053a35a4 (re-stamped 2026-12-01: strict-input fix, prior sha256:1a798604)
 // spec: DERIV-WORKFLOWS-BUILD-SPEC.md (DERIVMATH row, AT-13 + AT-15) + DERIV-WF-DERIVMATH-1
 // human_sign_off: PENDING (this row does not sign -- manifest-level signature per spec §4)
 //
@@ -32,14 +31,15 @@ const rand = mulberry32(0x654);
 function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
 function randRange(rng, lo, hi) { return lo + rng() * (hi - lo); }
 
-const MECHANISMS = ['offshore-8h-twap', 'kalshi-periodic'];
+// 'kalshi-periodic' is an accepted INPUT alias of the canonical 'periodic-settlement'.
+const MECHANISMS = ['offshore-8h-twap', 'periodic-settlement', 'kalshi-periodic'];
 const SIDES = ['long', 'short'];
 
 function mkValidPP(rng, overrides = {}) {
   const mechanism = overrides.funding_mechanism ?? pick(rng, MECHANISMS);
   const base = {
     funding_mechanism: mechanism,
-    venue: pick(rng, ['hyperliquid', 'binance', 'dydx_v4', 'kalshi', 'generic']),
+    venue: pick(rng, ['venue-a', 'venue-b', 'venue-c', 'generic']),
     mark_price: randRange(rng, 0.01, 200000),
     index_price: randRange(rng, 0.01, 200000),
     interval_hours: randRange(rng, 0.25, 24),
@@ -49,6 +49,7 @@ function mkValidPP(rng, overrides = {}) {
     interest_rate_pct: randRange(rng, -1, 1),
   };
   if (mechanism === 'offshore-8h-twap') base.clamp_pct = randRange(rng, 0, 1);
+  // strict input: the base never carries a venue name (emitted verbatim), only neutral labels
   return { ...base, ...overrides };
 }
 
@@ -113,6 +114,16 @@ function checkP3_domainRejection() {
     (pp) => ({ ...pp, position_side: 'sideways' }),
     (pp) => ({ ...pp, premium_index_pct: NaN }),
     (pp) => ({ ...pp, prev_funding_hash: 'garbage' }),
+    // strict input: "", null and numeric strings are refused, never coerced to 0 / a number
+    (pp) => ({ ...pp, premium_index_pct: '' }),
+    (pp) => ({ ...pp, premium_index_pct: null }),
+    (pp) => ({ ...pp, position_notional: '' }),
+    (pp) => ({ ...pp, position_notional: null }),
+    (pp) => ({ ...pp, interest_rate_pct: '' }),
+    (pp) => ({ ...pp, interest_rate_pct: null }),
+    (pp) => ({ ...pp, mark_price: String(pp.mark_price) }),
+    (pp) => ({ ...pp, funding_mechanism: 'offshore-8h-twap', clamp_pct: '' }),
+    (pp) => ({ ...pp, funding_mechanism: 'offshore-8h-twap', clamp_pct: null }),
   ];
   for (let i = 0; i < 4000; i++) {
     const base = mkValidPP(rand);
