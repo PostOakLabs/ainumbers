@@ -5,7 +5,7 @@
  * Truth table for the `scripts-verify / required` reporter in
  * .github/workflows/scripts-verify.yml. It does not re-implement the rule: it
  * extracts the reporter job's `Report` step `run:` block from the workflow text and
- * executes it under bash with the env the job sets (EVENT_NAME, HIT, RESULT,
+ * executes it under bash with the env the job sets (EVENT_NAME, HIT, PR_DRAFT, RESULT,
  * TIER_RESULT, DSELF_RESULT), across event x result combinations, and asserts the
  * exit code. A workflow edit that loosens the rule (for example lets merge_group pass
  * with the derived-selftest job `skipped`) fails here.
@@ -13,7 +13,8 @@
  * The silent-pass trap this guards: the reporter treats `skipped` as a pass for the
  * shard legs. The derived-selftest job is the one leg the shards stop running on
  * merge_group / workflow_dispatch, so there a `skipped` (or failure, cancelled, empty)
- * selftest must red the required context.
+ * selftest must red the required context. QUEUE-SELFTEST-OWN-JOB-2 (2026-11-30) adds
+ * pull_request to that set (relevant, non-draft PRs), with the scoped command.
  *
  * Usage: node scripts/ci/scripts-verify-required.test.mjs
  * Exit 0 = every row matched; 1 = a row mismatched or the block could not be found.
@@ -78,11 +79,26 @@ export const TABLE = [
   ['workflow_dispatch', 'true', S, S, S, 0, 'dispatch, all green'],
   ['workflow_dispatch', 'true', S, S, F, 1, 'dispatch, planted selftest failure'],
   ['workflow_dispatch', 'true', S, S, K, 1, 'dispatch, selftest skipped'],
-  // pull_request and workflow_run: the shards carry the selftest; the job must skip.
-  ['pull_request', 'true', S, S, K, 0, 'PR, selftest inside the shards, job skipped'],
-  ['pull_request', 'false', K, K, K, 0, 'irrelevant PR / draft, all skipped'],
-  ['pull_request', 'true', S, S, S, 1, 'PR, job ran: if: drifted'],
-  ['pull_request', 'true', F, S, K, 1, 'PR, a shard failed'],
+  // pull_request (QUEUE-SELFTEST-OWN-JOB-2): the job carries the SCOPED selftest; on a
+  // relevant non-draft PR it must be exactly success. The 8th field is PR_DRAFT
+  // (github.event.pull_request.draft); rows without it run with PR_DRAFT unset.
+  // #3462 had two PR rows with the opposite verdict (hit true + job skipped = 0, hit true
+  // + job success = 1, when the shards carried it); they are replaced by the rows below.
+  ['pull_request', 'true', S, S, S, 0, 'PR, relevant, scoped selftest job green', 'false'],
+  ['pull_request', 'true', S, K, S, 0, 'PR, tier shards skipped, selftest green', 'false'],
+  ['pull_request', 'true', S, S, K, 1, 'PR, selftest SKIPPED while shards ran: the silent-pass trap', 'false'],
+  ['pull_request', 'true', S, S, F, 1, 'PR, selftest failed', 'false'],
+  ['pull_request', 'true', S, S, C, 1, 'PR, selftest cancelled (90-min timeout / superseded)', 'false'],
+  ['pull_request', 'true', S, S, E, 1, 'PR, selftest result empty (never reported)', 'false'],
+  ['pull_request', 'true', F, S, S, 1, 'PR, a preflight shard failed', 'false'],
+  ['pull_request', 'true', S, C, S, 1, 'PR, a tier shard cancelled', 'false'],
+  ['pull_request', 'true', S, S, K, 1, 'PR, draft flag empty: fails closed, demands success', ''],
+  ['pull_request', 'false', K, K, K, 0, 'irrelevant PR, all skipped', 'false'],
+  ['pull_request', 'false', K, K, S, 1, 'PR, selftest ran on an irrelevant diff: if: drifted', 'false'],
+  ['pull_request', 'true', K, K, K, 0, 'relevant DRAFT PR, all skipped', 'true'],
+  ['pull_request', 'true', K, K, S, 1, 'DRAFT PR, selftest ran: if: drifted', 'true'],
+  ['pull_request', 'false', K, K, K, 0, 'irrelevant draft PR, all skipped', 'true'],
+  // workflow_run: the shards carry the selftest (full); the job must skip.
   ['workflow_run', 'true', S, S, K, 0, 'main regen completion, selftest inside the shards'],
   ['workflow_run', 'true', K, K, K, 0, 'superseded first completion, all skipped'],
   ['workflow_run', 'true', S, S, F, 1, 'main, job ran and failed: if: drifted'],
@@ -97,13 +113,15 @@ function main() {
     process.exit(1);
   }
   let bad = 0;
-  console.log('event             | hit   | shards    | tier      | selftest  | exit (want) | case');
-  for (const [ev, hit, r, t, d, want, why] of TABLE) {
-    const got = runReporter(script, { EVENT_NAME: ev, HIT: hit, RESULT: r, TIER_RESULT: t, DSELF_RESULT: d });
+  console.log('event             | hit     | draft   | shards    | tier      | selftest  | exit (want) | case');
+  for (const [ev, hit, r, t, d, want, why, draft] of TABLE) {
+    const env = { EVENT_NAME: ev, HIT: hit, RESULT: r, TIER_RESULT: t, DSELF_RESULT: d };
+    if (draft !== undefined) env.PR_DRAFT = draft;
+    const got = runReporter(script, env);
     const ok = got === want;
     if (!ok) bad++;
-    const p = (s, n) => String(s === '' ? '<empty>' : s).padEnd(n);
-    console.log(`${p(ev, 17)} | ${p(hit, 5)} | ${p(r, 9)} | ${p(t, 9)} | ${p(d, 9)} | ${got} (${want}) ${ok ? '✓' : '✗'} | ${why}`);
+    const p = (s, n) => String(s === undefined ? '-' : s === '' ? '<empty>' : s).padEnd(n);
+    console.log(`${p(ev, 17)} | ${p(hit, 7)} | ${p(draft, 7)} | ${p(r, 9)} | ${p(t, 9)} | ${p(d, 9)} | ${got} (${want}) ${ok ? '✓' : '✗'} | ${why}`);
   }
   console.log(`scripts-verify-required truth table: ${TABLE.length - bad}/${TABLE.length} rows match`);
   process.exit(bad ? 1 : 0);
