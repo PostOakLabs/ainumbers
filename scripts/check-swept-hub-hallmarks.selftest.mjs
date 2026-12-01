@@ -32,6 +32,7 @@ try {
 
 const hubbed = new Set([...resolveNodeHubs(REPO)].filter(([, v]) => v.hubs.length).map(([k]) => k));
 const red = await buildSweptTree(REPO, {
+  withSitemap: false,
   mutateGraph: (graph) => { for (const n of graph.nodes) if (hubbed.has(n.tool_id)) n.display_name = `${n.display_name} — test`; },
 });
 try {
@@ -45,7 +46,7 @@ try {
 
 // D1: zero hubs and an empty assembled graph fail closed (pure verdict + a real empty-graph build).
 if (!sweepProblems({ hubs: 0, targets: 0, nodeCount: 5, dead: [], skipped: [] }).some((p) => /no hub pages/.test(p))) fail('D1 RED control: hubs=0 passed');
-const empty = await buildSweptTree(REPO, { mutateGraph: (graph) => { graph.nodes = []; } });
+const empty = await buildSweptTree(REPO, { withSitemap: false, mutateGraph: (graph) => { graph.nodes = []; } });
 try {
   const pr = sweepProblems(empty);
   if (!pr.some((p) => /assembled graph is empty/.test(p))) fail(`D1 RED control: empty graph passed: ${pr.join(' | ')}`);
@@ -55,7 +56,7 @@ try {
 
 // D2: dead emitted href and a skipped page both fail; a member note alone does not.
 if (!sweepProblems({ hubs: 3, targets: 3, nodeCount: 5, dead: ['x-hub: dead href tools/x.html'], skipped: [] }).length) fail('D2 RED control: dead href passed');
-const skip = await buildSweptTree(REPO, { beforeSweep: (tmp) => { rm(join(tmp, 'guides', readdirSync(join(tmp, 'guides')).find((f) => /-hub\.html$/.test(f))), { force: true }); } });
+const skip = await buildSweptTree(REPO, { withSitemap: false, beforeSweep: (tmp) => { rm(join(tmp, 'guides', readdirSync(join(tmp, 'guides')).find((f) => /-hub\.html$/.test(f))), { force: true }); } });
 try {
   const pr = sweepProblems(skip);
   if (!pr.some((p) => /page\(s\) skipped/.test(p))) fail(`D2 RED control: a skipped hub page passed: ${pr.join(' | ')}`);

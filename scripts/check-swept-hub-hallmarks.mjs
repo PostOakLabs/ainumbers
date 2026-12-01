@@ -35,7 +35,7 @@ import { gitEnv } from './_git-env-lib.mjs';
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Build the scratch tree for `repo`. Returns { tmp, swept, hubs }. */
-export async function buildSweptTree(repo = REPO, { mutateGraph, beforeSweep } = {}) {
+export async function buildSweptTree(repo = REPO, { mutateGraph, beforeSweep, withSitemap = true } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'swept-hubs-'));
   // 1. assembled monolith from the shards, scratch only.
   mkdirSync(join(tmp, 'chaingraph', 'graph'), { recursive: true });
@@ -71,7 +71,7 @@ export async function buildSweptTree(repo = REPO, { mutateGraph, beforeSweep } =
   // 4. D3: main's regen also re-derives sitemap.html from the node copy
   // (gen-sitemap-html, 160-char descriptions). Run a scratch copy of the writer
   // over a scratch mini-repo so the hallmarks gate judges it too.
-  const sitemap = deriveSitemap(repo, tmp);
+  const sitemap = withSitemap ? deriveSitemap(repo, tmp) : undefined; // selftest D1/D2 builds judge the sweep verdict only
   return { tmp, swept: res.changed, hubs: hubs.length, dead: res.dead, skipped: res.skipped, targets: res.targets, nodeCount: Array.isArray(graphNodes) ? graphNodes.length : 0, sitemap };
 }
 
