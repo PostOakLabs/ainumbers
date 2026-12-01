@@ -96,7 +96,7 @@ import { resolve, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { nodeFooterPages } from './gen-node-footers.mjs';
-import { proofLinkPages } from './gen-proof-links.mjs';
+import { proofLinkPages, toolLinkPages } from './gen-proof-links.mjs';
 import { hubNodePages } from './gen-guides-hub-nodes.mjs';
 import { ROOT_CHROME_PAGES } from './gen-root-chrome.mjs';
 import { chainAskAgentPages } from './gen-chain-ask-agent.mjs';
@@ -147,6 +147,13 @@ function factStampPages() {
  *   artifacts— every path the generator writes (the commit pathspec)
  *   share    — measured co-modification rate across the 132 page-adding commits
  */
+// PROOFLINKS-TOOLS-1 (2026-11-29): the proof-links writer now also owns the
+// tool pages (tools/*.html minus footer-less pages the writer cannot splice,
+// e.g. the embedded kernel-vm widget) and the generated tool-node map. One
+// hoisted list so `writes` and `artifacts` stay byte-identical (declare-parity
+// asserts measured writes ⊆ declared artifacts).
+const PROOF_LINKS_WRITES = [...proofLinkPages(), ...toolLinkPages(), 'scripts/tool-node-map.json'];
+
 export const COVERED = [
   {
     id: 'kernel-index',
@@ -1348,13 +1355,22 @@ export const COVERED = [
     // that held main's regen red from the art-850 landing (#3222, ae3073df) on.
     // So it sits here, after fv-status, which already runs after
     // registry-kernel-resolve, and node-page-footers / chaingraph-assemble.
+    // PROOFLINKS-TOOLS-1 (2026-11-29): the SAME writer and entry now also own
+    // the tool pages and the generated scripts/tool-node-map.json. A tool page
+    // gets the full block only when a node resolves through the map (node url
+    // pathname or manifest tool_id equal to a live node tool_id; page numbers
+    // are NOT authoritative), every other tool page gets ONE generic row to
+    // ../chaingraph/verify.html. The id keeps its node-page name: preflight's
+    // gate comment and check-main-only-paths REGION_WRITER_IDS pin this exact
+    // string. The map is committed once by the introducing PR and kept fresh
+    // by this regen (a --only pr-autofix run never rewrites it).
     id: 'node-page-proof-links',
     regen: 'node scripts/gen-proof-links.mjs',
     gate: 'node scripts/gen-proof-links.mjs --check',
-    writes: proofLinkPages(),
-    artifacts: proofLinkPages(),
+    writes: PROOF_LINKS_WRITES,
+    artifacts: PROOF_LINKS_WRITES,
     after: 'fv-status',
-    share: 'n/a (new 2026-11-13, PROOFLINKS-GEN-1)',
+    share: 'n/a (new 2026-11-13, PROOFLINKS-GEN-1; tool pages + map 2026-11-29, PROOFLINKS-TOOLS-1)',
   },
   {
     id: 'integrator-profile',
@@ -2061,6 +2077,7 @@ export const DERIVED_ROOT_GATES = new Set([
   // recompute quarantine for rule C4; the quarantine is main-prune-owned, so it is read through derivedResolve
   // and the queue judges the assembled quarantine.
   'node scripts/check-reseal-batch.mjs',                     // re-seal batch acceptance (reads the quarantine)
+  'node scripts/check-hub-autosweep.mjs',                    // hub autosweep (HUB-AUTOSWEEP-GATE-1; reads the monolith via derivedResolve)
   // REGEN-VALIDATORS-IN-QUEUE-1 (mechanism A): the two post-regen copy
   // validators (derived-artifacts-regen.yml "Validate the regenerated
   // reader-facing copy") are DERIVED_ROOT-aware — under the merge_group

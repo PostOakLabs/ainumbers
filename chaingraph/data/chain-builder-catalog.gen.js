@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (781 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (782 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -4172,7 +4172,7 @@ window.CHAINBUILDER_CATALOG = [
   },
   {
     "tool_id": "art-371-simulate-var-monte-carlo",
-    "display_name": "Portfolio VaR — Monte Carlo (Integer PRNG)",
+    "display_name": "Portfolio VaR: Monte Carlo (Integer PRNG)",
     "mandate_type": "risk_control",
     "url": "https://ainumbers.co/chaingraph/art-371-simulate-var-monte-carlo.html",
     "description": "Monte Carlo portfolio Value-at-Risk and Expected Shortfall over a one-factor correlated-asset model. Integer-only xoshiro256** PRNG and fixe",
@@ -6307,7 +6307,7 @@ window.CHAINBUILDER_CATALOG = [
   },
   {
     "tool_id": "art-571-lease-schedule-recompute-asc842-ifrs16",
-    "display_name": "Lease Schedule Recompute — ASC 842 / IFRS 16",
+    "display_name": "Lease Schedule Recompute: ASC 842 / IFRS 16",
     "mandate_type": "compliance_control",
     "url": "https://ainumbers.co/chaingraph/art-571-lease-schedule-recompute-asc842-ifrs16.html",
     "description": "Recomputes the present value of a declared lease payment schedule and the full effective-interest amortization -- liability and right-of-use",
@@ -8673,6 +8673,16 @@ window.CHAINBUILDER_CATALOG = [
       "cry-04-merkle-batch-verifier",
       "cry-05-agent-action-audit-trail-aggregator"
     ],
+    "status": "live"
+  },
+  {
+    "tool_id": "art-862-recompute-book-mtm",
+    "display_name": "Recompute Book MTM",
+    "mandate_type": "attestation_mandate",
+    "url": "https://ainumbers.co/chaingraph/art-862-recompute-book-mtm.html",
+    "description": "Trading-book market value and unrealised P&L recomputed from marks the caller declares. For a declared book (currency, minor-unit exponent, ",
+    "consumes": [],
+    "feeds": [],
     "status": "live"
   },
   {
