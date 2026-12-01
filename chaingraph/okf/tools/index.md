@@ -349,7 +349,7 @@ status: stable
 - [Rate Shock Ladder Replay](./art-369-run-rate-shock-ladder.md) — `run_rate_shock_ladder`
 - [Tempo Stablecoin Issuance Compliance](./art-37-tempo-stablecoin-issuance.md) — `validate_tempo_token_compliance`
 - [Supervisory Scenario Replay (DFAST-lite)](./art-370-supervisory-scenario-replay.md) — `replay_supervisory_scenario`
-- [Portfolio VaR — Monte Carlo (Integer PRNG)](./art-371-simulate-var-monte-carlo.md) — `simulate_var_monte_carlo`
+- [Portfolio VaR: Monte Carlo (Integer PRNG)](./art-371-simulate-var-monte-carlo.md) — `simulate_var_monte_carlo`
 - [Recompute Fund NAV](./art-373-recompute-fund-nav.md) — `recompute_fund_nav`
 - [Test NAV-Error Materiality](./art-374-test-nav-error-materiality.md) — `test_nav_error_materiality`
 - [Compute Fund Expense Ratios](./art-375-compute-fund-expense-ratios.md) — `compute_fund_expense_ratios`
@@ -543,7 +543,7 @@ status: stable
 - [Muni Arbitrage Spending-Exception Checker](./art-569-muni-arbitrage-spending-exception-checker.md) — `check_muni_arbitrage_spending_exception`
 - [Deposit-Token Compliance Validator](./art-57-deposit-token-compliance-validator.md) — `validate_deposit_token_compliance`
 - [UCP 600 / ISBP 745 Document Examination Assembler](./art-570-ucp600-document-examination-assembler.md) — `examine_lc_document_presentation`
-- [Lease Schedule Recompute — ASC 842 / IFRS 16](./art-571-lease-schedule-recompute-asc842-ifrs16.md) — `recompute_lease_schedule_asc842_ifrs16`
+- [Lease Schedule Recompute: ASC 842 / IFRS 16](./art-571-lease-schedule-recompute-asc842-ifrs16.md) — `recompute_lease_schedule_asc842_ifrs16`
 - [Multi-Garnishment Stacking Recomputation](./art-572-multi-garnishment-stacking-recompute.md) — `recompute_garnishment_stack`
 - [Section 16(b) Short-Swing Profit Recomputation](./art-573-section16b-short-swing-profit-recompute.md) — `recompute_section16b_profit`
 - [Certified Payroll / Prevailing Wage Recomputation](./art-574-certified-payroll-prevailing-wage-recompute.md) — `recompute_certified_payroll_pwa`
@@ -757,6 +757,7 @@ status: stable
 - [Ijarah IMBT Rental Schedule](./art-856-ijarah-imbt-schedule.md) — `compute_ijarah_imbt_schedule`
 - [Average Price Allocation](./art-857-average-price-allocation.md) — `allocate_average_price`
 - [TLS / X.509 PKI Migration Planner](./art-86-tls-pki-migration-planner.md) — `plan_tls_pki_migration`
+- [Recompute Book MTM](./art-862-recompute-book-mtm.md) — `recompute_book_mtm`
 - [SWIFT / ISO 20022 PQC Readiness Checker](./art-87-iso20022-pqc-readiness-checker.md) — `check_iso20022_pqc_readiness`
 - [FIDO2 / WebAuthn PQC Conformance Checker](./art-88-fido-pqc-conformance-checker.md) — `check_fido_pqc_conformance`
 - [Blockchain / Stablecoin Quantum-Risk Classifier](./art-89-blockchain-quantum-risk-classifier.md) — `classify_blockchain_quantum_risk`

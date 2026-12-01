@@ -12,7 +12,7 @@ status: stable
 - [aml_rule](./aml_rule.md) (2)
 - [analytics_mandate](./analytics_mandate.md) (52)
 - [assurance](./assurance.md) (1)
-- [attestation_mandate](./attestation_mandate.md) (38)
+- [attestation_mandate](./attestation_mandate.md) (39)
 - [capital_assessment](./capital_assessment.md) (7)
 - [career_workforce](./career_workforce.md) (2)
 - [collateral_mandate](./collateral_mandate.md) (9)
