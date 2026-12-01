@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
+<title>What the RISC Zero 3.1.0 Fix Changed for OCG Receipts | AINumbers.co</title>
+<meta name="description" content="RISC Zero 3.1.0 fixed a critical flaw in Groth16 receipt verification. This page explains the flaw, what we re-sealed, why the browser hash check behind every OpenChainGraph artifact was not involved, and what an older receipt is worth now.">
+<meta name="ain:category" content="learn">
+<meta name="robots" content="index, follow">
+<meta name="author" content="Post Oak Labs">
+<link rel="canonical" href="https://ainumbers.co/risc0-310-explainer.html">
+
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="What the RISC Zero 3.1.0 Fix Changed for OCG Receipts | AINumbers.co">
+<meta property="og:description" content="The flaw, what we re-sealed, why the browser hash check was not involved, and what an older receipt is worth now.">
+<meta property="og:url" content="https://ainumbers.co/risc0-310-explainer.html">
+<meta property="og:site_name" content="AINumbers.co">
+
+<!-- Twitter -->
+<meta name="twitter:card" content="summary">
+<meta name="twitter:site" content="@ainumbers">
+<meta name="twitter:title" content="What the RISC Zero 3.1.0 Fix Changed for OCG Receipts | AINumbers.co">
+<meta name="twitter:description" content="The flaw, what we re-sealed, and what an older receipt is worth now.">
+
+<!-- Favicon -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
+
+<!-- Schema.org: WebPage -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://ainumbers.co/#org",
+      "name": "AINumbers.co",
+      "url": "https://ainumbers.co",
+      "parentOrganization": { "@type": "Organization", "name": "Post Oak Labs", "url": "https://postoaklabs.com" }
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://ainumbers.co/risc0-310-explainer.html",
+      "name": "What the RISC Zero 3.1.0 Fix Changed for OCG Receipts",
+      "url": "https://ainumbers.co/risc0-310-explainer.html",
+      "description": "The RISC Zero 3.1.0 Groth16 fix, what we re-sealed, why the browser hash check was not involved, and what an older receipt is worth now.",
+      "isPartOf": { "@id": "https://ainumbers.co/#org" },
+      "datePublished": "2026-11-30",
+      "dateModified": "2026-11-30",
+      "breadcrumb": {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://ainumbers.co" },
+          { "@type": "ListItem", "position": 2, "name": "Methods", "item": "https://ainumbers.co/methods.html" },
+          { "@type": "ListItem", "position": 3, "name": "RISC Zero 3.1.0 Note", "item": "https://ainumbers.co/risc0-310-explainer.html" }
+        ]
+      }
+    }
+  ]
+}
+</script>
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Sora:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --bg:#080E1A;--bg-2:#0D1627;--bg-3:#111E35;--bg-4:#162340;
+  --border:#1E2F4A;--border-2:#263855;--muted:#3A5270;--body:#6888A8;
+  --text:#A8C4DE;--bright:#D4E8F8;--white:#EEF6FD;
+  --teal:#14B8A6;--teal-dim:rgba(20,184,166,.12);--teal-lt:#2DD4BF;
+  --gold:#D4A847;--gold-dim:rgba(212,168,71,.12);
+  --green:#22C55E;--green-dim:rgba(34,197,94,.12);
+  --red:#EF4444;--red-dim:rgba(239,68,68,.12);
+  --warn:#F59E0B;--purple:#9B72F5;--purple-dim:rgba(155,114,245,.12);
+  --radius:6px;--radius-lg:10px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:'Sora',sans-serif;font-weight:300;font-size:15px;line-height:1.7;-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{font-family:'DM Serif Display',serif;font-weight:400;line-height:1.2}
+a{color:inherit;text-decoration:none}
+button{cursor:pointer;font-family:inherit}
+.container{max-width:1000px;margin:0 auto;padding:0 2rem}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(20,184,166,.018) 1px,transparent 1px),linear-gradient(90deg,rgba(20,184,166,.018) 1px,transparent 1px);background-size:48px 48px;pointer-events:none;z-index:0}
+
+/* Nav */
+nav{padding:0 2rem;height:52px;border-bottom:1px solid var(--border);background:rgba(8,14,26,.92);position:sticky;top:0;z-index:200;backdrop-filter:blur(8px)}
+.nav-inner{max-width:1100px;margin:0 auto;height:100%;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.logo{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.logo-text{display:flex;flex-direction:column;gap:.08rem}
+.logo-name{font-family:'JetBrains Mono',monospace;font-size:.88rem;font-weight:600;color:var(--bright);line-height:1}
+.logo-ai{color:var(--teal)}.logo-co{color:var(--muted);font-size:.8rem}
+.logo-tag{font-family:'JetBrains Mono',monospace;font-size:.5rem;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);line-height:1}
+.nav-breadcrumb{font-family:'JetBrains Mono',monospace;font-size:.6rem;color:var(--muted);display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-breadcrumb a{color:var(--body);transition:color .15s}
+.nav-breadcrumb a:hover{color:var(--teal)}
+.nav-links{display:flex;align-items:center;gap:16px;flex-shrink:0}
+.nav-links a{font-family:'JetBrains Mono',monospace;font-size:.58rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);transition:color .2s}
+.nav-links a:hover{color:var(--teal-lt)}
+.nav-cta{font-family:'JetBrains Mono',monospace;font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;color:var(--bg)!important;background:var(--teal);border:1px solid var(--teal);padding:.3rem .85rem;border-radius:6px;transition:all .2s}
+.nav-cta:hover{opacity:.85}
+
+/* Hero */
+.hero{padding:3.5rem 0 3rem;border-bottom:1px solid var(--border);position:relative;overflow:hidden;z-index:1}
+.hero::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--teal),transparent)}
+.hero::after{content:'';position:absolute;top:-60px;right:-80px;width:400px;height:400px;background:radial-gradient(circle,rgba(20,184,166,.05) 0%,transparent 70%);pointer-events:none}
+.hero-eyebrow{font-family:'JetBrains Mono',monospace;font-size:.57rem;letter-spacing:.22em;text-transform:uppercase;color:var(--teal);margin-bottom:1rem;display:flex;align-items:center;gap:.75rem}
+.hero-eyebrow::before{content:'';display:block;width:28px;height:1px;background:var(--teal)}
+.hero h1{font-size:clamp(1.9rem,3.6vw,2.9rem);color:var(--white);max-width:780px;margin-bottom:.9rem}
+.hero-desc{font-size:.95rem;color:var(--body);max-width:700px;line-height:1.9;margin-bottom:1rem}
+.hero-desc a{color:var(--teal-lt);border-bottom:1px solid rgba(45,212,191,.3)}
+
+/* Section */
+.section{padding:3rem 0;border-bottom:1px solid var(--border);position:relative;z-index:1}
+.section:last-of-type{border-bottom:none}
+.sec-label{font-family:'JetBrains Mono',monospace;font-size:.52rem;letter-spacing:.22em;text-transform:uppercase;color:var(--teal);margin-bottom:.5rem}
+.sec-heading{font-size:clamp(1.15rem,2.1vw,1.55rem);color:var(--white);margin-bottom:.5rem}
+.sec-hook{font-family:'JetBrains Mono',monospace;font-size:.78rem;color:var(--teal-lt);margin-bottom:1.2rem}
+.prose{max-width:760px}
+.prose p{font-size:.9rem;color:var(--body);line-height:1.9;margin-bottom:1rem}
+.prose p:last-child{margin-bottom:0}
+.prose strong{color:var(--text);font-weight:500}
+.prose a{color:var(--teal-lt);border-bottom:1px solid rgba(45,212,191,.3);transition:opacity .2s}
+.prose a:hover{opacity:.75}
+.prose code{font-family:'JetBrains Mono',monospace;font-size:.88em;color:var(--teal-lt);background:var(--teal-dim);padding:.05rem .3rem;border-radius:3px}
+.prose ul{margin:.6rem 0 0 1.1rem;color:var(--body)}
+.prose li{font-size:.85rem;line-height:1.85;margin-bottom:.5rem}
+
+/* Panel diagram frame */
+.panel-svg-wrap{background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.1rem 1.1rem .9rem;margin:0 0 1.4rem;overflow-x:auto}
+.panel-svg-wrap svg{display:block;min-width:600px;width:100%;height:auto}
+.svg-box{fill:var(--bg-3);stroke:var(--border-2)}
+.svg-box-hi{fill:var(--teal-dim);stroke:var(--teal)}
+.svg-box-gold{fill:var(--gold-dim);stroke:var(--gold)}
+.svg-box-bad{fill:var(--red-dim);stroke:var(--red)}
+.svg-box-ok{fill:var(--green-dim);stroke:var(--green)}
+.svg-title{font-family:'Sora',sans-serif;font-weight:500;fill:var(--bright)}
+.svg-mono{font-family:'JetBrains Mono',monospace;fill:var(--body)}
+.svg-tag{font-family:'JetBrains Mono',monospace;fill:var(--teal-lt)}
+.svg-tag-gold{font-family:'JetBrains Mono',monospace;fill:var(--gold)}
+.svg-tag-bad{font-family:'JetBrains Mono',monospace;fill:var(--red)}
+.svg-tag-ok{font-family:'JetBrains Mono',monospace;fill:var(--green)}
+.svg-arrow{stroke:var(--border-2);stroke-width:1.5;fill:none}
+.svg-dash{stroke:var(--gold);stroke-width:1.3;fill:none;stroke-dasharray:5 5;opacity:.7}
+.pulse-dot{animation:pulse-op 2.6s ease-in-out infinite}
+@keyframes pulse-op{0%,100%{opacity:.55}50%{opacity:1}}
+
+/* Diagram 1: travelling claims. Diagram 2: receipt swap while the hash path keeps flowing. */
+.flow-line{stroke-dasharray:6 8;animation:flow-dash 1.4s linear infinite}
+@keyframes flow-dash{to{stroke-dashoffset:-28}}
+.rx-old{animation:rx-old 9s ease-in-out infinite}
+.rx-new{animation:rx-new 9s ease-in-out infinite}
+@keyframes rx-old{0%,38%{opacity:1}46%,92%{opacity:0}100%{opacity:1}}
+@keyframes rx-new{0%,38%{opacity:0}46%,92%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .pulse-dot,.flow-line,.rx-old,.rx-new{animation:none}
+  .pulse-dot,.rx-new{opacity:1}
+  .rx-old{opacity:0}
+  .mover{display:none}
+}
+
+/* Timeline */
+.tl{display:grid;grid-template-columns:repeat(5,1fr);gap:1rem;margin-top:1.4rem}
+.tl-item.tl-done{border-color:var(--green)}
+.tl-item.tl-done .tl-date{color:var(--green)}
+.tl-item{background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:.9rem 1rem}
+.tl-date{font-family:'JetBrains Mono',monospace;font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);margin-bottom:.35rem}
+.tl-text{font-size:.78rem;color:var(--body);line-height:1.65}
+
+/* Layer stacks */
+.stacks{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem;margin:0 0 1.4rem}
+.stack-head{font-family:'JetBrains Mono',monospace;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);margin-bottom:.6rem;display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.layer{background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:.85rem 1rem;margin-bottom:.6rem}
+.layer:last-child{margin-bottom:0}
+.layer-top{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.3rem}
+.layer-name{font-size:.86rem;color:var(--bright);font-weight:500}
+.layer-desc{font-size:.76rem;color:var(--body);line-height:1.7}
+.layer-desc code{font-family:'JetBrains Mono',monospace;font-size:.9em;color:var(--teal-lt)}
+.layer.is-root{border-color:var(--green)}
+.layer.is-bad{border-color:var(--red);background:var(--red-dim)}
+.layer.is-ok{border-color:var(--teal)}
+.chip{font-family:'JetBrains Mono',monospace;font-size:.54rem;letter-spacing:.08em;text-transform:uppercase;border-radius:4px;padding:.15rem .5rem;white-space:nowrap;border:1px solid}
+.chip-ok{color:var(--green);background:var(--green-dim);border-color:rgba(34,197,94,.3)}
+.chip-bad{color:var(--red);background:var(--red-dim);border-color:rgba(239,68,68,.3)}
+.chip-gold{color:var(--gold);background:var(--gold-dim);border-color:rgba(212,168,71,.3)}
+.chip-teal{color:var(--teal-lt);background:var(--teal-dim);border-color:rgba(20,184,166,.3)}
+
+/* Tables */
+.tbl-wrap{overflow-x:auto;margin:0 0 1.4rem;border:1px solid var(--border);border-radius:var(--radius-lg)}
+table{border-collapse:collapse;width:100%;min-width:560px;background:var(--bg-2)}
+th,td{text-align:left;padding:.6rem .9rem;border-bottom:1px solid var(--border);vertical-align:top}
+tr:last-child td{border-bottom:none}
+th{font-family:'JetBrains Mono',monospace;font-size:.54rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:400}
+td{font-size:.8rem;color:var(--body)}
+td:first-child{color:var(--text)}
+td.num{font-family:'JetBrains Mono',monospace;font-size:.74rem;font-variant-numeric:tabular-nums}
+
+/* Two-column cards */
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem;margin:0 0 1.4rem}
+.card{background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.1rem 1.2rem}
+.card h3{font-family:'Sora',sans-serif;font-weight:500;font-size:.9rem;color:var(--bright);margin-bottom:.6rem}
+.card ul{margin-left:1.05rem;color:var(--body)}
+.card li{font-size:.8rem;line-height:1.8;margin-bottom:.45rem}
+.card li:last-child{margin-bottom:0}
+.card code{font-family:'JetBrains Mono',monospace;font-size:.9em;color:var(--teal-lt)}
+.card a,details.pins a{color:var(--teal-lt);border-bottom:1px solid rgba(45,212,191,.3)}
+.card.c-ok{border-top:2px solid var(--green)}
+.card.c-bad{border-top:2px solid var(--red)}
+.card.c-gold{border-top:2px solid var(--gold)}
+
+/* Short version: three reader cards */
+.cols-3{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:0}
+.card .who{font-family:'JetBrains Mono',monospace;font-size:.54rem;letter-spacing:.16em;text-transform:uppercase;color:var(--teal);margin-bottom:.35rem}
+
+/* Receipt label checker */
+.checker{background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.1rem 1.2rem;margin:1.4rem 0;max-width:760px}
+.checker label{display:block;font-family:'JetBrains Mono',monospace;font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;color:var(--body);margin-bottom:.5rem}
+.checker textarea{width:100%;min-height:84px;background:var(--bg);border:1px solid var(--border-2);border-radius:var(--radius);color:var(--bright);font-family:'JetBrains Mono',monospace;font-size:.74rem;padding:.6rem .7rem;resize:vertical}
+.checker textarea:focus{outline:none;border-color:var(--teal)}
+.checker-row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-top:.6rem}
+.checker button{font-family:'JetBrains Mono',monospace;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;background:var(--teal);color:var(--bg);border:1px solid var(--teal);border-radius:var(--radius);padding:.4rem .9rem}
+.checker button.ghost{background:transparent;color:var(--body);border-color:var(--border-2)}
+.checker-out{margin-top:.8rem;font-size:.8rem;color:var(--body);line-height:1.75;min-height:1.4em}
+.checker-out strong{font-weight:500}
+.checker-out .v-current{color:var(--green)}
+.checker-out .v-legacy{color:var(--gold)}
+.checker-out .v-unknown{color:var(--red)}
+.checker-note{font-size:.72rem;color:var(--muted);margin-top:.6rem;line-height:1.7}
+.checker-note a{color:var(--teal-lt);border-bottom:1px solid rgba(45,212,191,.3)}
+
+/* Pinned values */
+details.pins{background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:.8rem 1rem;margin:0 0 1.4rem}
+details.pins summary{cursor:pointer;font-family:'JetBrains Mono',monospace;font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;color:var(--teal-lt)}
+details.pins h4{font-family:'Sora',sans-serif;font-weight:500;font-size:.78rem;color:var(--bright);margin:1rem 0 .4rem}
+details.pins p{font-size:.76rem;color:var(--body);line-height:1.7;margin-bottom:.4rem}
+.pin-list{list-style:none;margin:0;padding:0}
+.pin-list li{font-family:'JetBrains Mono',monospace;font-size:.68rem;color:var(--text);word-break:break-all;padding:.2rem 0;border-bottom:1px dashed var(--border)}
+.pin-list li:last-child{border-bottom:none}
+.pin-list li span{color:var(--muted)}
+
+/* ROOT-FOOTER-CSS:START (generated by scripts/gen-root-chrome.mjs — do not hand-edit) */
+/* OCG-ROOT-FOOTER-CSS:v1 */
+footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
+.footer-inner{max-width:1440px;margin:0 auto;padding:0 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
+.footer-brand{font-family:'JetBrains Mono',monospace;font-size:.85rem;font-weight:500;color:var(--bright)}
+.footer-brand-mark{display:flex;align-items:center;gap:8px}
+.footer-brand span{color:var(--muted)}
+.footer-cc{font-size:.65rem;color:var(--muted);margin-top:4px}
+.footer-cols{display:grid;grid-template-columns:repeat(4,auto);gap:2rem 2.5rem}
+@media(max-width:700px){.footer-cols{grid-template-columns:repeat(2,1fr)}}
+.footer-col{display:flex;flex-direction:column}
+.footer-col-label{font-family:'JetBrains Mono',monospace;font-size:.44rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-bottom:.55rem}
+.footer-col a{display:block;font-size:.68rem;color:var(--body);margin-bottom:.3rem;transition:color .12s}
+.footer-col a:hover{color:var(--teal)}
+.social-row{display:flex;gap:12px;margin-top:10px}
+.social-row a{color:var(--muted);display:inline-flex;transition:color .12s}
+.social-row a:hover{color:var(--teal)}
+.social-row svg{width:18px;height:18px;fill:currentColor}
+.related-topics{max-width:900px;margin:0 auto}
+
+/* ROOT-FOOTER-CSS:END */
+
+@media(max-width:760px){
+  .tl{grid-template-columns:1fr 1fr}
+  .stacks,.cols,.cols-3{grid-template-columns:1fr}
+  .nav-links a:not(.nav-cta){display:none}
+  .nav-breadcrumb{display:none}
+  .container{padding:0 1.1rem}
+}
+</style>
+</head>
+<body>
+
+<nav aria-label="Site navigation">
+  <div class="nav-inner">
+    <a href="index.html" class="logo" aria-label="AINumbers.co home">
+      <svg width="28" height="28" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="48" height="48" rx="9" fill="var(--bg-2)"/><rect x="1" y="1" width="46" height="46" rx="8" fill="none" stroke="var(--border)" stroke-width="1"/><rect x="9" y="9" width="8" height="8" rx="1.5" fill="var(--teal)" opacity="1"/><rect x="20" y="9" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".45"/><rect x="31" y="9" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".15"/><rect x="9" y="20" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".6"/><rect x="20" y="20" width="8" height="8" rx="1.5" fill="var(--gold)" opacity=".9"/><rect x="31" y="20" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".3"/><rect x="9" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".2"/><rect x="20" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".35"/><rect x="31" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".7"/></svg>
+      <div class="logo-text">
+        <div class="logo-name"><span class="logo-ai">AI</span>Numbers<span class="logo-co">.co</span></div>
+        <div class="logo-tag">Fintech Intelligence Suite</div>
+      </div>
+    </a>
+    <div class="nav-breadcrumb">
+      <a href="index.html">Home</a>
+      <span>&rsaquo;</span>
+      <a href="methods.html">Methods</a>
+      <span>&rsaquo;</span>
+      <span style="color:var(--gold)">RISC Zero 3.1.0 Note</span>
+    </div>
+    <div class="nav-links">
+      <a href="methods.html">Methods</a>
+      <a href="groth16-explainer.html">Groth16</a>
+      <a href="chaingraph/verify.html">Verifier</a>
+      <a href="start.html" class="nav-cta">Start</a>
+    </div>
+  </div>
+</nav>
+
+<main>
+<!-- Hero -->
+<div class="hero">
+  <div class="container">
+    <div class="hero-eyebrow">Compute receipts &middot; security note</div>
+    <h1>What the RISC Zero 3.1.0 fix changed for OCG receipts</h1>
+    <p class="hero-desc">On 10 November 2026 RISC Zero released version 3.1.0 of its zkVM to fix a critical flaw in how Groth16 receipts are verified. We use that zkVM to produce the optional compute receipts attached to OpenChainGraph artifacts, so we moved our prover to 3.1.0 and sealed those receipts again. That work was completed on 30 November 2026.</p>
+    <p class="hero-desc">The flaw was in how receipts are checked. The receipts themselves were sound, and the check every artifact relies on never involved a receipt. A flaw of this kind does not by itself call for regenerating receipts. Part 6 explains why, and why we probably would not regenerate them for a similar issue in future.</p>
+    <p class="hero-desc">This page is for risk, audit and engineering readers who rely on OCG artifacts. It covers what the flaw was, what we replaced, which check every artifact depends on, and how much an older receipt can still tell you. For background on the proof system itself, see <a href="groth16-explainer.html">how a Groth16 receipt works</a>.</p>
+  </div>
+</div>
+
+<!-- Short version: what each reader should do -->
+<div class="section">
+  <div class="container">
+    <div class="sec-label">The short version</div>
+    <h2 class="sec-heading">What each reader should do</h2>
+    <p class="sec-hook">Most readers need to do nothing. Two situations need a current receipt.</p>
+    <div class="cols-3">
+      <div class="card c-ok">
+        <div class="who">Risk</div>
+        <h3>Usually nothing</h3>
+        <ul>
+          <li>If you check artifacts in the <a href="chaingraph/verify.html">Artifact Verifier</a>, the PASS rule is unchanged.</li>
+          <li>Act only if you rely on artifacts shared with their inputs withheld. Those need a receipt sealed on 3.1.0.</li>
+        </ul>
+      </div>
+      <div class="card c-gold">
+        <div class="who">Audit</div>
+        <h3>Don't cite a legacy receipt alone</h3>
+        <ul>
+          <li>A receipt labelled legacy is not evidence on its own. Pair it with a recomputed hash, or use its 3.1.0 replacement.</li>
+          <li>When you file a receipt, record its full <code>imageId</code> and the verifier's verdict, not just "verified".</li>
+        </ul>
+      </div>
+      <div class="card c-gold">
+        <div class="who">Engineering</div>
+        <h3>Pin the 3.1.0 values</h3>
+        <ul>
+          <li>Pin the 3.1.0 control root and BN254 control ID listed in Part 2.</li>
+          <li>Any gate that needs evidence should accept only a current verdict, and treat an <code>imageId</code> outside both lists as invalid.</li>
+          <li>If you copied our verifier, plan to copy it again when the old key is retired (Part 7).</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 1: The flaw -->
+<div class="section">
+  <div class="container">
+    <div class="sec-label">Part 1 of 8</div>
+    <h2 class="sec-heading">What RISC Zero fixed</h2>
+    <p class="sec-hook">A missing range check let one seal stand for more than one claim.</p>
+    <div class="panel-svg-wrap">
+<svg viewBox="0 0 900 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Before the fix, a verifier using the 3.0 verifying key let both a genuine claim and a substituted claim carrying the same seal verify. After the fix, under the 3.1.0 verifying key the genuine claim verifies and the substituted one fails.">
+  <defs><marker id="r1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--border-2)"/></marker></defs>
+
+  <!-- Before -->
+  <text class="svg-tag-gold" x="20" y="26" font-size="11">BEFORE &#183; 3.0.x verifying key</text>
+  <rect class="svg-box" x="20" y="52" width="158" height="50" rx="8"/>
+  <text class="svg-title" x="99" y="73" font-size="12" text-anchor="middle">Genuine claim</text>
+  <text class="svg-mono" x="99" y="90" font-size="9.5" text-anchor="middle">kernel K, output Y</text>
+  <rect class="svg-box-bad" x="20" y="142" width="158" height="50" rx="8"/>
+  <text class="svg-title" x="99" y="163" font-size="12" text-anchor="middle">Substituted claim</text>
+  <text class="svg-mono" x="99" y="180" font-size="9.5" text-anchor="middle">same seal, output Z</text>
+  <path class="svg-arrow" d="M178 77 C205 77 205 108 228 108" marker-end="url(#r1)"/>
+  <path class="svg-arrow" d="M178 167 C205 167 205 136 228 136" marker-end="url(#r1)"/>
+  <rect class="svg-box-gold" x="232" y="80" width="104" height="84" rx="8"/>
+  <text class="svg-title" x="284" y="118" font-size="12" text-anchor="middle">Verifier</text>
+  <text class="svg-mono" x="284" y="136" font-size="9.5" text-anchor="middle">pairing check</text>
+  <path class="svg-arrow" d="M336 108 C348 108 348 77 358 77" marker-end="url(#r1)"/>
+  <path class="svg-arrow" d="M336 136 C348 136 348 167 358 167" marker-end="url(#r1)"/>
+  <rect class="svg-box-ok" x="362" y="60" width="76" height="34" rx="17"/>
+  <text class="svg-tag-ok" x="400" y="81" font-size="10.5" text-anchor="middle">verifies</text>
+  <rect class="svg-box-bad pulse-dot" x="362" y="150" width="76" height="34" rx="17"/>
+  <text class="svg-tag-bad" x="400" y="171" font-size="10.5" text-anchor="middle">verifies</text>
+  <text class="svg-mono" x="20" y="226" font-size="10">The second pass is the flaw.</text>
+
+  <circle class="mover" r="4.5" fill="var(--teal-lt)">
+    <animateMotion dur="3.2s" repeatCount="indefinite" path="M178 77 C205 77 205 108 228 108 H336 C348 108 348 77 358 77"/>
+  </circle>
+  <circle class="mover" r="4.5" fill="var(--red)">
+    <animateMotion dur="3.2s" begin="1.6s" repeatCount="indefinite" path="M178 167 C205 167 205 136 228 136 H336 C348 136 348 167 358 167"/>
+  </circle>
+
+  <line x1="450" y1="14" x2="450" y2="236" stroke="var(--border)" stroke-width="1"/>
+
+  <!-- After -->
+  <text class="svg-tag" x="470" y="26" font-size="11">AFTER &#183; 3.1.0 verifying key</text>
+  <rect class="svg-box" x="470" y="52" width="158" height="50" rx="8"/>
+  <text class="svg-title" x="549" y="73" font-size="12" text-anchor="middle">Genuine claim</text>
+  <text class="svg-mono" x="549" y="90" font-size="9.5" text-anchor="middle">kernel K, output Y</text>
+  <rect class="svg-box-bad" x="470" y="142" width="158" height="50" rx="8"/>
+  <text class="svg-title" x="549" y="163" font-size="12" text-anchor="middle">Substituted claim</text>
+  <text class="svg-mono" x="549" y="180" font-size="9.5" text-anchor="middle">same seal, output Z</text>
+  <path class="svg-arrow" d="M628 77 C655 77 655 108 678 108" marker-end="url(#r1)"/>
+  <path class="svg-arrow" d="M628 167 C655 167 655 136 678 136" marker-end="url(#r1)"/>
+  <rect class="svg-box-hi" x="682" y="80" width="104" height="84" rx="8"/>
+  <text class="svg-title" x="734" y="118" font-size="12" text-anchor="middle">Verifier</text>
+  <text class="svg-mono" x="734" y="136" font-size="9" text-anchor="middle">limbs in range</text>
+  <path class="svg-arrow" d="M786 108 C798 108 798 77 808 77" marker-end="url(#r1)"/>
+  <rect class="svg-box-ok" x="812" y="60" width="76" height="34" rx="17"/>
+  <text class="svg-tag-ok" x="850" y="81" font-size="10.5" text-anchor="middle">verifies</text>
+  <rect class="svg-box" x="812" y="150" width="76" height="34" rx="17"/>
+  <text class="svg-tag" x="850" y="171" font-size="10.5" text-anchor="middle">fails</text>
+  <path d="M786 136 C798 136 798 167 808 167" stroke="var(--border-2)" stroke-width="1.5" fill="none" stroke-dasharray="3 4"/>
+  <text class="svg-mono" x="470" y="226" font-size="10">The substituted claim stops at the verifier.</text>
+
+  <circle class="mover" r="4.5" fill="var(--teal-lt)">
+    <animateMotion dur="3.2s" repeatCount="indefinite" path="M628 77 C655 77 655 108 678 108 H786 C798 108 798 77 808 77"/>
+  </circle>
+  <circle class="mover" r="4.5" fill="var(--red)">
+    <animateMotion dur="3.2s" begin="1.6s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;0.45;1" calcMode="linear" path="M628 167 C655 167 655 136 678 136 H700"/>
+    <animate attributeName="opacity" dur="3.2s" begin="1.6s" repeatCount="indefinite" values="1;1;0;0" keyTimes="0;0.45;0.6;1"/>
+  </circle>
+</svg>
+    </div>
+    <div class="prose">
+      <p>A Groth16 receipt is a short proof of a statement such as "this program ran and produced this output". The statement is hashed into a digest, and the digest is cut into small pieces called limbs before the proof is tied to it. In two circuits, nothing checked that each limb stayed inside its allowed range. A digest could then be cut up in more than one valid way, and a second cutting could be arranged to stand for a different statement.</p>
+      <p>RISC Zero's advisory puts the consequence in one line: an attacker who can produce one valid Groth16 receipt can get an arbitrary claim past the verifier. That includes a different program identifier, a different output or a different exit code. The same release also repaired a hashing step inside the proof system and added constraints on data supplied by the host.</p>
+      <p>The repair needed a new trusted setup and a new verifying key. Receipts made with earlier versions do not verify under 3.1.0, and RISC Zero states that there is no workaround. Anyone relying on older receipts has to produce them again. The advisory does not mention any exploitation.</p>
+    </div>
+    <div class="tl">
+      <div class="tl-item"><div class="tl-date">30 Oct 2026</div><div class="tl-text">RISC Zero publishes the 3.1.0 release candidate.</div></div>
+      <div class="tl-item"><div class="tl-date">10 to 11 Nov</div><div class="tl-text">Version 3.1.0 ships. Advisory GHSA-g6qg-9j8p-7j87 is published and rated Critical.</div></div>
+      <div class="tl-item"><div class="tl-date">26 to 27 Nov</div><div class="tl-text">Our prover moves to 3.1.0. Our in-browser receipt verifier gains the new verifying key and labels the old one as legacy.</div></div>
+      <div class="tl-item"><div class="tl-date">28 to 29 Nov</div><div class="tl-text">Re-sealed receipts are published in batches.</div></div>
+      <div class="tl-item tl-done"><div class="tl-date">30 Nov 2026</div><div class="tl-text">Remediation complete. Every published receipt carries a 3.1.0 seal, apart from a few exceptions handled separately.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 2: What an artifact rests on -->
+<div class="section">
+  <div class="container">
+    <div class="sec-label">Part 2 of 8</div>
+    <h2 class="sec-heading">What an OCG artifact rests on</h2>
+    <p class="sec-hook">The pass verdict is a hash comparison that runs in your browser.</p>
+    <div class="panel-svg-wrap">
+<svg viewBox="0 0 900 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="An artifact is verified by recomputing a SHA-256 hash in the browser and comparing it with the stored execution hash. The zk receipt sits on a separate optional branch. During the re-seal the receipt changed from a 3.0.5 seal to a 3.1.0 seal while the hash path stayed the same.">
+  <defs>
+    <marker id="r2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--teal)"/></marker>
+    <marker id="r2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--gold)"/></marker>
+  </defs>
+
+  <text class="svg-tag-ok" x="16" y="24" font-size="11">REQUIRED PATH &#183; identical before and after</text>
+
+  <rect class="svg-box" x="16" y="42" width="180" height="70" rx="8"/>
+  <text class="svg-title" x="106" y="70" font-size="13" text-anchor="middle">Artifact</text>
+  <text class="svg-mono" x="106" y="90" font-size="9.5" text-anchor="middle">parameters + output</text>
+
+  <path class="flow-line" d="M196 77 H252" stroke="var(--teal)" stroke-width="1.6" fill="none" marker-end="url(#r2)"/>
+
+  <rect class="svg-box-hi" x="256" y="42" width="232" height="70" rx="8"/>
+  <text class="svg-title" x="372" y="70" font-size="13" text-anchor="middle">Your browser recomputes</text>
+  <text class="svg-mono" x="372" y="90" font-size="9.5" text-anchor="middle">canonical JSON, WebCrypto SHA-256</text>
+
+  <path class="flow-line" d="M488 77 H544" stroke="var(--teal)" stroke-width="1.6" fill="none" marker-end="url(#r2)"/>
+
+  <rect class="svg-box-hi" x="548" y="42" width="208" height="70" rx="8"/>
+  <text class="svg-title" x="652" y="70" font-size="13" text-anchor="middle">Compare</text>
+  <text class="svg-mono" x="652" y="90" font-size="9.5" text-anchor="middle">with stored execution_hash</text>
+
+  <path class="flow-line" d="M756 77 H800" stroke="var(--teal)" stroke-width="1.6" fill="none" marker-end="url(#r2)"/>
+
+  <rect class="svg-box-ok pulse-dot" x="804" y="56" width="80" height="42" rx="21"/>
+  <text class="svg-tag-ok" x="844" y="82" font-size="12" text-anchor="middle">PASS</text>
+
+  <line x1="16" y1="140" x2="884" y2="140" stroke="var(--border)" stroke-width="1" stroke-dasharray="2 6"/>
+  <text class="svg-tag-gold" x="16" y="166" font-size="11">OPTIONAL BRANCH &#183; the only part that changed</text>
+
+  <path class="svg-dash" d="M106 112 V214 H252" marker-end="url(#r2g)"/>
+
+  <rect class="svg-box-gold" x="256" y="184" width="232" height="62" rx="8"/>
+  <text class="svg-title" x="372" y="208" font-size="13" text-anchor="middle">zk compute receipt</text>
+  <g class="rx-old">
+    <text class="svg-tag-bad" x="372" y="230" font-size="10" text-anchor="middle">risc0 3.0.5 &#183; image a1a0bc89</text>
+  </g>
+  <g class="rx-new">
+    <text class="svg-tag" x="372" y="230" font-size="10" text-anchor="middle">risc0 3.1.0 &#183; image bc07da19</text>
+  </g>
+
+  <path class="svg-dash" d="M488 215 H544" marker-end="url(#r2g)"/>
+
+  <rect class="svg-box" x="548" y="184" width="208" height="62" rx="8"/>
+  <text class="svg-title" x="652" y="208" font-size="13" text-anchor="middle">Receipt panel</text>
+  <text class="svg-mono" x="652" y="228" font-size="9.5" text-anchor="middle">separate, opt-in check</text>
+
+  <text class="svg-mono" x="772" y="210" font-size="9.5">does not feed</text>
+  <text class="svg-mono" x="772" y="224" font-size="9.5">the PASS verdict</text>
+</svg>
+    </div>
+    <div class="prose">
+      <p>The standard defines one required integrity check. A verifier takes the artifact's parameters and output, writes them as canonical JSON, hashes that with SHA-256 through the browser's WebCrypto API, and compares the result with the <code>execution_hash</code> stored in the artifact. The <a href="chaingraph/verify.html">Artifact Verifier</a> returns PASS when those two values are equal. It does not read the receipt to reach that verdict.</p>
+      <p>Two further layers can sit on top, and both are optional and off by default. A holder may sign the artifact with Ed25519 (section 16 of the <a href="chaingraph/standard/SPEC.md">specification</a>). A node may also attach a zkVM compute receipt (section 18). The spec says an artifact with no compute proof is fully conformant. The receipt is also left out of the hash, so replacing a receipt cannot change an artifact's hash.</p>
+      <p>The link runs the other way too, and it is narrow. A receipt commits to the kernel's digest and to the output the run produced. A separate binding check confirms that this output equals the artifact's <code>output_payload</code>, that the image ID is one we published, and that the kernel digest matches the node's. The receipt does not commit to the execution hash or to the input parameters. The receipt and the hash check are two separate pieces of evidence, and nothing a receipt contains can change what the hash check reports.</p>
+    </div>
+
+    <div class="stacks" style="margin-top:1.4rem">
+      <div>
+        <div class="stack-head"><span>Before</span><span class="chip chip-gold">risc0 3.0.5</span></div>
+        <div class="layer is-bad">
+          <div class="layer-top"><span class="layer-name">Layer 3 &middot; zk compute receipt</span><span class="chip chip-bad">verifier could be fooled</span></div>
+          <div class="layer-desc">Optional. Groth16 seal checked against the 3.0.x verifying key, which let substituted claims verify.</div>
+        </div>
+        <div class="layer">
+          <div class="layer-top"><span class="layer-name">Layer 2 &middot; Ed25519 signature</span><span class="chip chip-teal">optional</span></div>
+          <div class="layer-desc">Made in the holder's browser with WebCrypto.</div>
+        </div>
+        <div class="layer is-root">
+          <div class="layer-top"><span class="layer-name">Layer 1 &middot; execution hash</span><span class="chip chip-ok">required</span></div>
+          <div class="layer-desc">SHA-256 over canonical JSON of <code>{policy_parameters, output_payload}</code>.</div>
+        </div>
+      </div>
+      <div>
+        <div class="stack-head"><span>After</span><span class="chip chip-teal">risc0 3.1.0</span></div>
+        <div class="layer is-ok">
+          <div class="layer-top"><span class="layer-name">Layer 3 &middot; zk compute receipt</span><span class="chip chip-teal">re-sealed</span></div>
+          <div class="layer-desc">Same statement about the same kernel and output. New seal, checked against the 3.1.0 verifying key.</div>
+        </div>
+        <div class="layer">
+          <div class="layer-top"><span class="layer-name">Layer 2 &middot; Ed25519 signature</span><span class="chip chip-ok">unchanged</span></div>
+          <div class="layer-desc">Outside the advisory and outside the re-seal.</div>
+        </div>
+        <div class="layer is-root">
+          <div class="layer-top"><span class="layer-name">Layer 1 &middot; execution hash</span><span class="chip chip-ok">unchanged</span></div>
+          <div class="layer-desc">No artifact hash moved and no kernel output moved.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tbl-wrap">
+      <table>
+        <tr><th>Item</th><th>Before</th><th>After</th></tr>
+        <tr><td>risc0-zkvm and r0vm</td><td class="num">3.0.5</td><td class="num">3.1.0</td></tr>
+        <tr><td>risc0-groth16</td><td class="num">3.0.4</td><td class="num">3.0.6</td></tr>
+        <tr><td>Groth16 trusted setup</td><td>earlier setup</td><td class="num">2026-10-20.1, new verifying key</td></tr>
+        <tr><td>Main guest image ID</td><td class="num">a1a0bc89&hellip;</td><td class="num">bc07da19&hellip;</td></tr>
+        <tr><td>All guest image IDs we publish</td><td class="num">7</td><td class="num">8 (full lists below)</td></tr>
+        <tr><td>Control root</td><td class="num">a54dc85a&hellip;</td><td class="num">e6feef13&hellip;</td></tr>
+        <tr><td>BN254 control ID</td><td class="num">c07a6514&hellip;</td><td class="num">de81d091&hellip;</td></tr>
+        <tr><td>Our in-browser receipt verifier</td><td>one verifying key</td><td>current key, plus the old key reported as legacy</td></tr>
+        <tr><td>Artifact execution hash</td><td colspan="2">identical</td></tr>
+        <tr><td>Artifact Verifier pass rule</td><td colspan="2">stored hash equals recomputed hash</td></tr>
+      </table>
+    </div>
+
+    <details class="pins">
+      <summary>Full values to pin</summary>
+      <p>Copy these exactly. A prefix is fine for reading a table, but it is not enough to pin a verifier. These are the values our in-browser verifiers check against.</p>
+      <h4>Current verifier parameters (risc0 3.1.0)</h4>
+      <ul class="pin-list">
+        <li><span>control root &nbsp;</span>e6feef13db7aed4a731c7b0852de1f5c89b137726073f625d05333184d3a551d</li>
+        <li><span>BN254 control ID &nbsp;</span>de81d091ba14062acb5023b3b36deee95624e3fd47475cb7ff64aed5f9eac20a</li>
+      </ul>
+      <h4>Legacy verifier parameters (risc0 3.0.x)</h4>
+      <ul class="pin-list">
+        <li><span>control root &nbsp;</span>a54dc85ac99f851c92d7c96d7318af41dbe7c0194edfcc37eb4d422a998c1f56</li>
+        <li><span>BN254 control ID &nbsp;</span>c07a65145c3cb48b6101962ea607a4dd93c753bb26975cb47feb00d3666e4404</li>
+      </ul>
+      <h4>Guest image IDs sealed on 3.1.0 (current)</h4>
+      <ul class="pin-list" id="pins-current">
+        <li>sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</li>
+        <li>sha256:ac3a298fcd811bc61e673fe5cfc04389cc1a17e15c6fe1c64881f2d25125d6f0</li>
+        <li>sha256:64e63b2e26119983ca729084d2997533a25e2b6c31058d9a069687a8f1e3e1e5</li>
+        <li>sha256:90e562f44b674ec74e47f33ce510052559db7b4fd40c93cd697db4f6b932888d</li>
+        <li>sha256:e9ce36038e28758b5a6d9e9ee8b3242808d0e8411ba09b4d5bde2d330d6c14ef</li>
+        <li>sha256:f34f846d804810d19822593f58bff32aef290708a513bea42e76b89cfcfc60ef</li>
+        <li>sha256:541eb5581930c48777c5e39ac215b66d3ebc61ea8ede5da56d06be18fd7cf3a8</li>
+        <li>sha256:884b4f9546ad533db8b24fedd60de5901b5960ef2ac48d1c9a81ec9ac0c77222</li>
+      </ul>
+      <h4>Guest image IDs sealed on 3.0.x (legacy)</h4>
+      <ul class="pin-list" id="pins-legacy">
+        <li>sha256:a1a0bc89b5b1febaeda3519f6dbade0fa5ac16beeb143c4e1b01689573567bc6</li>
+        <li>sha256:6e5e88398691bb947308966a4df0019cfa1fc5894578c02f270320f1327ea8ac</li>
+        <li>sha256:adf39b5c4e8fe19f9dbc25e2b8eb84090f0ee6c9370f14ad10d5039e8e65b0ec</li>
+        <li>sha256:93c746e79afcf4b27f6d2a6da6cd142a4dd0da31f33d942f92b97344188526c5</li>
+        <li>sha256:33ac2853cd94704e42ceeab58625f396f74ef3286fa96d1a744d82c1167b7ca5</li>
+        <li>sha256:7908d47bb4367f3c11a4b906405113bad0a071ccfe5c5587455ad3132738911f</li>
+        <li>sha256:6548edabfc00736df6b3fa5954a8ac8a68df0855fbb5078f10c5916db9d5ac14</li>
+      </ul>
+      <p>The Groth16 verifying-key coordinates for both sets are in <a href="chaingraph/kernels/_computeproof.mjs">the reference verifier source</a>.</p>
+    </details>
+  </div>
+</div>
+
+<!-- 3: Exposure -->
+<div class="section">
+  <div class="container">
+    <div class="sec-label">Part 3 of 8</div>
+    <h2 class="sec-heading">What was exposed and what was not</h2>
+    <p class="sec-hook">The receipt layer was exposed. The hash layer was not.</p>
+    <div class="prose">
+      <p>Our 3.0.5 receipts are published in the open, so the advisory's precondition of holding one valid receipt was met by anyone who wanted one. Until 27 November, our optional receipt panel checked seals against the old verifying key only. During that window a forged receipt pasted into that panel could have been reported as valid. We know of no such forgery.</p>
+      <p>A forged receipt still could not make a changed artifact pass. Change one character of an artifact's parameters or output and the recomputed hash stops matching. Anyone can also run the kernel again on the stated inputs and see the real output for themselves.</p>
+    </div>
+    <div class="cols" style="margin-top:1.4rem">
+      <div class="card c-ok">
+        <h3>Not affected</h3>
+        <ul>
+          <li>The execution hash on every artifact, and the browser check that compares it.</li>
+          <li>Any Ed25519 signature a holder attached.</li>
+          <li>Kernel arithmetic. No published output was wrong, and none has changed.</li>
+          <li>Conformance with the standard, which never required a receipt.</li>
+        </ul>
+      </div>
+      <div class="card c-bad">
+        <h3>Affected</h3>
+        <ul>
+          <li>A 3.0.x receipt shown on its own to a reader who does not recompute the hash or run the kernel again.</li>
+          <li>Artifacts shared with their inputs withheld. The spec makes the receipt the only verification path in that mode, so those need a current receipt.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 4: Older receipts -->
+<div class="section">
+  <div class="container">
+    <div class="sec-label">Part 4 of 8</div>
+    <h2 class="sec-heading">What an older receipt is worth now</h2>
+    <p class="sec-hook">Every receipt we sealed is still true. An old one can no longer prove that to a stranger.</p>
+    <div class="prose">
+      <p>The flaw made the old verifier willing to pass false statements. It did nothing to the true ones. Each 3.0.5 receipt we published came from a real run of the named kernel and reports the output that run produced. This is our own reading of how the flaw works. RISC Zero's advisory is about forged claims and does not discuss receipts that an older version produced from a real run.</p>
+      <p>What an old receipt has lost is its power to convince someone who has no other reason to trust it. A proof persuades only as far as its verifier refuses fakes, and the 3.0.x verifier has stopped refusing them. Our receipt verifier therefore reports a seal that passes under the old key as legacy. A legacy result means the receipt carries an old seal, and it should not be treated as evidence without the hash check beside it.</p>
+      <p>The legacy label cannot tell a genuine old receipt from a forged one. A forgery built with the flaw also passes under the old key, so it would carry the same label. Whether a legacy receipt is genuine is settled by something outside the receipt: the artifact's hash recomputed in your browser, or the kernel run again on the stated inputs.</p>
+    </div>
+    <div class="cols" style="margin-top:1.4rem">
+      <div class="card c-ok">
+        <h3>Reasonable uses of a legacy receipt</h3>
+        <ul>
+          <li>Keeping it as a dated record that the kernel was proved at the time, alongside the hash check that confirms it.</li>
+          <li>Leaving it attached to an artifact whose hash you can recompute yourself.</li>
+        </ul>
+      </div>
+      <div class="card c-gold">
+        <h3>Where you need a current receipt</h3>
+        <ul>
+          <li>When the artifact's inputs are withheld and the receipt is the only thing you can check.</li>
+          <li>When you plan to present the receipt to a third party as independent proof.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="prose">
+      <p>The legacy label was a holding state while the re-seal ran. Every published receipt now has a 3.1.0 seal, apart from a few exceptions handled separately, so a legacy result today usually means you are holding an old copy.</p>
+    </div>
+  </div>
+</div>
+
+<!-- 5: Status -->
+<div class="section">
+  <div class="container">
+    <div class="sec-label">Part 5 of 8</div>
+    <h2 class="sec-heading">The re-seal is complete</h2>
+    <p class="sec-hook">Finished on 30 November 2026.</p>
+    <div class="prose">
+      <p>New seals were published to the public repository in batches from 28 November. On 30 November every published receipt carried a 3.1.0 seal, apart from a few exceptions that we are handling separately. You can tell which prover sealed a receipt from its <code>imageId</code> field. We publish receipts from several guest programs, so there are eight current image IDs and seven legacy ones, all listed in Part 2. The receipts are in <a href="https://github.com/PostOakLabs/ainumbers/tree/main/chaingraph/kernels/fixtures/compute-proof" target="_blank" rel="noopener">the compute-proof fixtures folder</a>.</p>
+    </div>
+
+    <div class="checker" id="checker">
+      <label for="checker-in">Check a receipt's label</label>
+      <textarea id="checker-in" spellcheck="false" autocomplete="off" placeholder='Paste an imageId (sha256:...) or a whole receipt JSON'></textarea>
+      <div class="checker-row">
+        <button type="button" id="checker-go">Check</button>
+        <button type="button" class="ghost" id="checker-clear">Clear</button>
+      </div>
+      <div class="checker-out" id="checker-out" role="status" aria-live="polite"></div>
+      <p class="checker-note">This reads the <code>imageId</code> and looks it up in the lists in Part 2. It runs in your browser and sends nothing. It does not check the seal itself. For the full pairing check, use the <a href="chaingraph/receipt-bundle-verify.html">Receipt Bundle Verifier</a> or the <a href="verification-desk.html">Verification Desk</a>.</p>
+    </div>
+  </div>
+</div>
+
+<!-- 6: Does a flaw like this need a re-seal? -->
+<div class="section">
+  <div class="container">
+    <div class="sec-label">Part 6 of 8</div>
+    <h2 class="sec-heading">Why a flaw like this does not require new receipts</h2>
+    <p class="sec-hook">Fix the verifier. The receipts were never wrong.</p>
+    <div class="panel-svg-wrap">
+<svg viewBox="0 0 900 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Decision flow for a published zkVM flaw. If the flaw is in the prover, the case is judged on its own, and the hash check still shows the true output. If the flaw is in the verifier, the verifier is updated and old receipts are labelled legacy. Then, if the receipt is not the only way to check the artifact, it is kept and the hash check carries the PASS verdict. Only if the receipt is the sole verification path is it regenerated.">
+  <defs><marker id="r6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--border-2)"/></marker></defs>
+
+  <!-- Start -->
+  <rect class="svg-box" x="16" y="110" width="150" height="60" rx="8"/>
+  <text class="svg-title" x="91" y="136" font-size="12" text-anchor="middle">A zkVM flaw</text>
+  <text class="svg-mono" x="91" y="154" font-size="9.5" text-anchor="middle">is published</text>
+  <path class="svg-arrow" d="M166 140 H196" marker-end="url(#r6)"/>
+
+  <!-- Question 1 -->
+  <rect class="svg-box-gold" x="200" y="110" width="160" height="60" rx="8"/>
+  <text class="svg-title" x="280" y="136" font-size="12" text-anchor="middle">Where is the flaw?</text>
+  <text class="svg-mono" x="280" y="154" font-size="9.5" text-anchor="middle">prover or verifier</text>
+
+  <!-- Prover branch -->
+  <path class="svg-arrow" d="M280 110 V74 C280 56 295 47 315 47 H406" marker-end="url(#r6)"/>
+  <text class="svg-tag-gold" x="291" y="92" font-size="9.5">prover</text>
+  <rect class="svg-box" x="410" y="20" width="200" height="54" rx="8"/>
+  <text class="svg-title" x="510" y="43" font-size="12" text-anchor="middle">It computed wrongly</text>
+  <text class="svg-mono" x="510" y="60" font-size="9.5" text-anchor="middle">rare, and a different case</text>
+  <path class="svg-arrow" d="M610 47 H646" marker-end="url(#r6)"/>
+  <rect class="svg-box-gold" x="650" y="20" width="234" height="54" rx="8"/>
+  <text class="svg-title" x="767" y="43" font-size="12" text-anchor="middle">Judge it on its own</text>
+  <text class="svg-mono" x="767" y="60" font-size="9.5" text-anchor="middle">the hash check still shows the truth</text>
+
+  <!-- Verifier branch -->
+  <path class="svg-arrow" d="M360 140 H406" marker-end="url(#r6)"/>
+  <text class="svg-tag" x="383" y="132" font-size="9" text-anchor="middle">verifier</text>
+  <rect class="svg-box-hi" x="410" y="110" width="200" height="60" rx="8"/>
+  <text class="svg-title" x="510" y="136" font-size="12" text-anchor="middle">Update the verifier</text>
+  <text class="svg-mono" x="510" y="154" font-size="9.5" text-anchor="middle">label old receipts legacy</text>
+  <path class="svg-arrow" d="M610 140 H646" marker-end="url(#r6)"/>
+
+  <!-- Question 2 -->
+  <rect class="svg-box-gold" x="650" y="110" width="234" height="60" rx="8"/>
+  <text class="svg-title" x="767" y="135" font-size="12" text-anchor="middle">Is the receipt the only</text>
+  <text class="svg-title" x="767" y="153" font-size="12" text-anchor="middle">way to check the artifact?</text>
+
+  <!-- Outcomes -->
+  <path class="svg-arrow" d="M730 170 C730 192 605 188 605 208" marker-end="url(#r6)"/>
+  <text class="svg-tag-ok" x="500" y="200" font-size="9.5">no, most receipts</text>
+  <path class="svg-arrow" d="M820 170 C820 190 799 190 799 208" marker-end="url(#r6)"/>
+  <text class="svg-tag-gold" x="816" y="196" font-size="9.5">yes</text>
+  <rect class="svg-box-ok pulse-dot" x="500" y="212" width="210" height="58" rx="8"/>
+  <text class="svg-title" x="605" y="236" font-size="12" text-anchor="middle">Keep the receipt</text>
+  <text class="svg-mono" x="605" y="254" font-size="9.5" text-anchor="middle">the hash check carries PASS</text>
+  <rect class="svg-box-gold" x="724" y="212" width="160" height="58" rx="8"/>
+  <text class="svg-title" x="804" y="236" font-size="12" text-anchor="middle">Regenerate it</text>
+  <text class="svg-mono" x="804" y="254" font-size="9.5" text-anchor="middle">sole verification path</text>
+
+  <text class="svg-mono" x="16" y="226" font-size="10">This time we regenerated</text>
+  <text class="svg-mono" x="16" y="242" font-size="10">every receipt by choice.</text>
+  <text class="svg-mono" x="16" y="262" font-size="10">Next time, most receipts</text>
+  <text class="svg-mono" x="16" y="278" font-size="10">would take the green path.</text>
+
+  <!-- Three cases, one after another: the common path, the sole-path case, then a prover flaw. -->
+  <circle class="mover" r="5" fill="var(--green)" opacity="0">
+    <animateMotion dur="12s" repeatCount="indefinite" calcMode="linear" keyPoints="0;1;1" keyTimes="0;0.28;1" path="M166 140 H730 V170 C730 192 605 188 605 212"/>
+    <animate attributeName="opacity" dur="12s" repeatCount="indefinite" values="1;1;0;0" keyTimes="0;0.28;0.32;1"/>
+  </circle>
+  <circle class="mover" r="5" fill="var(--gold)" opacity="0">
+    <animateMotion dur="12s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.33;0.61;1" path="M166 140 H820 V170 C820 190 799 190 799 212"/>
+    <animate attributeName="opacity" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.33;0.34;0.61;0.65;1"/>
+  </circle>
+  <circle class="mover" r="5" fill="var(--teal-lt)" opacity="0">
+    <animateMotion dur="12s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.66;0.94;1" path="M166 140 H280 V74 C280 56 295 47 315 47 H650"/>
+    <animate attributeName="opacity" dur="12s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.66;0.67;0.94;0.98;1"/>
+  </circle>
+</svg>
+    </div>
+    <div class="prose">
+      <p>The 3.1.0 flaw was a weakness in the verifier. It let a forged statement pass. It did not make any true statement false, and it did not change what any kernel computed. Every receipt we had published was still an accurate record of a real run.</p>
+      <p>Nothing an OCG artifact needs depended on those receipts either. The required check is the execution hash, recomputed in your browser. Receipts are optional, left out of the hash, and never feed the PASS verdict. Updating the verifier closes the weakness for everyone who checks a receipt. Regenerating the receipts adds something only in the narrow cases from Part 4: an artifact shared with its inputs withheld, or a receipt shown to a third party as independent proof.</p>
+      <p>We re-sealed this time anyway, so that every published receipt would verify under a key that refuses forgeries. That was our choice. The standard does not require it. If RISC Zero publishes a similar flaw in future, we would update our verifiers and label the older receipts, and we probably would not regenerate them. We would regenerate only the receipts that are the sole verification path for an artifact.</p>
+      <p>That reasoning covers flaws in how receipts are checked. A flaw that made the prover compute a wrong result would be a different case, and we would weigh it on its own. Even then, the hash check and running the kernel again would show the true output.</p>
+    </div>
+  </div>
+</div>
+
+<!-- 7: Retiring the old key -->
+<div class="section">
+  <div class="container">
+    <div class="sec-label">Part 7 of 8</div>
+    <h2 class="sec-heading">When the old key is retired</h2>
+    <p class="sec-hook">The next step. Legacy becomes a failure, not a warning.</p>
+    <div class="prose">
+      <p>Our verifiers still accept the old verifying key, but only to label a receipt that carries an old seal. That support is temporary. Now that the re-seal is complete, we plan to remove the 3.0.x parameter set from every verifier we publish. This page will be updated when that happens.</p>
+      <ul>
+        <li>A 3.0.x seal will stop reading as legacy. It will be reported as invalid, the same as a receipt from an image we have never published.</li>
+        <li>The legacy control root, BN254 control ID, verifying key and the seven legacy image IDs leave our verifiers and our node records.</li>
+        <li>Published 3.0.x receipts have been replaced by their 3.1.0 seals. The few exceptions are handled separately.</li>
+        <li>Artifacts do not change. The execution hash and the PASS rule never depended on the receipt.</li>
+      </ul>
+      <p>If you keep copies of legacy receipts, or a copy of our verifier, check them against the current lists before then. A receipt you filed as legacy will fail once the old key is gone, even though the run behind it was real.</p>
+    </div>
+  </div>
+</div>
+
+<!-- 7: Dafny -->
+<div class="section">
+  <div class="container">
+    <div class="sec-label">Part 8 of 8</div>
+    <h2 class="sec-heading">Formal proofs for new kernels</h2>
+    <p class="sec-hook">Planned for the standard. Not in force today.</p>
+    <div class="prose">
+      <p>A zk receipt and a formal proof answer different questions. The receipt says a run of a specific kernel produced a specific output. A Dafny proof is a machine-checked theorem that a model of the kernel's logic meets a written specification for every input the model accepts. The model is a separate file from the JavaScript kernel that runs on this site, so the proof covers the running kernel only as far as the two agree. A replay on published test vectors measures that agreement. The proof does not cover it. A Dafny proof also has no trusted setup and no verifying key. If its toolchain needed a fix, we would run the checker again, which is a much smaller job than proving hundreds of receipts on GPUs.</p>
+      <p>The work has grown well past the pilot. As of 30 November, more than 200 kernels (247 by our count) have a Dafny model that passes four checks in our research runs. Dafny reports zero errors. A floating-point twin stays within tolerance of the model. A vacuity check confirms the specification is not trivially true. At least 80% of deliberately planted bugs are caught. Most of these results were reproduced on a second machine. They have not yet been merged into the public repository, run in continuous integration, or signed off by a person, so we count them separately from the 16 published proofs.</p>
+      <p>The proofs reason over exact real numbers. The JavaScript kernels use floating-point arithmetic, so for each kernel we measure how far the two drift apart on test vectors rather than claim the running code is proved.</p>
+      <p>We plan to add a section to the standard that asks every new kernel to ship with a mechanically checked Dafny proof, or to state a reason from a fixed list for deferring it. That section is drafted and has not been published. The table shows what exists now. The <a href="fv-explainer.html">formal-verification explainer</a> describes the pilot behind it.</p>
+    </div>
+    <div class="tbl-wrap" style="margin-top:1.4rem">
+      <table>
+        <tr><th>Piece</th><th>Status on 30 November 2026</th></tr>
+        <tr><td>Requirement in the published spec</td><td>None yet. The spec has an optional record for a kernel's Dafny model (section 29).</td></tr>
+        <tr><td>Kernels with a published Dafny proof in the repository</td><td class="num">16</td></tr>
+        <tr><td>Kernels whose Dafny model passes all four checks in research runs</td><td class="num">247 (not yet merged)</td></tr>
+        <tr><td>Dafny check in continuous integration</td><td>Runs on the 16 published proofs, and does not block a merge.</td></tr>
+        <tr><td>Human sign-off on a specification</td><td>Not yet given for the research set.</td></tr>
+        <tr><td>Requirement for new kernels</td><td>Drafted as a new section. Not published.</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Sources and related pages -->
+<div class="section">
+  <div class="container">
+    <div class="sec-label">Sources and further reading</div>
+    <h2 class="sec-heading">Related pages on this site</h2>
+    <div class="prose">
+      <p>Sources: RISC Zero security advisory <a href="https://github.com/risc0/risc0/security/advisories/GHSA-g6qg-9j8p-7j87" target="_blank" rel="noopener">GHSA-g6qg-9j8p-7j87</a> and the <a href="https://github.com/risc0/risc0/releases" target="_blank" rel="noopener">risc0 v3.1.0 release notes</a>. OpenChainGraph <a href="chaingraph/standard/SPEC.md">SPEC.md</a>, sections 4, 16, 18 and 29.</p>
+    </div>
+    <div class="cols-3" style="margin-top:1.4rem">
+      <div class="card">
+        <div class="who">Compute receipts</div>
+        <h3>How a receipt is made</h3>
+        <ul>
+          <li><a href="groth16-explainer.html">How a Groth16 receipt is made</a></li>
+          <li><a href="groth16.html">Groth16 receipts, field by field</a></li>
+          <li><a href="chaingraph/zkvm-compute-integrity.html">Compute integrity (section 18)</a></li>
+          <li><a href="chaingraph/zk-proof-pipeline-explainer.html">From kernel to proof</a></li>
+          <li><a href="chaingraph/zk-trust-stages.html">What you trust at each layer of a receipt</a></li>
+          <li><a href="chaingraph/proof-coverage-explainer.html">Proof coverage and what deferred means</a></li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="who">Checking</div>
+        <h3>Verify it yourself</h3>
+        <ul>
+          <li><a href="chaingraph/verify.html">Artifact Verifier</a></li>
+          <li><a href="chaingraph/receipt-bundle-verify.html">Receipt Bundle Verifier</a></li>
+          <li><a href="verification-desk.html">Verification Desk</a></li>
+          <li><a href="chaingraph/verify-five-checks-explainer.html">Five checks on one receipt</a></li>
+          <li><a href="ledger/index.html">Receipt Ledger</a></li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="who">Formal verification</div>
+        <h3>Dafny and the claim ladder</h3>
+        <ul>
+          <li><a href="fv-explainer.html">How the formal-verification pilot works</a></li>
+          <li><a href="guides/formal-verification-evidence.html">What our formal-verification evidence proves</a></li>
+          <li><a href="chaingraph/fv-claim-tiers-explainer.html">Five formal claims</a></li>
+          <li><a href="chaingraph/fv-verification-explainer.html">The verification story and where judgment comes in</a></li>
+          <li><a href="mechanical-explainer.html">How mechanical verification works</a></li>
+          <li><a href="methods.html">Methods</a> and <a href="errata.html">FV errata</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+</main>
+
+<script>
+/* Receipt label checker (CC BY 4.0). Reads the imageId from a pasted value or receipt JSON and looks
+   it up in the two image-ID lists rendered in Part 2 (#pins-current, #pins-legacy), so the page holds
+   one copy of each list. Label lookup only: it never checks the Groth16 seal. In-memory, no network. */
+(function () {
+  'use strict';
+  var input = document.getElementById('checker-in');
+  var out = document.getElementById('checker-out');
+  if (!input || !out) return;
+
+  function readList(id) {
+    var items = document.querySelectorAll('#' + id + ' li');
+    var ids = [];
+    for (var i = 0; i < items.length; i++) ids.push(items[i].textContent.trim().toLowerCase());
+    return ids;
+  }
+  var CURRENT = readList('pins-current');
+  var LEGACY = readList('pins-legacy');
+
+  /* Accept "sha256:<hex>", bare 64-hex, or JSON with imageId at the top level or under compute_proof. */
+  function extractImageId(raw) {
+    var s = raw.trim();
+    if (!s) return null;
+    if (s.charAt(0) === '{') {
+      try {
+        var obj = JSON.parse(s);
+        var cp = obj && typeof obj.compute_proof === 'object' && obj.compute_proof ? obj.compute_proof : obj;
+        return typeof cp.imageId === 'string' ? cp.imageId : '';
+      } catch (e) {
+        return '';
+      }
+    }
+    return s;
+  }
+
+  function normalise(id) {
+    var s = id.trim().toLowerCase();
+    if (/^[0-9a-f]{64}$/.test(s)) s = 'sha256:' + s;
+    return s;
+  }
+
+  function render(cls, head, body) {
+    out.textContent = '';
+    var strong = document.createElement('strong');
+    strong.className = cls;
+    strong.textContent = head;
+    out.appendChild(strong);
+    out.appendChild(document.createTextNode(' ' + body));
+  }
+
+  function check() {
+    var found = extractImageId(input.value);
+    if (found === null) { out.textContent = ''; return; }
+    if (found === '') {
+      render('v-unknown', 'No imageId found.', 'Paste an imageId, or receipt JSON that contains one.');
+      return;
+    }
+    var id = normalise(found);
+    if (CURRENT.indexOf(id) !== -1) {
+      render('v-current', 'Current: sealed on risc0 3.1.0.', 'This image ID belongs to the re-sealed set. Run the full seal check before relying on it.');
+    } else if (LEGACY.indexOf(id) !== -1) {
+      render('v-legacy', 'Legacy: sealed on risc0 3.0.x.', 'Not evidence on its own, and a forgery would carry the same label. Pair it with a recomputed hash, or use its 3.1.0 replacement.');
+    } else {
+      render('v-unknown', 'Not recognised.', 'This image ID is in neither list, so our verifiers treat the receipt as invalid.');
+    }
+  }
+
+  document.getElementById('checker-go').addEventListener('click', check);
+  document.getElementById('checker-clear').addEventListener('click', function () {
+    input.value = '';
+    out.textContent = '';
+    input.focus();
+  });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) check();
+  });
+})();
+</script>
+
+<!--ROOT-FOOTER:START (generated by scripts/gen-root-chrome.mjs — do not hand-edit)-->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <div class="footer-brand-mark">
+        <svg width="20" height="20" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-label="AINumbers.co mark">
+          <rect width="48" height="48" rx="9" fill="var(--bg-2)"/>
+          <rect x="1" y="1" width="46" height="46" rx="8" fill="none" stroke="var(--border)" stroke-width="1"/>
+          <rect x="9"  y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity="1"/>
+          <rect x="20" y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".45"/>
+          <rect x="31" y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".15"/>
+          <rect x="9"  y="20" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".6"/>
+          <rect x="20" y="20" width="8" height="8" rx="1.5" fill="var(--gold)" opacity=".9"/>
+          <rect x="31" y="20" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".3"/>
+          <rect x="9"  y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".2"/>
+          <rect x="20" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".35"/>
+          <rect x="31" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".7"/>
+        </svg>
+        <span style="color:var(--teal)">AI</span>Numbers<span>.co</span> &middot; OpenChainGraph Suite
+      </div>
+      <div class="footer-cc"><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:inherit">CC BY 4.0</a> &middot; Zero PII &middot; Client-side only</div>
+      <div class="social-row">
+        <a href="https://x.com/ai_numbers" target="_blank" rel="noopener noreferrer" aria-label="AINumbers on X (Twitter)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/></svg>
+        </a>
+        <a href="https://github.com/PostOakLabs/ainumbers" target="_blank" rel="noopener noreferrer" aria-label="AINumbers on GitHub">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.302 3.438 9.8 8.205 11.385.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+        </a>
+      </div>
+    </div>
+    <div class="footer-cols">
+      <div class="footer-col">
+        <div class="footer-col-label">Platform</div>
+        <a href="start.html">Start Here</a>
+        <a href="front-to-back.html">Front-to-Back Prompts</a>
+        <a href="prompts.html">Prompt Library</a>
+        <a href="chaingraph/chaingraph-hub.html">ChainGraph Hub</a>
+        <a href="chaingraph/rfp-evidence-desk.html">RFP Evidence Desk</a>
+        <a href="chaingraph/openchain-graph-spec.html">Spec v0.8.13</a>
+        <a href="chaingraph/openchain-graph-explainer.html">OCG Explainer</a>
+        <a href="chaingraph/ocg-sandbox.html">Sandbox</a>
+        <a href="chaingraph/ocg-chain-builder.html">Chain Builder</a>
+        <a href="chaingraph/ocg-legacy-vs-ocg.html">For Stakeholders</a>
+        <a href="chaingraph/ocg-integration-guide.html">Integration Guide</a>
+        <a href="chaingraph/ocg-guide-export.html">Export Profiles</a>
+        <a href="helm.html">Helm</a>
+        <a href="convert.html">Conversion Suite</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-label">Hubs</div>
+        <a href="hub-for-hubs.html">Hubs and Guides</a>
+        <a href="chaingraph/visual-explainers-hub.html">Visual Explainers</a>
+        <a href="chaingraph/education-hub.html">Learn OpenChainGraph</a>
+        <a href="guides/web3-hub.html">Web3 Hub</a>
+        <a href="guides/canton-tmf-hub.html">Canton</a>
+        <a href="guides/ethereum-hub.html">Ethereum</a>
+        <a href="guides/stablecoin-reserve-hub.html">Stablecoin Reserve</a>
+        <a href="guides/token-standards-hub.html">Token Standards</a>
+        <a href="guides/tradetech-hub.html">TradeTech</a>
+        <a href="guides/capital-markets-settlement-hub.html">Capital Markets Settlement</a>
+        <a href="guides/broker-dealer-ops-hub.html">Broker-Dealer Ops</a>
+        <a href="guides/treasury-liquidity-hub.html">Treasury and Strategy</a>
+        <a href="guides/wealthtech-hub.html">WealthTech</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-label">Developers</div>
+        <a href="mcp.html">MCP Docs</a>
+        <a href="mcp-playground.html">MCP Playground</a>
+        <a href="webmcp.html">WebMCP</a>
+        <a href="mcp-benchmark.html">MCP Benchmark</a>
+        <a href="https://mcp.ainumbers.co/mcp" target="_blank">MCP Server &#8599;</a>
+        <a href="https://github.com/PostOakLabs/ainumbers-mcp-apps" target="_blank" rel="noopener">MCP Repo &#8599;</a>
+        <a href="openapi.json" target="_blank">openapi.json</a>
+        <a href="chaingraph/chaingraph.json" target="_blank">chaingraph.json</a>
+        <a href="chaingraph/okf/index.md" target="_blank">OKF bundle</a>
+        <a href="chaingraph/standard/SPEC.md" target="_blank">OCG SPEC.md</a>
+        <a href="llms.txt" target="_blank">llms.txt</a>
+        <a href="verification-desk.html">Verification Desk</a>
+        <a href="chaingraph/verify.html">Artifact Verifier</a>
+        <a href="ledger/index.html">Receipt Ledger</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-label">About</div>
+        <a href="infrastructure.html">Infrastructure Map</a>
+        <a href="tools.html">All Tools</a>
+        <a href="about.html">About</a>
+        <a href="methods.html">Methods</a>
+        <a href="fv-explainer.html">FV Process Explainer</a>
+        <a href="errata.html">FV Errata</a>
+        <a href="suggest.html">Suggest</a>
+        <a href="chaingraph/agent-staircase-explainer.html">Agent Staircase</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="contact.html">Contact</a>
+        <a href="sitemap.html">Sitemap</a>
+        <a href="https://postoaklabs.com" target="_blank" rel="noopener">PostOakLabs.com &#8599;</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<!--ROOT-FOOTER:END-->
+</body>
+</html>
