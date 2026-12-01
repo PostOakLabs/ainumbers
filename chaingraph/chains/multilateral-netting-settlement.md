@@ -1,13 +1,13 @@
 # Multilateral Netting Settlement
 
-Linear two-step chain for IHB settlement cycles. Step 1 computes N-entity corporate cash netting (gross positions to net positions to minimum settlement legs, BIS CPMI greedy algorithm). Step 2 allocates IHB overnight interest on the net settlement balances per OECD TP Guidelines 2022 Chapter X arm's-length rate, with ACT/360 day-count and per-member withholding tax. Corporate cash netting only - NOT FICC clearing margin netting. ZERO PII BY CONSTRUCTION.
+Linear two-step chain for IHB settlement cycles. Step 1 computes N-entity corporate cash netting (gross positions to net positions to minimum settlement legs, greedy matching algorithm, deferred net settlement as described in CPSS-IOSCO PFMI 2012, Annex D). Step 2 allocates IHB overnight interest on the net settlement balances per OECD TP Guidelines 2022 Chapter X arm's-length rate, with ACT/360 day-count and per-member withholding tax. Corporate cash netting only - NOT FICC clearing margin netting. ZERO PII BY CONSTRUCTION.
 
 - Page: https://ainumbers.co/chaingraph/chains/multilateral-netting-settlement.html
 - Markdown twin: https://ainumbers.co/chaingraph/chains/multilateral-netting-settlement.md
 
 ## Workflow chain: Multilateral Netting Settlement
 
-Linear two-step chain for IHB settlement cycles. Step 1 computes N-entity corporate cash netting (gross positions to net positions to minimum settlement legs, BIS CPMI greedy algorithm). Step 2 allocates IHB overnight interest on the net settlement balances per OECD TP Guidelines 2022 Chapter X arm's-length rate, with ACT/360 day-count and per-member withholding tax. Corporate cash netting only - NOT FICC clearing margin netting. ZERO PII BY CONSTRUCTION.
+Linear two-step chain for IHB settlement cycles. Step 1 computes N-entity corporate cash netting (gross positions to net positions to minimum settlement legs, greedy matching algorithm, deferred net settlement as described in CPSS-IOSCO PFMI 2012, Annex D). Step 2 allocates IHB overnight interest on the net settlement balances per OECD TP Guidelines 2022 Chapter X arm's-length rate, with ACT/360 day-count and per-member withholding tax. Corporate cash netting only - NOT FICC clearing margin netting. ZERO PII BY CONSTRUCTION.
 
 Domain: Corporate Treasury & FX
 
