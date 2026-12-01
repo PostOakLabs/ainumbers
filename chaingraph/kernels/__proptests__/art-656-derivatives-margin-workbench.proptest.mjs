@@ -158,7 +158,7 @@ function withOverrides(over) {
 }
 const ULP_BOUNDARY_CASES = [
   [{}, false, 'a complete minimal valid input — must not throw or produce NaN'],
-  [{ __empty: true }, true, 'fully empty policy_parameters — must be refused, never defaulted'],
+  [null, true, 'fully empty policy_parameters — must be refused, never defaulted'],
   [{ margin: { notional: 0, entry_price: 1, mark_price: 1, margin_posted: 0 } }, false, 'zero notional — div-by-zero guard on liquidation_price and leverage_ratio must hold'],
   [{ margin: { venue_margin_model: { class: 'regulated_dcm', imr: 0.1, mmr: 0 } } }, true, 'venue_margin_model.mmr = 0 — must be refused, never clamped to a floor'],
   [{ margin: { entry_price: 0.1 * 3 } }, false, 'entry_price = 0.1*3 (classic non-exact double) — must round-trip through round6 without throwing'],
@@ -174,7 +174,7 @@ const ULP_BOUNDARY_CASES = [
 function checkP6_forced() {
   const rows = [];
   for (const [over, refuse, label] of ULP_BOUNDARY_CASES) {
-    const pp = over.__empty ? {} : withOverrides(over);
+    const pp = over === null ? {} : withOverrides(over);
     const { output_payload, compliance_flags } = compute(pp);
     const violations = findShapeViolations(output_payload);
     let plausible;
