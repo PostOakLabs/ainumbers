@@ -2652,6 +2652,16 @@ const GATES = [
   // RED+GREEN pair (GATE-SELFTEST-META-1).
   ['Guides hub node-sweep freshness (HUB-AUTOSWEEP-GEN-1)', 'node scripts/gen-guides-hub-nodes.mjs --check'],
   ['Guides hub node-sweep writer self-test (RED+GREEN)', 'node scripts/gen-guides-hub-nodes.selftest.mjs'],
+  // HUB-AUTOSWEEP-GATE-1: the "2+ workflows => hub, every node swept into its
+  // hub" gate. Hard in PR mode and on main's preflight: it reads the authored
+  // topic mapping, the guides directory and the assembled graph (read-only),
+  // none of which a regen writes. (b) is satisfied on a PR when the hub exists
+  // (the regen above sweeps the card in); the main-side workflow re-runs it as
+  // `--main` AFTER that regen, reading the real hrefs. Failures present at
+  // landing are frozen in scripts/hub-autosweep-grandfather.json. The
+  // self-test is the RED+GREEN pair (GATE-SELFTEST-META-1).
+  ['Hub autosweep: 2+ nodes need a hub, every node swept in (HUB-AUTOSWEEP-GATE-1)', 'node scripts/check-hub-autosweep.mjs'],
+  ['Hub autosweep self-test (RED+GREEN)', 'node scripts/check-hub-autosweep.selftest.mjs'],
   // CHAIN-PROMPT-INFRA-1: the chain example prompt is mandatory for every chain
   // (CONTRACT §A3.1). The gate below is hard in both contexts — it reads the
   // authored SSOT and the assembled graph, neither of which a main-side regen
