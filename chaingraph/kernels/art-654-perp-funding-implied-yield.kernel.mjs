@@ -38,18 +38,8 @@ export const meta = {
 const MECHANISMS = ['offshore-8h-twap', 'periodic-settlement'];
 const MECHANISM_ALIASES = { 'kalshi-periodic': 'periodic-settlement' };
 const HASH_RE = /^sha256:[0-9a-f]{64}$/;
-const FIELD_OF = {
-  INVALID_FUNDING_MECHANISM: 'funding_mechanism',
-  INVALID_MARK_PRICE: 'mark_price',
-  INVALID_INDEX_PRICE: 'index_price',
-  INVALID_INTERVAL_HOURS: 'interval_hours',
-  INVALID_POSITION_NOTIONAL: 'position_notional',
-  INVALID_POSITION_SIDE: 'position_side',
-  INVALID_PREMIUM_INDEX_PCT: 'premium_index_pct',
-  INVALID_INTEREST_RATE_PCT: 'interest_rate_pct',
-  INVALID_CLAMP_PCT: 'clamp_pct',
-  INVALID_PREV_FUNDING_HASH: 'prev_funding_hash',
-};
+// A domain error code is INVALID_<FIELD>; the refused field is the lower-cased suffix (no lookup table).
+function fieldOfCode(code) { return code.slice('INVALID_'.length).toLowerCase(); }
 function isNum(v) { return typeof v === 'number' && Number.isFinite(v); }
 
 function round6(v) { return Math.round(v * 1e6) / 1e6; }
@@ -116,7 +106,7 @@ export function compute(pp) {
     compliance_flags.push('INPUT_REFUSED');
     const output_payload = {
       input_valid: false,
-      input_issues: domain_errors.map((code) => ({ field: FIELD_OF[code], reason: code + ': a required value is missing, malformed or out of domain (numbers must be finite JSON numbers; strings, null and empty values are refused)' })),
+      input_issues: domain_errors.map((code) => ({ field: fieldOfCode(code), reason: code + ': a required value is missing, malformed or out of domain (numbers must be finite JSON numbers; strings, null and empty values are refused)' })),
       funding_mechanism: MECHANISMS.includes(funding_mechanism) ? funding_mechanism : null,
       venue,
       interval_hours: isNum(interval_hours) ? interval_hours : null,

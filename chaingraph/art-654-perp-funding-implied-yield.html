@@ -95,7 +95,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
 </style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-654-perp-funding-implied-yield.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:31a77a206848e50efefdb490d1ef6f8c9a207571d2d116d86169c610053a35a4">
+<meta name="kernel-digest" content="sha256:6ee0d050b5c6e4c5a6ae0c810f27c501b63394cbe92a517b8b2654aab514b840">
 </head>
 <body>
 <nav>
@@ -185,7 +185,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-654-perp-funding-implied-yield.kernel.mjs">art-654-perp-funding-implied-yield.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:31a77a206848e50efefdb490d1ef6f8c9a207571d2d116d86169c610053a35a4</li>
+  <li>Kernel digest: sha256:6ee0d050b5c6e4c5a6ae0c810f27c501b63394cbe92a517b8b2654aab514b840</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-654-perp-funding-implied-yield.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-654-perp-funding-implied-yield.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-654-perp-funding-implied-yield.json">art-654-perp-funding-implied-yield.json</a></li>
@@ -322,18 +322,8 @@ const MANIFEST={tool_id:"art-654-perp-funding-implied-yield",version:"1.0.0",tit
 const MECHANISMS = ['offshore-8h-twap', 'periodic-settlement'];
 const MECHANISM_ALIASES = { 'kalshi-periodic': 'periodic-settlement' };
 const HASH_RE = /^sha256:[0-9a-f]{64}$/;
-const FIELD_OF = {
-  INVALID_FUNDING_MECHANISM: 'funding_mechanism',
-  INVALID_MARK_PRICE: 'mark_price',
-  INVALID_INDEX_PRICE: 'index_price',
-  INVALID_INTERVAL_HOURS: 'interval_hours',
-  INVALID_POSITION_NOTIONAL: 'position_notional',
-  INVALID_POSITION_SIDE: 'position_side',
-  INVALID_PREMIUM_INDEX_PCT: 'premium_index_pct',
-  INVALID_INTEREST_RATE_PCT: 'interest_rate_pct',
-  INVALID_CLAMP_PCT: 'clamp_pct',
-  INVALID_PREV_FUNDING_HASH: 'prev_funding_hash',
-};
+// A domain error code is INVALID_<FIELD>; the refused field is the lower-cased suffix (no lookup table).
+function fieldOfCode(code) { return code.slice('INVALID_'.length).toLowerCase(); }
 function isNum(v) { return typeof v === 'number' && Number.isFinite(v); }
 
 function round6(v) { return Math.round(v * 1e6) / 1e6; }
@@ -400,7 +390,7 @@ function compute(pp) {
     compliance_flags.push('INPUT_REFUSED');
     const output_payload = {
       input_valid: false,
-      input_issues: domain_errors.map((code) => ({ field: FIELD_OF[code], reason: code + ': a required value is missing, malformed or out of domain (numbers must be finite JSON numbers; strings, null and empty values are refused)' })),
+      input_issues: domain_errors.map((code) => ({ field: fieldOfCode(code), reason: code + ': a required value is missing, malformed or out of domain (numbers must be finite JSON numbers; strings, null and empty values are refused)' })),
       funding_mechanism: MECHANISMS.includes(funding_mechanism) ? funding_mechanism : null,
       venue,
       interval_hours: isNum(interval_hours) ? interval_hours : null,
