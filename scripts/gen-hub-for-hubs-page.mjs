@@ -103,6 +103,9 @@ const CLUSTERS = [
       'guides/ai-act-evidence-cron.html',
       'guides/content-provenance-hub.html',
       'guides/content-licensing-hub.html',
+      'guides/international-tax-hub.html',
+      'guides/payroll-benefits-hub.html',
+      'guides/legal-ops-hub.html',
       'guides/refueleu-aviation-fines-hub.html',
       'guides/eu-pay-transparency-indicators-hub.html',
       'guides/hospital-allowed-amount-percentiles-hub.html',
@@ -157,6 +160,7 @@ const CLUSTERS = [
       'chaingraph/guide-insurance-stp.html',
       'chaingraph/guide-conditional-relief-evidence.html',
       'guides/insurance-insurtech-hub.html',
+      'guides/securitisation-hub.html',
       'guides/aiuc-insurance-evidence.html',
     ],
   },
@@ -166,6 +170,7 @@ const CLUSTERS = [
     paths: [
       'guides/web3-hub.html',
       'guides/defi-derivatives-hub.html',
+      'guides/avalanche-hub.html',
       'guides/solana-hub.html',
       'guides/ethereum-hub.html',
       'guides/zcash-hub.html',
@@ -256,6 +261,7 @@ const CLUSTERS = [
     blurb: 'What each receipt, benchmark, and evidence pack actually proves, for the reviewer on the other side of it.',
     paths: [
       'guides/audit-trail-crosswalk-hub.html',
+      'guides/evidence-receipts-hub.html',
       'guides/audit-assurance-hub.html',
       'guides/audit-ai-evidence-review.html',
       'guides/benchmark-series-methodology.html',
