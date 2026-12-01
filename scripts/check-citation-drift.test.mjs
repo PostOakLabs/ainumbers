@@ -11,7 +11,10 @@
  *
  * Usage: node scripts/check-citation-drift.test.mjs
  */
-import { computeFindings, valueSearchVariants, findRegistryDuplicates, parseSha256Sums, computeSha256SumsFindings } from './check-citation-drift.mjs';
+import { computeFindings, valueSearchVariants, findRegistryDuplicates, parseSha256Sums, computeSha256SumsFindings, buildSnapshotTextMap, sha256Hex } from './check-citation-drift.mjs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 let failures = 0;
 function assert(cond, msg) {
@@ -139,6 +142,66 @@ const missingRed = computeSha256SumsFindings({ manifest: parsed, filesByName: fi
 assert(missingRed.length === 1 && missingRed[0].kind === 'MANIFEST_FILE_MISSING', 'RED: a manifest-named file absent from disk is flagged MANIFEST_FILE_MISSING');
 const sumsCi = computeSha256SumsFindings({ manifest: parsed, filesByName: new Map(), localMode: false });
 assert(sumsCi.length === 1 && sumsCi[0].kind === 'SKIPPED_NO_SNAPSHOT', 'CI shape: manifest verification reports one SKIPPED_NO_SNAPSHOT, never a pass (SO #34c)');
+
+// ── 10. buildSnapshotTextMap recursion (CITATION-DRIFT-SNAPSHOT-SUBDIRS-1) ──
+// The real pins live in capture SUBDIRECTORIES (research/clause-snapshots/<capture>/<file> —
+// e.g. art-864's four FCA pins under fca-crypto-auth-fit-2026-11/), and pin-clause-snapshot.mjs
+// accepts ANY --file path (it never restricted excerpts to the top level), so the drift gate's
+// reader must recurse too. Fixture: a temp snapshot root whose excerpt sits one level down;
+// a node cites the excerpt's computed digest. On the unfixed reader (top level only) the extra
+// rootDir argument is ignored, the fixture digest is absent, and this is RED with
+// SOURCE_SNAPSHOT_ABSENT_LOCALLY; after the fix it is GREEN.
+const fixtureRoot = mkdtempSync(join(tmpdir(), 'citdrift-subdirs-'));
+try {
+  const captureDir = join(fixtureRoot, 'fca-crypto-auth-fit-2026-11');
+  mkdirSync(captureDir, { recursive: true });
+  const excerptBytes = Buffer.from(`CITDRIFT-SUBDIRS-1 fixture excerpt pid=${process.pid}: the applicable rate is 7.3 percent of the retained interest\n`);
+  writeFileSync(join(captureDir, 'fixture-excerpt.txt'), excerptBytes);
+  const fixtureDigest = sha256Hex(excerptBytes);
+  const fixtureMap = buildSnapshotTextMap(fixtureRoot);
+  const fixtureFindings = computeFindings({
+    registry: new Map([[fixtureDigest, { digest: fixtureDigest }]]),
+    nodes: [{ tool_id: 'scratch-subdir-node', cited_clause_digest: [{ digest: fixtureDigest, clause_path: '(a)(2)', retrieved_at: '2026-11-30' }] }],
+    declared: [],
+    snapshotText: fixtureMap,
+    localMode: true,
+  });
+  const absent = fixtureFindings.find((f) => f.kind === 'SOURCE_SNAPSHOT_ABSENT_LOCALLY');
+  console.log(absent
+    ? `  [quotable] RED  — ${absent.message}`
+    : '  [quotable] GREEN — subdirectory excerpt resolved under its pin digest; no SOURCE_SNAPSHOT_ABSENT_LOCALLY');
+  assert(!absent, 'SUBDIR CONTROL: an excerpt in a capture SUBDIRECTORY is found by buildSnapshotTextMap (no SOURCE_SNAPSHOT_ABSENT_LOCALLY for a node citing its digest)');
+  assert(fixtureMap.has(fixtureDigest), 'GREEN: buildSnapshotTextMap maps the subdirectory excerpt under its computed pin digest');
+  assert(fixtureMap.get(fixtureDigest) === excerptBytes.toString('utf8'), 'GREEN: the mapped text is byte-identical to the excerpt file (same utf8 decode as top-level entries)');
+
+  // Depth cap 6: a file six levels below the snapshot root is hashed; seven levels down is not.
+  let d6 = fixtureRoot;
+  for (let i = 0; i < 6; i++) d6 = join(d6, 'd' + i);
+  mkdirSync(d6, { recursive: true });
+  const deep6 = Buffer.from('CITDRIFT depth-6 excerpt bytes\n');
+  writeFileSync(join(d6, 'deep6.txt'), deep6);
+  const d7 = join(d6, 'd6');
+  mkdirSync(d7, { recursive: true });
+  const deep7 = Buffer.from('CITDRIFT depth-7 excerpt bytes\n');
+  writeFileSync(join(d7, 'deep7.txt'), deep7);
+  const capMap = buildSnapshotTextMap(fixtureRoot);
+  assert(capMap.has(sha256Hex(deep6)), 'DEPTH CAP: a file six levels below the snapshot root is still hashed');
+  assert(!capMap.has(sha256Hex(deep7)), 'DEPTH CAP: a file seven levels below the snapshot root is NOT hashed (walk stops at 6)');
+
+  // Symlink skip (opportunistic: needs link privileges on Windows; skipped silently without).
+  let linkMade = false;
+  try { symlinkSync(join(captureDir, 'fixture-excerpt.txt'), join(fixtureRoot, 'link-to-excerpt.txt'), 'file'); linkMade = true; } catch {}
+  if (linkMade) {
+    const symMap = buildSnapshotTextMap(fixtureRoot);
+    let symHits = 0;
+    for (const [k, v] of symMap) if (k === fixtureDigest && v === excerptBytes.toString('utf8')) symHits++;
+    assert(symHits === 1, 'SYMLINK SKIP: a symlinked excerpt is not followed (digest appears exactly once, from the real file)');
+  } else {
+    console.log('  [note] symlink control skipped — this host denies symlink creation');
+  }
+} finally {
+  rmSync(fixtureRoot, { recursive: true, force: true });
+}
 
 if (failures) {
   console.error(`\ncheck-citation-drift.test.mjs: ${failures} assertion(s) failed.`);

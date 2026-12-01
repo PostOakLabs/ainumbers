@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
+<title>Recompute Book MTM · ART-862 · OpenChainGraph · AINumbers.co</title>
+<meta name="description" content="Recompute a trading book's market value and unrealised P&amp;L in exact integer minor units from marks you declare, with stale marks flagged and each declared level carried through. Zero PII.">
+<meta name="ain:category" content="run">
+<link rel="canonical" href="https://ainumbers.co/chaingraph/art-862-recompute-book-mtm.html">
+<link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-862-recompute-book-mtm.md">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Sora:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-862-recompute-book-mtm.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
+<meta name="kernel-digest" content="sha256:282bc83d63d6c240cf2b1abffe44fb0ad446f9a055b47b3ad1c03fac75f35bb3">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#070B14;--bg2:#0d1321;--bg3:#111827;--border:#1e2d45;--body:#c8d0e0;--dim:#7a8499;--accent:#60a5fa;--teal:#2dd4bf;--gold:#e8a838;--green:#22c55e;--red:#ef4444;--amber:#E8A838;--mono:'JetBrains Mono',ui-monospace,monospace}
+html{font-size:16px}
+body{background:var(--bg);color:var(--body);font-family:'Sora',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:.8203125rem;line-height:1.6;min-height:100vh}
+a{color:var(--accent)}button{font-family:inherit;cursor:pointer}input,select,textarea{font-family:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:2rem 1.5rem 4rem}
+.eyebrow{font-family:var(--mono);font-size:.62rem;letter-spacing:.1em;color:var(--accent);margin-bottom:.5rem}
+h1{font-family:'DM Serif Display',Georgia,serif;font-size:2rem;color:#e8edf5;margin-bottom:.4rem;font-weight:400}
+.sub{color:var(--dim);font-size:.85rem;max-width:860px;margin-bottom:.8rem}
+.flag{display:inline-block;font-family:var(--mono);font-size:.55rem;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:.16rem .5rem;margin:0 .3rem .3rem 0}
+.pii-notice{background:rgba(255,255,255,.03);border:1px solid var(--border);border-left:3px solid var(--gold);border-radius:6px;padding:.6rem .9rem;font-size:.72rem;color:var(--dim);margin:1rem 0}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:1.1rem;margin-bottom:1rem}
+.section-head{font-family:var(--mono);font-size:.62rem;letter-spacing:.1em;color:var(--dim);text-transform:uppercase;margin-bottom:.7rem}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:.7rem}
+.field label{display:block;font-family:var(--mono);font-size:.6rem;color:var(--dim);letter-spacing:.04em;margin-bottom:.25rem}
+.field input,.field select,.field textarea{width:100%;padding:.42rem .6rem;background:var(--bg3);border:1px solid var(--border);border-radius:5px;color:var(--body);font-size:.8rem}
+.field textarea{font-family:var(--mono);font-size:.74rem;min-height:9rem;resize:vertical}
+.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--accent)}
+.muted-txt{font-size:.72rem;color:var(--dim)}
+button{background:var(--accent);border:none;border-radius:5px;color:#070B14;font-family:var(--mono);font-size:.72rem;font-weight:500;letter-spacing:.06em;padding:.55rem 1rem}
+button:hover{filter:brightness(1.08)}
+.btn-2{background:none;color:var(--body);border:1px solid var(--border)}
+.btn-2:hover{border-color:var(--accent);color:var(--accent)}
+table.tbl{width:100%;border-collapse:collapse;font-size:.74rem;margin-top:.5rem}
+table.tbl th{font-family:var(--mono);font-size:.56rem;letter-spacing:.05em;color:var(--dim);text-transform:uppercase;padding:.45rem .5rem;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+table.tbl th:first-child{text-align:left}
+table.tbl td{padding:.35rem .5rem;border-bottom:1px solid rgba(30,45,69,.4);text-align:right;font-family:var(--mono);white-space:nowrap}
+table.tbl td:first-child{text-align:left}
+.results-panel{margin-top:1.5rem}
+.hero-row{display:flex;gap:.8rem;flex-wrap:wrap;margin-bottom:.9rem}
+.hero-stat{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.6rem .95rem;min-width:140px}
+.hero-val{font-family:var(--mono);font-size:1.15rem;color:#e8edf5}
+.hero-lbl{font-family:var(--mono);font-size:.55rem;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-top:.15rem}
+.verdict{border-radius:6px;padding:.7rem .9rem;font-size:.8rem;margin-bottom:.8rem}
+.verdict.pass{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.4);color:var(--green)}
+.verdict.warn{background:rgba(232,168,56,.07);border:1px solid rgba(232,168,56,.45);color:var(--amber)}
+.verdict.fail{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.45);color:var(--red)}
+.info-box{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:.8rem .9rem;font-size:.75rem;color:var(--body);line-height:1.6;margin-bottom:1rem}
+.ib-title{font-family:var(--mono);font-size:.58rem;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);margin-bottom:.4rem}
+.hash{font-family:var(--mono);font-size:.68rem;color:var(--teal);word-break:break-all;margin:.2rem 0 .6rem}
+pre{font-family:var(--mono);font-size:.62rem;color:var(--dim);background:#060A12;border:1px solid var(--border);border-radius:5px;padding:.7rem;max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+</style>
+<style>
+.fence{background:var(--bg3);border:1px solid var(--border);border-left:3px solid var(--amber);border-radius:6px;padding:.8rem .9rem;font-size:.78rem;color:var(--body);line-height:1.6;margin:1rem 0}
+.pii-notice.synth{border-left-color:var(--teal)}
+.generated-at{font-family:var(--mono);font-size:.66rem;color:var(--dim);margin:.2rem 0 .8rem}
+@media(max-width:480px){.wrap{padding:1.25rem 1rem 3rem}h1{font-size:1.6rem}.hero-stat{min-width:0;flex:1 1 130px}}
+</style>
+<style>
+/* OCG-CHROME-CSS:v1 */
+:where(:root){--bg-2:#0D1627;--border:#1E2F4A;--border-2:#263855;--muted:#3A5270;--body:#6888A8;--text:#A8C4DE;--bright:#D4E8F8;--teal:#14B8A6;--gold:#D4A847;--radius:6px}
+/* Canonical nav — derived from chaingraph-hub.html */
+nav{position:sticky;top:0;z-index:100;background:rgba(8,14,26,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:0;height:auto}
+.nav-inner{max-width:1440px;margin:0 auto;display:flex;align-items:center;justify-content:flex-start;flex-wrap:nowrap;gap:16px;padding:0 24px;height:58px}
+.logo{display:flex;align-items:center;gap:10px;flex-shrink:0;text-decoration:none;color:inherit}
+.logo-name{font-family:'JetBrains Mono',monospace;font-size:.95rem;font-weight:500;color:var(--bright);letter-spacing:-.02em;line-height:1}
+.logo-ai{color:var(--teal)}
+.logo-co{color:var(--muted);font-size:.8rem}
+.nav-breadcrumb{font-family:'JetBrains Mono',monospace;font-size:.62rem;color:var(--muted);display:flex;align-items:center;gap:6px}
+.nav-breadcrumb a{color:var(--body);transition:color .15s}
+.nav-breadcrumb a:hover{color:var(--teal)}
+.nav-right{display:flex;align-items:center;gap:10px;margin-left:auto;flex-shrink:0}
+.nav-pill{background:none;border:1px solid var(--border-2);border-radius:var(--radius);color:var(--body);font-size:.65rem;padding:.3rem .75rem;font-family:'JetBrains Mono',monospace;letter-spacing:.04em;transition:border-color .15s,color .15s;display:inline-block}
+.nav-pill:hover{border-color:var(--text);color:var(--text)}
+.nav-cta{background:var(--gold);color:#080E1A;border:none;border-radius:var(--radius);font-size:.65rem;font-family:'JetBrains Mono',monospace;font-weight:600;letter-spacing:.06em;padding:.35rem .85rem;display:inline-block;transition:opacity .15s}
+.nav-cta:hover{opacity:.85}
+@media(max-width:768px){.nav-pill{display:none}}
+@media(max-width:480px){.nav-inner{gap:10px;padding:0 14px}.nav-breadcrumb{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap}.nav-breadcrumb>:not(:last-child){display:none}.nav-breadcrumb>:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+/* Canonical footer — derived from chaingraph-hub.html */
+footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;margin:0;font-family:'Sora',sans-serif;color:var(--text)}
+.footer-inner{max-width:1440px;margin:0 auto;padding:0 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
+.footer-brand{font-family:'JetBrains Mono',monospace;font-size:.85rem;font-weight:500;color:var(--bright)}
+.footer-brand-mark{display:flex;align-items:center;gap:8px}
+.footer-brand span{color:var(--muted)}
+.footer-cc{font-size:.65rem;color:var(--muted);margin-top:4px}
+.footer-cols{display:grid;grid-template-columns:repeat(4,auto);gap:2rem 2.5rem}
+@media(max-width:700px){.footer-cols{grid-template-columns:repeat(2,1fr)}}
+.footer-col{display:flex;flex-direction:column}
+.footer-col-label{font-family:'JetBrains Mono',monospace;font-size:.44rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-bottom:.55rem}
+.footer-col a{display:block;font-size:.68rem;color:var(--body);margin-bottom:.3rem;transition:color .12s}
+.footer-col a:hover{color:var(--teal)}
+.social-row{display:flex;gap:12px;margin-top:10px}
+.social-row a{color:var(--muted);display:inline-flex;transition:color .12s}
+.social-row a:hover{color:var(--teal)}
+.social-row svg{width:18px;height:18px;fill:currentColor}
+.related-topics{max-width:900px;margin:0 auto}
+
+</style>
+</head>
+<body>
+<nav>
+  <div class="nav-inner">
+    <a href="../index.html" class="logo">
+      <svg width="28" height="28" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-label="AINumbers.co mark">
+        <rect width="48" height="48" rx="9" fill="var(--bg-2)"/>
+        <rect x="1" y="1" width="46" height="46" rx="8" fill="none" stroke="var(--border)" stroke-width="1"/>
+        <rect x="9"  y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity="1"/>
+        <rect x="20" y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".45"/>
+        <rect x="31" y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".15"/>
+        <rect x="9"  y="20" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".6"/>
+        <rect x="20" y="20" width="8" height="8" rx="1.5" fill="var(--gold)" opacity=".9"/>
+        <rect x="31" y="20" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".3"/>
+        <rect x="9"  y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".2"/>
+        <rect x="20" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".35"/>
+        <rect x="31" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".7"/>
+      </svg>
+      <div class="logo-name"><span class="logo-ai">AI</span>Numbers<span class="logo-co">.co</span></div>
+    </a>
+    <div class="nav-breadcrumb">
+      <a href="../index.html">All Tools</a>
+      <span>›</span>
+      <a href="chaingraph-hub.html">OpenChainGraph Suite</a>
+      <span>›</span>
+      <span style="color:var(--gold)">ART-862 · Recompute Book MTM</span>
+    </div>
+    <div class="nav-right">
+      <a href="chaingraph-hub.html" class="nav-pill">ChainGraph Hub</a>
+      <a href="../start.html" class="nav-cta">Start</a>
+    </div>
+  </div>
+</nav>
+
+<div class="wrap" role="main" aria-description="Recompute book MTM: recomputes trading-book market value and unrealised P&L in exact integer minor units from marks you declare, flags marks older than your declared staleness window, and carries each declared fair-value level through to the receipt. It does not source, check or choose any mark. Not a fair-value measurement, not NAV, not advice.">
+  <div class="eyebrow">OpenChainGraph Suite · ART-862</div>
+  <h1>Recompute Book MTM</h1>
+  <p class="sub">A desk marks its book, someone else re-adds it, and the two totals disagree by a few units. Paste your positions with the marks you are using. The page gives you market value and unrealised P&amp;L for each position and for the book, shows which marks are older than the window you declared, and keeps each fair-value level exactly as you declared it.</p>
+  <div><span class="flag">Trading Book</span><span class="flag">Exact Integer Arithmetic</span><span class="flag">Declared Marks</span><span class="flag">Not Advice</span><span class="flag">Deterministic</span><span class="flag">Zero PII</span><span class="flag">Client-side only</span></div>
+
+  <div class="fence" id="fence" role="note">
+    <div class="ib-title">What this is not</div>
+    Marks, timestamps, source labels and levels are declared by you and asserted. This page never fetches or checks them. It recomputes arithmetic over the inputs you declare and does nothing else. Out of scope: fair-value measurement, valuation-model choice, level classification, fund NAV, P&amp;L attribution, any financial-reporting disclosure under IFRS 13 or another standard, and advice. A declared L1 is your claim, and the page never verifies it.
+  </div>
+
+  <div class="pii-notice">🔒 All inputs are processed locally in your browser. No data is transmitted, stored or logged. Do not enter real personal data. Use synthetic figures and pseudonymous position ids only.</div>
+  <div class="pii-notice synth" id="synthBanner" role="note">Synthetic data: the examples below are invented. Replace them with your own declared marks before you rely on any figure.</div>
+
+  <div class="info-box">
+    <div class="ib-title">Reading the results</div>
+    Quantity is a signed whole number in units of ten to the minus quantity scale; a negative quantity is a short. Cost basis is the total cost in book minor units with the same sign: positive for a long, negative proceeds for a short. A mark is a price per one whole unit in book minor units, scaled by its price scale. Market value is quantity times price, and unrealised P&amp;L is market value minus cost basis, so a short that was sold for 1,100,000 and now stands at minus 1,000,000 shows a gain of 100,000. If quantity times price is not a whole number of minor units, the page refuses and names the position. It does not round, because no rounding rule has been declared. A mark whose age is greater than your staleness window is flagged stale and stays in every total; a mark whose age equals the window is not stale. The staleness window is your own policy: neither standard sets one.
+    <br><br>
+    The fair-value level is carried exactly as you declare it (L1, L2, L3 or not_declared) and is never inferred from a source label, a price or an age. The hierarchy it refers to is set out in IFRS 13 paragraphs 72 and 73, with Level 1 in paragraphs 76 and 77, Level 2 in 81 and 82 and Level 3 in 86 and 87; paragraph 93(b) is why a level travels with each measurement. IFRS 9 paragraph 5.7.1 is the recognition rule for gains and losses on instruments measured at fair value, with its exceptions. Paragraphs 9 and 24 describe fair value as an exit price. Citations are to paragraph numbers in the EU-endorsed IFRS text; the IASB's current consolidated text was not consulted, and this page implements none of those paragraphs. This is a calculation check and gives no accounting, legal or investment advice.
+  </div>
+
+  <div class="card" style="margin-top:1rem">
+    <div class="section-head">Book</div>
+    <div class="field-grid">
+      <div class="field"><label for="book_id">Book id (optional)</label><input id="book_id" value="SYNTH-BOOK-1" maxlength="64" aria-description="Optional label, echoed in the receipt."></div>
+      <div class="field"><label for="book_currency">Book currency (3 capital letters)</label><input id="book_currency" value="USD" maxlength="3" aria-description="The one currency of the book. A mark in any other currency is refused."></div>
+      <div class="field"><label for="minor_unit_exponent">Minor-unit exponent (0 to 6)</label><input id="minor_unit_exponent" value="2" inputmode="numeric" aria-description="Decimal places of the minor unit that you declare for this currency, for example 2 for USD cents and 0 for JPY."></div>
+      <div class="field"><label for="as_of">Book as of (UTC)</label><input id="as_of" value="2026-06-30T16:00:00Z" aria-description="YYYY-MM-DDTHH:MM:SSZ in UTC. Marks later than this are refused."></div>
+      <div class="field"><label for="staleness_window_seconds">Staleness window (seconds)</label><input id="staleness_window_seconds" value="86400" inputmode="numeric" aria-description="Your declared policy. A mark older than this many seconds is flagged stale."></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-head">Positions</div>
+    <div class="field-grid">
+      <div class="field" style="grid-column:1/-1"><label for="positions">One per line: position_id, quantity, quantity_scale, cost_basis_minor, price_minor, price_scale, mark_as_of, source_label, level, mark_currency (optional), instrument_ref (optional)</label><textarea id="positions" spellcheck="false" aria-description="Comma separated, one position per line, 1 to 1000 lines. Level is L1, L2, L3 or not_declared. Leave mark_currency blank to use the book currency. Source labels cannot contain commas.">P-A,100,0,1400000,15025,0,2026-06-30T15:30:00Z,desk-feed-A,L1,,SYNTH-EQ-A
+P-B,50,0,520000,9990,0,2026-06-30T15:30:00Z,desk-feed-A,L2
+P-C,10,0,1000000,125000,0,2026-06-30T15:30:00Z,desk-feed-A,L3</textarea></div>
+    </div>
+    <div style="margin-top:.7rem;display:flex;gap:.6rem;flex-wrap:wrap">
+      <button class="btn-2" type="button" onclick="loadExample('fresh')">Example: fresh marks, three levels</button>
+      <button class="btn-2" type="button" onclick="loadExample('short')">Example: a short position</button>
+      <button class="btn-2" type="button" onclick="loadExample('stale')">Example: stale marks</button>
+      <button class="btn-2" type="button" onclick="loadExample('refused')">Example: refused (rounding)</button>
+    </div>
+  </div>
+
+  <div style="margin:1.1rem 0">
+    <button type="button" onclick="run()">Recompute book</button>
+  </div>
+
+  <div class="results-panel" id="resultsPanel" style="display:none">
+    <div class="card">
+      <div class="section-head">Result</div>
+      <div id="verdictDiv"></div>
+      <div class="generated-at" id="generatedAt"></div>
+      <div class="hero-row" id="heroRow"></div>
+      <div id="flagsDiv" style="margin-bottom:8px"></div>
+      <div id="refusalDiv"></div>
+      <div class="section-head" style="margin-top:1rem">Per position (minor units)</div>
+      <div style="overflow-x:auto"><table class="tbl" id="posTbl"></table></div>
+      <div class="section-head" style="margin-top:1rem">By declared level</div>
+      <div style="overflow-x:auto"><table class="tbl" id="lvlTbl"></table></div>
+      <div class="section-head" style="margin-top:1rem">Stale marks</div>
+      <div class="muted-txt" id="staleLine" style="font-family:var(--mono)"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-head">Execution hash &amp; §4 artifact</div>
+      <div class="muted-txt">SHA-256 execution hash (JCS canonical, RFC 8785):</div>
+      <div class="hash" id="execHash"></div>
+      <pre id="artifactPre"></pre>
+    </div>
+  </div>
+
+  <div class="info-box">
+    <div class="ib-title">What it does not prove</div>
+    Mark accuracy, level correctness and source independence are not proven; neither is the completeness of the position list or the correctness of the cost basis (there is no lot or FIFO logic). FX is not handled, accruals are not included, and the level 3 sensitivity disclosure a reporting entity may owe is not produced. A mark may carry the sha256 of an upstream receipt; the page checks its shape only and never resolves it.
+  </div>
+</div>
+
+
+<!--PROOF-LINKS-->
+<details class="proof-links">
+  <summary>Verification artifacts</summary>
+  <ul>
+  <li>Kernel source: <a href="kernels/art-862-recompute-book-mtm.kernel.mjs">art-862-recompute-book-mtm.kernel.mjs</a></li>
+  <li>Kernel digest: sha256:282bc83d63d6c240cf2b1abffe44fb0ad446f9a055b47b3ad1c03fac75f35bb3</li>
+  <li>Golden fixtures: <a href="kernels/fixtures/art-862-recompute-book-mtm.fixtures.json">fixtures</a></li>
+  <li>Property tests: <a href="kernels/__proptests__/art-862-recompute-book-mtm.proptest.mjs">proptest</a></li>
+  <li>zk receipt: proof deferred</li>
+  <li>Proof status: deferred</li>
+  <li>Formal verification tier: not published</li>
+  <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
+  <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
+  <li>Formal verification source: formal proof not published</li>
+  <li>On-chain registry record: <a href="../registry/kernel/282bc83d63d6c240cf2b1abffe44fb0ad446f9a055b47b3ad1c03fac75f35bb3.json">282bc83d63d6c240cf2b1abffe44fb0ad446f9a055b47b3ad1c03fac75f35bb3</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=450793554e8e94738a907d20e0cde8fb595dc3d18cd95f6f69bd413a0e8dbb54">record this example execution hash</a></li>
+  <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
+  </ul>
+</details>
+<!--/PROOF-LINKS-->
+
+<!-- ASK-AGENT:BEGIN generator=scripts/check-ask-agent-block.mjs manifest=manifests/art-862-recompute-book-mtm.manifest.json -->
+<section id="ask-agent" style="max-width:900px;margin:32px auto 0;border:1px solid var(--border);border-radius:10px;padding:14px 18px;background:var(--bg-2)">
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <h2 style="margin:0;font-size:.85rem;font-family:'JetBrains Mono',monospace;letter-spacing:.04em">Ask your agent</h2>
+    <button type="button" aria-label="Copy the ask-your-agent paragraph" onclick="(function(b){var t=document.getElementById('ask-agent-copy').textContent;function d(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);}if(navigator.clipboard&amp;&amp;navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(d,function(){});}else{var r=document.createRange();r.selectNodeContents(document.getElementById('ask-agent-copy'));var s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();d();}})(this)" style="margin-left:auto;background:none;border:1px solid var(--border-2);border-radius:6px;color:var(--body);font-family:'JetBrains Mono',monospace;font-size:.62rem;padding:.3rem .8rem;cursor:pointer">Copy</button>
+  </div>
+  <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
+  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `recompute_book_mtm`. Task: Recompute a trading book's market value and unrealised P&amp;L in exact integer minor units from marks you declare.
+Call it with arguments: {"policy_parameters":{"book_id":"SYNTH-BOOK-1","book_currency":"USD","minor_unit_exponent":2,"as_of":"2026-06-30T16:00:00Z","staleness_window_seconds":86400,"positions":[{"position_id":"P-A","quantity":100,"quantity_scale":0,"cost_basis_minor":1400000,"mark":{"price_minor":15025,"price_scale":0,"currency":"USD","as_of":"2026-06-30T15:30:00Z","source_label":"desk-feed-A","level":"L1","source_artifact_hash":"sha256:abababababababababababababababababababababababababababababababab"},"instrument_ref":"SYNTH-EQ-A"},{"position_id":"P-B","quantity":50,"quantity_scale":0,"cost_basis_minor":520000,"mark":{"price_minor":9990,"price_scale":0,"currency":"USD","as_of":"2026-06-30T15:30:00Z","source_label":"desk-feed-A","level":"L2"}},{"position_id":"P-C","quantity":10,"quantity_scale":0,"cost_basis_minor":1000000,"mark":{"price_minor":125000,"price_scale":0,"currency":"USD","as_of":"2026-06-30T15:30:00Z","source_label":"desk-feed-A","level":"L3"}}]}}
+Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string.
+Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
+PII rule: All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.
+Over MCP, the run happens on the AINumbers worker. No AINumbers server stores your inputs.
+Open the tool with the sample prefilled: https://ainumbers.co/chaingraph/art-862-recompute-book-mtm.html#p=v1.H4sIAAAAAAAA_wGgA1_8eyJib29rX2lkIjoiU1lOVEgtQk9PSy0xIiwiYm9va19jdXJyZW5jeSI6IlVTRCIsIm1pbm9yX3VuaXRfZXhwb25lbnQiOjIsImFzX29mIjoiMjAyNi0wNi0zMFQxNjowMDowMFoiLCJzdGFsZW5lc3Nfd2luZG93X3NlY29uZHMiOjg2NDAwLCJwb3NpdGlvbnMiOlt7InBvc2l0aW9uX2lkIjoiUC1BIiwicXVhbnRpdHkiOjEwMCwicXVhbnRpdHlfc2NhbGUiOjAsImNvc3RfYmFzaXNfbWlub3IiOjE0MDAwMDAsIm1hcmsiOnsicHJpY2VfbWlub3IiOjE1MDI1LCJwcmljZV9zY2FsZSI6MCwiY3VycmVuY3kiOiJVU0QiLCJhc19vZiI6IjIwMjYtMDYtMzBUMTU6MzA6MDBaIiwic291cmNlX2xhYmVsIjoiZGVzay1mZWVkLUEiLCJsZXZlbCI6IkwxIiwic291cmNlX2FydGlmYWN0X2hhc2giOiJzaGEyNTY6YWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiJ9LCJpbnN0cnVtZW50X3JlZiI6IlNZTlRILUVRLUEifSx7InBvc2l0aW9uX2lkIjoiUC1CIiwicXVhbnRpdHkiOjUwLCJxdWFudGl0eV9zY2FsZSI6MCwiY29zdF9iYXNpc19taW5vciI6NTIwMDAwLCJtYXJrIjp7InByaWNlX21pbm9yIjo5OTkwLCJwcmljZV9zY2FsZSI6MCwiY3VycmVuY3kiOiJVU0QiLCJhc19vZiI6IjIwMjYtMDYtMzBUMTU6MzA6MDBaIiwic291cmNlX2xhYmVsIjoiZGVzay1mZWVkLUEiLCJsZXZlbCI6IkwyIn19LHsicG9zaXRpb25faWQiOiJQLUMiLCJxdWFudGl0eSI6MTAsInF1YW50aXR5X3NjYWxlIjowLCJjb3N0X2Jhc2lzX21pbm9yIjoxMDAwMDAwLCJtYXJrIjp7InByaWNlX21pbm9yIjoxMjUwMDAsInByaWNlX3NjYWxlIjowLCJjdXJyZW5jeSI6IlVTRCIsImFzX29mIjoiMjAyNi0wNi0zMFQxNTozMDowMFoiLCJzb3VyY2VfbGFiZWwiOiJkZXNrLWZlZWQtQSIsImxldmVsIjoiTDMifX1dfY6CZJugAwAA</pre>
+</section>
+<!-- ASK-AGENT:END -->
+
+<footer>
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <div class="footer-brand-mark">
+        <svg width="20" height="20" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-label="AINumbers.co mark">
+          <rect width="48" height="48" rx="9" fill="var(--bg-2)"/>
+          <rect x="1" y="1" width="46" height="46" rx="8" fill="none" stroke="var(--border)" stroke-width="1"/>
+          <rect x="9"  y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity="1"/>
+          <rect x="20" y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".45"/>
+          <rect x="31" y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".15"/>
+          <rect x="9"  y="20" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".6"/>
+          <rect x="20" y="20" width="8" height="8" rx="1.5" fill="var(--gold)" opacity=".9"/>
+          <rect x="31" y="20" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".3"/>
+          <rect x="9"  y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".2"/>
+          <rect x="20" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".35"/>
+          <rect x="31" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".7"/>
+        </svg>
+        <span style="color:var(--teal)">AI</span>Numbers<span>.co</span> &middot; OpenChainGraph Suite
+      </div>
+      <div class="footer-cc"><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:inherit">CC BY 4.0</a> &middot; Zero PII &middot; Client-side only</div>
+      <div class="social-row">
+        <a href="https://x.com/ai_numbers" target="_blank" rel="noopener noreferrer" aria-label="AINumbers on X (Twitter)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/></svg>
+        </a>
+        <a href="https://github.com/PostOakLabs/ainumbers" target="_blank" rel="noopener noreferrer" aria-label="AINumbers on GitHub">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.302 3.438 9.8 8.205 11.385.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+        </a>
+      </div>
+    </div>
+    <div class="footer-cols">
+      <div class="footer-col">
+        <div class="footer-col-label">Platform</div>
+        <a href="../start.html">Start Here</a>
+        <a href="../front-to-back.html">Front-to-Back Prompts</a>
+        <a href="../prompts.html">Prompt Library</a>
+        <a href="chaingraph-hub.html">ChainGraph Hub</a>
+        <a href="rfp-evidence-desk.html">RFP Evidence Desk</a>
+        <a href="openchain-graph-spec.html">Spec v0.8.13</a>
+        <a href="openchain-graph-explainer.html">OCG Explainer</a>
+        <a href="ocg-sandbox.html">Sandbox</a>
+        <a href="ocg-chain-builder.html">Chain Builder</a>
+        <a href="ocg-legacy-vs-ocg.html">For Stakeholders</a>
+        <a href="ocg-integration-guide.html">Integration Guide</a>
+        <a href="ocg-guide-export.html">Export Profiles</a>
+        <a href="../helm.html">Helm</a>
+        <a href="../convert.html">Conversion Suite</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-label">Hubs</div>
+        <a href="../hub-for-hubs.html">Hubs and Guides</a>
+        <a href="visual-explainers-hub.html">Visual Explainers</a>
+        <a href="education-hub.html">Learn OpenChainGraph</a>
+        <a href="../guides/web3-hub.html">Web3 Hub</a>
+        <a href="../guides/canton-tmf-hub.html">Canton</a>
+        <a href="../guides/ethereum-hub.html">Ethereum</a>
+        <a href="../guides/stablecoin-reserve-hub.html">Stablecoin Reserve</a>
+        <a href="../guides/token-standards-hub.html">Token Standards</a>
+        <a href="../guides/tradetech-hub.html">TradeTech</a>
+        <a href="../guides/capital-markets-settlement-hub.html">Capital Markets Settlement</a>
+        <a href="../guides/broker-dealer-ops-hub.html">Broker-Dealer Ops</a>
+        <a href="../guides/treasury-liquidity-hub.html">Treasury and Strategy</a>
+        <a href="../guides/wealthtech-hub.html">WealthTech</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-label">Developers</div>
+        <a href="../mcp.html">MCP Docs</a>
+        <a href="../mcp-playground.html">MCP Playground</a>
+        <a href="../webmcp.html">WebMCP</a>
+        <a href="../mcp-benchmark.html">MCP Benchmark</a>
+        <a href="https://mcp.ainumbers.co/mcp" target="_blank">MCP Server &#8599;</a>
+        <a href="https://github.com/PostOakLabs/ainumbers-mcp-apps" target="_blank" rel="noopener">MCP Repo &#8599;</a>
+        <a href="../openapi.json" target="_blank">openapi.json</a>
+        <a href="chaingraph.json" target="_blank">chaingraph.json</a>
+        <a href="okf/index.md" target="_blank">OKF bundle</a>
+        <a href="standard/SPEC.md" target="_blank">OCG SPEC.md</a>
+        <a href="../llms.txt" target="_blank">llms.txt</a>
+        <a href="../verification-desk.html">Verification Desk</a>
+        <a href="verify.html">Artifact Verifier</a>
+        <a href="../ledger/index.html">Receipt Ledger</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-label">About</div>
+        <a href="../infrastructure.html">Infrastructure Map</a>
+        <a href="../tools.html">All Tools</a>
+        <a href="../about.html">About</a>
+        <a href="../methods.html">Methods</a>
+        <a href="../fv-explainer.html">FV Process Explainer</a>
+        <a href="../errata.html">FV Errata</a>
+        <a href="../suggest.html">Suggest</a>
+        <a href="agent-staircase-explainer.html">Agent Staircase</a>
+        <a href="../privacy.html">Privacy</a>
+        <a href="../contact.html">Contact</a>
+        <a href="../sitemap.html">Sitemap</a>
+        <a href="https://postoaklabs.com" target="_blank" rel="noopener">PostOakLabs.com &#8599;</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+const MANIFEST={"tool_id":"art-862-recompute-book-mtm","version":"1.0.0","title":"Recompute Book MTM","mcp_tool_definition":{"name":"recompute_book_mtm","description":"Recompute a trading book's market value and unrealised P&L in exact integer minor units from marks you declare. Per position and per book: market value, P&L, mark age, a stale flag against your declared window, and the declared level carried through. Refuses rounding ambiguity, mixed currencies, future marks, undeclared levels, duplicates and fetch, model or NAV requests. Marks and levels are asserted by you and unchecked. Not a fair-value measurement or advice."},"ap2_export":false,"chaingraph":true};
+
+/* INLINE PORT of art-862-recompute-book-mtm.kernel.mjs, copied verbatim by build step (import and export keywords removed, buildArtifact replaced by the browser artifact below). */
+
+
+// art-862-recompute-book-mtm: trading-book market value and unrealised P&L recomputed from
+// caller-declared marks. Pure integer arithmetic (BigInt inside, safe integers at the
+// boundary). Marks, timestamps, source labels and levels are asserted by the caller and are
+// never fetched, checked, repriced or classified here.
+//
+// DETERMINISM: compute() is a pure function of pp. No clock, no randomness, no network, no
+// TextEncoder/atob/btoa/URL (the zkVM guest is a strict subset of a browser global scope).
+
+const TOOL_ID = 'art-862-recompute-book-mtm';
+const TOOL_VERSION = '1.0.0';
+
+const meta = {
+  tool_id: TOOL_ID, tool_version: TOOL_VERSION,
+  mcp_name: 'recompute_book_mtm',
+  mandate_type: 'attestation_mandate', gpu: false,
+};
+
+const MAX_POSITIONS = 1000;
+const LEVELS = ['L1', 'L2', 'L3', 'not_declared'];
+const FORBIDDEN_KEYS = ['__proto__', 'constructor', 'prototype'];
+const SCOPE_KEYS = ['fetch_mark', 'valuation_model', 'nav_per_share', 'shares_outstanding'];
+const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+
+const FENCE = 'Marks, timestamps, source labels and levels are declared by the caller and asserted; this node never fetches or checks them. It recomputes arithmetic over declared inputs only. It is not a fair-value measurement, not a valuation-model choice, not a level classification, not fund NAV, not P&L attribution, not a financial-reporting disclosure, and not advice. A declared L1 is the caller\'s claim.';
+
+const NOT_PROVEN = [
+  'Marks, timestamps, source labels and levels are caller-declared and asserted; this node does not fetch, check or classify them.',
+  'Mark accuracy is not proven.',
+  'Level correctness is not proven: a declared L1 is the caller\'s claim, never verified here.',
+  'Source independence is not proven.',
+  'Completeness of the position list is not proven.',
+  'Cost-basis correctness is not proven (no lot or FIFO logic).',
+  'FX is not handled: a mark in any currency other than the book currency is refused.',
+  'Accruals are not included.',
+  'The level 3 sensitivity disclosure a reporting entity may owe is not produced.',
+  'The staleness window is the caller\'s declared policy, not a rule of any standard.',
+];
+
+const REGULATORY_FRAMEWORK = 'None implemented. Citations are informative metadata on the node; the node carries a declared level and recomputes arithmetic only.';
+
+// ---------- refusal plumbing ----------
+class Refuse extends Error {
+  constructor(code, detail, position_id) {
+    super(code);
+    this.code = code; this.detail = detail; this.position_id = position_id;
+  }
+}
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+// Integer in [lo, hi]. Non-number, non-finite, non-integer or out of range: INPUT_TYPE.
+// Integer-valued but beyond 2^53-1: UNSAFE_INTEGER.
+function readInt(v, path, lo, hi) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw new Refuse('INPUT_TYPE', path + ': integer required');
+  if (!Number.isInteger(v)) throw new Refuse('INPUT_TYPE', path + ': integer required');
+  if (!Number.isSafeInteger(v)) throw new Refuse('UNSAFE_INTEGER', path + ': beyond 2^53-1');
+  if (v < lo || v > hi) throw new Refuse('INPUT_TYPE', path + ': out of range');
+  return v;
+}
+
+function readString(v, path, maxLen) {
+  if (typeof v !== 'string') throw new Refuse('INPUT_TYPE', path + ': string required');
+  if (v.length < 1 || v.length > maxLen) throw new Refuse('INPUT_TYPE', path + ': length out of range');
+  return v;
+}
+
+function daysInMonth(y, m) {
+  if (m === 2) return (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 29 : 28;
+  return (m === 4 || m === 6 || m === 9 || m === 11) ? 30 : 31;
+}
+
+// Strict UTC timestamp -> integer epoch seconds (no Date object, no locale path).
+function readTimestamp(v, path) {
+  if (typeof v !== 'string') throw new Refuse('INPUT_TYPE', path + ': string required');
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/.exec(v);
+  if (m === null) throw new Refuse('DATE_INVALID', path + ': not YYYY-MM-DDTHH:MM:SSZ');
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const hh = Number(m[4]), mi = Number(m[5]), ss = Number(m[6]);
+  if (y < 1 || mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo) || hh > 23 || mi > 59 || ss > 59) {
+    throw new Refuse('DATE_INVALID', path + ': impossible calendar date or time');
+  }
+  // days from civil (proleptic Gregorian)
+  const yy = mo <= 2 ? y - 1 : y;
+  const era = Math.floor(yy / 400);
+  const yoe = yy - era * 400;
+  const doy = Math.floor((153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  const days = era * 146097 + doe - 719468;
+  return days * 86400 + hh * 3600 + mi * 60 + ss;
+}
+
+function scanKeys(obj, path, scopeAllowed) {
+  const ks = Object.keys(obj);
+  for (let i = 0; i < ks.length; i++) {
+    if (FORBIDDEN_KEYS.includes(ks[i])) throw new Refuse('KEY_FORBIDDEN', path + ': reserved key name');
+    if (scopeAllowed && SCOPE_KEYS.includes(ks[i])) throw new Refuse('SCOPE_REQUEST', path + ': fetch, model and NAV requests are out of scope');
+  }
+}
+
+function safeBig(b, path, position_id) {
+  if (b > MAX_SAFE || b < -MAX_SAFE) throw new Refuse('UNSAFE_INTEGER', path + ': beyond 2^53-1', position_id);
+  return Number(b);
+}
+
+// ---------- validation + arithmetic ----------
+function recompute(pp) {
+  if (!isPlainObject(pp)) throw new Refuse('INPUT_TYPE', 'policy_parameters: object required');
+  scanKeys(pp, 'policy_parameters', true);
+
+  let book_id = null;
+  if (pp.book_id !== undefined) book_id = readString(pp.book_id, 'book_id', 64);
+
+  if (pp.book_currency === undefined) throw new Refuse('INPUT_MISSING', 'book_currency');
+  if (typeof pp.book_currency !== 'string' || !/^[A-Z]{3}$/.test(pp.book_currency)) throw new Refuse('INPUT_TYPE', 'book_currency: three uppercase letters required');
+  const book_currency = pp.book_currency;
+
+  if (pp.minor_unit_exponent === undefined) throw new Refuse('INPUT_MISSING', 'minor_unit_exponent');
+  const minor_unit_exponent = readInt(pp.minor_unit_exponent, 'minor_unit_exponent', 0, 6);
+
+  if (pp.as_of === undefined) throw new Refuse('INPUT_MISSING', 'as_of');
+  const asOfEpoch = readTimestamp(pp.as_of, 'as_of');
+  const as_of = pp.as_of;
+
+  if (pp.staleness_window_seconds === undefined) throw new Refuse('INPUT_MISSING', 'staleness_window_seconds');
+  const staleness_window_seconds = readInt(pp.staleness_window_seconds, 'staleness_window_seconds', 0, Number.MAX_SAFE_INTEGER);
+
+  if (pp.positions === undefined) throw new Refuse('INPUT_MISSING', 'positions');
+  if (!Array.isArray(pp.positions)) throw new Refuse('INPUT_TYPE', 'positions: array required');
+  if (pp.positions.length < 1 || pp.positions.length > MAX_POSITIONS) throw new Refuse('POSITION_COUNT', 'positions: 1 to ' + MAX_POSITIONS + ' required');
+
+  const seen = new Set();
+  const rows = [];
+  let totMV = 0n, totCost = 0n, longMV = 0n, shortMV = 0n, staleMV = 0n;
+  let staleCount = 0;
+  const bucketCount = new Map(LEVELS.map((l) => [l, 0]));
+  const bucketMV = new Map(LEVELS.map((l) => [l, 0n]));
+  const stale_positions = [];
+
+  for (let i = 0; i < pp.positions.length; i++) {
+    const p = pp.positions[i];
+    const at = 'positions[' + i + ']';
+    if (!isPlainObject(p)) throw new Refuse('INPUT_TYPE', at + ': object required');
+    scanKeys(p, at, true);
+
+    if (p.position_id === undefined) throw new Refuse('INPUT_MISSING', at + '.position_id');
+    const position_id = readString(p.position_id, at + '.position_id', 64);
+    if (FORBIDDEN_KEYS.includes(position_id)) throw new Refuse('KEY_FORBIDDEN', at + '.position_id: reserved name');
+    if (seen.has(position_id)) throw new Refuse('DUPLICATE_POSITION_ID', at + '.position_id: repeated', position_id);
+    seen.add(position_id);
+
+    let instrument_ref = null;
+    if (p.instrument_ref !== undefined) instrument_ref = readString(p.instrument_ref, at + '.instrument_ref', 128);
+
+    if (p.quantity === undefined) throw new Refuse('INPUT_MISSING', at + '.quantity', position_id);
+    const quantity = readInt(p.quantity, at + '.quantity', -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+    if (p.quantity_scale === undefined) throw new Refuse('INPUT_MISSING', at + '.quantity_scale', position_id);
+    const quantity_scale = readInt(p.quantity_scale, at + '.quantity_scale', 0, 9);
+    if (p.cost_basis_minor === undefined) throw new Refuse('INPUT_MISSING', at + '.cost_basis_minor', position_id);
+    const cost_basis_minor = readInt(p.cost_basis_minor, at + '.cost_basis_minor', -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+
+    if (p.mark === undefined) throw new Refuse('INPUT_MISSING', at + '.mark', position_id);
+    const mk = p.mark;
+    if (!isPlainObject(mk)) throw new Refuse('INPUT_TYPE', at + '.mark: object required', position_id);
+    scanKeys(mk, at + '.mark', true);
+
+    if (mk.price_minor === undefined) throw new Refuse('INPUT_MISSING', at + '.mark.price_minor', position_id);
+    const price_minor = readInt(mk.price_minor, at + '.mark.price_minor', 0, Number.MAX_SAFE_INTEGER);
+    if (mk.price_scale === undefined) throw new Refuse('INPUT_MISSING', at + '.mark.price_scale', position_id);
+    const price_scale = readInt(mk.price_scale, at + '.mark.price_scale', 0, 9);
+    if (mk.currency === undefined) throw new Refuse('INPUT_MISSING', at + '.mark.currency', position_id);
+    if (typeof mk.currency !== 'string') throw new Refuse('INPUT_TYPE', at + '.mark.currency: string required', position_id);
+    if (mk.currency !== book_currency) throw new Refuse('CURRENCY_MIX', at + '.mark.currency differs from book_currency', position_id);
+    if (mk.as_of === undefined) throw new Refuse('INPUT_MISSING', at + '.mark.as_of', position_id);
+    const markEpoch = readTimestamp(mk.as_of, at + '.mark.as_of');
+    if (markEpoch > asOfEpoch) throw new Refuse('MARK_AFTER_AS_OF', at + '.mark.as_of is later than as_of', position_id);
+    if (mk.source_label === undefined) throw new Refuse('INPUT_MISSING', at + '.mark.source_label', position_id);
+    const source_label = readString(mk.source_label, at + '.mark.source_label', 128);
+    if (mk.level === undefined || mk.level === null) throw new Refuse('LEVEL_UNDECLARED', at + '.mark.level', position_id);
+    if (typeof mk.level !== 'string' || !LEVELS.includes(mk.level)) throw new Refuse('INPUT_TYPE', at + '.mark.level: not one of the allowed levels', position_id);
+    const level = mk.level;
+    let source_artifact_hash = null;
+    if (mk.source_artifact_hash !== undefined) {
+      if (typeof mk.source_artifact_hash !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(mk.source_artifact_hash)) {
+        throw new Refuse('INPUT_TYPE', at + '.mark.source_artifact_hash: sha256:<64 hex> required', position_id);
+      }
+      source_artifact_hash = mk.source_artifact_hash;
+    }
+
+    // exact integer arithmetic
+    const numer = BigInt(quantity) * BigInt(price_minor);
+    const denom = 10n ** BigInt(quantity_scale + price_scale);
+    if (numer % denom !== 0n) throw new Refuse('ROUNDING_REQUIRED', at + ': quantity times price is not a whole number of minor units', position_id);
+    const mvBig = numer / denom;
+    const market_value_minor = safeBig(mvBig, at + '.market_value_minor', position_id);
+    const pnlBig = mvBig - BigInt(cost_basis_minor);
+    const unrealised_pnl_minor = safeBig(pnlBig, at + '.unrealised_pnl_minor', position_id);
+
+    const mark_age_seconds = asOfEpoch - markEpoch;
+    const stale = mark_age_seconds > staleness_window_seconds;
+
+    totMV += mvBig; totCost += BigInt(cost_basis_minor);
+    if (quantity > 0) longMV += mvBig;
+    if (quantity < 0) shortMV += mvBig;
+    if (stale) { staleMV += mvBig; staleCount++; stale_positions.push(position_id); }
+    bucketCount.set(level, bucketCount.get(level) + 1);
+    bucketMV.set(level, bucketMV.get(level) + mvBig);
+
+    rows.push({
+      position_id, instrument_ref, quantity, quantity_scale, cost_basis_minor,
+      mark: { price_minor, price_scale, currency: mk.currency, as_of: mk.as_of, source_label, level, source_artifact_hash },
+      market_value_minor, unrealised_pnl_minor, mark_age_seconds, stale, level,
+    });
+  }
+
+  const bucket = (l) => ({ position_count: bucketCount.get(l), market_value_minor: safeBig(bucketMV.get(l), 'aggregates.by_level.' + l) });
+  const aggregates = {
+    position_count: rows.length,
+    total_market_value_minor: safeBig(totMV, 'aggregates.total_market_value_minor'),
+    total_cost_basis_minor: safeBig(totCost, 'aggregates.total_cost_basis_minor'),
+    total_unrealised_pnl_minor: safeBig(totMV - totCost, 'aggregates.total_unrealised_pnl_minor'),
+    long_market_value_minor: safeBig(longMV, 'aggregates.long_market_value_minor'),
+    short_market_value_minor: safeBig(shortMV, 'aggregates.short_market_value_minor'),
+    stale_market_value_minor: safeBig(staleMV, 'aggregates.stale_market_value_minor'),
+    stale_position_count: staleCount,
+    by_level: { L1: bucket('L1'), L2: bucket('L2'), L3: bucket('L3'), not_declared: bucket('not_declared') },
+  };
+
+  return {
+    book_id, book_currency, minor_unit_exponent, as_of, staleness_window_seconds,
+    positions: rows, aggregates, stale_positions,
+    level3: bucketCount.get('L3'), notDeclared: bucketCount.get('not_declared'),
+  };
+}
+
+/**
+ * compute(pp): pure decision kernel. Returns { output_payload, compliance_flags }.
+ * Never throws on caller input; a refusal returns null numerics plus a refusal object.
+ */
+function compute(pp) {
+  let r = null;
+  let refusal = null;
+  try {
+    r = recompute(pp);
+  } catch (e) {
+    if (!(e instanceof Refuse)) throw e;
+    /** @type {{code: string, detail: string, position_id?: string}} */
+    const ref = { code: e.code, detail: e.detail };
+    if (e.position_id !== undefined) ref.position_id = e.position_id;
+    refusal = ref;
+  }
+  const compliance_flags = [];
+  if (refusal !== null) {
+    compliance_flags.push('BMTM_REFUSED');
+  } else {
+    compliance_flags.push('BMTM_RECOMPUTED');
+    if (r.aggregates.stale_position_count > 0) compliance_flags.push('BMTM_STALE_MARKS_PRESENT');
+    if (r.level3 > 0) compliance_flags.push('BMTM_LEVEL3_PRESENT');
+    if (r.notDeclared > 0) compliance_flags.push('BMTM_LEVEL_NOT_DECLARED_PRESENT');
+  }
+  const warnings = compliance_flags.filter((f) => f !== 'BMTM_RECOMPUTED');
+  const output_payload = {
+    book_id: r === null ? null : r.book_id,
+    book_currency: r === null ? null : r.book_currency,
+    minor_unit_exponent: r === null ? null : r.minor_unit_exponent,
+    as_of: r === null ? null : r.as_of,
+    staleness_window_seconds: r === null ? null : r.staleness_window_seconds,
+    positions: r === null ? null : r.positions,
+    aggregates: r === null ? null : r.aggregates,
+    stale_positions: r === null ? null : r.stale_positions,
+    refusal,
+    errors: refusal === null ? [] : [refusal.code],
+    warnings,
+    not_proven: NOT_PROVEN.slice(),
+    fence: FENCE,
+    regulatory_framework: REGULATORY_FRAMEWORK,
+  };
+  return { output_payload, compliance_flags };
+}
+
+// Never-throw hash guard: mirrors the _hash.mjs canonicalizer limits (depth 512, 1e6
+// values, finite safe numbers, no BigInt) so an unhashable input is refused with a null
+// execution_hash and a named hash_refusal, never thrown out of buildArtifact.
+const HASH_MAX_DEPTH = 512;        // _hash.mjs MAX_DEPTH
+const HASH_MAX_ELEMENTS = 1000000; // _hash.mjs MAX_ELEMENTS
+
+function findHashRefusal(v, path, depth, budget) {
+  if (depth > budget.maxDepth) return { reason: 'REFUSED_INPUT_HASH_LIMIT', detail: path + ': too_deep' };
+  if (++budget.n > budget.maxElements) return { reason: 'REFUSED_INPUT_HASH_LIMIT', detail: path + ': too_many_values' };
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) return { reason: 'REFUSED_INPUT_UNSAFE_NUMBER', detail: path + ': non_finite' };
+    if (Number.isInteger(v) && !Number.isSafeInteger(v)) return { reason: 'REFUSED_INPUT_UNSAFE_NUMBER', detail: path + ': unsafe_integer' };
+    return null;
+  }
+  if (typeof v === 'bigint') return { reason: 'REFUSED_INPUT_UNSAFE_NUMBER', detail: path + ': bigint' };
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      const r = findHashRefusal(v[i], path + '[' + i + ']', depth + 1, budget);
+      if (r !== null) return r;
+    }
+    return null;
+  }
+  if (v !== null && typeof v === 'object') {
+    const ks = Object.keys(v).sort();
+    for (let i = 0; i < ks.length; i++) {
+      const r = findHashRefusal(v[ks[i]], path + '.' + ks[i], depth + 1, budget);
+      if (r !== null) return r;
+    }
+    return null;
+  }
+  return null;
+}
+
+/* OCG standard §4 execution hash: JCS-equivalent (recursive key sort + JSON.stringify), SHA-256, bare lowercase hex.
+   The hashability walk runs first; an unhashable preimage mints execution_hash null plus hash_refusal instead of throwing. */
+function canon(v) {
+  return Array.isArray(v) ? v.map(canon)
+    : (v && typeof v === 'object') ? Object.keys(v).sort().reduce(function (o, k) { o[k] = canon(v[k]); return o; }, Object.create(null))
+    : v;
+}
+async function executionHashLocal(policy_parameters, output_payload) {
+  const preimage = JSON.stringify(canon({ policy_parameters: policy_parameters, output_payload: output_payload }));
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(preimage));
+  return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+}
+
+function el(id) { return document.getElementById(id); }
+
+const FRESH = '2026-06-30T15:30:00Z';
+const EXAMPLES = {
+  fresh: { as_of: '2026-06-30T16:00:00Z', window: '86400', rows: [
+    'P-A,100,0,1400000,15025,0,' + FRESH + ',desk-feed-A,L1,,SYNTH-EQ-A',
+    'P-B,50,0,520000,9990,0,' + FRESH + ',desk-feed-A,L2',
+    'P-C,10,0,1000000,125000,0,' + FRESH + ',desk-feed-A,L3'] },
+  short: { as_of: '2026-06-30T16:00:00Z', window: '86400', rows: [
+    'P-S,-200,0,-1100000,5000,0,' + FRESH + ',desk-feed-A,L1',
+    'P-L,10,0,9000,1000,0,' + FRESH + ',desk-feed-A,L1'] },
+  stale: { as_of: '2026-06-30T16:00:00Z', window: '86400', rows: [
+    'P-1,10,0,900,100,0,2026-06-28T00:00:00Z,desk-feed-A,L1',
+    'P-2,20,0,1500,90,0,2026-06-27T00:00:00Z,desk-feed-B,L2',
+    'P-3,5,0,400,80,0,2026-06-30T15:59:00Z,desk-feed-A,L1'] },
+  refused: { as_of: '2026-06-30T16:00:00Z', window: '86400', rows: [
+    'P-1,11,1,900,1,0,' + FRESH + ',desk-feed-A,L1'] },
+};
+function loadExample(k) {
+  const x = EXAMPLES[k];
+  el('as_of').value = x.as_of; el('staleness_window_seconds').value = x.window;
+  el('positions').value = x.rows.join('\n');
+}
+
+/* Whole numbers are passed as numbers; anything else is passed through as text so the kernel refuses it by name. */
+function intOrRaw(s) { return /^-?[0-9]+$/.test(s) ? Number(s) : s; }
+
+function assemblePP() {
+  const cur = el('book_currency').value.trim();
+  const pp = {
+    book_currency: cur,
+    minor_unit_exponent: intOrRaw(el('minor_unit_exponent').value.trim()),
+    as_of: el('as_of').value.trim(),
+    staleness_window_seconds: intOrRaw(el('staleness_window_seconds').value.trim()),
+  };
+  const bid = el('book_id').value.trim();
+  if (bid !== '') pp.book_id = bid;
+  pp.positions = el('positions').value.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l !== ''; }).map(function (l) {
+    const f = l.split(',').map(function (s) { return s.trim(); });
+    if (f.length < 9 || f.length > 11) return { position_id: f[0] };
+    const mark = {
+      price_minor: intOrRaw(f[4]), price_scale: intOrRaw(f[5]),
+      currency: f.length > 9 && f[9] !== '' ? f[9] : cur,
+      as_of: f[6], source_label: f[7],
+    };
+    if (f[8] !== '') mark.level = f[8];
+    const p = { position_id: f[0], quantity: intOrRaw(f[1]), quantity_scale: intOrRaw(f[2]), cost_basis_minor: intOrRaw(f[3]), mark: mark };
+    if (f.length > 10 && f[10] !== '') p.instrument_ref = f[10];
+    return p;
+  });
+  return pp;
+}
+
+let _lastArtifact = null;
+
+function run() {
+  const pp = assemblePP();
+  const r = compute(pp);
+  const op = r.output_payload;
+  /* Captured once, at the moment the run completes; the same value is rendered and exported. */
+  const generatedAt = new Date().toISOString();
+  const unhashable = findHashRefusal({ policy_parameters: pp, output_payload: op }, 'artifact', 1, { maxDepth: HASH_MAX_DEPTH, maxElements: HASH_MAX_ELEMENTS, n: 0 });
+  const artifact = {
+    '@context': 'https://ainumbers.co/chaingraph/context/v0.3/context.jsonld',
+    chaingraph_version: '0.4.0', compute_mode: 'browser', mandate_type: 'attestation_mandate',
+    tool_id: 'art-862-recompute-book-mtm', tool_version: '1.0.0',
+    generated_at: generatedAt, execution_hash: null,
+    chain: { parent_hashes: [], parent_tool_ids: [], chain_depth: 0 },
+    policy_parameters: pp, output_payload: op, compliance_flags: r.compliance_flags,
+    compute_proof_ready: 'deferred',
+    audit_signature: { payloadType: 'application/vnd.openchain.graph+json;version=0.4', payload: '', signatures: [] }
+  };
+  if (unhashable !== null) {
+    artifact.hash_refusal = { reason: unhashable.reason, detail: unhashable.detail };
+    finish(op, artifact, r.compliance_flags);
+    return;
+  }
+  executionHashLocal(pp, op).then(function (h) {
+    artifact.execution_hash = h;
+    finish(op, artifact, r.compliance_flags);
+  });
+}
+
+function finish(op, artifact, flags) {
+  _lastArtifact = artifact;
+  render(op, artifact, flags);
+  el('resultsPanel').style.display = 'block';
+}
+
+function node(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function stat(val, lbl) {
+  const d = node('div', 'hero-stat');
+  d.appendChild(node('div', 'hero-val', val));
+  d.appendChild(node('div', 'hero-lbl', lbl));
+  return d;
+}
+function minor(v, exp) {
+  if (v === null) return '-';
+  const neg = v < 0;
+  let s = String(Math.abs(v));
+  if (exp > 0) { s = s.padStart(exp + 1, '0'); s = s.slice(0, s.length - exp) + '.' + s.slice(s.length - exp); }
+  return (neg ? '-' : '') + s;
+}
+function row(tbl, cells, tag) {
+  const tr = document.createElement('tr');
+  cells.forEach(function (v) { tr.appendChild(node(tag || 'td', null, v)); });
+  tbl.appendChild(tr);
+}
+
+function render(op, artifact, flags) {
+  const hero = el('heroRow'), verdict = el('verdictDiv'), pt = el('posTbl'), lt = el('lvlTbl'), sl = el('staleLine'), fl = el('flagsDiv'), rf = el('refusalDiv');
+  hero.replaceChildren(); verdict.replaceChildren(); pt.replaceChildren(); lt.replaceChildren(); sl.textContent = ''; fl.replaceChildren(); rf.replaceChildren();
+  el('generatedAt').textContent = 'Generated at (UTC): ' + artifact.generated_at + ' · the moment this run completed; the exported artifact carries the same value.';
+
+  if (op.refusal !== null) {
+    verdict.appendChild(node('div', 'verdict fail', 'REFUSED · ' + op.refusal.code + ' · no figures were produced'));
+    rf.appendChild(node('div', 'muted-txt', 'Detail: ' + op.refusal.detail + (op.refusal.position_id !== undefined ? ' · position ' + op.refusal.position_id : '')));
+    sl.textContent = 'not computed';
+  } else {
+    const e = op.minor_unit_exponent, c = op.book_currency, g = op.aggregates;
+    const staleN = g.stale_position_count;
+    const label = staleN > 0
+      ? 'RECOMPUTED WITH STALE MARKS · ' + staleN + ' of ' + g.position_count + ' mark(s) older than the declared window, kept in every total'
+      : 'RECOMPUTED · every mark is within the declared window';
+    verdict.appendChild(node('div', 'verdict ' + (staleN > 0 ? 'warn' : 'pass'), label));
+    hero.appendChild(stat(minor(g.total_market_value_minor, e) + ' ' + c, 'Total market value'));
+    hero.appendChild(stat(minor(g.total_cost_basis_minor, e) + ' ' + c, 'Total cost basis'));
+    hero.appendChild(stat(minor(g.total_unrealised_pnl_minor, e) + ' ' + c, 'Unrealised P&L'));
+    hero.appendChild(stat(minor(g.long_market_value_minor, e), 'Long market value'));
+    hero.appendChild(stat(minor(g.short_market_value_minor, e), 'Short market value'));
+    hero.appendChild(stat(minor(g.stale_market_value_minor, e), 'Stale market value'));
+    const head = document.createElement('thead');
+    row(head, ['Position', 'Quantity', 'Market value', 'Cost basis', 'Unrealised P&L', 'Mark age (s)', 'Stale', 'Level'], 'th');
+    pt.appendChild(head);
+    const body = document.createElement('tbody');
+    op.positions.forEach(function (p) {
+      row(body, [p.position_id, String(p.quantity) + (p.quantity_scale > 0 ? ' (scale ' + p.quantity_scale + ')' : ''), minor(p.market_value_minor, e), minor(p.cost_basis_minor, e), minor(p.unrealised_pnl_minor, e), String(p.mark_age_seconds), p.stale ? 'stale' : 'fresh', p.level]);
+    });
+    pt.appendChild(body);
+    const lh = document.createElement('thead');
+    row(lh, ['Declared level', 'Positions', 'Market value'], 'th');
+    lt.appendChild(lh);
+    const lb = document.createElement('tbody');
+    ['L1', 'L2', 'L3', 'not_declared'].forEach(function (l) {
+      row(lb, [l, String(g.by_level[l].position_count), minor(g.by_level[l].market_value_minor, e)]);
+    });
+    lt.appendChild(lb);
+    sl.textContent = staleN > 0 ? op.stale_positions.join(', ') : 'none';
+  }
+  (flags && flags.length ? flags : ['none']).forEach(function (f) {
+    const d = node('div', 'muted-txt', 'FLAG · ' + f);
+    d.style.fontFamily = 'var(--mono)'; d.style.fontSize = '.62rem';
+    fl.appendChild(d);
+  });
+  el('execHash').textContent = artifact.execution_hash || (artifact.hash_refusal ? 'not minted: ' + artifact.hash_refusal.reason : '-');
+  el('artifactPre').textContent = JSON.stringify(artifact, null, 2);
+}
+
+</script>
+</body>
+</html>
