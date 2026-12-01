@@ -102,6 +102,7 @@ const CLUSTERS = [
       'guides/sec16b-early-warning-pack.html',
       'guides/ai-act-evidence-cron.html',
       'guides/content-provenance-hub.html',
+      'guides/content-licensing-hub.html',
       'guides/refueleu-aviation-fines-hub.html',
       'guides/eu-pay-transparency-indicators-hub.html',
       'guides/hospital-allowed-amount-percentiles-hub.html',
@@ -136,6 +137,9 @@ const CLUSTERS = [
       'guides/open-wealth-architecture-hub.html',
       'guides/sme-financial-health-hub.html',
       'guides/islamic-finance-hub.html',
+      'guides/fund-administration-hub.html',
+      'guides/time-value-of-money-hub.html',
+      'guides/prediction-markets-hub.html',
     ],
   },
   {
@@ -161,6 +165,7 @@ const CLUSTERS = [
     blurb: 'Tokenized assets and the chains they settle on, from Canton and shared ledgers to the payments-first L1s.',
     paths: [
       'guides/web3-hub.html',
+      'guides/defi-derivatives-hub.html',
       'guides/solana-hub.html',
       'guides/ethereum-hub.html',
       'guides/zcash-hub.html',
