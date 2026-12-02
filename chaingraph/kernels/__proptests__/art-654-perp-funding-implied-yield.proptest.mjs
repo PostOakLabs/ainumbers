@@ -1,4 +1,5 @@
 // art-654-perp-funding-implied-yield — class-K property-test floor.
+// kernel_digest_at_authoring: sha256:6ee0d050b5c6e4c5a6ae0c810f27c501b63394cbe92a517b8b2654aab514b840
 // kernel_digest_at_authoring: sha256:6ee0d050b5c6e4c5a6ae0c810f27c501b63394cbe92a517b8b2654aab514b840 (re-stamped 2026-12-01: strict-input fix, prior sha256:1a798604)
 // spec: DERIV-WORKFLOWS-BUILD-SPEC.md (DERIVMATH row, AT-13 + AT-15) + DERIV-WF-DERIVMATH-1
 // human_sign_off: PENDING (this row does not sign -- manifest-level signature per spec §4)

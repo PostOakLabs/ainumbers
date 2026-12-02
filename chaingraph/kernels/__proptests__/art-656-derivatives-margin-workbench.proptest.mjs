@@ -1,4 +1,5 @@
 // art-656-derivatives-margin-workbench.proptest.mjs -- floor property test (FV-PBT-FLOOR-BUILD-SPEC.md).
+// kernel_digest_at_authoring: sha256:4fbd2e5c7c21a3b59ceebca274b7a1b752db9611c3d86cd80e2242494ea5da2c
 // kernel_digest_at_authoring: sha256:4fbd2e5c7c21a3b59ceebca274b7a1b752db9611c3d86cd80e2242494ea5da2c (re-stamped 2026-12-01: strict-input fix, prior sha256:12fe0722)
 // spec: DERIV-WORKFLOWS-BUILD-SPEC.md Sec6 (DERIV-WF-MARGIN-1 row), AT-01/AT-02/AT-05 formulas.
 // human_sign_off: PENDING
