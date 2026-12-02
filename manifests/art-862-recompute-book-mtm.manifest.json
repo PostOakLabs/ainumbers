@@ -1,0 +1,828 @@
+{
+  "tool_id": "art-862-recompute-book-mtm",
+  "version": "1.0.0",
+  "title": "Recompute Book MTM",
+  "description": "Recompute a trading book's market value and unrealised P&L in exact integer minor units from marks you declare. Per position and per book: market value, P&L, mark age, a stale flag against your declared window, and the declared level carried through. Refuses rounding ambiguity, mixed currencies, future marks, undeclared levels, duplicates and fetch, model or NAV requests. Marks and levels are asserted by you and unchecked. Not a fair-value measurement or advice.",
+  "category": "capital-markets-clearing-and-settlement-recomputes",
+  "tags": [
+    "mark-to-market",
+    "unrealised-pnl",
+    "trading-book",
+    "fair-value-level",
+    "staleness",
+    "minor-units",
+    "exact-arithmetic",
+    "mcp:recompute_book_mtm"
+  ],
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "book_currency",
+      "minor_unit_exponent",
+      "as_of",
+      "staleness_window_seconds",
+      "positions"
+    ],
+    "properties": {
+      "book_id": {
+        "type": "string",
+        "maxLength": 64,
+        "description": "Optional label, echoed. A present null is refused.",
+        "x_null_distinct": true
+      },
+      "book_currency": {
+        "type": "string",
+        "description": "Three uppercase letters, the one currency of the book.",
+        "x_null_distinct": true
+      },
+      "minor_unit_exponent": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 6,
+        "description": "Minor-unit exponent you declare for book_currency. No currency table is shipped.",
+        "x_null_distinct": true
+      },
+      "as_of": {
+        "type": "string",
+        "description": "Book valuation time, strict YYYY-MM-DDTHH:MM:SSZ in UTC.",
+        "x_null_distinct": true
+      },
+      "staleness_window_seconds": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Your declared staleness policy in seconds. A mark whose age is greater than this is flagged stale; age equal to it is not.",
+        "x_null_distinct": true
+      },
+      "positions": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 1000,
+        "description": "One to 1,000 positions. Duplicate position ids are refused.",
+        "items": {
+          "type": "object",
+          "required": [
+            "position_id",
+            "quantity",
+            "quantity_scale",
+            "cost_basis_minor",
+            "mark"
+          ],
+          "properties": {
+            "position_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Unique within the book. The names __proto__, constructor and prototype are refused."
+            },
+            "instrument_ref": {
+              "type": "string",
+              "maxLength": 128,
+              "description": "Optional free label, echoed, never looked up."
+            },
+            "quantity": {
+              "type": "integer",
+              "description": "Signed safe integer in units of 10 to the minus quantity_scale. Negative is short."
+            },
+            "quantity_scale": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9,
+              "description": "Decimal places of quantity."
+            },
+            "cost_basis_minor": {
+              "type": "integer",
+              "description": "Total cost in book minor units, same sign as quantity: positive for a long, negative proceeds for a short."
+            },
+            "mark": {
+              "type": "object",
+              "required": [
+                "price_minor",
+                "price_scale",
+                "currency",
+                "as_of",
+                "source_label",
+                "level"
+              ],
+              "properties": {
+                "price_minor": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Price per one whole unit in book minor units, scaled by price_scale. Safe integer."
+                },
+                "price_scale": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9,
+                  "description": "Price is price_minor divided by 10 to the price_scale."
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "Must equal book_currency. A different currency is refused, never converted."
+                },
+                "as_of": {
+                  "type": "string",
+                  "description": "Mark timestamp, strict YYYY-MM-DDTHH:MM:SSZ in UTC. A mark later than the book as_of is refused."
+                },
+                "source_label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "description": "Your own label for the mark source. Echoed, never checked."
+                },
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "L1",
+                    "L2",
+                    "L3",
+                    "not_declared"
+                  ],
+                  "description": "Fair-value level as you declare it. Carried through, never inferred. An absent or null level is refused; declare not_declared if unknown."
+                },
+                "source_artifact_hash": {
+                  "type": "string",
+                  "description": "Optional sha256:<64 hex> of an upstream receipt. Shape-checked only, never resolved."
+                }
+              }
+            }
+          }
+        },
+        "x_null_distinct": true
+      }
+    }
+  },
+  "mcp_tool_definition": {
+    "name": "recompute_book_mtm",
+    "description": "Recompute a trading book's market value and unrealised P&L in exact integer minor units from marks you declare. Per position and per book: market value, P&L, mark age, a stale flag against your declared window, and the declared level carried through. Refuses rounding ambiguity, mixed currencies, future marks, undeclared levels, duplicates and fetch, model or NAV requests. Marks and levels are asserted by you and unchecked. Not a fair-value measurement or advice.",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "book_currency",
+        "minor_unit_exponent",
+        "as_of",
+        "staleness_window_seconds",
+        "positions"
+      ],
+      "properties": {
+        "book_id": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional label, echoed. A present null is refused.",
+          "x_null_distinct": true
+        },
+        "book_currency": {
+          "type": "string",
+          "description": "Three uppercase letters, the one currency of the book.",
+          "x_null_distinct": true
+        },
+        "minor_unit_exponent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "description": "Minor-unit exponent you declare for book_currency. No currency table is shipped.",
+          "x_null_distinct": true
+        },
+        "as_of": {
+          "type": "string",
+          "description": "Book valuation time, strict YYYY-MM-DDTHH:MM:SSZ in UTC.",
+          "x_null_distinct": true
+        },
+        "staleness_window_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Your declared staleness policy in seconds. A mark whose age is greater than this is flagged stale; age equal to it is not.",
+          "x_null_distinct": true
+        },
+        "positions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000,
+          "description": "One to 1,000 positions. Duplicate position ids are refused.",
+          "items": {
+            "type": "object",
+            "required": [
+              "position_id",
+              "quantity",
+              "quantity_scale",
+              "cost_basis_minor",
+              "mark"
+            ],
+            "properties": {
+              "position_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "Unique within the book. The names __proto__, constructor and prototype are refused."
+              },
+              "instrument_ref": {
+                "type": "string",
+                "maxLength": 128,
+                "description": "Optional free label, echoed, never looked up."
+              },
+              "quantity": {
+                "type": "integer",
+                "description": "Signed safe integer in units of 10 to the minus quantity_scale. Negative is short."
+              },
+              "quantity_scale": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9,
+                "description": "Decimal places of quantity."
+              },
+              "cost_basis_minor": {
+                "type": "integer",
+                "description": "Total cost in book minor units, same sign as quantity: positive for a long, negative proceeds for a short."
+              },
+              "mark": {
+                "type": "object",
+                "required": [
+                  "price_minor",
+                  "price_scale",
+                  "currency",
+                  "as_of",
+                  "source_label",
+                  "level"
+                ],
+                "properties": {
+                  "price_minor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Price per one whole unit in book minor units, scaled by price_scale. Safe integer."
+                  },
+                  "price_scale": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9,
+                    "description": "Price is price_minor divided by 10 to the price_scale."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "Must equal book_currency. A different currency is refused, never converted."
+                  },
+                  "as_of": {
+                    "type": "string",
+                    "description": "Mark timestamp, strict YYYY-MM-DDTHH:MM:SSZ in UTC. A mark later than the book as_of is refused."
+                  },
+                  "source_label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "Your own label for the mark source. Echoed, never checked."
+                  },
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "L1",
+                      "L2",
+                      "L3",
+                      "not_declared"
+                    ],
+                    "description": "Fair-value level as you declare it. Carried through, never inferred. An absent or null level is refused; declare not_declared if unknown."
+                  },
+                  "source_artifact_hash": {
+                    "type": "string",
+                    "description": "Optional sha256:<64 hex> of an upstream receipt. Shape-checked only, never resolved."
+                  }
+                }
+              }
+            }
+          },
+          "x_null_distinct": true
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/art-862-recompute-book-mtm.html",
+    "function_name": "run",
+    "timeout_ms": 5000
+  },
+  "ap2_export": false,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "aggregates": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "position_count": {
+            "type": "number"
+          },
+          "total_market_value_minor": {
+            "type": "number"
+          },
+          "total_cost_basis_minor": {
+            "type": "number"
+          },
+          "total_unrealised_pnl_minor": {
+            "type": "number"
+          },
+          "long_market_value_minor": {
+            "type": "number"
+          },
+          "short_market_value_minor": {
+            "type": "number"
+          },
+          "stale_market_value_minor": {
+            "type": "number"
+          },
+          "stale_position_count": {
+            "type": "number"
+          },
+          "by_level": {
+            "type": "object",
+            "properties": {
+              "L1": {
+                "type": "object",
+                "properties": {
+                  "position_count": {
+                    "type": "number"
+                  },
+                  "market_value_minor": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "market_value_minor",
+                  "position_count"
+                ],
+                "additionalProperties": false
+              },
+              "L2": {
+                "type": "object",
+                "properties": {
+                  "position_count": {
+                    "type": "number"
+                  },
+                  "market_value_minor": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "market_value_minor",
+                  "position_count"
+                ],
+                "additionalProperties": false
+              },
+              "L3": {
+                "type": "object",
+                "properties": {
+                  "position_count": {
+                    "type": "number"
+                  },
+                  "market_value_minor": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "market_value_minor",
+                  "position_count"
+                ],
+                "additionalProperties": false
+              },
+              "not_declared": {
+                "type": "object",
+                "properties": {
+                  "position_count": {
+                    "type": "number"
+                  },
+                  "market_value_minor": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "market_value_minor",
+                  "position_count"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "L1",
+              "L2",
+              "L3",
+              "not_declared"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "by_level",
+          "long_market_value_minor",
+          "position_count",
+          "short_market_value_minor",
+          "stale_market_value_minor",
+          "stale_position_count",
+          "total_cost_basis_minor",
+          "total_market_value_minor",
+          "total_unrealised_pnl_minor"
+        ],
+        "additionalProperties": false
+      },
+      "as_of": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "book_currency": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "book_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "errors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "fence": {
+        "type": "string"
+      },
+      "minor_unit_exponent": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "not_proven": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "positions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "position_id": {
+              "type": "string"
+            },
+            "instrument_ref": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "quantity": {
+              "type": "number"
+            },
+            "quantity_scale": {
+              "type": "number"
+            },
+            "cost_basis_minor": {
+              "type": "number"
+            },
+            "mark": {
+              "type": "object",
+              "properties": {
+                "price_minor": {
+                  "type": "number"
+                },
+                "price_scale": {
+                  "type": "number"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "as_of": {
+                  "type": "string"
+                },
+                "source_label": {
+                  "type": "string"
+                },
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "L1",
+                    "L2",
+                    "L3",
+                    "not_declared"
+                  ]
+                },
+                "source_artifact_hash": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "as_of",
+                "currency",
+                "level",
+                "price_minor",
+                "price_scale",
+                "source_artifact_hash",
+                "source_label"
+              ],
+              "additionalProperties": false
+            },
+            "market_value_minor": {
+              "type": "number"
+            },
+            "unrealised_pnl_minor": {
+              "type": "number"
+            },
+            "mark_age_seconds": {
+              "type": "number"
+            },
+            "stale": {
+              "type": "boolean"
+            },
+            "level": {
+              "type": "string",
+              "enum": [
+                "L1",
+                "L2",
+                "L3",
+                "not_declared"
+              ]
+            }
+          },
+          "required": [
+            "cost_basis_minor",
+            "instrument_ref",
+            "level",
+            "mark",
+            "mark_age_seconds",
+            "market_value_minor",
+            "position_id",
+            "quantity",
+            "quantity_scale",
+            "stale",
+            "unrealised_pnl_minor"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "refusal": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "position_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ],
+        "additionalProperties": false
+      },
+      "regulatory_framework": {
+        "type": "string"
+      },
+      "staleness_window_seconds": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "stale_positions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "BMTM_LEVEL3_PRESENT",
+            "BMTM_LEVEL_NOT_DECLARED_PRESENT",
+            "BMTM_REFUSED",
+            "BMTM_STALE_MARKS_PRESENT"
+          ]
+        }
+      }
+    },
+    "required": [
+      "aggregates",
+      "as_of",
+      "book_currency",
+      "book_id",
+      "errors",
+      "fence",
+      "minor_unit_exponent",
+      "not_proven",
+      "positions",
+      "refusal",
+      "regulatory_framework",
+      "stale_positions",
+      "staleness_window_seconds",
+      "warnings"
+    ],
+    "additionalProperties": false
+  },
+  "source": "chaingraph/kernels/art-862-recompute-book-mtm.kernel.mjs, built by BOOK-MTM-RECOMPUTE-NODE-1-RESUME-1 on 2026-11-29 to the written spec (BigInt integer arithmetic, no rounding mode, declared marks and levels).",
+  "input_schema_provenance": "Top-level properties are exactly the policy_parameters members the kernel reads. x_null_distinct is declared on each because the kernel refuses a present null with a different named code from an absent field. Required members are refused by name when absent.",
+  "author": "PostOakLabs",
+  "license": "CC-BY-4.0",
+  "input_example": {
+    "book_id": "SYNTH-BOOK-1",
+    "book_currency": "USD",
+    "minor_unit_exponent": 2,
+    "as_of": "2026-06-30T16:00:00Z",
+    "staleness_window_seconds": 86400,
+    "positions": [
+      {
+        "position_id": "P-A",
+        "quantity": 100,
+        "quantity_scale": 0,
+        "cost_basis_minor": 1400000,
+        "mark": {
+          "price_minor": 15025,
+          "price_scale": 0,
+          "currency": "USD",
+          "as_of": "2026-06-30T15:30:00Z",
+          "source_label": "desk-feed-A",
+          "level": "L1",
+          "source_artifact_hash": "sha256:abababababababababababababababababababababababababababababababab"
+        },
+        "instrument_ref": "SYNTH-EQ-A"
+      },
+      {
+        "position_id": "P-B",
+        "quantity": 50,
+        "quantity_scale": 0,
+        "cost_basis_minor": 520000,
+        "mark": {
+          "price_minor": 9990,
+          "price_scale": 0,
+          "currency": "USD",
+          "as_of": "2026-06-30T15:30:00Z",
+          "source_label": "desk-feed-A",
+          "level": "L2"
+        }
+      },
+      {
+        "position_id": "P-C",
+        "quantity": 10,
+        "quantity_scale": 0,
+        "cost_basis_minor": 1000000,
+        "mark": {
+          "price_minor": 125000,
+          "price_scale": 0,
+          "currency": "USD",
+          "as_of": "2026-06-30T15:30:00Z",
+          "source_label": "desk-feed-A",
+          "level": "L3"
+        }
+      }
+    ]
+  },
+  "output_example": {
+    "book_id": "SYNTH-BOOK-1",
+    "book_currency": "USD",
+    "minor_unit_exponent": 2,
+    "as_of": "2026-06-30T16:00:00Z",
+    "staleness_window_seconds": 86400,
+    "positions": [
+      {
+        "position_id": "P-A",
+        "instrument_ref": "SYNTH-EQ-A",
+        "quantity": 100,
+        "quantity_scale": 0,
+        "cost_basis_minor": 1400000,
+        "mark": {
+          "price_minor": 15025,
+          "price_scale": 0,
+          "currency": "USD",
+          "as_of": "2026-06-30T15:30:00Z",
+          "source_label": "desk-feed-A",
+          "level": "L1",
+          "source_artifact_hash": "sha256:abababababababababababababababababababababababababababababababab"
+        },
+        "market_value_minor": 1502500,
+        "unrealised_pnl_minor": 102500,
+        "mark_age_seconds": 1800,
+        "stale": false,
+        "level": "L1"
+      },
+      {
+        "position_id": "P-B",
+        "instrument_ref": null,
+        "quantity": 50,
+        "quantity_scale": 0,
+        "cost_basis_minor": 520000,
+        "mark": {
+          "price_minor": 9990,
+          "price_scale": 0,
+          "currency": "USD",
+          "as_of": "2026-06-30T15:30:00Z",
+          "source_label": "desk-feed-A",
+          "level": "L2",
+          "source_artifact_hash": null
+        },
+        "market_value_minor": 499500,
+        "unrealised_pnl_minor": -20500,
+        "mark_age_seconds": 1800,
+        "stale": false,
+        "level": "L2"
+      },
+      {
+        "position_id": "P-C",
+        "instrument_ref": null,
+        "quantity": 10,
+        "quantity_scale": 0,
+        "cost_basis_minor": 1000000,
+        "mark": {
+          "price_minor": 125000,
+          "price_scale": 0,
+          "currency": "USD",
+          "as_of": "2026-06-30T15:30:00Z",
+          "source_label": "desk-feed-A",
+          "level": "L3",
+          "source_artifact_hash": null
+        },
+        "market_value_minor": 1250000,
+        "unrealised_pnl_minor": 250000,
+        "mark_age_seconds": 1800,
+        "stale": false,
+        "level": "L3"
+      }
+    ],
+    "aggregates": {
+      "position_count": 3,
+      "total_market_value_minor": 3252000,
+      "total_cost_basis_minor": 2920000,
+      "total_unrealised_pnl_minor": 332000,
+      "long_market_value_minor": 3252000,
+      "short_market_value_minor": 0,
+      "stale_market_value_minor": 0,
+      "stale_position_count": 0,
+      "by_level": {
+        "L1": {
+          "position_count": 1,
+          "market_value_minor": 1502500
+        },
+        "L2": {
+          "position_count": 1,
+          "market_value_minor": 499500
+        },
+        "L3": {
+          "position_count": 1,
+          "market_value_minor": 1250000
+        },
+        "not_declared": {
+          "position_count": 0,
+          "market_value_minor": 0
+        }
+      }
+    },
+    "stale_positions": [],
+    "refusal": null,
+    "errors": [],
+    "warnings": [
+      "BMTM_LEVEL3_PRESENT"
+    ],
+    "not_proven": [
+      "Marks, timestamps, source labels and levels are caller-declared and asserted; this node does not fetch, check or classify them.",
+      "Mark accuracy is not proven.",
+      "Level correctness is not proven: a declared L1 is the caller's claim, never verified here.",
+      "Source independence is not proven.",
+      "Completeness of the position list is not proven.",
+      "Cost-basis correctness is not proven (no lot or FIFO logic).",
+      "FX is not handled: a mark in any currency other than the book currency is refused.",
+      "Accruals are not included.",
+      "The level 3 sensitivity disclosure a reporting entity may owe is not produced.",
+      "The staleness window is the caller's declared policy, not a rule of any standard."
+    ],
+    "fence": "Marks, timestamps, source labels and levels are declared by the caller and asserted; this node never fetches or checks them. It recomputes arithmetic over declared inputs only. It is not a fair-value measurement, not a valuation-model choice, not a level classification, not fund NAV, not P&L attribution, not a financial-reporting disclosure, and not advice. A declared L1 is the caller's claim.",
+    "regulatory_framework": "None implemented. Citations are informative metadata on the node; the node carries a declared level and recomputes arithmetic only."
+  },
+  "example_execution_hash": "450793554e8e94738a907d20e0cde8fb595dc3d18cd95f6f69bd413a0e8dbb54"
+}

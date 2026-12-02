@@ -1,4 +1,4 @@
-# NIS2 Governance Readiness Checker (Art. 20 - Management Body Accountability)
+# NIS2 Governance Readiness Checker (Art. 20: Management Body Accountability)
 
 Assess NIS2 Art. 20 management-body accountability: board approval of Art. 21 measures, quarterly status updates, CISO designation, cybersecurity training coverage, and board review freshness (board_review_age_days). Grades governance A–F; flags personal liability risk (board has not approved Art. 21 or review stale >365 days). §16 proof OPT-IN signing candidate. Terminal stage of nis2-incident-and-supply-chain-readiness chain.
 

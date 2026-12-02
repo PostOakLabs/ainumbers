@@ -301,6 +301,7 @@ const rootPages = [
   { icon: '🧾', name: 'Groth16 Receipts (compute proofs)', href: 'groth16.html' },
   { icon: '⚙️', name: 'Mechanical Verification (evidence and re-runs)', href: 'mechanical.html' },
   { icon: '📐', name: 'Groth16 Explainer (how a receipt is made)', href: 'groth16-explainer.html' },
+  { icon: '🔁', name: 'RISC Zero 3.1.0 Upgrade (receipts and the re-seal)', href: 'risc0-310-explainer.html' },
   { icon: '📊', name: 'Mechanical Explainer (the claim ladder, drawn)', href: 'mechanical-explainer.html' },
   { icon: '🔎', name: 'Verification Desk (verify any artifact)', href: 'verification-desk.html' },
   { icon: '🧮', name: 'FV Process Explainer', href: 'fv-explainer.html' },
