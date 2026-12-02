@@ -227,7 +227,7 @@ export function compute(pp) {
     const limbAware = awarenessMs + 24 * HOUR_MS;
     let initialMs;
     let reasonCode;
-    // 2025/301 Art. 5(2): classification MORE than 24h after awareness (strictly; exactly 24h is
+    // Late-classification rule: classification MORE than 24h after awareness (strictly; exactly 24h is
     // still "within 24 hours") drops the awareness limb, the initial is due 4h after classification.
     if (classMs - awarenessMs > 24 * HOUR_MS) { initialMs = limbClass; reasonCode = 'INITIAL_DEADLINE_LATE_CLASSIFICATION_ART5_2'; }
     else if (limbClass < limbAware) { initialMs = limbClass; reasonCode = 'INITIAL_DEADLINE_CLASSIFICATION_4H'; }
