@@ -94,7 +94,7 @@ function parseDeclared(s, key, out) {
   return t;
 }
 function isoOrNull(ms) { return ms == null ? null : new Date(ms).toISOString(); }
-// LOCAL calendar helpers. Art. 5(4) of 2025/301 counts weekends, bank holidays and the noon
+// LOCAL calendar helpers. The clock rule counts weekends, bank holidays and the noon
 // cut-off in the financial entity's Member State, so every calendar read here shifts the
 // instant by the caller-declared Member State UTC offset (minutes; 0 = UTC) before reading
 // the date and day of week. Pure integer arithmetic, no Intl/locale dependency.
@@ -132,7 +132,7 @@ function isNonWorkingDay(ms, holidaySet, offMin) {
   return dow === 0 || dow === 6 || holidaySet.has(isoDateLocal(ms, offMin));
 }
 function rollToNoonNextWorkingDay(ms, holidaySet, offMin) {
-  // 2025/301 Art. 5(4): the deadline moves to 12:00 LOCAL time (Member State) of the next working day.
+  // The deadline moves to 12:00 LOCAL time (Member State) of the next working day.
   const d = new Date(ms + offMin * 60000);
   let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 12, 0, 0, 0) - offMin * 60000;
   let guard = 0;
@@ -183,7 +183,7 @@ export function compute(pp) {
   const initialSubMs = parseDeclared(pp.initial_submitted_at, 'initial_submitted_at', malformed);
   const intermediateSubMs = parseDeclared(pp.intermediate_submitted_at, 'intermediate_submitted_at', malformed);
   const latestUpdateMs = parseDeclared(pp.latest_intermediate_update_at, 'latest_intermediate_update_at', malformed);
-  // Member State UTC offset (the entity's local time for Art. 5(4) weekends/noon). Absent => UTC
+  // Member State UTC offset (the entity's local time for weekends/noon). Absent => UTC
   // is applied and DORA_LOCAL_TIME_OFFSET_NOT_DECLARED_UTC_APPLIED is flagged, never silent.
   let offMin = 0;
   const offsetDeclared = pp.member_state_utc_offset != null && pp.member_state_utc_offset !== '';

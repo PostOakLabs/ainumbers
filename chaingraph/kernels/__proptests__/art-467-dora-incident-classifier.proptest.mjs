@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:519c303c9a6ec15578d754deea58b333c44332a641ef6b3b82d2c89d9f1f9b20
+// kernel_digest_at_authoring: sha256:21b86de2652fef9679bd836389347b59d3a8d622d7bc5f513c87d3be82b6335f
 //
 // DORA-CLOCK-REPAIR-1 — property-test floor for art-467-dora-incident-classifier
 // (rewritten with the kernel: art-467 is the 2025/301 Art. 5 stage-clock kernel under the

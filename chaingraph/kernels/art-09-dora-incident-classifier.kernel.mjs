@@ -233,13 +233,12 @@ export function compute(pp) {
   // --- Recurring-incident aggregation (the classification RTS aggregation paragraph) ---
   const groupPartiallyDeclared = groupRef != null && (groupCount == null || groupRootCause == null);
   const gatewayBranchMet = gatewayAssessed && gatewayMet && (singleConditionMet || twoOtherMet);
-  // Art. 8(2): "Recurring incidents that individually are not considered a major incident in
-  // accordance with paragraph 1 shall be considered as one major incident where they meet all
-  // of the following conditions: (a) ... at least twice within 6 months; (b) ... the same
-  // apparent root cause; (c) they collectively fulfil the criteria in paragraph 1."
-  // "This paragraph does not apply to microenterprises and to financial entities listed in
-  // Article 16(1) of Regulation (EU) 2022/2554." When a recurrence group is in play (>= 2
-  // occurrences, same root cause) the declared limbs are the COLLECTIVE assessment, so the
+  // Recurring incidents that individually are not major are treated as one major incident when
+  // they recur at least twice within 6 months, share the same apparent root cause and
+  // collectively fulfil the major criteria; the aggregation paragraph does not apply to
+  // microenterprises or to the simplified-framework entities (declared via the exemption flag).
+  // The rule text and its clause reference live in the node metadata, not here. When a
+  // recurrence group is in play (>= 2 occurrences, same root cause) the declared limbs are the COLLECTIVE assessment, so the
   // verdict is decided by this step: collective gateway branch met and not exempt => major as
   // ONE incident; exempt => the paragraph does not apply and the collective limbs cannot make
   // it major. With no recurrence group in play the limbs are this incident's own assessment.
