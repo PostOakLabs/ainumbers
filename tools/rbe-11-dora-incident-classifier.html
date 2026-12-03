@@ -777,6 +777,7 @@ let lastMD  = null;
 let countdownInterval = null;
 let classificationTime = null;
 let initialNotificationTime = null;
+let intermediateReportTime = null; /* module-level so renderITS can read it (it ran out of scope before) */
 
 /* ── Utilities ── */
 function showToast(msg,type='success'){const t=document.getElementById('toast');t.textContent=msg;t.className=`toast ${type} show`;setTimeout(()=>t.classList.remove('show'),3000);}
@@ -956,6 +957,7 @@ function classifyIncident(){
   const addCalMonth = (ms) => { const d = new Date(ms); const y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate(); const last = new Date(Date.UTC(y, m + 2, 0)).getUTCDate(); return Date.UTC(y, m + 1, Math.min(day, last), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()); };
   initialNotificationTime = applyExt(limbAware != null ? Math.min(limbClass, limbAware) : limbClass, 'initial');
   const intermediateTime = initSubMs != null ? applyExt(initSubMs + DORA_RTS_THRESHOLDS.intermediate_report_hours_from_initial_submission * 3600000, 'intermediate') : null;
+  intermediateReportTime = intermediateTime;
   const finalBase = interSubMs != null || latestUpdMs != null ? Math.max(interSubMs ?? 0, latestUpdMs ?? 0) : null;
   const finalTime = finalBase != null ? applyExt(addCalMonth(finalBase), 'final') : null;
 
@@ -1148,7 +1150,7 @@ function renderITS(result, scores){
       <div>☐ Submission made to National Competent Authority within 4 hours of classification</div>
       <div>☐ Internal escalation completed per ICT incident management policy</div>
       <div>☐ Threat actor attribution reviewed (if applicable)</div>
-      <div>☐ Intermediate report scheduled: <b style="color:var(--red)">${intermediateTime != null ? fmtUTC(intermediateTime) : '72h from initial SUBMISSION (not yet computable)'}</b></div>
+      <div>☐ Intermediate report scheduled: <b style="color:var(--red)">${intermediateReportTime != null ? fmtUTC(intermediateReportTime) : '72h from initial SUBMISSION (not yet computable)'}</b></div>
     </div>`;
 }
 
@@ -1200,8 +1202,8 @@ function buildAP2(result, scores, proximity, deadlines){
     },
     reporting_deadlines: result.result==='major' ? {
       initial_notification_utc: new Date(deadlines.initialNotificationTime).toISOString(),
-      intermediate_report_utc: new Date(deadlines.intermediateTime).toISOString(),
-      final_report_utc: new Date(deadlines.finalTime).toISOString(),
+      intermediate_report_utc: deadlines.intermediateTime != null ? new Date(deadlines.intermediateTime).toISOString() : null,
+      final_report_utc: deadlines.finalTime != null ? new Date(deadlines.finalTime).toISOString() : null,
       time_to_initial_notification_seconds: DORA_RTS_THRESHOLDS.initial_notification_hours_from_classification * 3600,
     } : null,
     initial_notification_draft: result.result==='major' ? {

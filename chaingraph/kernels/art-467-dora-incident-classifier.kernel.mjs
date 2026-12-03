@@ -23,7 +23,7 @@
  *     content; Commission Implementing Regulation (EU) 2025/302 Art. 7 supplies TPP
  *     aggregated reporting and Annex I the template field list (this kernel does not
  *     draft the forms; see tool 303 for the Annex I draft surface).
- *   - Calendar-month arithmetic follows Regulation (EEC, Euratom) No 1182/71 Art. 2:
+ *   - Calendar-month arithmetic follows Regulation (EEC, Euratom) No 1182/71 Art. 3(2)(c):
  *     a one-month period expires on the corresponding date in the target month, with an
  *     end-of-month clamp when the target month is shorter (documented, deterministic,
  *     UTC, no Intl/locale dependency).
@@ -50,7 +50,12 @@
  * `bank_holiday_calendar_ref` is a DECLARED calendar id (never inferred from the entity
  * class or locale). The holiday dates themselves are caller-declared via
  * `bank_holiday_dates[]` (YYYY-MM-DD, observed under that calendar); the kernel ships no
- * holiday table of its own. Weekends (Saturday/Sunday UTC) are applied unconditionally.
+ * holiday table of its own. Weekends (Saturday/Sunday) are applied unconditionally, read in
+ * the financial entity's Member State LOCAL time: 2025/301 Art. 5 gives the noon-next-working-day
+ * extension by reference to the entity's Member State, so the caller declares that Member State's
+ * UTC offset in `member_state_utc_offset` ("Z" or +/-hh:mm, the offset in force at the deadline;
+ * the kernel does no DST/zone lookup). Absent => UTC applied and flagged
+ * DORA_LOCAL_TIME_OFFSET_NOT_DECLARED_UTC_APPLIED.
  *
  * Late classification (2025/301 Art. 5(2)): when classification_at is more than 24h after
  * awareness_at, the initial notification is due classification_at + 4h
@@ -69,7 +74,7 @@ export const meta = { tool_id: TOOL_ID, tool_version: TOOL_VERSION, mcp_name: 'c
 const HOUR_MS = 3600 * 1000;
 // Stable, caller-visible constants (cited roles — never re-derived in prose strings).
 const TABLE_VERSION = 'DORA-2025-301-ART5-STAGE-CLOCKS-2026-10';
-const TABLE_SOURCE = 'Commission Delegated Regulation (EU) 2025/301 Art. 5 (initial 4h-from-classification AND 24h-from-awareness, whichever earlier; intermediate 72h from submission of the initial; final 1 month from the intermediate or the latest updated intermediate; weekend/bank-holiday extension to noon next working day with the initial/intermediate entity-class and NCA-notification exceptions; final keeps it) + Arts. 1-4 (per-stage content); Commission Implementing Regulation (EU) 2025/302 Art. 7 (TPP aggregated reporting) and Annex I (template fields); month arithmetic per Regulation (EEC, Euratom) No 1182/71 Art. 2; DORA (EU) 2022/2554 Arts. 19-20; corroborated by Joint ESAs report JC 2026 16 (2026-06-03) paras 3(i)-(iii).';
+const TABLE_SOURCE = 'Commission Delegated Regulation (EU) 2025/301 Art. 5 (initial 4h-from-classification AND 24h-from-awareness, whichever earlier; intermediate 72h from submission of the initial; final 1 month from the intermediate or the latest updated intermediate; weekend/bank-holiday extension to noon next working day with the initial/intermediate entity-class and NCA-notification exceptions; final keeps it) + Arts. 1-4 (per-stage content); Commission Implementing Regulation (EU) 2025/302 Art. 7 (TPP aggregated reporting) and Annex I (template fields); month arithmetic per Regulation (EEC, Euratom) No 1182/71 Art. 3(2)(c); DORA (EU) 2022/2554 Arts. 19-20; corroborated by Joint ESAs report JC 2026 16 (2026-06-03) paras 3(i)-(iii).';
 
 
 // ISO-8601 datetime with a MANDATORY explicit offset (Z or +/-hh:mm(/hhmm)).
@@ -89,8 +94,22 @@ function parseDeclared(s, key, out) {
   return t;
 }
 function isoOrNull(ms) { return ms == null ? null : new Date(ms).toISOString(); }
-function isoDateUtc(ms) { return new Date(ms).toISOString().slice(0, 10); }
-function utcDayOfWeek(ms) { return new Date(ms).getUTCDay(); } // 0=Sun .. 6=Sat
+// LOCAL calendar helpers. Art. 5(4) of 2025/301 counts weekends, bank holidays and the noon
+// cut-off in the financial entity's Member State, so every calendar read here shifts the
+// instant by the caller-declared Member State UTC offset (minutes; 0 = UTC) before reading
+// the date and day of week. Pure integer arithmetic, no Intl/locale dependency.
+const OFFSET_RE = /^(Z|[+-]\d{2}:?\d{2})$/;
+function parseOffsetMinutes(s) {
+  if (s === 'Z') return 0;
+  const sign = s[0] === '-' ? -1 : 1;
+  const digits = s.slice(1).replace(':', '');
+  const hh = Number(digits.slice(0, 2));
+  const mm = Number(digits.slice(2, 4));
+  if (hh > 23 || mm > 59) return null;
+  return sign * (hh * 60 + mm);
+}
+function isoDateLocal(ms, offMin) { return new Date(ms + offMin * 60000).toISOString().slice(0, 10); }
+function localDayOfWeek(ms, offMin) { return new Date(ms + offMin * 60000).getUTCDay(); } // 0=Sun .. 6=Sat
 
 // Adds one CALENDAR month (UTC) with an end-of-month clamp (Jan 31 + 1 month -> Feb 28/29),
 // per Regulation (EEC, Euratom) No 1182/71 (month-expiry rule). Deterministic, no Intl/locale dependency.
@@ -108,13 +127,17 @@ function addCalendarMonthUtc(ms) {
 // date moves to 12:00 (noon) UTC on the next working day. Final reports keep the
 // extension; initial/intermediate lose it per entity class / NCA notice (decided by the
 // caller of this helper).
-function rollToNoonNextWorkingDay(ms, holidaySet) {
-  const d = new Date(ms);
-  let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 12, 0, 0, 0);
+function isNonWorkingDay(ms, holidaySet, offMin) {
+  const dow = localDayOfWeek(ms, offMin);
+  return dow === 0 || dow === 6 || holidaySet.has(isoDateLocal(ms, offMin));
+}
+function rollToNoonNextWorkingDay(ms, holidaySet, offMin) {
+  // 2025/301 Art. 5(4): the deadline moves to 12:00 LOCAL time (Member State) of the next working day.
+  const d = new Date(ms + offMin * 60000);
+  let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 12, 0, 0, 0) - offMin * 60000;
   let guard = 0;
   while (guard < 60) {
-    const dow = utcDayOfWeek(t);
-    if (dow !== 0 && dow !== 6 && !holidaySet.has(isoDateUtc(t))) return t;
+    if (!isNonWorkingDay(t, holidaySet, offMin)) return t;
     t += 24 * HOUR_MS;
     guard++;
   }
@@ -160,6 +183,15 @@ export function compute(pp) {
   const initialSubMs = parseDeclared(pp.initial_submitted_at, 'initial_submitted_at', malformed);
   const intermediateSubMs = parseDeclared(pp.intermediate_submitted_at, 'intermediate_submitted_at', malformed);
   const latestUpdateMs = parseDeclared(pp.latest_intermediate_update_at, 'latest_intermediate_update_at', malformed);
+  // Member State UTC offset (the entity's local time for Art. 5(4) weekends/noon). Absent => UTC
+  // is applied and DORA_LOCAL_TIME_OFFSET_NOT_DECLARED_UTC_APPLIED is flagged, never silent.
+  let offMin = 0;
+  const offsetDeclared = pp.member_state_utc_offset != null && pp.member_state_utc_offset !== '';
+  if (offsetDeclared) {
+    const parsedOff = typeof pp.member_state_utc_offset === 'string' && OFFSET_RE.test(pp.member_state_utc_offset)
+      ? parseOffsetMinutes(pp.member_state_utc_offset) : null;
+    if (parsedOff == null) malformed.push('member_state_utc_offset'); else offMin = parsedOff;
+  }
   const extensionWithdrawn = pp.extension_withdrawn_by_nca === true;
   const tppAggregated = pp.tpp_aggregated_submission === true;
   const calendarRef = typeof pp.bank_holiday_calendar_ref === 'string' && pp.bank_holiday_calendar_ref !== '' ? pp.bank_holiday_calendar_ref : null;
@@ -189,6 +221,7 @@ export function compute(pp) {
   else if (schedule_state === 'not_evaluable') compliance_flags.push('DORA_CLOCK_SCHEDULE_NOT_EVALUABLE');
   else compliance_flags.push('DORA_CLOCK_SCHEDULE_MALFORMED');
   if (entityClass !== '' && !entityClassKnown) compliance_flags.push('DORA_ENTITY_CLASS_UNKNOWN');
+  if (!offsetDeclared) compliance_flags.push('DORA_LOCAL_TIME_OFFSET_NOT_DECLARED_UTC_APPLIED');
   if (extensionWithdrawn) compliance_flags.push('DORA_EXTENSION_WITHDRAWN_BY_NCA');
   if (tppAggregated) compliance_flags.push('DORA_TPP_AGGREGATED_SUBMISSION');
 
@@ -236,10 +269,10 @@ export function compute(pp) {
     const ext = extensionDecision('initial_notification', entityClass, extensionWithdrawn, holidaySet.size);
     let finalInitialMs = initialMs;
     let extension = { applied: false, original_deadline: null, basis: '2025/301 Art. 5 extension to noon next working day' };
-    const isNonWorking = utcDayOfWeek(initialMs) === 0 || utcDayOfWeek(initialMs) === 6 || holidaySet.has(isoDateUtc(initialMs));
+    const isNonWorking = isNonWorkingDay(initialMs, holidaySet, offMin);
     if (isNonWorking) {
       if (ext.allowed) {
-        finalInitialMs = rollToNoonNextWorkingDay(initialMs, holidaySet);
+        finalInitialMs = rollToNoonNextWorkingDay(initialMs, holidaySet, offMin);
         extension = { applied: true, original_deadline: isoOrNull(initialMs), basis: '2025/301 Art. 5 extension to noon next working day' };
         compliance_flags.push('DORA_EXTENSION_APPLIED_INITIAL');
       } else {
@@ -277,10 +310,10 @@ export function compute(pp) {
       const ext = extensionDecision('intermediate_report', entityClass, extensionWithdrawn, holidaySet.size);
       let finalInterMs = interMs;
       let extension = { applied: false, original_deadline: null, basis: '2025/301 Art. 5 extension to noon next working day' };
-      const isNonWorking = utcDayOfWeek(interMs) === 0 || utcDayOfWeek(interMs) === 6 || holidaySet.has(isoDateUtc(interMs));
+      const isNonWorking = isNonWorkingDay(interMs, holidaySet, offMin);
       if (isNonWorking) {
         if (ext.allowed) {
-          finalInterMs = rollToNoonNextWorkingDay(interMs, holidaySet);
+          finalInterMs = rollToNoonNextWorkingDay(interMs, holidaySet, offMin);
           extension = { applied: true, original_deadline: isoOrNull(interMs), basis: '2025/301 Art. 5 extension to noon next working day' };
           compliance_flags.push('DORA_EXTENSION_APPLIED_INTERMEDIATE');
         } else {
@@ -329,7 +362,7 @@ export function compute(pp) {
         state: 'no_final_report_yet',
         reason_code: 'FINAL_NO_INTERMEDIATE_SUBMITTED',
         computed_from: null,
-        origin_rule: 'max(intermediate_submitted_at, latest_intermediate_update_at) + 1 calendar month (Regulation (EEC, Euratom) No 1182/71 Art. 2, end-of-month clamp)',
+        origin_rule: 'max(intermediate_submitted_at, latest_intermediate_update_at) + 1 calendar month (Regulation (EEC, Euratom) No 1182/71 Art. 3(2)(c), end-of-month clamp)',
         extension_rule: 'EXTENSION_KEEP_FINAL_REPORT',
         extension: { applied: false, original_deadline: null, basis: '2025/301 Art. 5 extension to noon next working day' },
       };
@@ -344,9 +377,9 @@ export function compute(pp) {
       const ext = extensionDecision('final_report', entityClass, extensionWithdrawn, holidaySet.size);
       let finalDeadlineMs = finalMs;
       let extension = { applied: false, original_deadline: null, basis: '2025/301 Art. 5 extension to noon next working day' };
-      const isNonWorking = utcDayOfWeek(finalMs) === 0 || utcDayOfWeek(finalMs) === 6 || holidaySet.has(isoDateUtc(finalMs));
+      const isNonWorking = isNonWorkingDay(finalMs, holidaySet, offMin);
       if (isNonWorking && ext.allowed) {
-        finalDeadlineMs = rollToNoonNextWorkingDay(finalMs, holidaySet);
+        finalDeadlineMs = rollToNoonNextWorkingDay(finalMs, holidaySet, offMin);
         extension = { applied: true, original_deadline: isoOrNull(finalMs), basis: '2025/301 Art. 5 extension to noon next working day' };
         compliance_flags.push('DORA_EXTENSION_APPLIED_FINAL');
       } else if (isNonWorking) {
@@ -359,7 +392,7 @@ export function compute(pp) {
         state: stageState(finalDeadlineMs, logicalMs),
         reason_code: reasonCode,
         computed_from: isoOrNull(baseMs),
-        origin_rule: 'max(intermediate_submitted_at, latest_intermediate_update_at) + 1 calendar month (Regulation (EEC, Euratom) No 1182/71 Art. 2, end-of-month clamp)',
+        origin_rule: 'max(intermediate_submitted_at, latest_intermediate_update_at) + 1 calendar month (Regulation (EEC, Euratom) No 1182/71 Art. 3(2)(c), end-of-month clamp)',
         extension_rule: ext.reason,
         extension,
       };
@@ -370,7 +403,7 @@ export function compute(pp) {
       state: anyMalformed ? 'not_evaluable' : 'no_final_report_yet',
       reason_code: anyMalformed ? 'TIMESTAMP_UNPARSEABLE_OR_NO_OFFSET' : 'FINAL_NO_INTERMEDIATE_SUBMITTED',
       computed_from: null,
-      origin_rule: 'max(intermediate_submitted_at, latest_intermediate_update_at) + 1 calendar month (Regulation (EEC, Euratom) No 1182/71 Art. 2, end-of-month clamp)',
+      origin_rule: 'max(intermediate_submitted_at, latest_intermediate_update_at) + 1 calendar month (Regulation (EEC, Euratom) No 1182/71 Art. 3(2)(c), end-of-month clamp)',
       extension_rule: 'EXTENSION_KEEP_FINAL_REPORT',
       extension: { applied: false, original_deadline: null, basis: '2025/301 Art. 5 extension to noon next working day' },
     };

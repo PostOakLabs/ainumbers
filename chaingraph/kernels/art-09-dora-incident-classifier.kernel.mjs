@@ -233,9 +233,20 @@ export function compute(pp) {
   // --- Recurring-incident aggregation (the classification RTS aggregation paragraph) ---
   const groupPartiallyDeclared = groupRef != null && (groupCount == null || groupRootCause == null);
   const gatewayBranchMet = gatewayAssessed && gatewayMet && (singleConditionMet || twoOtherMet);
+  // Art. 8(2): "Recurring incidents that individually are not considered a major incident in
+  // accordance with paragraph 1 shall be considered as one major incident where they meet all
+  // of the following conditions: (a) ... at least twice within 6 months; (b) ... the same
+  // apparent root cause; (c) they collectively fulfil the criteria in paragraph 1."
+  // "This paragraph does not apply to microenterprises and to financial entities listed in
+  // Article 16(1) of Regulation (EU) 2022/2554." When a recurrence group is in play (>= 2
+  // occurrences, same root cause) the declared limbs are the COLLECTIVE assessment, so the
+  // verdict is decided by this step: collective gateway branch met and not exempt => major as
+  // ONE incident; exempt => the paragraph does not apply and the collective limbs cannot make
+  // it major. With no recurrence group in play the limbs are this incident's own assessment.
   const groupComplete = groupRef != null && groupCount != null && groupCount >= 2 && groupRootCause === true;
-  const aggregationApplied = !gatewayBranchMet ? false : (groupRef != null && groupExempt !== true && groupComplete && groupCount >= 2 && groupRootCause === true);
-  let major = gatewayBranchMet || aggregationApplied;
+  const aggregationApplied = groupComplete && groupExempt !== true && gatewayBranchMet;
+  const aggregationExempt = groupComplete && groupExempt === true;
+  let major = groupComplete ? aggregationApplied : gatewayBranchMet;
 
   // --- Determination state (not_major | major | not_evaluable | malformed) ---
   let determination_code;
@@ -248,6 +259,7 @@ export function compute(pp) {
     if (!gatewayAssessed) reason_codes.push('GATEWAY_NOT_ASSESSED');
     if (groupPartiallyDeclared) reason_codes.push('RECURRING_GROUP_PARTIALLY_DECLARED');
   }
+  if (determination_code === 'not_major' && aggregationExempt) reason_codes.push('RECURRING_AGGREGATION_EXEMPT_ART_8_2');
   if (determination_code === 'major') {
     reason_codes.push(aggregationApplied ? 'MAJOR_RECURRING_AGGREGATION_ART_8_2'
       : singleConditionMet ? 'MAJOR_GATEWAY_PLUS_9_5_B_MALICIOUS_ACCESS' : 'MAJOR_GATEWAY_PLUS_TWO_OTHER_THRESHOLDS');

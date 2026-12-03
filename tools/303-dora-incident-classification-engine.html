@@ -202,6 +202,7 @@ footer{border-top:1px solid var(--border);padding:1.75rem 1.5rem;margin-top:3rem
       <div class="form-group"><label for="latestUpdate">Latest updated intermediate (UTC, optional)</label><input type="datetime-local" id="latestUpdate"></div>
       <div class="form-group"><label for="entityType">Entity Type</label><select id="entityType"><option value="bank">Bank / Credit Institution</option><option value="payment-institution">Payment Institution</option><option value="e-money-firm">E-Money Firm</option><option value="investment-firm">Investment Firm</option><option value="casp">CASP</option></select></div>
       <div class="form-group"><label for="entityClass">Entity class (2025/301 Art. 5 extension rule)</label><select id="entityClass"><option value="other">Other</option><option value="credit_institution">Credit institution</option><option value="ccp">CCP</option><option value="trading_venue">Trading venue operator</option><option value="nis2_essential_important">NIS2 essential/important entity</option><option value="nca_notified">NCA-notified entity</option></select></div>
+      <div class="form-group"><label for="memberStateOffset">Member State UTC offset (weekend and noon are read in the entity's local time)</label><input type="text" id="memberStateOffset" value="+00:00" placeholder="+01:00"><span style="font-size:.62rem;color:var(--muted)">Offset in force at the deadline, e.g. +01:00 or Z (2025/301 Art. 5)</span></div>
       <div class="form-group"><label for="ictService">ICT Service(s) Affected</label><input type="text" id="ictService" value="Core Payment Processing"></div>
       <div class="form-group"><label for="memberState">Member State / NCA</label><select id="memberState"><option value="IE">Ireland: Central Bank of Ireland</option><option value="DE">Germany: BaFin</option><option value="FR">France: ACPR</option><option value="NL">Netherlands: DNB</option><option value="LU">Luxembourg: CSSF</option><option value="ES">Spain: Banco de España</option><option value="IT">Italy: Banca d'Italia</option><option value="OTHER">Other EU Member State</option></select></div>
     </div>
@@ -347,21 +348,29 @@ function classifyIncident() {
   const entityClass = document.getElementById("entityClass") ? document.getElementById("entityClass").value : "other";
   const EXTENSION_DENIED = ["credit_institution","ccp","trading_venue","nis2_essential_important","nca_notified"];
   const extAllowed = (stage) => stage === "final" || (isMajor && EXTENSION_DENIED.indexOf(entityClass) === -1);
-  const isNonWorkingDay = (ms) => { const d = new Date(ms); return d.getUTCDay() === 0 || d.getUTCDay() === 6; };
-  const rollToNoonNextWorkingDay = (ms) => { const d = new Date(ms); let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 12, 0, 0, 0); let guard = 0; while (guard < 60) { const dow = new Date(t).getUTCDay(); if (dow !== 0 && dow !== 6) return t; t += 24 * 3600000; guard++; } return t; };
+  /* Weekends and the noon cut-off are read in the entity's Member State local time (2025/301 Art. 5);
+     the offset is declared by the user, same contract as the art-467 kernel's member_state_utc_offset. */
+  const offRaw = (document.getElementById("memberStateOffset").value || "Z").trim();
+  const offOk = /^(Z|[+-]\d{2}:?\d{2})$/.test(offRaw);
+  let offMin = 0;
+  if (offOk && offRaw !== "Z") { const dg = offRaw.slice(1).replace(":", ""); offMin = (offRaw[0] === "-" ? -1 : 1) * (parseInt(dg.slice(0, 2), 10) * 60 + parseInt(dg.slice(2, 4), 10)); }
+  const isNonWorkingDay = (ms) => { const dw = new Date(ms + offMin * 60000).getUTCDay(); return dw === 0 || dw === 6; };
+  const rollToNoonNextWorkingDay = (ms) => { const d = new Date(ms + offMin * 60000); let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 12, 0, 0, 0) - offMin * 60000; let guard = 0; while (guard < 60) { if (!isNonWorkingDay(t)) return t; t += 24 * 3600000; guard++; } return t; };
   const applyExt = (ms, stage) => { if (!ms) return null; if (!isNonWorkingDay(ms)) return ms; return extAllowed(stage) ? rollToNoonNextWorkingDay(ms) : ms; };
   const clsDt    = clsTime ? new Date(clsTime) : new Date();
   const awareMs  = awarenessTime ? new Date(awarenessTime).getTime() : null;
   const limbClass = clsDt.getTime() + 4 * 3600000;
   const limbAware = awareMs != null ? awareMs + 24 * 3600000 : null;
-  const initDt   = applyExt(limbAware != null ? Math.min(limbClass, limbAware) : limbClass, "initial");
+  const initDt   = new Date(applyExt(limbAware != null ? Math.min(limbClass, limbAware) : limbClass, "initial"));
   const initSubMs = initialSubmitted ? new Date(initialSubmitted).getTime() : null;
   const interMs  = initSubMs != null ? applyExt(initSubMs + 72 * 3600000, "intermediate") : null;
+  const interDt  = interMs != null ? new Date(interMs) : null;
   const interSubMs = intermediateSubmitted ? new Date(intermediateSubmitted).getTime() : null;
   const latestUpdMs = latestUpdate ? new Date(latestUpdate).getTime() : null;
   const finalBase = interSubMs != null || latestUpdMs != null ? Math.max(interSubMs ?? 0, latestUpdMs ?? 0) : null;
   const addCalMonth = (ms) => { const d = new Date(ms); const y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate(); const last = new Date(Date.UTC(y, m + 2, 0)).getUTCDate(); return Date.UTC(y, m + 1, Math.min(day, last), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()); };
-  const finalDt  = finalBase != null ? applyExt(addCalMonth(finalBase), "final") : null;
+  const finalMs  = finalBase != null ? applyExt(addCalMonth(finalBase), "final") : null;
+  const finalDt  = finalMs != null ? new Date(finalMs) : null;
 
   const criterionScores = {
     clients_affected:     {count:clients, pct:clientPct, severity:s.clients_affected},
