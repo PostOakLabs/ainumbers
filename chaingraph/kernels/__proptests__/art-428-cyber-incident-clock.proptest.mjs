@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:4ba05f425ec2ed32f21f0d3bf4aeac95dbacff9bf21fd1ed478c8727320d295d
+// kernel_digest_at_authoring: sha256:6f5bc263adbee20aed06ee695f06ca5b2cd0590c13964315d6c5c68803d210e9
 //
 // FV-PROPFLOOR-SHARD-B23-1 — property-test floor for art-428-cyber-incident-clock.
 // Class B (bounded-numeric). ⚠ CLASSIFICATION CORRECTED FROM THE WU: the WU row listed this
