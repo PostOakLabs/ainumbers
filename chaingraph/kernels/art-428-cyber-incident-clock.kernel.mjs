@@ -18,8 +18,9 @@
  * Earlier versions counted UTC weekdays only, which put the deadline up to a day or two off for
  * late-afternoon Eastern determinations and ignored holidays. SCOPE LIMIT that remains: an
  * unscheduled SEC closure (e.g. a presidential day of mourning) is not computable and is not
- * modelled; and the deadline keeps the determination's Eastern wall-clock time of day because
- * Rule 0-3(a) states no cut-off time for this count.
+ * modelled. DISCLOSURE (ART428-N1): Rule 0-3(a) defines no cut-off time; this node counts
+ * business days in US Eastern time and keeps the determination's Eastern wall-clock time, a
+ * design choice.
  *
  * "Rescission petition pending" (Apr 2026) is a POLICY-INPUT ANNOTATION ONLY: it does not
  * change the Item 1.05 math. Item 1.05's four-business-day clock keeps running under the rule
