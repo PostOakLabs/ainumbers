@@ -74,6 +74,20 @@ function sanitizeCopy(s) {
     .trim();
 }
 
+// Chain composer descriptions carry build vocabulary (wave badge codes W-A..W-G,
+// the D0 diagnostic tier) and ", not X" asides that are not reader copy. Remove
+// them from the text itself (CONTRACT §1.4): a leading badge code is dropped, a
+// mid-sentence "D0" is dropped, and a ", not X" aside is cut at its clause end.
+function readerCopy(s) {
+  return String(s)
+    .replace(/^\s*W-[A-G]\b(?:\s+(?:chain|flagship|convergence terminal))?\s*[.:]?\s*/, '')
+    .replace(/\bD0 entry chain\b/g, 'Entry chain')
+    .replace(/\bD0\s+/g, '')
+    .replace(/,\s+not\s[^.;]*/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 function truncate(s, n) {
   const clean = String(s).trim();
   return clean.length > n ? clean.slice(0, n).trim() + '…' : clean;
@@ -240,7 +254,7 @@ function trimMidDotSuffix(items) {
 const chainPages = trimMidDotSuffix(
   scanHtmlDir(resolve(REPO, 'chaingraph/chains'), 'chaingraph/chains')
     .filter(p => !isRedirectShim(p.href))
-);
+).map(p => ({ ...p, desc: readerCopy(p.desc) }));
 
 // ---------------------------------------------------------------------------
 // 5c. Trust pages — trust/*.html (SITEMAP-HTML-COVERAGE-1): threat models,
