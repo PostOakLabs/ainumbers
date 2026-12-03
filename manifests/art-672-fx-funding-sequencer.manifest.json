@@ -1,0 +1,183 @@
+{
+  "tool_id": "art-672-fx-funding-sequencer",
+  "version": "1.0.0",
+  "title": "FX Funding Sequencer",
+  "description": "Orders a trade's declared currency legs by FX cutoff and computes margin-to-cutoff minutes from the declared confirm time, for one declared T+1 settle date, returning an all-cutoffs-met verdict: sequence (tightest margin first, ties in declared order), margins_minutes (cutoff minus confirm, integer minutes, negative where a declared cutoff is at or before the declared confirm), all_cutoffs_met, a trace line, and an overall of FUNDING_SEQUENCED, CUTOFF_MISSED, or INDETERMINATE. Times are declared UTC HH:MM strings and the math is pure comparison on the one declared settle date -- no timezone conversion, date rollover, holiday calendar, or daylight-saving adjustment. Any absent or malformed declared input (settle date, confirm time, or a leg's currency code or cutoff time), or a duplicate declared currency leg, fails closed to INDETERMINATE with each offending input named -- never a partial sequence. This tool computes arithmetic of declared inputs under named rules; it does not check live SSR tapes, borrow lists, cutoff feeds, or registers, and the PvP check is out of scope: the PvP validator surface is pointed at as a link, never a duplicated verdict (see art-58-cross-network-settlement-validator).",
+  "category": "t-1-post-trade-timing-assurance",
+  "tags": [
+    "TODO_TAGS_REVIEW"
+  ],
+  "input_schema": {
+    "type": "object"
+  },
+  "mcp_tool_definition": {
+    "name": "compute_fx_funding_sequencer",
+    "description": "Orders declared currency legs by FX cutoff and computes margin-to-cutoff minutes from the declared confirm time for one declared T+1 settle date; all-cutoffs-met verdict, fail-closed on malformed or duplicate declared inputs",
+    "inputSchema": {
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/art-672-fx-funding-sequencer.html",
+    "function_name": "TODO_FUNCTION_NAME_REVIEW",
+    "timeout_ms": 5000
+  },
+  "ap2_export": false,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "all_cutoffs_met": {
+        "type": [
+          "boolean",
+          "null"
+        ],
+        "enum": [
+          false,
+          true,
+          null
+        ]
+      },
+      "citations": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "fence": {
+        "type": "string"
+      },
+      "indeterminate_reason": {
+        "type": "string"
+      },
+      "margins_minutes": {
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "not_proven": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "detail": {
+              "type": "string"
+            },
+            "item": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "detail",
+            "item"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "note": {
+        "type": "string"
+      },
+      "overall": {
+        "type": "string",
+        "enum": [
+          "CUTOFF_MISSED",
+          "FUNDING_SEQUENCED",
+          "INDETERMINATE"
+        ]
+      },
+      "rationale": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "rejected_inputs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "supplied": {
+              "type": "string"
+            },
+            "where": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "supplied",
+            "where"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "sequence": {
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "settle_date": {
+        "type": "string"
+      },
+      "trace": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "trade_confirm_utc": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "all_cutoffs_met",
+      "margins_minutes",
+      "overall",
+      "sequence",
+      "trace"
+    ],
+    "additionalProperties": false
+  },
+  "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); tags, execution.function_name are TODO markers, no source found; category sourced from hub-categories.json cluster; output_schema derived from every fixture output_payload (union typing incl. null, MANIFEST-OUTPUTSCHEMA-ALL-FIXTURES-1) — review before treating as authoritative",
+  "author": "PostOakLabs",
+  "license": "CC-BY-4.0",
+  "input_example": {
+    "settle_date": "2026-10-13",
+    "trade_confirm_utc": "14:20",
+    "legs": [
+      {
+        "ccy": "EUR",
+        "cutoff_utc": "15:00"
+      },
+      {
+        "ccy": "USD",
+        "cutoff_utc": "21:00"
+      }
+    ]
+  },
+  "output_example": {
+    "sequence": [
+      "EUR",
+      "USD"
+    ],
+    "margins_minutes": {
+      "EUR": 40,
+      "USD": 400
+    },
+    "all_cutoffs_met": true,
+    "trace": "EUR 15:00 - 14:20 = 40 min; USD 21:00 - 14:20 = 400 min; order by tightest first",
+    "overall": "FUNDING_SEQUENCED"
+  },
+  "example_execution_hash": "1d4984b1e1c6efca36095590507adb92102ce7e1570d0ecc37517893737204fb"
+}

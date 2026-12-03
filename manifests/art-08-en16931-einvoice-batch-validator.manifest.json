@@ -1,0 +1,233 @@
+{
+  "tool_id": "art-08-en16931-einvoice-batch-validator",
+  "version": "1.0.0",
+  "title": "EN 16931 / Factur-X E-Invoicing Batch Validator",
+  "description": "Batch validation of e-invoices against EN 16931 mandatory fields, VAT logic, and country profiles. France mandatory September 2026; SMEs September 2027.",
+  "category": "chaingraph",
+  "tags": [
+    "TODO_TAGS_REVIEW"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "batch_size": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000
+      },
+      "country_profile": {
+        "type": "string",
+        "enum": [
+          "france_facturx",
+          "germany_xrechnung",
+          "germany_zugferd",
+          "italy_fatturapa",
+          "spain_verifactu",
+          "eu_generic"
+        ]
+      },
+      "error_injection_rate": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 0.4
+      },
+      "strictness": {
+        "type": "string",
+        "enum": [
+          "standard",
+          "strict"
+        ]
+      }
+    },
+    "required": [
+      "batch_size",
+      "country_profile"
+    ]
+  },
+  "mcp_tool_definition": {
+    "name": "validate_einvoice_batch",
+    "description": "Validates a synthetic batch of e-invoices against EN 16931-1:2017 mandatory fields, VAT logic, and country-specific profiles. Returns pass/fail counts, compliance rate, field-level error breakdown, and deadline readiness score.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "batch_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "country_profile": {
+          "type": "string",
+          "enum": [
+            "france_facturx",
+            "germany_xrechnung",
+            "germany_zugferd",
+            "italy_fatturapa",
+            "spain_verifactu",
+            "eu_generic"
+          ]
+        },
+        "error_injection_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.4
+        },
+        "strictness": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "strict"
+          ]
+        }
+      },
+      "required": [
+        "batch_size",
+        "country_profile"
+      ]
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/art-08-en16931-einvoice-batch-validator.html",
+    "function_name": "runValidation",
+    "timeout_ms": 15000
+  },
+  "ap2_export": true,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "compliance_flags": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "EN16931_COMPLIANT",
+            "EN16931_NON_COMPLIANT",
+            "ERECEIPT_DEADLINE_AT_RISK",
+            "ERECEIPT_DEADLINE_READY"
+          ]
+        }
+      },
+      "compliance_rate_pct": {
+        "type": "number"
+      },
+      "deadline_readiness_score": {
+        "type": "number"
+      },
+      "fail_count": {
+        "type": "number"
+      },
+      "pass_count": {
+        "type": "number"
+      },
+      "rule_failure_counts": {
+        "type": "object",
+        "properties": {
+          "BR-14: BT-9 Due date missing": {
+            "type": "number"
+          },
+          "BR-1: BT-1 Invoice number missing": {
+            "type": "number"
+          },
+          "BR-25: BT-129 Line item quantity invalid": {
+            "type": "number"
+          },
+          "BR-2: BT-2 Issue date missing": {
+            "type": "number"
+          },
+          "BR-36: BT-151 VAT category code invalid": {
+            "type": "number"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "top_failure_rules": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "number"
+            },
+            "rule": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "count",
+            "rule"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "total_invoices": {
+        "type": "number"
+      },
+      "verdict": {
+        "type": "string",
+        "enum": [
+          "COMPLIANT",
+          "NON_COMPLIANT"
+        ]
+      }
+    },
+    "required": [
+      "compliance_flags",
+      "compliance_rate_pct",
+      "deadline_readiness_score",
+      "fail_count",
+      "pass_count",
+      "rule_failure_counts",
+      "top_failure_rules",
+      "total_invoices",
+      "verdict"
+    ],
+    "additionalProperties": false
+  },
+  "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); tags are TODO markers, no source found; category sourced from inline MANIFEST; output_schema derived from every fixture output_payload (union typing incl. null, MANIFEST-OUTPUTSCHEMA-ALL-FIXTURES-1) — review before treating as authoritative",
+  "author": "PostOakLabs",
+  "license": "CC-BY-4.0",
+  "input_example": {},
+  "output_example": {
+    "verdict": "NON_COMPLIANT",
+    "total_invoices": 200,
+    "pass_count": 133,
+    "fail_count": 67,
+    "compliance_rate_pct": 66.5,
+    "deadline_readiness_score": 59,
+    "top_failure_rules": [
+      {
+        "rule": "BR-1: BT-1 Invoice number missing",
+        "count": 25
+      },
+      {
+        "rule": "BR-14: BT-9 Due date missing",
+        "count": 24
+      },
+      {
+        "rule": "BR-2: BT-2 Issue date missing",
+        "count": 12
+      },
+      {
+        "rule": "BR-36: BT-151 VAT category code invalid",
+        "count": 11
+      },
+      {
+        "rule": "BR-25: BT-129 Line item quantity invalid",
+        "count": 9
+      }
+    ],
+    "rule_failure_counts": {
+      "BR-2: BT-2 Issue date missing": 12,
+      "BR-14: BT-9 Due date missing": 24,
+      "BR-1: BT-1 Invoice number missing": 25,
+      "BR-25: BT-129 Line item quantity invalid": 9,
+      "BR-36: BT-151 VAT category code invalid": 11
+    },
+    "compliance_flags": [
+      "EN16931_NON_COMPLIANT",
+      "ERECEIPT_DEADLINE_AT_RISK"
+    ]
+  },
+  "example_execution_hash": "b692ba2efb7447e42efcd477cc91c79376be6005f3ad86059ed8920a4c84aa7b"
+}
