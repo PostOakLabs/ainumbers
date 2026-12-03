@@ -2,7 +2,7 @@
 type: MandateTypeGroup
 title: "attestation_mandate"
 description: "OpenChainGraph tools whose decisions carry mandate_type \"attestation_mandate\"."
-tags: ["attestation_mandate", "count-38"]
+tags: ["attestation_mandate", "count-39"]
 timestamp: 2026-07-14
 generated: { by: "ainumbers/generate-okf", at: "2026-07-14" }
 status: stable
@@ -10,7 +10,7 @@ status: stable
 
 # attestation_mandate
 
-38 tool(s) in this mandate-type group:
+39 tool(s) in this mandate-type group:
 
 - [On-Chain Cash-Leg Finality Checker](../tools/506-onchain-cash-leg-finality-checker.md)
 - [GENIUS Act Reserve Attestation Pre-Check](../tools/art-06-genius-act-reserve-attestation.md)
@@ -27,7 +27,7 @@ status: stable
 - [DORA ICT Incident Classifier & Reporting Clock](../tools/art-467-dora-incident-classifier.md)
 - [RDARR Aggregation Recompute](../tools/art-480-rdarr-aggregation-recompute.md)
 - [RDARR Quality Scorecard](../tools/art-481-rdarr-quality-scorecard.md)
-- [EMIR Trade-Repository Reconciliation Adjudicator](../tools/art-482-emir-recon-adjudicator.md)
+- [EMIR Trade-Repository Reconciliation Check](../tools/art-482-emir-recon-adjudicator.md)
 - [EMIR Reconciliation Break Ageing](../tools/art-483-emir-break-ageing.md)
 - [FATCA/CRS RO Remediation Closure Tracker](../tools/art-491-ro-remediation-closure.md)
 - [Build Allocation Decision Receipt](../tools/art-515-build-allocation-decision-receipt.md)
@@ -50,3 +50,4 @@ status: stable
 - [Publish Market Mark Head](../tools/art-655-publish-market-mark-head.md)
 - [Publish Index Head](../tools/art-658-publish-index-head.md)
 - [Publish Fund NAV Head](../tools/art-659-publish-fund-nav-head.md)
+- [Recompute Book MTM](../tools/art-862-recompute-book-mtm.md)

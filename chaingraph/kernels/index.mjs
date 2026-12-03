@@ -49,6 +49,7 @@ import * as t838      from './838-control-frequency-sample.kernel.mjs';
 import * as t841      from './841-planning-materiality.kernel.mjs';
 import * as t844      from './844-workload-identity-claims.kernel.mjs';
 import * as t845      from './845-je-period-lock-gate.kernel.mjs';
+import * as t858      from './858-fill-quality-summary.kernel.mjs';
 import * as art01     from './art-01-ap2-mandate-chain-validator.kernel.mjs';
 import * as art02     from './art-02-agent-spend-policy-simulator.kernel.mjs';
 import * as art03     from './art-03-x402-settlement-modeler.kernel.mjs';
@@ -684,6 +685,7 @@ import * as art752    from './art-752-freelance-quarterly-estimated-tax.kernel.m
 import * as art753    from './art-753-home-office-augusta.kernel.mjs';
 import * as art754    from './art-754-equity-exit-waterfall.kernel.mjs';
 import * as art756    from './art-756-sales-ote-commission-analyzer.kernel.mjs';
+import * as art757    from './art-757-dual-career-household-optimizer.kernel.mjs';
 import * as art758    from './art-758-hdhp-ppo-break-even.kernel.mjs';
 import * as art759    from './art-759-iso-amt-exposure-modeler.kernel.mjs';
 import * as art76     from './art-76-climate-scenario-applicator.kernel.mjs';
@@ -750,7 +752,9 @@ import * as art852    from './art-852-murabahah-ibra-settlement.kernel.mjs';
 import * as art854    from './art-854-sukuk-tradability-composition.kernel.mjs';
 import * as art855    from './art-855-murabahah-tawarruq-sequence.kernel.mjs';
 import * as art856    from './art-856-ijarah-imbt-schedule.kernel.mjs';
+import * as art857    from './art-857-average-price-allocation.kernel.mjs';
 import * as art86     from './art-86-tls-pki-migration-planner.kernel.mjs';
+import * as art862    from './art-862-recompute-book-mtm.kernel.mjs';
 import * as art87     from './art-87-iso20022-pqc-readiness-checker.kernel.mjs';
 import * as art88     from './art-88-fido-pqc-conformance-checker.kernel.mjs';
 import * as art89     from './art-89-blockchain-quantum-risk-classifier.kernel.mjs';
@@ -829,6 +833,7 @@ export const KERNELS = {
   '841-planning-materiality':                                   t841,
   '844-workload-identity-claims':                               t844,
   '845-je-period-lock-gate':                                    t845,
+  '858-fill-quality-summary':                                   t858,
   'art-01-ap2-mandate-chain-validator':                         art01,
   'art-02-agent-spend-policy-simulator':                        art02,
   'art-03-x402-settlement-modeler':                             art03,
@@ -1464,6 +1469,7 @@ export const KERNELS = {
   'art-753-home-office-augusta':                                art753,
   'art-754-equity-exit-waterfall':                              art754,
   'art-756-sales-ote-commission-analyzer':                      art756,
+  'art-757-dual-career-household-optimizer':                    art757,
   'art-758-hdhp-ppo-break-even':                                art758,
   'art-759-iso-amt-exposure-modeler':                           art759,
   'art-76-climate-scenario-applicator':                         art76,
@@ -1530,7 +1536,9 @@ export const KERNELS = {
   'art-854-sukuk-tradability-composition':                      art854,
   'art-855-murabahah-tawarruq-sequence':                        art855,
   'art-856-ijarah-imbt-schedule':                               art856,
+  'art-857-average-price-allocation':                           art857,
   'art-86-tls-pki-migration-planner':                           art86,
+  'art-862-recompute-book-mtm':                                 art862,
   'art-87-iso20022-pqc-readiness-checker':                      art87,
   'art-88-fido-pqc-conformance-checker':                        art88,
   'art-89-blockchain-quantum-risk-classifier':                  art89,

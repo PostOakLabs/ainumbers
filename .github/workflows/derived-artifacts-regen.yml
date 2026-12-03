@@ -789,6 +789,18 @@ jobs:
       - name: Fail the run if the assembler refused to write
         run: node scripts/assemble-chaingraph.mjs --refusal-status
 
+      # ── HUB AUTOSWEEP, MAIN MODE ──────────────────────────────────────────
+      # check-hub-autosweep.mjs runs in preflight in PR mode, where (b) "the hub
+      # links every node swept into it" counts a pair satisfied when the hub page
+      # exists, because the card is written by THIS workflow's regen
+      # (gen-guides-hub-nodes.mjs) after merge. --main runs once the regen above
+      # has written the cards and reads the real hrefs, so a node the sweep
+      # skipped for a reason surfaces as a red run instead of a silent gap.
+      # Placed after the commit/push step on purpose: a red here must never keep
+      # the other derived artifacts stale. Non-grandfathered failures only.
+      - name: Hub autosweep on the regenerated tree (main mode)
+        run: node scripts/check-hub-autosweep.mjs --main
+
       # ── RE-REQUEST CI ON PRS PARKED ON MAIN-SIDE DERIVED REDS ─────────────
       # GitHub does not re-run an open PR's checks when main moves, so a PR
       # whose only reds are main-side derived reds (S17 kernel-identity, S18

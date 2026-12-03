@@ -1,6 +1,6 @@
 ---
 type: Attested Computation
-title: "Lease Schedule Recompute — ASC 842 / IFRS 16 — attested computation"
+title: "Lease Schedule Recompute: ASC 842 / IFRS 16 — attested computation"
 runtime: server
 computation: "Kernel-backed evaluation for the compliance_control decision, producing a hash-anchored OpenChainGraph artifact."
 executor:
@@ -13,9 +13,9 @@ generated: { by: "ainumbers/generate-okf", at: "2026-07-14" }
 status: stable
 ---
 
-# Lease Schedule Recompute — ASC 842 / IFRS 16 — attested computation
+# Lease Schedule Recompute: ASC 842 / IFRS 16 — attested computation
 
-> §10.2 Attested Computation binding for [Lease Schedule Recompute — ASC 842 / IFRS 16](../tools/art-571-lease-schedule-recompute-asc842-ifrs16.md).
+> §10.2 Attested Computation binding for [Lease Schedule Recompute: ASC 842 / IFRS 16](../tools/art-571-lease-schedule-recompute-asc842-ifrs16.md).
 
 ## Executor
 
@@ -25,7 +25,7 @@ proof, when attached to an artifact this kernel produced, carries these receipt 
 
 ## Attester
 
-Kernel identity: `sha256:41a5b1590955af3b2f923482346677130524a112c6673a9f5f2d45f96d0326c1` (SPEC.md §17.1 `compute_images`) — a
+Kernel identity: `sha256:e613e38e72d7ce4c3b135f3ffbeb8126378499e4000ee94aae7eb182e53af10a` (SPEC.md §17.1 `compute_images`) — a
 content-addressed digest of this node's deployed kernel source, already published in the
 Graph Index. Static and dereferenceable; nothing in OpenChainGraph verification depends on
 this OKF bundle, and this concept asserts no execution event or `verified:` status.

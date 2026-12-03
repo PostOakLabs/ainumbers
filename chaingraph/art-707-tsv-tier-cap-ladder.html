@@ -25,9 +25,10 @@
 </script>
 <style>
 /* OCG-CHROME-CSS:v1 */
+:where(:root){--bg-2:#0D1627;--border:#1E2F4A;--border-2:#263855;--muted:#3A5270;--body:#6888A8;--text:#A8C4DE;--bright:#D4E8F8;--teal:#14B8A6;--gold:#D4A847;--radius:6px}
 /* Canonical nav — derived from chaingraph-hub.html */
-nav{position:sticky;top:0;z-index:100;background:rgba(8,14,26,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
-.nav-inner{max-width:1440px;margin:0 auto;display:flex;align-items:center;gap:16px;padding:0 24px;height:58px}
+nav{position:sticky;top:0;z-index:100;background:rgba(8,14,26,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:0;height:auto}
+.nav-inner{max-width:1440px;margin:0 auto;display:flex;align-items:center;justify-content:flex-start;flex-wrap:nowrap;gap:16px;padding:0 24px;height:58px}
 .logo{display:flex;align-items:center;gap:10px;flex-shrink:0;text-decoration:none;color:inherit}
 .logo-name{font-family:'JetBrains Mono',monospace;font-size:.95rem;font-weight:500;color:var(--bright);letter-spacing:-.02em;line-height:1}
 .logo-ai{color:var(--teal)}
@@ -41,8 +42,9 @@ nav{position:sticky;top:0;z-index:100;background:rgba(8,14,26,.92);backdrop-filt
 .nav-cta{background:var(--gold);color:#080E1A;border:none;border-radius:var(--radius);font-size:.65rem;font-family:'JetBrains Mono',monospace;font-weight:600;letter-spacing:.06em;padding:.35rem .85rem;display:inline-block;transition:opacity .15s}
 .nav-cta:hover{opacity:.85}
 @media(max-width:768px){.nav-pill{display:none}}
+@media(max-width:480px){.nav-inner{gap:10px;padding:0 14px}.nav-breadcrumb{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap}.nav-breadcrumb>:not(:last-child){display:none}.nav-breadcrumb>:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 /* Canonical footer — derived from chaingraph-hub.html */
-footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
+footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;margin:0;font-family:'Sora',sans-serif;color:var(--text)}
 .footer-inner{max-width:1440px;margin:0 auto;padding:0 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
 .footer-brand{font-family:'JetBrains Mono',monospace;font-size:.85rem;font-weight:500;color:var(--bright)}
 .footer-brand-mark{display:flex;align-items:center;gap:8px}
@@ -166,10 +168,10 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
   <li>Golden fixtures: <a href="kernels/fixtures/art-707-tsv-tier-cap-ladder.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-707-tsv-tier-cap-ladder.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-707-tsv-tier-cap-ladder.json">art-707-tsv-tier-cap-ladder.json</a></li>
-  <li>Receipt image id: sha256:a1a0bc89b5b1febaeda3519f6dbade0fa5ac16beeb143c4e1b01689573567bc6</li>
+  <li>Receipt image id: sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</li>
   <li>Proof status: verified</li>
   <li>Formal verification tier: not published</li>
-  <li>Formal verification status: <a href="../fv-status/c42548ca927e4589decf66a5377910359e5a0a83495fc2044faf651a04cb7705.json">0.8.13</a></li>
+  <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
   <li>On-chain registry record: <a href="../registry/kernel/53f197a5171f579e8477f319aedb57f7b886a4fe31b8808a6cc6fd95001cbc3a.json">53f197a5171f579e8477f319aedb57f7b886a4fe31b8808a6cc6fd95001cbc3a</a></li>
@@ -961,6 +963,7 @@ if (mc) {
   Promise.resolve(mc.registerTool({
     name: 'check_tsv_tier_cap_ladder',
     description: 'Replays a TSV\'s daily volume and symbol counts (affiliates aggregated) against the SEC TSV Exemption tier caps and stepped-compliance ladder; emits pause windows.',
+    title: 'TSV Tier-Cap Ladder',
     inputSchema: {
       "type": "object",
       "required": [
@@ -1066,6 +1069,100 @@ if (mc) {
           "description": "YYYY-MM-DD date the pause status is evaluated as of."
         }
       }
+    },
+    outputSchema: {
+      "type": "object",
+      "properties": {
+        "affiliated_tsv_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "as_of_date": {
+          "type": "string"
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "detail": {
+          "type": "string"
+        },
+        "domain_errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "STOCK_TIER_INVALID",
+                  "VOLUME_ENTRY_DUPLICATED",
+                  "VOLUME_TSV_UNKNOWN"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "error": {
+          "type": "string",
+          "enum": [
+            "stock_tier_invalid",
+            "volume_entry_duplicated",
+            "volume_tsv_unknown"
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "obligations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "per_stock": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "status_as_of": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "symbol_count": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "tsv_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "assumptions",
+        "obligations",
+        "per_stock",
+        "status_as_of",
+        "symbol_count"
+      ],
+      "additionalProperties": false,
+      "x-derived-from": "fixture"
     },
     annotations: { readOnlyHint: true },
     execute: async function(params) {
