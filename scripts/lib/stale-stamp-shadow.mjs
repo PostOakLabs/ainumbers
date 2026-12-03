@@ -13,7 +13,7 @@ import { resolve, dirname } from 'node:path';
 import { gitEnv } from '../_git-env-lib.mjs';
 import { fileURLToPath } from 'node:url';
 
-export const SHADOW_UNTIL = '2026-12-01T23:59:59Z';
+export const SHADOW_UNTIL = '2026-12-06T23:59:59Z';
 export const CAP_MS = 20_000; // total added wall per push
 export const MAX_IDS = 5;
 const KERNEL_RE = /^chaingraph\/kernels\/([^/]+)\.kernel\.mjs$/;
@@ -136,7 +136,7 @@ export async function runShadow(opts = {}) {
     rec.error = String(e && e.message || e).slice(0, 200);
   }
   const ms = Date.now() - t0;
-  try { print(`SHADOW stale-stamp (report-only until 2026-12-01): ${rec.verdict} ${ms}ms`); } catch { /* never throws */ }
+  try { print(`SHADOW stale-stamp (report-only until 2026-12-06): ${rec.verdict} ${ms}ms`); } catch { /* never throws */ }
   try {
     const p = opts.logFile || logPath(repo);
     mkdirSync(dirname(p), { recursive: true });
@@ -181,7 +181,7 @@ async function selfTest() {
   r = await runShadow({ ...base, ids: ['a', 'b', 'c', 'd', 'e', 'f'], run: fake(0) });
   ok(r.verdict === 'skipped-too-many', 'more than 5 ids is skipped-too-many');
   let ran = false;
-  r = await runShadow({ ...base, ids: ['art-1'], now: () => new Date('2026-12-02T00:00:00Z'), run: async () => { ran = true; return { exit: 0, ms: 1, timedOut: false, out: '' }; } });
+  r = await runShadow({ ...base, ids: ['art-1'], now: () => new Date('2026-12-07T00:00:00Z'), run: async () => { ran = true; return { exit: 0, ms: 1, timedOut: false, out: '' }; } });
   ok(r.verdict === 'expired' && !ran, 'after expiry nothing runs');
   // tree byte-identical after a run that dirties the page and is killed
   const page = resolve(repo, 'chaingraph', 'art-1.html');
