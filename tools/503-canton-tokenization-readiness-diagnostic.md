@@ -26,9 +26,10 @@
 
 ## Outputs
 
-- domain_scores (object, required)
+- domain_scores (object,null, required)
 - gaps (array, required)
-- total_score (number, required)
+- missing_answers (array, optional)
+- total_score (number,null, required)
 - verdict (string, required)
 
 ## Sample
