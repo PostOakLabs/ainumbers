@@ -212,11 +212,35 @@ const BLOCKING_WORKFLOWS = [
 // rotted: automerge-label.yml, fullsuite-schedule.yml, mutation-full-scheduled.yml,
 // ruleset-apply.yml and ruleset-drift-gate.yml were all absent from it.
 const NOT_A_GATE = new Map([
+  ["dafny-verify.yml",
+    "the published-Dafny-proof quarantine: re-runs `dafny verify` on chaingraph/fv/dafny/*/model.dfy " +
+    "with the pinned toolchain and recomputes the recorded digests. A red on an UNCHANGED proof is a " +
+    "non-blocking quarantine annotation surfaced for review, never a merge blocker - it is deliberately " +
+    "NOT in branch protection's required checks, runs no estate gate, and kernel-edit staleness is " +
+    "enforced by the badge gate (scripts/check-fv-pilot-badge.mjs), not by this workflow."],
+  ["replay-result-matrix.yml",
+    "workflow_dispatch only; replays the fixture corpus on three OSes and uploads the result files. " +
+    "No pull_request, push or merge_group trigger, never a required check, attests nothing."],
+  ["replay-house-attest.yml",
+    "workflow_dispatch + daily schedule only, guarded to the upstream repository; replays the fixture corpus " +
+    "and attests the result. No pull_request, push or merge_group trigger, never a required check."],
+  ["replay-witness.yml",
+    "workflow_dispatch only, guarded to forks; replays the fixture corpus on three hosted operating systems " +
+    "and attests the beacon and the result with the fork's own identity. No pull_request, push or merge_group " +
+    "trigger, never a required check. A job-level guard skips it on upstream and a source-commit guard refuses " +
+    "any fork whose checked-out commit does not exist in the upstream repository."],
+  ["replay-witness-collect.yml",
+    "workflow_dispatch + daily schedule only, guarded to the upstream repository; lists forks, verifies witness " +
+    "attestations and uploads the measured roll as an artifact, opening one issue per corpus digest that has a " +
+    "disagreement. Every step is non-fatal. No pull_request, push or merge_group trigger, never a required check, " +
+    "commits nothing (the roll is written on main by derived-artifacts.mjs id 'replay-witness-roll')."],
   ["swh-save.yml",
     "workflow_dispatch + push tags only, continue-on-error; no pull_request or merge_group trigger, so it gates no merge."],
   ["automerge-label.yml",
     "pull_request: [labeled] automation that PERFORMS the merge (SO #37's label path); " +
     "it is not a required status check and blocks nothing."],
+  ["auto-arm.yml",
+    "arms labelled PRs; no merge gate."],
   ["deploy-docs.yml",
     "push main only — deploys the docs subdomain post-merge."],
   ["deploy-drift-check.yml",
@@ -231,6 +255,10 @@ const NOT_A_GATE = new Map([
     "run and can never be required. It has no pull_request, merge_group or push trigger of " +
     "its own, runs no estate gate, and blocks no merge — it reports a main-side red after " +
     "the fact."],
+  ["dispatch-heartbeat.yml",
+    "push main only — post-merge report that the queue drain workflows were dispatched within the " +
+    "hour, via ONE tracking issue on the shared scheduled-red-issue tracker. No pull_request or " +
+    "merge_group trigger, runs no estate gate, never a required check, blocks no merge."],
   ["fullsuite-schedule.yml",
     "schedule (weekly) + workflow_dispatch only; steps are continue-on-error by design " +
     "so the whole suite reports rather than stopping at the first red."],
@@ -242,6 +270,10 @@ const NOT_A_GATE = new Map([
     "schedule only."],
   ["mutation-full-scheduled.yml",
     "schedule (nightly) + workflow_dispatch only — full-estate mutation scan, reports."],
+  ["vintage-horizon-schedule.yml",
+    "schedule (weekly) + workflow_dispatch only (VINTAGE-HORIZON-1) — reads data/vintages.json and " +
+    "the clock, no network; it has no pull_request, merge_group or push trigger, so it can never " +
+    "be required and blocks no merge. Its red opens one tracking issue through the shared tracker."],
   ["prepush-attestation.yml",
     "push main + workflow_dispatch only, so it never gates a merge. Its node gate " +
     "(check-prepush-attestation.mjs) is main-side BY CONSTRUCTION: it verifies git notes " +
@@ -279,6 +311,16 @@ const NOT_A_GATE = new Map([
 // node gates that legitimately run ONLY in CI, each with the reason it cannot run
 // pre-push. Keep tight — every entry is a hole in "green preflight ⇒ green CI".
 const CI_ONLY = new Map([
+  ["check-slow-gates.mjs",
+    "advisory job-summary step in scripts-verify.yml's shard-0 leg: it compares the recorded " +
+    "per-gate wall times against that job's timeout-minutes and prints WARN lines. It always " +
+    "exits 0 (never a pass/fail gate) and reads a timings file refreshed from CI runs, so " +
+    "there is nothing preflight.mjs could usefully assert. Own selftest: scripts/check-slow-gates.test.mjs."],
+  ["mutation-verdict-from-pr.mjs",
+    "merge_group-only seeding step in scripts-verify.yml's tier shard: it reads the PR head's green " +
+    "run and downloads its verdict artifact through the GitHub API with the job's GITHUB_TOKEN, so " +
+    "there is nothing to run pre-push. It is fail-open to running (any error leaves the verdict " +
+    "directory empty) and has its own selftest, scripts/ci/mutation-verdict-from-pr.test.mjs."],
   ["check-node-surface-parity.mjs",
     "runs in unwired-gates.yml in REPORT MODE ONLY (continue-on-error + summary artifact): " +
     "it is red on main today (171/624 compared page<->kernel pairs divergent), so adding it " +
@@ -371,6 +413,100 @@ const SELF_TEST =
   "check-gate-selftest-pairing.mjs. Preflight-only is a deliberate CI-minutes trade, not an oversight.";
 
 const PREFLIGHT_ONLY = new Map([
+  // ── WEBMCP-SPEC-ALIGN-1 (2026-11-19) ───────────────────────────────────────
+  ["check-webmcp-spec.mjs",
+    "WebMCP registration conformance gate (13 Nov 2026 draft shape) plus its RED/GREEN " +
+    "self-test. Preflight-only because scripts-verify.yml's path-scoped full preflight already " +
+    "runs this gate on every PR that can change its inputs (scripts/** for the gate and its " +
+    "generator, and the tracked *.html pages it scans), so a separate workflow step would " +
+    "only duplicate that call. The gate is BLOCKING in preflight, not advisory."],
+  // ── PAGE-BUILDARTIFACT-HASH-REFUSAL-1 (2026-11-21) ─────────────────────────
+  ["check-page-hash-refusal.mjs",
+    "Stage 1 advisory node-page hash-refusal probe (both GATES entries share this basename: the " +
+    "estate/changed probe and the in-file --self-test mutation controls). Advisory by construction: " +
+    "throws and hashed-unhashable drives are findings reported with exit 0; the only hard red is the " +
+    "baseline ratchet in scripts/page-hash-refusal-baseline.json, which a content PR can only trip by " +
+    "regressing a pinned page. Making the findings themselves blocking is a later row's flip per the " +
+    "row text, and that flip lands together with the CI routing. scripts-verify.yml's path-scoped full " +
+    "preflight runs both entries on every PR touching scripts/** or chaingraph/**, and the probe itself " +
+    "meets every page-diff PR through preflight's page path class, so a separate workflow step would " +
+    "only duplicate the run."],
+  // ── SITE-CHROME-GAPS-1 (2026-11-19) ────────────────────────────────────────
+  ["check-site-chrome.mjs",
+    "Published-page nav/footer gate, wired into preflight.mjs only by this row's fence " +
+    "(chrome pages, generator scope, the gate and preflight wiring; no CI workflow is in scope). " +
+    "It reads tracked repo files and the shared published-dirs.json manifest only. " +
+    "scripts-verify.yml's path-scoped full preflight runs it on every PR touching scripts/**, " +
+    "which includes the gate, its exemption map and baseline, so a change that can red this " +
+    "gate by editing the checker is independently caught in CI; html-verify.yml's full " +
+    "preflight covers the tools/, guides/, chaingraph/ and root pages the gate scans. " +
+    "Preflight-only here is a row-scope decision, not an unreachability claim."],
+  ["check-site-chrome.selftest.mjs", SELF_TEST],
+  // ── TIEOUT-SPAN-SCHEMA-1 (2026-11-17) ───────────────────────────────────────
+  ["check-document-span.selftest.mjs", SELF_TEST],
+  // ── STALE-STAMP-WRITERS-1 (2026-11-14) ──────────────────────────────────────
+  ["stamp-writers.mjs",
+    "Repo-only stamp-writer classification check, run as `stamp-writers.mjs --check` in preflight. " +
+    "scripts-verify.yml runs the full preflight on every PR that touches scripts/, so a separate " +
+    "workflow step would only duplicate that call."],
+  ["stamp-writers.test.mjs",
+    "Self-test for stamp-writers.mjs over in-memory fixtures; it can only be reddened by a change " +
+    "to that checker, which scripts-verify.yml's path-scoped full preflight already runs, so a " +
+    "separate workflow step would only duplicate it."],
+  // ── HEADROOM-LIB-1 (2026-11-14) ─────────────────────────────────────────────
+  ["run-headroom.mjs",
+    "Advisory-first headroom search: preflight wires --advisory, which prints the base-point report, " +
+    "gates H1/H2/H3/H5/H6 and their planted red-and-green controls, and always exits 0, so a blocking " +
+    "CI step would re-run a gate that cannot fail yet. Spec section 6 makes it blocking only after one " +
+    "clean week, by Tim's call; the flip and the CI routing land together. It reads checked-in " +
+    "declarations, fixtures and kernels only (no network, no CI-only input), and the PRs that can change " +
+    "its verdict are kernel and scripts/ edits, which scripts-verify.yml's path-scoped full preflight already runs."],
+  // ── KERNEL-ERRATA-SCHEMA-1 (2026-11-14) ────────────────────────────────────
+  ["check-kernel-errata.mjs",
+    "Kernel erratum schema and registry gate: preflight-only because scripts-verify.yml's " +
+    "path-scoped full preflight already runs it on every PR that can change its inputs " +
+    "(chaingraph/errata/** is in scripts-verify's relevance list in scripts/ci-paths.json, " +
+    "and the gate code sits under scripts/**), so a separate workflow step would only " +
+    "duplicate that run."],
+  ["check-kernel-errata.selftest.mjs", SELF_TEST],
+  // ── KERNEL-ERRATA-GATE-1-RESUME-1 (2026-11-15) ─────────────────────────────
+  ["check-kernel-errata-k2.mjs",
+    "K2 no-silent-fix sweep: advisory on PRs by design (always exits 0; making it blocking " +
+    "is a later row's flip), so a blocking CI step would re-run a gate that cannot fail yet. " +
+    "Preflight-only like check-kernel-errata.mjs: scripts-verify.yml's path-scoped full " +
+    "preflight already runs it on every PR that can change its inputs (scripts/**, " +
+    "chaingraph/errata/** and chaingraph/kernels/fixtures/** are all in scripts-verify's " +
+    "relevance list in scripts/ci-paths.json), and a kernel-module-only edit meets the gate " +
+    "at the hooked push exactly as it meets check-kernel-errata.mjs."],
+  ["check-kernel-errata-k2.selftest.mjs", SELF_TEST],
+  ["check-kernel-errata-k4.mjs",
+    "K4 predicate-width property test: advisory on PRs by design (always exits 0; a too-wide " +
+    "predicate is a count, not a red), so a blocking CI step would re-run a gate that cannot " +
+    "fail yet. Preflight-only like check-kernel-errata.mjs: scripts-verify.yml's path-scoped " +
+    "full preflight already runs it on every PR that can change its inputs (scripts/**, " +
+    "chaingraph/errata/** and chaingraph/kernels/fixtures/** are all in scripts-verify's " +
+    "relevance list in scripts/ci-paths.json), and a kernel-module-only edit meets the gate " +
+    "at the hooked push exactly as it meets check-kernel-errata.mjs."],
+  ["check-kernel-errata-k4.selftest.mjs", SELF_TEST],
+  // ── Interpolated-markup ratchet (2026-11-07) ───────────────────────────────
+  ["check-innerhtml-ratchet.mjs",
+    "Advisory-first interpolated-markup ratchet over tools/*.html: preflight wires " +
+    "--advisory (counts, exit 0) for its first cycle, so a blocking CI step would " +
+    "re-run a gate that cannot fail yet. The flip (drop --advisory in preflight) and " +
+    "the CI routing decision land together, with the NEW-site rate the advisory cycle " +
+    "measures; until then this entry declares that plan. scripts/-only estate scan of " +
+    "tracked files — no network, no CI-only input — and the only PRs that can change " +
+    "its verdict shape are tools/*.html edits and scripts/ edits, both of which " +
+    "scripts-verify.yml's path-scoped full preflight already runs."],
+  ["check-innerhtml-ratchet.selftest.mjs", SELF_TEST],
+  // ── ZK-TRUST-STAGES-GATE-1 / PR-2888-SELFTEST-PAIR-1 (2026-11-05) ───────────
+  ["check-zk-trust-page.mjs",
+    "Advisory-on-PR COVERED freshness gate (derived-artifacts.mjs id 'zk-trust-page': its regen is " +
+    "--fix, its gate is this check). CI enforces it HARD through `derived-artifacts.mjs --verify`, not " +
+    "as a standalone step: scripts-verify.yml's merge-group-shadow and merge_group runs under " +
+    "DERIVED_ROOT (it is a DERIVED_ROOT_GATES member), land-verify.yml, and derived-artifacts-regen.yml " +
+    "on main. A direct blocking-workflow wire would only duplicate that call site."],
+  ["check-zk-trust-page.selftest.mjs", SELF_TEST],
   // ── SIGSTORE-BUNDLE-V03-EXPORT-7 (2026-10-26) ───────────────────────────────
   ["receipt-bundle-attest-subjects.mjs",
     "Network-free receipt-bundle attest-subjects lister, run pre-push in preflight; its " +
@@ -388,6 +524,8 @@ const PREFLIGHT_ONLY = new Map([
     "the gate or the page through a full preflight."],
   // ── ENGINE-BUNDLE-ESM-LINT-1 (2026-10-15) ───────────────────────────────────
   ["check-engine-parity.bundle.test.mjs", SELF_TEST],
+  // ── PREPUSH-HYGIENE-ALWAYS-1 (2026-11-06) ──────────────────────────────────
+  ["affected-gates.test.mjs", SELF_TEST],
   // ── CHAIN-PAGES-CANON-ORDER-FIX-1 (2026-10-24) ──────────────────────────────
   ["check-chain-pages-canon-order.selftest.mjs", SELF_TEST],
   // ── WEBMCP-META-LINT-CEILING-1 (2026-10-01) ─────────────────────────────────
@@ -464,6 +602,35 @@ const PREFLIGHT_ONLY = new Map([
     "'node-page-footers' (advisory on a PR, blocking on main via the generic downgrade; main-side " +
     "freshness is owned by derived-artifacts-regen.yml). The write half is the regen command, " +
     "never a PR step. Reads only tracked repo files, no CI-only input. Self-test: --selftest."],
+  // ── PROOFLINKS-GEN-1 (PR #3208 cure, 2026-11-23) ───────────────────────────
+  ["gen-proof-links.mjs",
+    "Node-page proof-links region freshness (PROOFLINKS-GEN-1): re-renders each node page's " +
+    "<!--PROOF-LINKS--> <details> block (kernel-digest + fv-explainer/verify artifact inventory) " +
+    "from the committed tree in memory and compares; --check exits 1 on drift or a dead relative " +
+    "href. Hard in preflight; its CI route is scripts-verify.yml's full preflight (the workflow " +
+    "runs `node scripts/preflight.mjs`), so a named workflow step would only duplicate the same " +
+    "suite. It is also the COVERED gate of derived-artifacts.mjs id 'node-page-proof-links' " +
+    "(advisory on a PR, blocking on main via the generic downgrade; main-side freshness is owned " +
+    "by derived-artifacts-regen.yml). The write half is the regen command, never a PR step. Reads " +
+    "only tracked repo files, no CI-only input. Self-test: --selftest."],
+  // ── HUB-AUTOSWEEP-GEN-1 (2026-11-29) ────────────────────────────────────────
+  ["gen-guides-hub-nodes.mjs",
+    "Guides-hub swept-member region freshness (HUB-AUTOSWEEP-GEN-1): re-renders each " +
+    "guides/*-hub.html's <!--GEN:HUB-NODES--> block (one .tool-card per live node the " +
+    "_hub-categories.mjs resolver maps to the hub's slug) from the committed tree in memory and " +
+    "compares; --check exits 1 on drift or a dead emitted href. Hard in preflight; its CI route is " +
+    "scripts-verify.yml's full preflight (the workflow runs `node scripts/preflight.mjs`), so a " +
+    "named workflow step would only duplicate the same suite. It is also the COVERED gate of " +
+    "derived-artifacts.mjs id 'guides-hub-nodes' (advisory on a PR, blocking on main via the " +
+    "generic downgrade; main-side freshness is owned by derived-artifacts-regen.yml). The write " +
+    "half is the regen command, never a PR step. Reads only tracked repo files, no CI-only input. " +
+    "Self-test: scripts/gen-guides-hub-nodes.selftest.mjs."],
+  ["gen-guides-hub-nodes.selftest.mjs",
+    "Paired self-test / mutation control, not an estate gate: it exercises the hub-node-sweep " +
+    "writer's own logic against a scratch fixture repo plus one real-tree GREEN control and can " +
+    "only be reddened by a change to that writer, which is precisely the PR shape scripts-verify" +
+    ".yml's path filter catches. Pairing itself is asserted by check-gate-selftest-pairing.mjs. " +
+    "Preflight-only is a deliberate CI-minutes trade, not an oversight."],
   // ── ZK-PAGES-SVG-PILOT-1 (2026-09-27) ───────────────────────────────────────
   ["sync-scene-kit.mjs",
     "SCENE-KIT inline-copy sync + WCAG 2.2.2 motion-timing scan (ZK-PAGES-SVG-PILOT-1). Hard in " +
@@ -537,6 +704,21 @@ const PREFLIGHT_ONLY = new Map([
     "never a workflow. In-memory mutation self-test: gen-changelog.selftest.mjs (its own GATES " +
     "entry)."],
   ["gen-changelog.selftest.mjs", SELF_TEST],
+  // ── REGEN-QUARANTINE-PRUNE-1 (2026-11-23) ──────────────────────────────────
+  ["prune-recompute-quarantine.mjs",
+    "§18 quarantine prune (REGEN-QUARANTINE-PRUNE-1): the main-side derived regen deletes " +
+    "recompute-equality quarantine entries whose receipts reproduce on the regenerated tree, in the " +
+    "same bot commit as the re-splice. Hard in preflight; its CI route is scripts-verify.yml full " +
+    "preflight (the workflow runs `node scripts/preflight.mjs`), so a named workflow step would only " +
+    "duplicate the same suite. It is ALSO the COVERED gate of derived-artifacts.mjs id " +
+    "'recompute-quarantine-prune' (advisory-on-PR / blocking-on-main via the generic downgrade — a " +
+    "PR cannot satisfy it: the committed tree still carries the stale entry by SO #35's single-writer " +
+    "law, and the prune that removes it is main's writer), and the single writer is " +
+    "derived-artifacts-regen.yml, which prunes post-merge exactly like the sitemap. The prune half is " +
+    "a regen command, never a workflow step by name. Its --check mode is read-only and fail-closed; " +
+    "the write path (delete-only, never adds, never edits a cause) is pinned by " +
+    "prune-recompute-quarantine.test.mjs."],
+  ["prune-recompute-quarantine.test.mjs", SELF_TEST],
   // ── TRUST-SIGNALS-WELLKNOWN-1 (2026-09-28) ──────────────────────────────────
   ["gen-trust-signals.mjs",
     "Trust-signals digest freshness --check (TRUST-SIGNALS-WELLKNOWN-1): re-derives " +
@@ -562,6 +744,43 @@ const PREFLIGHT_ONLY = new Map([
     "local git, so a named workflow step would re-run byte-for-byte the same check. Its paired " +
     "mutation control is check-trust-signals.test.mjs (its own GATES entry)."],
   ["check-trust-signals.test.mjs", SELF_TEST],
+  // ── VERIFYBINDING-DIGEST-DEFAULT-1 (2026-11-12) ─────────────────────────────
+  ["gen-kernel-digests.mjs",
+    "Published kernel-digest list freshness --check (VERIFYBINDING-DIGEST-DEFAULT-1): re-derives " +
+    "chaingraph/kernel-digests.json from the node shards' sha256-source compute_images entries " +
+    "and byte-compares. Hard in preflight; its CI route is scripts-verify.yml full preflight (the " +
+    "workflow runs `node scripts/preflight.mjs`), so a named workflow step would only duplicate " +
+    "the same suite. It is the COVERED gate of derived-artifacts.mjs id 'kernel-digests' " +
+    "(prAbsentOk advisory-on-PR, blocking-on-main via the generic downgrade), and the single " +
+    "writer is derived-artifacts-regen.yml, which regenerates it post-merge exactly like the " +
+    "trust-signals digest — a raw invocation anywhere PR-reachable would duplicate that writer. " +
+    "Reads only tracked repo files — no network, no CI-only input. The write half is a " +
+    "builder/main-side regen command, never a workflow step by name."],
+  ["gen-replay-house-line.mjs",
+    "Replay house line freshness --check (REPLAY-HOUSE-SIGN-1): replays the fixture corpus and " +
+    "byte-compares data/replay-house-line.json. Hard in preflight; its CI route is " +
+    "scripts-verify.yml full preflight, so a named workflow step would only duplicate the same " +
+    "suite. It is the COVERED gate of derived-artifacts.mjs id 'replay-house-line' (prAbsentOk " +
+    "advisory-on-PR, blocking-on-main), and the single writer is derived-artifacts-regen.yml. " +
+    "Reads only tracked repo files, no network. The write half is a main-side regen command."],
+  ["replay-house-line.selftest.mjs", SELF_TEST],
+  ["collect-replay-witnesses.selftest.mjs", SELF_TEST],
+  ["collect-replay-witnesses.mjs",
+    "Witness roll freshness --check (REPLAY-COLLECT-1): the COVERED gate of derived-artifacts.mjs id " +
+    "'replay-witness-roll' (prAbsentOk advisory-on-PR, blocking-on-main). Hermetic without GH_TOKEN: it holds " +
+    "the witnesses already in data/replay-witness-roll.json and rebuilds the module table from the tracked " +
+    "corpus. Its live --collect mode runs in replay-witness-collect.yml. The single writer is " +
+    "derived-artifacts-regen.yml; the write half is a main-side regen command."],
+  ["gen-replay-roll-surface.mjs",
+    "Witness-roll section freshness --check (REPLAY-ROLL-SURFACE-1): the COVERED gate of " +
+    "derived-artifacts.mjs id 'replay-roll-surface' (advisory-on-PR, blocking-on-main via the generic " +
+    "downgrade). It re-renders the generated section of " +
+    "chaingraph/determinism-attestation-explainer.html from data/replay-witness-roll.json and " +
+    "byte-compares the region; the write half is a main-side regen command of derived-artifacts-regen.yml, " +
+    "never a workflow step. Reads only tracked repo files, no network. Its CI route is scripts-verify.yml " +
+    "full preflight, so a named workflow step would only duplicate the same suite."],
+  ["gen-replay-roll-surface.selftest.mjs", SELF_TEST],
+  ["derived-context-detached.test.mjs", SELF_TEST],
   // ── EVREG-1 (2026-09-22) ────────────────────────────────────────────────────
   ["check-evidence-register.mjs",
     "Claim-level evidence register gate (EVREG-1): verifies the generated register " +
@@ -594,6 +813,14 @@ const PREFLIGHT_ONLY = new Map([
     "the checker's own logic against in-memory fixtures and can only be reddened by a change to " +
     "that checker, which is exactly the PR shape scripts-verify.yml's path filter catches."],
   ["check-art220-table-parity.test.mjs", SELF_TEST],
+  // REGZ-TABLE-SINGLE-WRITER-3: the art-218/art-234 page/kernel table-parity gates and their
+  // SO #40b mutation controls run in preflight, whose CI route is scripts-verify.yml's preflight
+  // invocation. The checkers read only tracked repo files (kernel export + page region), so no
+  // CI-only input exists and a named workflow step would duplicate the same suite.
+  ["check-art218-table-parity.mjs", VIA_PREFLIGHT],
+  ["check-art218-table-parity.test.mjs", SELF_TEST],
+  ["check-art234-table-parity.mjs", VIA_PREFLIGHT],
+  ["check-art234-table-parity.test.mjs", SELF_TEST],
   // ── SEALED-KERNEL-RECEIPT-PUSH-GATE-1 (2026-10-19) ─────────────────────────────
   ["check-sealed-kernel-receipt.mjs",
     "SO #36 sealed-kernel receipt push gate (SEALED-KERNEL-RECEIPT-PUSH-GATE-1): for every kernel " +
@@ -605,6 +832,16 @@ const PREFLIGHT_ONLY = new Map([
     "only git objects of tracked files (no working tree, no CI-only input); fails CLOSED when no base " +
     "resolves. NOT a derived artifact and not a ratchet: no baseline file, nothing main-side writes."],
   ["check-sealed-kernel-receipt.test.mjs", SELF_TEST],
+  // ── RISC0-310-R5-BATCH-ROUTE-1 (2026-11-28) ─────────────────────────────────────
+  ["check-reseal-batch.mjs",
+    "§18 re-seal batch acceptance gate (RISC0-310-R5-BATCH-ROUTE-1): for every node shard whose " +
+    "compute_proof differs from merge-base(origin/main, HEAD) with its kernel unchanged, applies S1-S5 " +
+    "(same-bytes) / C1-C5 (catch-up) to the HEAD shard. Its CI route is scripts-verify.yml full " +
+    "preflight on pull_request and merge_group (chaingraph/graph/nodes/** is in its ci-paths relevance " +
+    "list; fetch-depth 0 with a base-ref tripwire, so origin/main resolves), and a named workflow step " +
+    "would only duplicate the same suite. Reads shards, kernels and fixtures (no derived file, no " +
+    "CI-only input); fails CLOSED when no base resolves. Not a ratchet: no baseline file."],
+  ["check-reseal-batch.test.mjs", SELF_TEST],
   // PR-AUTOFIX-DERIVABLES-1 removed the PREFLIGHT_ONLY entry for
   // gen-manifest-examples.mjs: scripts-verify.yml now runs the --check gate as a
   // NAMED, HARD-on-pull_request step (divergence from preflight's advisory
@@ -827,7 +1064,10 @@ const PREFLIGHT_ONLY = new Map([
     "output_schema is re-validated against its node's fixture output_payloads. Hard in preflight; " +
     "its CI route is scripts-verify.yml's full preflight (the workflow literally runs " +
     "`node scripts/preflight.mjs`), so a named workflow step would only duplicate the same suite. " +
-    "Reads only tracked repo files — no CI-only input."],
+    "Reads tracked repo files only, but on merge_group it overlay-reads the registry and the manifests " +
+    "from the assembled derived tree (QUEUE-ASSEMBLED-NEWNODE-GATES-1, 2026-11-09: it is a " +
+    "DERIVED_ROOT_GATES member, so preflight hands it DERIVED_ROOT in the queue and the verdict is " +
+    "on the tree that will be main); every other context reads the checkout, byte-for-byte as before."],
   ["check-output-schema-coverage.test.mjs", SELF_TEST],
 
   // ── MCP-INPUTSCHEMA-DESC-TRIM-1 (2026-09-18) ───────────────────────────────
@@ -857,6 +1097,13 @@ const PREFLIGHT_ONLY = new Map([
   // preflight ran it blocking in every context — so there is no divergence to
   // declare; the named step surfaces the stamp class under its own name). The
   // --write half runs in pr-autofix.yml (NOT_A_GATE above).
+  // QUEUE-ASSEMBLED-NEWNODE-GATES-1 (2026-11-09): the named step now also carries
+  // `DERIVED_ROOT: ${{ github.event_name == 'merge_group' && steps.derived.outputs.root || '' }}`
+  // (the accessibility step's shape) and the command is a DERIVED_ROOT_GATES member, so on
+  // merge_group the gate overlay-reads the registry, pages and manifests from the assembled
+  // tree and a new node's findings are HARD there; pull_request and push:main read the
+  // checkout unchanged. The only declared behaviour change is merge_group's: a new node
+  // that was live-pending (advisory) is now an ordinary live node.
 
   // ── TOOLPAGE-A11Y-1 (2026-09-09) ─────────────────────────────────────────
   // PR-AUTOFIX-DERIVABLES-1 removed the PREFLIGHT_ONLY entry for
@@ -1001,6 +1248,20 @@ const PREFLIGHT_ONLY = new Map([
     "push to main. DELIBERATELY not a named CI step. The paired red-proof is the same script's " +
     "--self-test mode, wired as its own GATES entry."],
 
+  // ── WEBMCP-SIGNED-EXPIRY-1 (2026-11-12) ────────────────────────────────────
+  ["check-webmcp-snapshot-fresh.mjs",
+    "WebMCP signed snapshot expiry freshness: fails when the published " +
+    ".well-known/webmcp-signed.json sits inside the 7-day renewal window or is expired. The " +
+    "PR/main split lives INSIDE the gate (isMainContext(): advisory on a pull_request, HARD on " +
+    "push:main and merge_group), because the branch cannot re-sign (the key never leaves the " +
+    "key-holding desk). It reads the snapshot through derivedResolve and is a DERIVED_ROOT_GATES " +
+    "member (classification only: the snapshot is hand-signed, EXCLUDED from regen, so the gate is " +
+    "not COVERED). Its CI route is scripts-verify.yml's full preflight (runs " +
+    "`node scripts/preflight.mjs` on scripts/** changes, this gate's own diff shape) plus every " +
+    "push to main and every merge_group run; same shape as check-webmcp-signed-snapshot.mjs above. " +
+    "DELIBERATELY not a named CI step. The paired red-proof is the same script's --self-test " +
+    "mode, wired as its own GATES entry."],
+
   // ── VENDOR-DIGEST-GATE-1 (2026-09-03) ──────────────────────────────────────
   ["check-vendored-digests.mjs",
     "Vendored-crypto sha256 pin gate: recomputes the digest of the noble bn254/ed25519/secp256k1 " +
@@ -1039,9 +1300,11 @@ const PREFLIGHT_ONLY = new Map([
 
   // ── paired self-tests / mutation controls (66) ──────────────────────────────
   ["pre-push.test.mjs", SELF_TEST],
+  ["pre-commit.test.mjs", SELF_TEST],
   ["check-binary-bytes.test.mjs", SELF_TEST],
   ["jsdoc-checkjs-gate.test.mjs", SELF_TEST],
   ["gen-kernel-identity.test.mjs", SELF_TEST],
+  ["renumber-node.mjs", SELF_TEST],
   ["check-guest-builtin-safety.test.mjs", SELF_TEST],
   ["quantization-parity.test.mjs", SELF_TEST],
   ["seed-replay.test.mjs", SELF_TEST],
@@ -1058,10 +1321,14 @@ const PREFLIGHT_ONLY = new Map([
   ["gen-rule-registry.test.mjs", SELF_TEST],
   ["check-nav-reachability.test.mjs", SELF_TEST],
   ["check-retired-mcp-toggle.test.mjs", SELF_TEST],
+  ["check-kernel-missing-input-failclosed.selftest.mjs", SELF_TEST],
+  ["check-page-kernel-parity.selftest.mjs", SELF_TEST],
   ["check-retired-ap2-version.test.mjs", SELF_TEST],
   ["diff-scope.test.mjs", SELF_TEST],
   ["check-clause-digest.test.mjs", SELF_TEST],
   ["lint-kernel-citation-comments.test.mjs", SELF_TEST],
+  ["lint-caller-key-lookup.mjs", "advisory for existing kernels (baseline ratchet), blocking only for a kernel with no baseline entry; runs in preflight and kernel-preflight (KERNEL-CALLER-KEY-LOOKUP-LINT-1)"],
+  ["_caller-key-probes.mjs", SELF_TEST],
   ["check-branch-inventory.test.mjs", SELF_TEST],
   ["check-flag-mirror.test.mjs", SELF_TEST],
   ["check-chain-citation.test.mjs", SELF_TEST],
@@ -1084,6 +1351,8 @@ const PREFLIGHT_ONLY = new Map([
   ["check-page-kernel-digest.test.mjs", SELF_TEST],
   ["check-kernel-asof-staleness.test.mjs", SELF_TEST],
   ["check-hub-chrome.test.mjs", SELF_TEST],
+  ["check-hub-autosweep.selftest.mjs", SELF_TEST],
+  ["check-swept-hub-hallmarks.selftest.mjs", SELF_TEST],
   ["codec-roundtrip.test.mjs", SELF_TEST],
   ["verify-fragment-parity.test.mjs", SELF_TEST],
   ["gate-replay-tamper.test.mjs", SELF_TEST],
@@ -1115,6 +1384,14 @@ const PREFLIGHT_ONLY = new Map([
     "added the fourth."],
   ["ocg-verify-hash-tamper.test.mjs", SELF_TEST],
   ["ocg-receipt-verifier-568-tamper.test.mjs", SELF_TEST],
+  ["vcjcs-envelope-verifier-624-tamper.test.mjs",
+    "Estate tamper gate (TSURF-VC-INSPECTOR-1, T568 pattern): brace-extracts the SHIPPED " +
+    "tools/624-vcjcs-envelope-verifier.html verifier and its own fixtures, proves it rejects " +
+    "(Ed25519 and P-256 negative cases, unsupported-cryptosuite / unsupported-key-type declared " +
+    "FAIL branches), asserts zero change against the frozen pre-upgrade fixture outputs, and " +
+    "self-proves by in-memory verdict tampering. Preflight-only is the same deliberate CI-minutes " +
+    "trade as its T568 sibling: the shipped source it reads is tools/**, and a change to the gate " +
+    "itself is scripts/**, which scripts-verify.yml's path filter routes through a full preflight."],
   ["witness-checkpoint-424-tamper.test.mjs", SELF_TEST],
   ["check-gate-selftest-pairing.test.mjs", SELF_TEST],
   ["standards-vectors.test.mjs", SELF_TEST],
@@ -1124,6 +1401,9 @@ const PREFLIGHT_ONLY = new Map([
   ["workbook.test.mjs", SELF_TEST],
   ["roundtrip-verify.test.mjs", SELF_TEST],
   ["check-derived-fanout-coverage.test.mjs", SELF_TEST],
+  // COVERED-DELTA-IMPACT-1: the report itself is an ADVISORY preflight block (not a gate); only its
+  // `--self-test` leg (in-memory #3208 / #3282 fixtures) is a GATES entry.
+  ["check-covered-delta-impact.mjs", SELF_TEST],
   ["check-derived-declare-parity.test.mjs", SELF_TEST],
   ["check-derived-regen-live.test.mjs", SELF_TEST],
   ["check-regen-repairable.test.mjs", SELF_TEST],
@@ -1137,10 +1417,14 @@ const PREFLIGHT_ONLY = new Map([
     "Actions only calls reusable workflows from a job; the step form parses but dies " +
     "at run time). Declared here because the parity extractor credits literal " +
     "`node <script>` invocations only, and the CI route is the gates array loop in " +
-    ".github/workflows/unwired-gates.yml (Run the 18 measured-green gates), which " +
+    ".github/workflows/unwired-gates.yml (Run the 19 measured-green gates), which " +
     "invokes via `node \"$g\"`. The array entry is real blocking CI enforcement; " +
     "this declaration records the shape, it does not excuse an unwired gate."],
   ["check-workflow-step-uses.test.mjs", SELF_TEST],
+  ["derived-regen-deadman-retry.test.mjs",
+    "Control for derived-regen-deadman.yml's retry step (DEADMAN-RERUN-STALE-SHA-1): it executes that " +
+    "step's own shell against a stub gh and can only be reddened by a change to that workflow, a PR shape " +
+    "the preflight route already lands on. Preflight-only is the same CI-minutes trade as the self-tests."],
   ["sync-ain-bridge.test.mjs", SELF_TEST],
   ["check-chain-edge-contracts.selftest.mjs", SELF_TEST],
   ["check-chain-l2-contracts.selftest.mjs", SELF_TEST],
@@ -1170,8 +1454,11 @@ const PREFLIGHT_ONLY = new Map([
   ["apply-topic-links.mjs", VIA_PREFLIGHT],
   ["check-ssot-no-npm.mjs", VIA_PREFLIGHT],
   ["check-retired-mcp-toggle.mjs", VIA_PREFLIGHT],
+  ["check-kernel-missing-input-failclosed.mjs", VIA_PREFLIGHT],
+  ["check-page-kernel-parity.mjs", VIA_PREFLIGHT],
   ["check-retired-ap2-version.mjs", VIA_PREFLIGHT],
   ["generate-node-manifest.mjs", VIA_PREFLIGHT],
+  ["generate-node-manifest.test.mjs", SELF_TEST],
   ["gen-input-schemas.mjs", VIA_PREFLIGHT],
   ["gen-input-schemas.selftest.mjs", VIA_PREFLIGHT],
   ["validate-evidence-profiles.mjs", VIA_PREFLIGHT],
@@ -1191,6 +1478,7 @@ const PREFLIGHT_ONLY = new Map([
   ["regen-sitemap.mjs", VIA_PREFLIGHT],
   ["gen-registry-lineage.mjs", VIA_PREFLIGHT],
   ["gen-registry-errata.mjs", VIA_PREFLIGHT],
+  ["gen-errata-snapshot.mjs", VIA_PREFLIGHT],
   ["gen-euc-register.mjs", VIA_PREFLIGHT],
   ["gen-euc-register-page.mjs", VIA_PREFLIGHT],
   ["gen-clause-edge-report.mjs", VIA_PREFLIGHT],
@@ -1210,6 +1498,8 @@ const PREFLIGHT_ONLY = new Map([
   ["gen-chain-runners.mjs", VIA_PREFLIGHT],
   ["gen-wayfinder.mjs", VIA_PREFLIGHT],
   ["check-hub-chrome.mjs", VIA_PREFLIGHT],
+  ["check-hub-autosweep.mjs", VIA_PREFLIGHT],
+  ["check-swept-hub-hallmarks.mjs", VIA_PREFLIGHT],
   ["inject-fv-pilot-badges.mjs", VIA_PREFLIGHT],
   ["check-fv-pilot-badge.mjs", VIA_PREFLIGHT],
   ["check-no-copyright-year.mjs", VIA_PREFLIGHT],
@@ -1299,6 +1589,57 @@ const PREFLIGHT_ONLY = new Map([
     "invocation anywhere PR-reachable would duplicate that writer. Reads only tracked repo " +
     "files plus local git (through gitEnv()) — no network, no CI-only input. The write half " +
     "is a builder/main-side regen command, never a workflow step by name."],
+  // ── VINTAGE-TABLE-1 (PR-3107-WORKFLOW-PARITY-CURE-1, 2026-11-14) ────────────
+  ["check-vintages.mjs",
+    "Vintage-table gate (V1, V2, V4) and its --self-test. Hard in preflight; its CI route is " +
+    "scripts-verify.yml full preflight (the workflow runs `node scripts/preflight.mjs`), so a " +
+    "named workflow step would only duplicate the same suite. Reads only tracked repo files " +
+    "(chaingraph/kernels/__vintages__, data/vintages.json, " +
+    "chaingraph/standard/clause-snapshot-registry.json) - no network, no CI-only input. " +
+    "Those input paths are in the scripts-verify relevance list (scripts/ci-paths.json), so a " +
+    "PR that changes only a vintage table still runs the full preflight."],
+  // ── PAGE-MANIFEST-PARITY-GATE-1 (2026-11-16) ────────────────────────────────
+  ["check-manifest-parity.selftest.mjs", SELF_TEST],
+  // ── VINTAGE-CALENDAR-1 (2026-11-16) ─────────────────────────────────────────
+  ["gen-vintage-calendar.mjs",
+    "Vintage-calendar page writer and its --check / --self-test. Hard in preflight; its CI " +
+    "route is scripts-verify.yml full preflight (the workflow runs `node scripts/preflight.mjs`), " +
+    "so a named workflow step would only duplicate the same suite. Reads only tracked repo files " +
+    "(data/vintages.json, chaingraph/standard/clause-snapshot-registry.json) - no network, no " +
+    "CI-only input. data/vintages.json is in the scripts-verify relevance list " +
+    "(scripts/ci-paths.json), so a PR that changes only a vintage table still runs the full " +
+    "preflight and the stale page is caught. The page is PR-carried on purpose: declaring it a " +
+    "derived-artifacts COVERED artifact would make it main-only and refuse its own birth PR."],
+  // ── OBLIGATION-PAGE-1 (2026-11-17) ──────────────────────────────────────────
+  ["check-obligation-page.mjs",
+    "Obligation map gate O6: the generated md twin's Not covered block equals the coverage " +
+    "file's out_of_scope list. Hard in preflight; its CI route is scripts-verify.yml full " +
+    "preflight (the workflow runs `node scripts/preflight.mjs`), and its INPUT " +
+    "chaingraph/obligations/** is in the scripts-verify relevance list (scripts/ci-paths.json, " +
+    "the errata precedent), so a coverage-only PR still runs it. Reads only tracked repo files " +
+    "(chaingraph.json, coverage sidecars, the generated twins) - no network, no CI-only input. " +
+    "Twin-staleness findings split INSIDE the gate on isMainContext(): advisory on a PR (the " +
+    "twin is SO #35 single-writer output a PR must not commit), HARD on main; on merge_group " +
+    "the gate overlay-reads the assembled tree (a DERIVED_ROOT_GATES member in " +
+    "derived-artifacts.mjs), so the queue judges the freshly regenerated twins."],
+  ["check-obligation-page.selftest.mjs",
+    "Gate O6's paired red/green controls (GATE-SELFTEST-META-1). Hermetic fixture legs plus a " +
+    "renderer/parser round-trip over the real coverage files; the real-tree CLI leg tolerates " +
+    "only the by-construction twin-staleness red (SO #35 window between a coverage-affecting " +
+    "merge and main's regen). Same CI route as the gate itself: scripts-verify.yml full " +
+    "preflight."],
+  // ── OBLIGATION-BACKFILL-1 (PR #3142, 2026-11-23) ────────────────────────────
+  ["check-obligation-coverage.mjs",
+    "Obligation map gates O1 (well-formed lists), O2 (coverage vectors are real), O3 (nothing " +
+    "outside the shrinking gap baseline) and O4 (cited digests are listed or baselined). Hard in " +
+    "preflight; its CI route is scripts-verify.yml full preflight (the workflow runs " +
+    "`node scripts/preflight.mjs`), and its INPUT chaingraph/obligations/** is in the " +
+    "scripts-verify relevance list (scripts/ci-paths.json), so a coverage-only PR still runs it. " +
+    "Reads only tracked repo sidecars and fixtures - no network, no CI-only input."],
+  ["check-obligation-coverage.selftest.mjs",
+    "Gate O1/O2/O3/O4 paired red/green controls (GATE-SELFTEST-META-1). Hermetic fixture legs " +
+    "plant each defect and assert the specific red, plus a real-tree CLI leg that requires the " +
+    "coverage gate GREEN. Same CI route as the gate itself: scripts-verify.yml full preflight."],
 ]);
 
 // ── DECLARATION SYNTAX (axis 2) ───────────────────────────────────────────────
@@ -1597,7 +1938,7 @@ const DECLARED_SOFTENERS = new Map([
   // ordering-comment lines added inside the receipt block above; same pin-move.
   // CHANGELOG-DEPLOY-INCLUDE-1 (2026-10-31) moved it :1024 → :1026 — two
   // --include lines added to the dry-run rsync above; same pin-move.
-  ["deploy-to-dreamhost.yml:continue-on-error:1026",
+  ["deploy-to-dreamhost.yml:continue-on-error:1027",
    "attest step is advisory-first by design; promotion criterion on the step"],
   // SIGSTORE-BUNDLE-V03-EXPORT-4 (2026-10-24): the receipt-bundle index
   // attest step (continue-on-error at :829) is advisory-first for the SAME
@@ -1616,7 +1957,7 @@ const DECLARED_SOFTENERS = new Map([
   // three receipt steps moved as one block to sit immediately above the
   // deploy-manifest build, so index.sigstore.json ships LISTED in
   // deploy-checksums.txt; same pin-move.
-  ["deploy-to-dreamhost.yml:continue-on-error:781",
+  ["deploy-to-dreamhost.yml:continue-on-error:782",
    "receipt-bundle index attest step is advisory-first by design; a Sigstore outage must not red the deploy or skip CF purge + smoke; promotion criterion on the step"],
   // SIGSTORE-BUNDLE-V03-EXPORT-5 (2026-10-25): the receipt-bundle subjects
   // step (id: attest_subjects, continue-on-error at :812) is advisory-first
@@ -1630,7 +1971,7 @@ const DECLARED_SOFTENERS = new Map([
   // SIGSTORE-BUNDLE-V03-EXPORT-8 (2026-10-26) moved it :812 → :736 — the
   // three receipt steps moved as one block to sit immediately above the
   // deploy-manifest build; same pin-move.
-  ["deploy-to-dreamhost.yml:continue-on-error:736",
+  ["deploy-to-dreamhost.yml:continue-on-error:737",
    "receipt-bundle subjects step is advisory-first by design; a red index-shape derivation must not red the deploy; promotion criterion on the step"],
   // SIGSTORE-BUNDLE-V03-EXPORT-5 (2026-10-25): the receipt-bundle copy step
   // (id: copy_sigstore_bundle, continue-on-error at :876) is advisory-first
@@ -1644,7 +1985,7 @@ const DECLARED_SOFTENERS = new Map([
   // SIGSTORE-BUNDLE-V03-EXPORT-8 (2026-10-26) moved it :876 → :806 — the
   // three receipt steps moved as one block to sit immediately above the
   // deploy-manifest build; same pin-move.
-  ["deploy-to-dreamhost.yml:continue-on-error:806",
+  ["deploy-to-dreamhost.yml:continue-on-error:807",
    "receipt-bundle copy step is advisory-first by design; a copy failure must not red the deploy; promotion criterion on the step"],
 
   // MAIN-GATES-AFTER-REGEN-1 (2026-10-08) moved it :109 → :146 — the
@@ -1660,7 +2001,10 @@ const DECLARED_SOFTENERS = new Map([
   // 2026-10-28 moved it :147 -> :153 — fetch-depth: 0 added to the checkout
   // step above the surface-parity step (the changelog gate fail-closes on
   // shallow PR merge-ref checkouts); same pin-move.
-  ["unwired-gates.yml:continue-on-error:153",
+  // OCG-S29-GATE-ROW-1 (2026-11-28) moved it :153 -> :154 — one array line
+  // (chaingraph/standard/twin-execution.test.mjs) in the measured-green gates
+  // loop above the surface-parity step; same pin-move.
+  ["unwired-gates.yml:continue-on-error:154",
    "surface-parity step is REPORT MODE by design — red on main (171/624 divergent); " +
    "continue-on-error is deliberate so the job surfaces drift without blocking. " +
    "Promotion to blocking removes this entry together with the continue-on-error."],
@@ -2098,6 +2442,101 @@ export function reversePresence(input, opts = {}) {
   return { problems, census, pfScripts };
 }
 
+// ── AXIS 4 — PUSH-ONLY LINTS (MQ-MAIN-LINT-PARITY-1, 2026-11-30) ──────────────
+// merge_group runs the FULL sharded `node scripts/preflight.mjs`, and a PR-reachable
+// workflow runs in the queue too. A node/python command that a main-side workflow
+// (push / workflow_run, no pull_request or merge_group trigger) runs, and that
+// neither preflight's GATES nor any PR-reachable workflow runs under the same command,
+// is a check that can only first fail AFTER the merge: #2980 merged green, then
+// `lint-forbidden-hash` went red on main. Such a command must be listed in PUSH_ONLY
+// with the reason it is main-side only (the expensive or live-site ones). A cheap lint
+// that is not listed fails here, which forces the choice: add it to preflight GATES
+// (merge_group inherits it) or declare it with a reason. Keyed by script basename.
+// ⛔ AN ENTRY IS A DECLARATION, NOT A FIX; it changes no gate's wiring.
+const MAIN_WRITER = "Main-side single writer or post-merge regen step: it writes or republishes derived artifacts after the merge, so there is no PR-side verdict to mirror. Its freshness verdict reaches the queue through derived-artifacts.mjs --verify under DERIVED_ROOT.";
+const PUSH_ONLY = new Map([
+  ["auto-arm.mjs", "Arming automation, not a gate: it labels PRs and blocks nothing."],
+  ["gen-openapi.mjs", "deploy-docs.yml's WRITE step (no --check), post-merge docs deploy. Its --check leg is in preflight and deploy-to-dreamhost.yml."],
+  ["check-deploy-superseded.mjs", "Classifier for the deploy `supersede` job; always exits 0 (see CI_ONLY)."],
+  ["run-proptests.mjs", "deploy-to-dreamhost.yml runs the --base/--head scoped form; preflight's 'Property-testing floor' gate runs the same script in merge_group (full scan, shard suffix), so the lint is not push-only."],
+  ["check-served-egress.mjs", "Post-deploy smoke against the LIVE site (see CI_ONLY): nothing to fetch before the deploy exists."],
+  ["derived-artifacts.mjs", MAIN_WRITER],
+  ["gen-registry-lineage.mjs", MAIN_WRITER],
+  ["gen-receipt-bundles.mjs", MAIN_WRITER],
+  ["regen-reader-leg.mjs", MAIN_WRITER],
+  ["assemble-chaingraph.mjs", "regen workflow's --refusal-status report leg after the writer ran; the --check freshness leg is in preflight."],
+  ["scheduled-red-issue.mjs", "Tracking-issue reporter for main-side reds; opens issues, gates nothing."],
+  ["check-prepush-attestation.mjs", "Main-side by construction (see NOT_A_GATE prepush-attestation.yml): reads git notes that exist only after a merge."],
+  ["ruleset-diff.mjs", "ruleset-apply.yml's post-merge apply step; diffs a live ruleset, nothing exists pre-merge."],
+  ["check-hub-autosweep.mjs", "derived-artifacts-regen.yml runs the --main form on the regenerated tree: it reads the hub cards gen-guides-hub-nodes.mjs writes after the merge, so nothing exists pre-merge. The PR-mode form is in preflight GATES (merge_group inherits it)."],
+]);
+
+/** Trigger keys under the workflow's top-level `on:` block. */
+export function triggerKeys(text) {
+  const lines = String(text).split(/\r?\n/);
+  const start = lines.findIndex((l) => /^on:/.test(l));
+  const keys = [];
+  if (start === -1) return keys;
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    if (/^\S/.test(line)) break;
+    const m = line.match(/^ {2}([a-z_]+):/);
+    if (m) keys.push(m[1]);
+  }
+  return keys;
+}
+
+const stripSuffix = (c) => normalizeCmd(c).replace(/ --changed \S+/, "").replace(/ \/$/, "");
+
+/**
+ * @param {object} input
+ * @param {Map<string,number[]>} input.preflight  command -> line numbers
+ * @param {Array<{file:string,text:string}>} input.workflows  every tracked workflow
+ * @param {object} [opts]
+ * @param {Map<string,string>} [opts.allowlist]
+ * @param {boolean} [opts.useAllowlist=true]
+ */
+export function pushOnlyParity(input, opts = {}) {
+  const allowlist = opts.useAllowlist === false ? new Map() : (opts.allowlist ?? PUSH_ONLY);
+  const problems = [];
+  const census = { covered: [], allowlisted: [], undeclared: [], inline: 0 };
+  if (!input.preflight || input.preflight.size === 0) {
+    problems.push({ kind: "pushonly-empty", detail: "axis 4 found ZERO preflight gate commands; failing closed rather than asserting parity over an empty set." });
+    return { problems, census };
+  }
+  const covered = new Set([...input.preflight.keys()].map(stripSuffix));
+  const mainSide = [];
+  for (const wf of input.workflows) {
+    if (prReachable(wf.text).value) {
+      for (const { command } of workflowCommands(wf.text)) covered.add(stripSuffix(unwrapRunGate(command).inner));
+    } else if (triggerKeys(wf.text).some((k) => k === "push" || k === "workflow_run")) {
+      mainSide.push(wf);
+    }
+  }
+  const used = new Set();
+  for (const wf of mainSide) {
+    for (const { line, command } of workflowCommands(wf.text)) {
+      const inner = stripSuffix(unwrapRunGate(command).inner);
+      const s = scriptOf(inner);
+      if (!s) { if (/^node\s+(-e|--input-type)/.test(inner)) census.inline++; continue; }
+      const b = basename(s);
+      if (covered.has(inner)) { census.covered.push({ cmd: inner, site: `${wf.file}:${line}` }); continue; }
+      if (allowlist.has(b)) { used.add(b); census.allowlisted.push({ cmd: inner, site: `${wf.file}:${line}`, reason: allowlist.get(b) }); continue; }
+      census.undeclared.push({ cmd: inner, site: `${wf.file}:${line}` });
+      problems.push({
+        kind: "push-only-gate",
+        detail: `\`${inner}\` runs in ${wf.file}:${line} (main-side: push/workflow_run only) but in NEITHER preflight's GATES NOR a PR-reachable workflow, so merge_group never runs it and its first red is on main. ` +
+                `Cheap lint: add it to preflight's GATES (merge_group runs the full suite). Expensive, live or writer: declare \`${b}\` in PUSH_ONLY with the reason.`,
+      });
+    }
+  }
+  for (const b of allowlist.keys()) {
+    if (!used.has(b)) problems.push({ kind: "stale-declaration", detail: `PUSH_ONLY entry \`${b}\` matched no main-side command: delete it, an exemption may not outlive its reason.` });
+  }
+  return { problems, census };
+}
+
 // ── axis 1 (presence), unchanged ──────────────────────────────────────────────
 
 function nodeGates(text) {
@@ -2209,6 +2648,10 @@ async function main() {
   );
   for (const p of rev.problems) problems.push(`  - [${p.kind}] ${p.detail}`);
 
+  // ── axis 4: push-only lints (MQ-MAIN-LINT-PARITY-1) ─────────────────────────
+  const po = pushOnlyParity({ preflight: pf.commands, workflows: allWorkflows }, { useAllowlist });
+  for (const p of po.problems) problems.push(`  - [${p.kind}] ${p.detail}`);
+
   // ── census ──────────────────────────────────────────────────────────────────
   const line = (b, label) => `    ${String(b.length).padStart(3)}  ${label}`;
   const censusLines = [
@@ -2271,6 +2714,7 @@ async function main() {
   console.log(`✓ workflow gate parity — presence: every blocking-workflow node gate runs in preflight (${totalCi} CI gate invocations, ${CI_ONLY.size} CI-only allowlisted).`);
   console.log(`✓ workflow gate parity — status: no undeclared advisory/blocking split across call sites (${DECLARED_DIVERGENCES.size} declared, ${DISTINCT_LEGS.size} distinct leg(s), ${NO_CALL_SITE.size} uncalled).`);
   console.log(`✓ workflow gate parity — reverse presence: every preflight node gate is workflow-wired or declared (${rev.census.wired.length} wired, ${rev.census.allowlisted.length} declared preflight-only, of ${rev.pfScripts.size} distinct).`);
+  console.log(`✓ workflow gate parity — push-only: every main-side node/python command runs in merge_group (preflight or a PR-reachable workflow) or is declared (${po.census.covered.length} covered, ${po.census.allowlisted.length} declared push-only, ${po.census.inline} inline node -e out of scope).`);
   console.log(`✓ workflow classification: ${tracked.length} tracked workflows, ${BLOCKING_WORKFLOWS.length} blocking + ${NOT_A_GATE.size} not-a-gate, none unclassified.`);
   for (const l of censusLines) console.log(l);
 }

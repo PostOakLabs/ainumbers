@@ -54,7 +54,8 @@
  *   node scripts/check-citation-drift.mjs            # gate (preflight + CI)
  *   node scripts/check-citation-drift.mjs --update    # regenerate the baseline from current findings
  */
-import { readFileSync, readdirSync, existsSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, lstatSync } from 'node:fs';
+import { loadRegistryUnion } from '../chaingraph/standard/clause-snapshot-store.mjs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -102,8 +103,8 @@ export function sha256Hex(buf) {
 }
 
 export function readRegistryArray() {
-  if (!existsSync(REGISTRY_PATH)) return [];
-  return JSON.parse(readFileSync(REGISTRY_PATH, 'utf8'));
+  // CLAUSE-SNAPSHOT-SHARD-1: legacy array rows (raw, for the duplicate gate) plus per-digest shards.
+  return loadRegistryUnion(REGISTRY_PATH);
 }
 
 export function loadRegistry() {
@@ -156,17 +157,34 @@ export function loadCitedNodes() {
   return out;
 }
 
-/** digest -> excerpt text, built by hashing every file under workspace-root
- *  research/clause-snapshots/ the same way pin-clause-snapshot.mjs does. Empty map in CI shape. */
-export function buildSnapshotTextMap() {
+/** digest -> excerpt text, built by hashing every regular file under workspace-root
+ *  research/clause-snapshots/ the same way pin-clause-snapshot.mjs does (sha256 over the raw
+ *  bytes, "sha256:"-prefixed). CITATION-DRIFT-SNAPSHOT-SUBDIRS-1: the walk now RECURSES into
+ *  capture subdirectories (research/clause-snapshots/<capture>/<file> — how pins like art-864's
+ *  FCA captures are actually keyed; the pinner itself takes any --file path and never restricted
+ *  excerpts to the top level, so the reader no longer does either). Recursion is capped at 6
+ *  levels below the snapshot root, and symlink entries are skipped (Windows junctions surface
+ *  as symlinks to lstat) so the walk cannot loop; regular files hash exactly as before. Empty
+ *  map in CI shape. The optional rootDir argument exists only for the self-test fixture;
+ *  production callers pass nothing and get SNAPSHOT_DIR exactly as before. */
+export function buildSnapshotTextMap(rootDir = SNAPSHOT_DIR) {
   const map = new Map();
-  if (!isLocalMode()) return map;
-  for (const name of readdirSync(SNAPSHOT_DIR)) {
-    const p = join(SNAPSHOT_DIR, name);
-    if (!statSync(p).isFile()) continue;
-    const buf = readFileSync(p);
-    map.set(sha256Hex(buf), buf.toString('utf8'));
-  }
+  if (!rootDir) return map;
+  const MAX_DEPTH = 6;
+  const walk = (dir, depth) => {
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, ent.name);
+      const st = lstatSync(p); // lstat, never stat: a symlink/junction must be seen as itself
+      if (st.isSymbolicLink()) continue;
+      if (st.isFile()) {
+        const buf = readFileSync(p);
+        map.set(sha256Hex(buf), buf.toString('utf8'));
+      } else if (st.isDirectory() && depth < MAX_DEPTH) {
+        walk(p, depth + 1);
+      }
+    }
+  };
+  walk(rootDir, 0);
   return map;
 }
 

@@ -251,6 +251,32 @@ export function absolutesHits(text) {
   }
   return hits;
 }
+// ANCHOR_WORDING (ANCHOR-WORDING-GATE-1, 2026-11-03, Tim ruling ETH-ZK-WAVE-1):
+// banned claims about anchoring, applied ONLY to pages whose visible text
+// mentions anchoring (a page that never says "anchor" cannot over-claim about
+// it, and "immutable"/"trustless" have legitimate uses elsewhere on the site).
+// "tamper-proof" is already counted by ABSOLUTES everywhere, so it is not
+// repeated here (no double count). Same list as the anchor-suite denylist
+// (anchor-suite/scripts/check-copy.mjs, ANCHOR-COPY-GATE-1) for the terms both
+// sides share. Baseline+ratchet bucket "anchorWording": counts only go down.
+const ANCHOR_MENTION = /\banchor(?:s|ed|ing)?\b/i;
+const ANCHOR_WORDING = [
+  [/\bimmutable\b/gi, 'immutable'],
+  [/\bqualified\s+(?:electronic\s+)?time[\s-]?stamps?\b/gi, 'qualified timestamp'],
+  [/\btrustless(?:ly)?\b/gi, 'trustless'],
+  [/\bwe\s+anchor\s+(?:it|this|them|your\s+\w+)\s+for\s+you\b/gi, 'we anchor it for you'],
+  [/\bBase[\s-]only\b/gi, 'Base-only framing'],
+  [/\bCoinbase[\s-]first\b/gi, 'Coinbase-first framing'],
+];
+export function anchorWordingHits(text) {
+  if (!ANCHOR_MENTION.test(text)) return [];
+  const hits = [];
+  for (const [re, label] of ANCHOR_WORDING) {
+    const m = text.match(re) || [];
+    if (m.length) hits.push(`${label} ×${m.length}`);
+  }
+  return hits;
+}
 // PANEL: the "SCOPE box" / "what this does not do" negation-wall shape
 // (SCOPE-PANEL-COPY-AUDIT-1, 2026-08-18, Tim's ruling on agentcore-x402-hub.html's
 // SCOPE box: "very distracting, it sounds like slop ... readers care about a
@@ -616,7 +642,7 @@ export function chaingraphDescriptionsFinding(cg) {
   let cgEmdash = 0;
   for (const n of cg.nodes || []) cgEmdash += ((decodeDashEntities(n.description || '')).match(EMDASH) || []).length;
   for (const c of cg.chains || []) cgEmdash += ((decodeDashEntities(c.description || '')).match(EMDASH) || []).length;
-  return cgEmdash ? { emdash: cgEmdash, jargon: [], twotoneHP: 0, triad: 0, loadbearing: 0, cosignVocab: [], emojiProse: 0, hallmarks: [], bold: 0, overuse: {}, insider: [], aiVocab: [], absolutes: [], notX: 0, panel: [], fragHead: [], pairHead: [] } : null;
+  return cgEmdash ? { emdash: cgEmdash, jargon: [], twotoneHP: 0, triad: 0, loadbearing: 0, cosignVocab: [], emojiProse: 0, hallmarks: [], bold: 0, overuse: {}, insider: [], aiVocab: [], absolutes: [], anchorWording: [], notX: 0, panel: [], fragHead: [], pairHead: [] } : null;
 }
 
 // REGEN-VALIDATORS-IN-QUEUE-1 step 2 (mechanism A): when an ephemeral derived
@@ -661,6 +687,54 @@ export function visibleText(html) {
   return proseHtml(html).replace(/<[^>]+>/g, ' ');
 }
 
+// ── META-DESC-COPY-DEFECTS-1 (2026-11-27): <head> meta-description integrity ──
+// Two assertions on the three reader-facing description metas (name="description",
+// og:description, twitter:description), hosted here because this gate already owns
+// reader-facing copy and walks the whole published estate:
+//   (a) PLACEHOLDER, zero-tolerance, no baseline: the generator template sentence
+//       ("Replace this sentence with what the page explains ...") must never ship
+//       in any of the three fields. Measured 2026-11-27 at origin/main d062317549:
+//       exactly 7 pages carried it (chaingraph/art-777/-778/-779/-781 plus the
+//       inverted-database / mcp-failure-paths / randomness-ceremony explainers),
+//       all fixed in the same PR that added this rule — no legacy debt to shield.
+//   (b) DUPLICATE name="description", baseline-shielded shrink-only: two published
+//       pages whose meta description is byte-identical (whitespace-collapsed) are
+//       a copy-paste defect. Legacy identical groups are pinned in
+//       scripts/meta-desc-baseline.json keyed by the exact text; counts only go
+//       down via --update; the baseline never absorbs a new group or a group grown
+//       past its pin. og:description/twitter:description are placeholder-checked
+//       but NOT duplicate-checked: they legitimately mirror the page description,
+//       and the cross-page og copy on art-793/art-734 arrives inside a whole
+//       foreign <head> block (732-borrower-escrow-auditor, second canonical URL
+//       and all — reported for a follow-up row) that this rule does not need to
+//       re-detect field by field.
+const META_DESC_FIELDS = ['description', 'og:description', 'twitter:description'];
+export const META_DESC_PLACEHOLDER = /Replace this sentence with what the page explains/i;
+const META_DESC_BASELINE_PATH = resolve(REPO, 'scripts', 'meta-desc-baseline.json');
+
+/** Extract {kind, content} for every description-bearing <meta> tag, from
+ * script/style/comment-stripped HTML (a <meta> inside a <script> template
+ * literal or a JSON-LD sample is not head chrome). Pure: no IO. Exported for
+ * check-copy-hallmarks.test.mjs. */
+export function metaDescriptionTags(raw) {
+  const scope = raw
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ');
+  const out = [];
+  const re = /<meta\b[^>]*>/gi;
+  let m;
+  while ((m = re.exec(scope))) {
+    const key = (m[0].match(/\b(?:name|property)\s*=\s*["']([^"']+)["']/i) || [])[1];
+    if (!key) continue;
+    const kind = key.trim().toLowerCase();
+    if (!META_DESC_FIELDS.includes(kind)) continue;
+    const content = (m[0].match(/\bcontent\s*=\s*["']([\s\S]*?)["']/i) || [])[1];
+    if (typeof content === 'string') out.push({ kind, content });
+  }
+  return out;
+}
+
 /** Header-only visible text: content of <h1>-<h6>, tags stripped, badges already gone. */
 function headerText(prose) {
   const out = [];
@@ -703,6 +777,7 @@ export function hallmarkFindings(raw) {
   const insider = insiderHits(text);
   const aiVocab = aiVocabHits(text);
   const absolutes = absolutesHits(text);
+  const anchorWording = anchorWordingHits(text);
   const notX = notXCount(text);
   const panel = panelHits(prose);
   const fragHead = fragHeadHits(prose);
@@ -764,13 +839,13 @@ export function hallmarkFindings(raw) {
     if (n) overuse[label] = n;
   }
 
-  return { emdash, jargon, twotoneHP, triad, loadbearing, cosignVocab, hallmarks, emojiProse, bold, doubleEscaped, overuse, insider, aiVocab, absolutes, notX, panel, fragHead, pairHead };
+  return { emdash, jargon, twotoneHP, triad, loadbearing, cosignVocab, hallmarks, emojiProse, bold, doubleEscaped, overuse, insider, aiVocab, absolutes, anchorWording, notX, panel, fragHead, pairHead };
 }
 
 /** True iff any bucket carries a hit — the CLI gate's own "record this file"
  * condition, exported with the scan so callers agree on what counts as debt. */
 export function hasHallmarkDebt(f) {
-  return Boolean(f.emdash || f.jargon.length || f.twotoneHP || f.triad || f.loadbearing || f.cosignVocab.length || f.hallmarks.length || f.emojiProse || f.bold || f.doubleEscaped || Object.keys(f.overuse).length || f.insider.length || f.aiVocab.length || f.absolutes.length || f.notX || f.panel.length || f.fragHead.length || f.pairHead.length);
+  return Boolean(f.emdash || f.jargon.length || f.twotoneHP || f.triad || f.loadbearing || f.cosignVocab.length || f.hallmarks.length || f.emojiProse || f.bold || f.doubleEscaped || Object.keys(f.overuse).length || f.insider.length || f.aiVocab.length || f.absolutes.length || f.anchorWording.length || f.notX || f.panel.length || f.fragHead.length || f.pairHead.length);
 }
 
 // Gate body runs only when this file is executed directly (node scripts/check-
@@ -875,7 +950,7 @@ if (!CHANGED || isTouched('mcp/showcase-prompts.json', CHANGED)) {
       }
     }
     if (spEmdash || spTwotone || spAi.length || spAbs.length) {
-      findings['mcp/showcase-prompts.json#title-one-line'] = { emdash: spEmdash, jargon: [], twotoneHP: spTwotone, triad: 0, loadbearing: 0, cosignVocab: [], emojiProse: 0, hallmarks: [], bold: 0, doubleEscaped: 0, overuse: {}, insider: [], aiVocab: spAi, absolutes: spAbs, notX: 0, panel: [], fragHead: [], pairHead: [] };
+      findings['mcp/showcase-prompts.json#title-one-line'] = { emdash: spEmdash, jargon: [], twotoneHP: spTwotone, triad: 0, loadbearing: 0, cosignVocab: [], emojiProse: 0, hallmarks: [], bold: 0, doubleEscaped: 0, overuse: {}, insider: [], aiVocab: spAi, absolutes: spAbs, anchorWording: [], notX: 0, panel: [], fragHead: [], pairHead: [] };
     }
   }
 }
@@ -900,11 +975,12 @@ if (UPDATE) {
     const overDebt = {};
     for (const [k, v] of Object.entries(f.overuse || {})) if (v > OVERUSE_CAP) overDebt[k] = v;
     const notXDebt = f.notX > DEFAULT_NOTX_CAP ? f.notX : 0;
-    const debt = f.emdash + f.jargon.length + f.bold + Object.keys(overDebt).length + f.insider.length + f.aiVocab.length + f.absolutes.length + (notXDebt ? 1 : 0) + f.panel.length + f.fragHead.length + f.pairHead.length;
+    const debt = f.emdash + f.jargon.length + f.bold + Object.keys(overDebt).length + f.insider.length + f.aiVocab.length + f.absolutes.length + f.anchorWording.length + (notXDebt ? 1 : 0) + f.panel.length + f.fragHead.length + f.pairHead.length;
     if (debt) {
       baseline[rel] = { emdash: f.emdash, jargon: f.jargon.length, bold: f.bold, insider: f.insider.length, aiVocab: f.aiVocab.length, absolutes: f.absolutes.length };
       if (Object.keys(overDebt).length) baseline[rel].overuse = overDebt;
       if (notXDebt) baseline[rel].notX = notXDebt;
+      if (f.anchorWording.length) baseline[rel].anchorWording = f.anchorWording.length;
       if (f.panel.length) baseline[rel].panel = f.panel.length;
       if (f.fragHead.length) baseline[rel].fragHead = f.fragHead.length;
       if (f.pairHead.length) baseline[rel].pairHead = f.pairHead.length;
@@ -912,6 +988,31 @@ if (UPDATE) {
   }
   writeFileSync(BASELINE_PATH, JSON.stringify(baseline, null, 2) + '\n');
   console.log(`copy-hallmarks: baseline written for ${Object.keys(baseline).length} file(s).`);
+  // META-DESC-COPY-DEFECTS-1: regenerate the duplicate-description pin map from
+  // the current estate, same lifecycle as the em-dash baseline above — --update
+  // is the explicit regeneration act (it re-measures and may drop dissolved
+  // pins); the gate run is what judges a group grown past its pin.
+  const updateDescEstate = new Map();
+  for (const file of htmlFiles(REPO)) {
+    let tags;
+    try {
+      tags = metaDescriptionTags(readFileSync(file, 'utf8'));
+    } catch {
+      continue;
+    }
+    for (const t of tags) {
+      if (t.kind !== 'description' || !t.content.trim()) continue;
+      const key = t.content.replace(/\s+/g, ' ').trim();
+      if (!updateDescEstate.has(key)) updateDescEstate.set(key, []);
+      updateDescEstate.get(key).push(relative(REPO, file).replace(/\\/g, '/'));
+    }
+  }
+  const dupPins = {};
+  for (const [text, rels] of [...updateDescEstate.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    if (rels.length > 1) dupPins[text] = rels.length;
+  }
+  writeFileSync(META_DESC_BASELINE_PATH, JSON.stringify({ duplicateDescriptions: dupPins }, null, 2) + '\n');
+  console.log(`copy-hallmarks: meta-description duplicate baseline written (${Object.keys(dupPins).length} pinned group(s)).`);
   process.exit(0);
 }
 
@@ -937,6 +1038,100 @@ for (const nodeFile of readdirSync(resolve(REPO, 'chaingraph', 'graph', 'nodes')
 const improvements = [];
 const advisories = [];
 
+// ── META-DESC-COPY-DEFECTS-1: judge placeholder + duplicate head meta descriptions.
+// Rules and rationale live with metaDescriptionTags() above. The duplicate check is
+// inherently cross-file, so the estate map below reads every published page's
+// description metas REGARDLESS of --changed scoping (metadata-only extract, no
+// baseline bookkeeping); a --changed run then flags only groups a touched page
+// participates in, while untouched legacy groups stay the full run's (and CI's) job,
+// judged against scripts/meta-desc-baseline.json pins. Pins are shrink-only: a group
+// below its pin is an improvement (--update tightens), a new group or a group grown
+// past its pin is a failure the baseline never absorbs.
+const metaDescPins = existsSync(META_DESC_BASELINE_PATH)
+  ? (JSON.parse(readFileSync(META_DESC_BASELINE_PATH, 'utf8')).duplicateDescriptions || {})
+  : {};
+const descEstate = new Map(); // whitespace-collapsed description text -> [rel]
+for (const file of htmlFiles(REPO)) {
+  const rel = relative(REPO, file).replace(/\\/g, '/');
+  let tags;
+  try {
+    tags = metaDescriptionTags(readFileSync(file, 'utf8'));
+  } catch {
+    continue; // unreadable page: read errors are the findings loop's / other gates' to name
+  }
+  for (const t of tags) {
+    if (t.kind !== 'description' || !t.content.trim()) continue;
+    const key = t.content.replace(/\s+/g, ' ').trim();
+    if (!descEstate.has(key)) descEstate.set(key, []);
+    descEstate.get(key).push(rel);
+  }
+}
+// (a) the template placeholder, zero-tolerance, in any of the three fields —
+// scanned scope only (touched pages on a --changed run, whole estate on a full run).
+for (const file of scanFiles) {
+  const rel = relative(REPO, file).replace(/\\/g, '/');
+  for (const t of metaDescriptionTags(readFileSync(file, 'utf8'))) {
+    if (META_DESC_PLACEHOLDER.test(t.content)) {
+      failures.push(`${rel}: template placeholder sentence left in <meta ${t.kind}> description ("${t.content.replace(/\s+/g, ' ').trim().slice(0, 72)}...") — write the page's own description from its MANIFEST/shard (META-DESC-COPY-DEFECTS-1)`);
+    }
+  }
+}
+// (b) byte-identical name="description" across published pages, pinned shrink-only.
+for (const [text, rels] of descEstate) {
+  if (rels.length < 2) continue;
+  const pin = metaDescPins[text];
+  if (pin != null && rels.length <= pin) {
+    if (rels.length < pin) improvements.push(`${rels.slice(0, 4).join(', ')}: identical-description group shrank ${pin} -> ${rels.length} — tighten scripts/meta-desc-baseline.json with --update`);
+    continue;
+  }
+  const owners = CHANGED ? rels.filter((r) => isTouched(r, CHANGED)) : rels;
+  if (!owners.length) continue; // --changed run: no touched page participates in this group
+  failures.push(`${owners[0]}: <meta name="description"> is byte-identical to ${rels.length - 1} other published page(s) (${rels.filter((r) => r !== owners[0]).slice(0, 4).join(', ')}) — write each page's own description (META-DESC-COPY-DEFECTS-1); pre-existing identical groups are pinned shrink-only in scripts/meta-desc-baseline.json and counts only go down`);
+}
+
+// ── HALLMARK-CAP-PR-SIDE-1 (2026-11-16): assembled hub + sitemap ",-not X" caps ──
+// The two pages below are shared derived artifacts with a single writer
+// (derived-artifacts-regen.yml on main) — a PR never edits them — so the
+// per-file scan above always judges the COMMITTED copies, and a node/chain
+// description a PR adds renders into the ASSEMBLED copies only after merge.
+// Measured 2026-11-13 (verifier, Derived Artifacts Regen run 43382731385):
+// art-832's node description pushed the assembled chaingraph-hub.html to 12
+// ",-not X" hits (cap 11) and sitemap.html to 4 (cap 3); every PR gate passed
+// and main's post-merge regen validation red at "Validate the regenerated
+// reader-facing copy". This block closes that: when an ephemeral derived tree
+// is mounted (DERIVED_ROOT set — the merge_group queue assembly, or the
+// pull_request/merge_group wire in html-verify.yml's Copy hallmarks step,
+// same semantics as chaingraphJsonReadPath above), the SAME notXCount() the
+// main-side regen validation applies to the regenerated bytes is applied to
+// the ASSEMBLED bytes under $DERIVED_ROOT, at the SAME caps (the baseline's
+// per-file notX entry, else DEFAULT_NOTX_CAP) — a description that would push
+// a cap over now fails the PR/queue before main can go red. Caps are READ,
+// never edited; the main-side regen validation is this same gate on main and
+// is unchanged. Inert without DERIVED_ROOT (plain PR/push/local runs judge
+// the committed tree exactly as before — DERIVED_ROOT is never set there).
+// Deliberately NOT scoped by --changed: the caps live on files a PR cannot
+// touch, which is the entire gap — scoping to the touched set would skip
+// exactly the run that must red.
+const ASSEMBLED_NOTX_TARGETS = ['chaingraph/chaingraph-hub.html', 'sitemap.html'];
+const DERIVED_ROOT_ENV = process.env.DERIVED_ROOT && process.env.DERIVED_ROOT.trim();
+if (DERIVED_ROOT_ENV) {
+  for (const rel of ASSEMBLED_NOTX_TARGETS) {
+    const parts = rel.split('/');
+    const scratchCopy = resolve(REPO, DERIVED_ROOT_ENV, ...parts);
+    const fromRoot = existsSync(scratchCopy);
+    const readPath = fromRoot ? scratchCopy : resolve(REPO, ...parts);
+    console.log(`copy-hallmarks: assembled ",-not X" cap check reads ${fromRoot ? `assembled copy from DERIVED_ROOT: ${readPath}` : `in-tree copy (no ${rel} under DERIVED_ROOT ${DERIVED_ROOT_ENV}): ${readPath}`}`);
+    const assembledHtml = readFileSync(readPath, 'utf8');
+    const assembledFinding = hallmarkFindings(assembledHtml);
+    const assembledBaseline = baseline[rel] || {};
+    const assembledCap = assembledBaseline.notX != null ? assembledBaseline.notX : DEFAULT_NOTX_CAP;
+    if (assembledFinding.notX > assembledCap) {
+      const matches = (visibleText(assembledHtml).match(NOTX) || []).slice(0, 3).map((s) => `"${s.trim().replace(/^[,\s]+/, '')}"`);
+      failures.push(`${rel} (assembled${fromRoot ? '' : ' UNAVAILABLE under DERIVED_ROOT — judged in-tree bytes'}): ${assembledFinding.notX} ",-not X" defensive-negation hit(s) — over cap (max ${assembledCap}); the descriptions this change adds render into the assembled hub/sitemap that main's derived regen writes after merge${matches.length ? ` (matches: ${matches.join(', ')})` : ''} — rewrite the added copy (CONTRACT §1.4)`);
+    }
+  }
+}
+
 for (const [rel, f] of Object.entries(findings)) {
   const b = baseline[rel] || { emdash: 0, jargon: 0, bold: 0, insider: 0, aiVocab: 0, absolutes: 0 };
   const bBold = b.bold || 0;
@@ -955,6 +1150,9 @@ for (const [rel, f] of Object.entries(findings)) {
   else if (f.aiVocab.length < bAiVocab) improvements.push(`${rel}: AI-vocabulary ${bAiVocab} -> ${f.aiVocab.length}`);
   if (f.absolutes.length > bAbsolutes) failures.push(`${rel}: absolute/certainty-claim hit(s): ${f.absolutes.join('; ')} (baseline ${bAbsolutes}) — CONTRACT §1.4: rewrite as a falsifiable, scoped claim (e.g. hash-anchored/tamper-evident, ZK-proven, hash-committed and recomputable) instead of an unqualified guarantee`);
   else if (f.absolutes.length < bAbsolutes) improvements.push(`${rel}: absolutes ${bAbsolutes} -> ${f.absolutes.length}`);
+  const bAnchorWording = b.anchorWording || 0;
+  if (f.anchorWording.length > bAnchorWording) failures.push(`${rel}: banned anchoring wording: ${f.anchorWording.join('; ')} (baseline ${bAnchorWording}) — say what is anchored, where, and what the verifier checks; no immutability, trustlessness, qualified-timestamp, done-for-you or single-chain framing (ANCHOR-WORDING-GATE-1)`);
+  else if (f.anchorWording.length < bAnchorWording) improvements.push(`${rel}: anchorWording ${bAnchorWording} -> ${f.anchorWording.length}`);
   // PANEL (scope-box negation-wall shape): BLOCKING for new/changed pages — a
   // file absent from the baseline gets zero tolerance, same shape as jargon/
   // insider/aiVocab above. The baseline is legacy-estate shielding ONLY,

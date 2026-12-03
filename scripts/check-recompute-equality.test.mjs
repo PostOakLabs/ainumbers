@@ -29,7 +29,7 @@ import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { recomputeJournalOutput, recomputeInSandbox, jcsEqual } from './recompute-lib.mjs';
-import { evaluateResults, isPrivateInputKernel } from './check-recompute-equality.mjs';
+import { evaluateResults, classifyCured, isPrivateInputKernel, selectNodesForContext, judgeNodes } from './check-recompute-equality.mjs';
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -175,6 +175,25 @@ await test('EVALUATOR — quarantined and still failing is accepted, named, and 
   assert(v.ok && v.excused.length === 1 && v.excused[0].cause === 'historic', 'expected an excused entry carrying its cause');
 });
 
+// ── QUARANTINE-SELF-PRUNE-1: RED/GREEN for the stale-entry context split ───────────────────────────
+const CURED = [{ tool_id: 'art-349-x', state: 'match' }];
+await test('SELF-PRUNE RED — PR whose diff touches the cured node BLOCKS (must delete its own entry)', async () => {
+  const c = classifyCured(CURED, { mainContext: false, changedFiles: ['chaingraph/kernels/art-349-x.kernel.mjs'] });
+  assert(c.blocking.length === 1 && c.advisory.length === 0, 'cure PR must be blocked');
+});
+await test('SELF-PRUNE GREEN — unrelated PR gets an advisory, not a block', async () => {
+  const c = classifyCured(CURED, { mainContext: false, changedFiles: ['tools/other.html', 'scripts/recompute-equality-quarantine.json'] });
+  assert(c.blocking.length === 0 && c.advisory.length === 1, 'unrelated PR must not be blocked');
+});
+await test('SELF-PRUNE — main/merge_group blocks every cured entry regardless of diff', async () => {
+  const c = classifyCured(CURED, { mainContext: true, changedFiles: ['tools/other.html'] });
+  assert(c.blocking.length === 1 && c.advisory.length === 0, 'main must stay blocking');
+});
+await test('SELF-PRUNE — undeterminable diff fails closed', async () => {
+  const c = classifyCured(CURED, { mainContext: false, changedFiles: null });
+  assert(c.blocking.length === 1, 'null diff must block');
+});
+
 // ── §25 exclusion is a source scan, never an import ─────────────────────────────────────────────────
 await test('§25 private-input kernels are detected by static source scan (never imported)', async () => {
   assert(isPrivateInputKernel(`export const meta = { private_input_profile: 'ocg-private-input@1' };`), 'should detect the profile');
@@ -185,6 +204,96 @@ await test('§25 private-input kernels are detected by static source scan (never
 await test('sandbox executes an honest kernel and returns its output_payload', async () => {
   const out = await recomputeInSandbox(GOOD_KERNEL, { a: 1, b: 1 });
   assert(jcsEqual(out, { sum: 2, doubled: 4 }), 'unexpected sandbox output: ' + JSON.stringify(out));
+});
+
+// ── RECOMPUTE-EQUALITY-PR-OVERLAY-1: the #3392 catch-22 replayed four ways ─────────────────────────
+// art-259's shape: an OUTPUT-CHANGING re-prove. The kernel on disk is v2 and the PR's shard carries the
+// fresh v2 receipt, but the committed monolith (main-regen-owned, SO #35) still holds the v1 receipt.
+// merge_group judges the assembled tree (derivedResolve → $DERIVED_ROOT); pull_request used to judge the
+// monolith for every node, so no commit could pass both contexts:
+//   (a) PR, entry kept     — old: pass (monolith v1 mismatches → excused)   new: FAIL (cured, PR touched it)
+//   (b) PR, entry deleted  — old: FAIL ("matches NO published vector")        new: pass
+//   (c) MG, entry kept     — FAIL (cured: the ratchet only goes down)         unchanged
+//   (d) MG, entry deleted  — pass                                             unchanged
+writeEstate();
+const NET = 'art-259-scratch-netting';
+const NET_V2_KERNEL = `export function buildArtifact(p) { return { output_payload: { net: p.a - p.b, refused_zero_fx: p.fx === 0 } }; }`;
+writeFileSync(join(KDIR, `${NET}.kernel.mjs`), NET_V2_KERNEL, 'utf8');
+writeFileSync(join(FDIR, `${NET}.fixtures.json`), JSON.stringify({ vectors: [{ name: 'v0', policy_parameters: { a: 9, b: 4, fx: 0 }, output_payload: {} }] }), 'utf8');
+const V1_OUT = { net: 5 };                          // pre-fix receipt (v1 kernel had no refused_zero_fx)
+const V2_OUT = { net: 5, refused_zero_fx: true };   // the re-proved receipt on the PR's shard
+const live = (tool_id, output) => ({ tool_id, status: 'live', compute_proof: { journal: { output } } });
+const UNTOUCHED_Q = live('scratch-adder-q', { sum: 999 }); // quarantined, still failing, identical in both trees
+writeFileSync(join(KDIR, 'scratch-adder-q.kernel.mjs'), GOOD_KERNEL, 'utf8');
+writeFileSync(join(FDIR, 'scratch-adder-q.fixtures.json'), JSON.stringify(VECTORS), 'utf8');
+const MONOLITH = [live('scratch-adder', { sum: 5, doubled: 10 }), live(NET, V1_OUT), UNTOUCHED_Q];
+const ASSEMBLED = [live('scratch-adder', { sum: 5, doubled: 10 }), live(NET, V2_OUT), UNTOUCHED_Q];
+const PR_DIFF = [`chaingraph/kernels/${NET}.kernel.mjs`, `chaingraph/kernels/fixtures/${NET}.receipt.json`, `chaingraph/graph/nodes/${NET}.json`];
+const Q_KEPT = { nodes: [{ tool_id: NET, cause: 'temporary: re-prove in flight' }, { tool_id: 'scratch-adder-q', cause: 'historic' }] };
+const Q_DELETED = { nodes: [{ tool_id: 'scratch-adder-q', cause: 'historic' }] };
+const recompute = (node) => recomputeJournalOutput(node, { kernelsDir: KDIR, fixturesDir: FDIR });
+
+async function replay(context, quarantine) {
+  const mainContext = context === 'merge_group';
+  // merge_group: the gate's CG_PATH already resolves to the assembled tree (derivedResolve), so the
+  // "monolith" it reads IS the assembled one. pull_request: the committed monolith plus the overlay.
+  const { nodes } = selectNodesForContext({
+    mainContext,
+    monolithNodes: mainContext ? ASSEMBLED : MONOLITH,
+    assembledNodes: () => ASSEMBLED,
+    changedFiles: mainContext ? [] : PR_DIFF,
+  });
+  const { verdict } = await judgeNodes(nodes, quarantine, { mainContext, changedFiles: mainContext ? [] : PR_DIFF, recompute, kernelsDir: KDIR });
+  return verdict;
+}
+
+await test('RED CONTROL (a) pull_request, entry KEPT — the re-proved touched node reads CURED and blocks (the cure PR deletes its own entry)', async () => {
+  const v = await replay('pull_request', Q_KEPT);
+  assert(!v.ok && v.cured.some((c) => c.tool_id === NET), `expected a blocking cure for ${NET}, got ok=${v.ok} cured=${JSON.stringify(v.cured.map((c) => c.tool_id))}`);
+});
+await test('RED CONTROL (b) pull_request, entry DELETED — the re-proved touched node reproduces against the PR\'s assembled tree and PASSES', async () => {
+  const v = await replay('pull_request', Q_DELETED);
+  assert(v.ok, `expected pass, got failures=${JSON.stringify(v.failures.map((f) => `${f.tool_id}:${f.state}`))}`);
+});
+await test('RED CONTROL (c) merge_group, entry KEPT — still FAILS (cured; the ratchet only goes down)', async () => {
+  const v = await replay('merge_group', Q_KEPT);
+  assert(!v.ok && v.cured.some((c) => c.tool_id === NET), 'merge_group must block the cured entry');
+});
+await test('RED CONTROL (d) merge_group, entry DELETED — PASSES', async () => {
+  const v = await replay('merge_group', Q_DELETED);
+  assert(v.ok, `expected pass, got failures=${JSON.stringify(v.failures.map((f) => `${f.tool_id}:${f.state}`))}`);
+});
+await test('NO LOOSENING — a touched node whose ASSEMBLED receipt does not reproduce still FAILS in pull_request', async () => {
+  const { nodes } = selectNodesForContext({ mainContext: false, monolithNodes: MONOLITH, assembledNodes: () => [live('scratch-adder', { sum: 5, doubled: 10 }), live(NET, { net: 6, refused_zero_fx: true }), UNTOUCHED_Q], changedFiles: PR_DIFF });
+  const { verdict: v } = await judgeNodes(nodes, Q_DELETED, { mainContext: false, changedFiles: PR_DIFF, recompute, kernelsDir: KDIR });
+  assert(!v.ok && v.failures.some((f) => f.tool_id === NET && f.state === 'mismatch'), 'a non-reproducing touched receipt must fail');
+});
+await test('UNTOUCHED NODES — pull_request keeps the MONOLITH record (same object) for every node the diff does not touch', async () => {
+  const assembledDiffers = [live('scratch-adder', { sum: 1 }), live(NET, V2_OUT), live('scratch-adder-q', { sum: 5, doubled: 10 })];
+  const { nodes, overlaid } = selectNodesForContext({ mainContext: false, monolithNodes: MONOLITH, assembledNodes: () => assembledDiffers, changedFiles: PR_DIFF });
+  assert(nodes[0] === MONOLITH[0] && nodes[2] === MONOLITH[2], 'untouched records must be the monolith objects');
+  assert(JSON.stringify(overlaid) === JSON.stringify([NET]), `only the touched node is overlaid, got ${JSON.stringify(overlaid)}`);
+});
+await test('UNTOUCHED PR — a diff touching no node never assembles and returns the monolith unchanged', async () => {
+  let called = false;
+  const { nodes, overlaid } = selectNodesForContext({ mainContext: false, monolithNodes: MONOLITH, assembledNodes: () => { called = true; return ASSEMBLED; }, changedFiles: ['tools/other.html'] });
+  assert(!called && nodes === MONOLITH && overlaid.length === 0, 'no touched node ⇒ no assembly, monolith as-is');
+});
+await test('UNDETERMINABLE DIFF — pull_request keeps today\'s monolith reading (no overlay without a known diff)', async () => {
+  let called = false;
+  const { nodes } = selectNodesForContext({ mainContext: false, monolithNodes: MONOLITH, assembledNodes: () => { called = true; return ASSEMBLED; }, changedFiles: null });
+  assert(!called && nodes === MONOLITH, 'null diff ⇒ monolith as-is');
+});
+await test('MAIN / merge_group — never overlays, whatever the diff', async () => {
+  let called = false;
+  const { nodes } = selectNodesForContext({ mainContext: true, monolithNodes: MONOLITH, assembledNodes: () => { called = true; return ASSEMBLED; }, changedFiles: PR_DIFF });
+  assert(!called && nodes === MONOLITH, 'main context reads its tree as-is');
+});
+await test('NEW / REMOVED touched nodes follow the assembled tree (merge_group examines exactly that set)', async () => {
+  const { nodes } = selectNodesForContext({ mainContext: false, monolithNodes: MONOLITH, assembledNodes: () => [MONOLITH[0], live('art-999-scratch-new', { x: 1 }), UNTOUCHED_Q], changedFiles: [`chaingraph/graph/nodes/${NET}.json`, 'chaingraph/graph/nodes/art-999-scratch-new.json'] });
+  const ids = nodes.map((n) => n.tool_id);
+  assert(!ids.includes(NET), 'a touched node absent from the assembled tree is not examined');
+  assert(ids.includes('art-999-scratch-new'), 'a touched node new in the assembled tree is examined');
 });
 
 rmSync(TMP, { recursive: true, force: true });

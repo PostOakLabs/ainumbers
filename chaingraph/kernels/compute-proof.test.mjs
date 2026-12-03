@@ -12,11 +12,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { buildArtifact } from './art-04-agent-identity-attestation-checker.kernel.mjs';
-import { attachComputeProof, verifyBinding, verifySeal, SEAL_VERIFICATION, RECOMMENDED_RECEIPT_FORMAT } from './_computeproof.mjs';
+import { attachComputeProof, verifyBinding, verifyBindingReport, setDefaultPublishedKernelDigests, verifySeal, verifySealReport, sealParameterSet, SEAL_VERIFICATION, RECOMMENDED_RECEIPT_FORMAT } from './_computeproof.mjs';
 import { executionHash } from './_hash.mjs';
 import { sourceDigest } from './_buildid.mjs';
 import { classifyNode } from '../../scripts/check-compute-proof-coverage.mjs';
 import { matchVectors, honestyStatement } from './compute-proof-vector-match.test.mjs';
+import { runDualVerifierCases } from '../../scripts/dual-verifier.test.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let fail = 0;
@@ -80,6 +81,27 @@ const noDigest = attachComputeProof(base, receipt); // journal without kernel_di
 ok(!verifyBinding(noDigest, { publishedKernelDigests: [KERNEL_DIGEST] }), '(digest) engaged leg + missing journal.kernel_digest fails (absence is not a pass)');
 ok(!verifyBinding(digestProven, { publishedKernelDigests: ['sha256:' + 'f'.repeat(64)] }), '(digest) unpublished kernel_digest fails');
 
+// (default) VERIFYBINDING-DIGEST-DEFAULT-1 — the digest leg now engages BY DEFAULT once a published
+// list is armed (browser verifiers load the served digest file and arm it; Node callers use the
+// setter). The transplant (node A's receipt presented against node B's page) now fails WITHOUT the
+// caller remembering to pass a list; publishedKernelDigests: null stays the explicit offline
+// opt-out; an explicit array still wins over the armed default; with nothing armed a bare call
+// keeps the legacy shape, which is why the assertion above still holds in the unarmed state.
+setDefaultPublishedKernelDigests([OTHER_KERNEL_DIGEST]); // the "page" publishes a DIFFERENT node's kernel
+ok(!verifyBinding(digestProven), '(default) TRANSPLANT rejected by default: node A receipt vs armed node B list (VERIFYBINDING-DIGEST-DEFAULT-1)');
+ok(!verifyBinding(noDigest), '(default) engaged-by-default + missing journal.kernel_digest fails (absence is not a pass)');
+{
+  const rep = verifyBindingReport(digestProven, {});
+  ok(rep.digestLeg === 'published-default' && rep.ok === false, '(default) report says which mode ran (published-default, fail)');
+}
+ok(verifyBinding(digestProven, { publishedKernelDigests: null }), '(default) explicit null opt-out keeps the offline path open (leg not engaged)');
+ok(verifyBindingReport(digestProven, { publishedKernelDigests: null }).digestLeg === 'off', '(default) report marks the null opt-out as off');
+setDefaultPublishedKernelDigests([KERNEL_DIGEST]); // re-arm as THIS node's published identity
+ok(verifyBinding(digestProven), '(default) armed with the matching published digest, default engagement passes');
+ok(verifyBindingReport(digestProven, { publishedKernelDigests: [KERNEL_DIGEST] }).digestLeg === 'explicit', '(default) explicit array reports mode explicit and wins over the default');
+setDefaultPublishedKernelDigests(null); // disarm: legacy behavior for bare calls
+ok(verifyBinding(digestProven), '(default) unarmed default falls back to the legacy bare-call shape (leg not engaged)');
+
 // (struct) malformed receipts fail the binding.
 const mk = (mut) => { const a = structuredClone(proven); mut(a.audit_signature.compute_proof); return a; };
 ok(!verifyBinding(mk((c) => { delete c.seal; }), { publishedImageIds: published }), '(struct) missing seal fails');
@@ -95,6 +117,16 @@ ok(SEAL_VERIFICATION === 'reference-verifier', '(verify) SEAL_VERIFICATION marke
 const FIXTURE = JSON.parse(readFileSync(resolve(HERE, 'fixtures/compute-proof/art-04-agent-identity-attestation-checker.receipt.json'), 'utf8'));
 ok(FIXTURE.receiptFormat === 'groth16-bn254' && FIXTURE.seal && FIXTURE.imageId.startsWith('sha256:'), '(verify) fixture is a groth16-bn254 receipt');
 ok(verifySeal(FIXTURE) === true, '(verify) verifySeal VERIFIES the real Groth16-BN254 receipt against its ImageID');
+// RISC0-310-R4-DUAL-VERIFIER-1: the art-04 fixture reads the set its imageId selects ('legacy' while it
+// is a risc0 3.0.x receipt, true from verifySeal); the committed 3.1.0 pilot below reads 'current'.
+ok(sealParameterSet(FIXTURE.imageId) !== null && verifySealReport(FIXTURE) === sealParameterSet(FIXTURE.imageId),
+  `(verify) verifySealReport reads the art-04 fixture as ${verifySealReport(FIXTURE)} (the set its imageId selects)`);
+const PILOT = JSON.parse(readFileSync(resolve(HERE, 'fixtures/compute-proof-310/art-313-traiga-exposure-assessor.receipt.json'), 'utf8'));
+ok(verifySealReport(PILOT) === 'current' && verifySeal(PILOT) === true, '(verify) verifySealReport reads the committed risc0 3.1.0 pilot receipt as current, verifySeal true');
+{
+  const b = Uint8Array.from(atob(PILOT.seal), (ch) => ch.charCodeAt(0)); b[200] ^= 0x01;
+  ok(verifySealReport({ ...PILOT, seal: btoa(String.fromCharCode(...b)) }) === 'invalid', '(verify) tampered seal on the current pilot is invalid');
+}
 
 // the real receipt must also bind to its own output_payload (full §18 chain on a real proof).
 const realArtifact = await buildArtifact(PP, { now: CREATED });
@@ -247,6 +279,11 @@ for (const { id, note, privateInput } of SAMPLE) {
 
   // the real seal actually verifies.
   ok(verifySeal(cp) === true, `(widened:${id}) verifySeal VERIFIES the real receipt`);
+  // RISC0-310-R4-DUAL-VERIFIER-1: the three-way verdict is the set the imageId selects (legacy for a
+  // risc0 3.0.x receipt, current once the node is re-sealed), never 'invalid'.
+  const wantSet = sealParameterSet(cp.imageId);
+  const gotSet = verifySealReport(cp);
+  ok(wantSet !== null && gotSet === wantSet, `(widened:${id}) verifySealReport reads ${gotSet} (imageId selects ${wantSet})`);
 
   // negative control — a tampered seal must be REJECTED.
   ok(verifySeal(tamperSeal(cp)) === false, `(widened:${id}) tampered seal is REJECTED`);
@@ -280,6 +317,12 @@ for (const deferredNode of deferredNodes) {
   const deferredVerdict = classifyNode(deferredNode);
   ok(deferredVerdict.state === 'deferred', `(widened:deferred) ${id} classifies as "deferred" (got "${deferredVerdict.state}")`);
   ok(deferredVerdict.problems.length === 0, `(widened:deferred) ${id}'s deferral is well-formed (real, non-placeholder deferred_reason) — ${deferredVerdict.problems.join('; ')}`);
+}
+
+// ── the mixed-tree dual-verifier cases (RISC0-310-R4-DUAL-VERIFIER-1, scripts/dual-verifier.test.mjs) ──
+{
+  const dualFails = runDualVerifierCases();
+  ok(dualFails === 0, `(dual) scripts/dual-verifier.test.mjs mixed-tree cases pass (${dualFails} failed)`);
 }
 
 console.log(fail ? `\n✗ ${fail} FAILED` : '\n✓ all compute-proof (§18) assertions passed');

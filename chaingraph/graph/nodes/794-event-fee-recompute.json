@@ -1,0 +1,108 @@
+{
+  "tool_id": "794-event-fee-recompute",
+  "tool_version": "1.0.0",
+  "display_name": "Event Fee Recompute",
+  "mcp_name": "recompute_event_contract_fee",
+  "mandate_type": "compliance_control",
+  "wave": 141,
+  "gpu": false,
+  "url": "https://ainumbers.co/chaingraph/794-event-fee-recompute.html",
+  "description": "Recomputes event-contract trading fees per fill and per order from an effective-dated venue fee profile, and diffs the recompute against a caller-reported fee (MATCH | OVERCHARGE | UNDERCHARGE). Venue-neutral: the fee family and its parameters are data; closed set parabolic (theta x C x p x (1-p)), multiplier (parabolic x series multiplier), linear, flat, rebate_share (a maker rebate equal to a declared share of the taker-equivalent fee, never a negative theta), combo (legs[]); with shipped effective-dated profile rows for Kalshi (per-fill trade fee ceiled to $0.000001 plus the pinned per-order rounding accumulator, taker theta 0.07 of par, combo maker fees 50% of taker), Polymarket global (pinned category rate table, 5-decimal rounding with the 0.00001 USDC minimum floor) and Polymarket US (taker theta 0.06 from the 2026-07-07 CFTC 40.6(d) letter, 0.0695 from 2026-09-17 per the 2026-09-29 letter, and the pinned combo curve C x p x [0.0695(1-p) + 0.04(1-p)^4] from 2026-09-25), plus a fully caller-declared generic profile whose rows mirror the fields of Kalshi GET /series/fee_changes so a scheduled change is one new row. Multi-outcome markets declare two or more opaque outcome labels. Integer arithmetic only; every fee path is BigInt over integer micro-dollar prices, because theta-numerator x contracts x price x (1e6 - price) products exceed 2^53 for real order sizes; no float appears in any fee path. Conservation is checked on every order: the order fee equals the fill trade fees plus the net carried rounding. Refusals (reachable, fixture-covered): an unknown profile id, a malformed as_of, any order_label or outcome label that looks like an account id, order id, address or hash (identifier-like values are never echoed), malformed order fields, and inputs outside the bounded domain. Scope limits: no account or order identifiers by schema, no live venue data at compute time, no legal verdicts and no trading advice; the node recomputes declared terms and reports arithmetic only; Robinhood, Crypto.com, ForecastEx and Coinbase profiles are deferred (only secondary, conflicting figures exist), and a tiered family is out of scope unless a primary tiered schedule is pinned. Adjacency: art-211 and art-212 compute whole-order fees inside their analyses; this node is the standalone per-fill recompute and edits neither.",
+  "input_schema_ref": "tools/794-event-fee-recompute.html#manifest",
+  "consumes": [],
+  "feeds": [],
+  "status": "live",
+  "conformance_fixtures": true,
+  "compute_capability": "server",
+  "compute_images": [
+    {
+      "system": "sha256-source",
+      "image_id": "sha256:291ae813ace3e651e3d2482de004aaf9bd391ef5c98aa80a8a7c7e1c2642d245",
+      "valid_from": "2026-11-16"
+    },
+    {
+      "system": "risc0",
+      "image_id": "sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68",
+      "valid_from": "2026-12-01"
+    }
+  ],
+  "export_capability": [
+    "json"
+  ],
+  "standards_basis": "not_applicable",
+  "cited_clause_digest": [],
+  "compute_proof_ready": "ready",
+  "compute_proof": {
+    "type": "ZkVmReceipt",
+    "system": "risc0",
+    "receiptFormat": "groth16-bn254",
+    "imageId": "sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68",
+    "seal": "CuI7xqQs8XQUIc3lg8C4E+iMPcO/fMqYE1tr+SM5hUgZ4rMlw8R7nSK5zRCOabWeeLq5A9Z+Tu1qPspgMaNPKycR2sUTF0IeStElSH2PaW3Tf99FBkZxnlXpYC+CiSf1D3rj8NjczLtLM9P8PMIHHZxsRrHVifgQsMnB/9gwDbQt2meGL4Ay77Yxm/5y/liKglGyiVyzO+iqjZlozKsUyCpUKYr6UrEtIGOJVqMmVLOsZoLeUWsadVFtcKEZ6szKL8fYf+zFESpoSAKopnHY+2Xmu6jrZ3s6FYDTxvlXzVAJy8p3LAmDnkck7Z5MhQYFI+I4wCkFrcXslZL8fRL6cg==",
+    "journal": {
+      "chaingraph_version": "0.4.0",
+      "kernel_digest": "sha256:291ae813ace3e651e3d2482de004aaf9bd391ef5c98aa80a8a7c7e1c2642d245",
+      "output": {
+        "accumulator": true,
+        "as_of": "2026-10-31",
+        "conservation_ok": true,
+        "effective_date_pinned": false,
+        "effective_theta": {
+          "maker": {
+            "den": 1,
+            "num": 0
+          },
+          "taker": {
+            "den": 100,
+            "num": 7
+          }
+        },
+        "evidence": {
+          "record_type": "event_contract_fee_recompute",
+          "refused": false,
+          "tool_id": "794-event-fee-recompute",
+          "tool_version": "1.0.0"
+        },
+        "fee_family": "multiplier",
+        "fill_rounding_unit_micro": 1,
+        "fills_net_sum_micro": 5000,
+        "order_rounding_unit_micro": 10000,
+        "per_order": [
+          {
+            "carry_micro": 1361,
+            "conservation_ok": true,
+            "fee_check": "MATCH",
+            "fills_in": 1,
+            "kind": "standard",
+            "order_fee_micro": 5000,
+            "order_label": "fcm-example-one",
+            "per_fill": [
+              {
+                "contracts": 1,
+                "net_fee_micro": 5000,
+                "price_micro": 55000,
+                "rebate_micro": 0,
+                "rounding_fee_micro": 1361,
+                "trade_fee_micro": 3639
+              }
+            ],
+            "rebate_total_micro": 0,
+            "reported_fee_minor": 5000,
+            "role": "taker",
+            "trade_fees_micro": 3639
+          }
+        ],
+        "profile_id": "kalshi",
+        "rebate_share_bp": null,
+        "rounding_mode": "ceil",
+        "series_multiplier": {
+          "den": 1,
+          "num": 1
+        },
+        "source_pin": "docs.kalshi.com/getting_started/fee_rounding + kalshi.com/fee-schedule (pinned 2026-10-31; snapshots sha256 706043bc / fb7b72c8)",
+        "total_fee_micro": 5000,
+        "venue_label": "Kalshi",
+        "verdict": "completed"
+      }
+    }
+  }
+}

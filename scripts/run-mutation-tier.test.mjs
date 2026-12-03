@@ -26,7 +26,8 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { copySandboxDeps, shortCircuitFixtureOracle, neutralizationTargets, decomposeMoneyMath, decomposedGateDecision, kernelTimeoutSecondsFromEnv, kernelTimeoutSecondsForKernel, runProcessBounded, findDetmathMarkerRange, surfaceSplitPatch, resolveSurfaceSplit, survivorLocations, assertSurvivorsComplete, buildJsonResult, artifactConstRanges, tierOfMutantWithArtifact, tierReportWithArtifact } from './run-mutation-tier.mjs';
+import { copySandboxDeps, shortCircuitFixtureOracle, neutralizationTargets, decomposeMoneyMath, decomposedGateDecision, kernelTimeoutSecondsFromEnv, kernelTimeoutSecondsForKernel, mutationTrialsForKernel, mutationEnvForKernel, runProcessBounded, resolveStrykerInvocation, findDetmathMarkerRange, surfaceSplitPatch, surfaceSplitPatchMapped, remapReportLines, resolveSurfaceSplit, survivorLocations, assertSurvivorsComplete, buildJsonResult, artifactConstRanges, tierOfMutantWithArtifact, tierReportWithArtifact, loadConfig, kernelVerdictKey, readPassedVerdict, writePassedVerdict, runTier } from './run-mutation-tier.mjs';
+import { mergeMutationSiblings, loadOriginalAuthorshipAllowlist } from './lib-per-kernel-config.mjs';
 import { classifyKernelSource, tierReport } from '../chaingraph/kernels/mutation-tier-split.mjs';
 
 let passed = 0;
@@ -267,6 +268,22 @@ test('R9 kernelTimeoutSecondsFromEnv: default 600, integer override honored, any
   }
 });
 
+test('R9b resolveStrykerInvocation (MUTATION-TIER-LOCAL-STRYKER-1): env unset = npx argv unchanged; env set + file exists = node <bin> run; env set + missing = npx fallback with warning', () => {
+  const base = { platform: 'linux', strykerVersion: '8.7.1', configPath: '/c/stryker.conf.json' };
+  const npxArgs = ['--yes', '--package=@stryker-mutator/core@8.7.1', 'stryker', 'run', '/c/stryker.conf.json'];
+  const unset = resolveStrykerInvocation({ ...base, env: {}, fileExists: () => true });
+  assert(unset.mode === 'npx' && unset.cmd === 'npx' && unset.warning === null, 'unset env must take the npx path with no warning');
+  assert(JSON.stringify(unset.args) === JSON.stringify(npxArgs), `unset env must keep the npx args byte-identical: ${unset.args}`);
+  const empty = resolveStrykerInvocation({ ...base, env: { MUTATION_TIER_STRYKER_BIN: '' }, fileExists: () => true });
+  assert(empty.mode === 'npx' && JSON.stringify(empty.args) === JSON.stringify(npxArgs), 'empty env must behave as unset');
+  const local = resolveStrykerInvocation({ ...base, env: { MUTATION_TIER_STRYKER_BIN: '/x/stryker.js' }, fileExists: (p) => p === '/x/stryker.js' });
+  assert(local.mode === 'local-bin' && local.cmd === process.execPath, 'existing file must spawn process.execPath');
+  assert(JSON.stringify(local.args) === JSON.stringify(['/x/stryker.js', 'run', '/c/stryker.conf.json']), `local args wrong: ${local.args}`);
+  const missing = resolveStrykerInvocation({ ...base, env: { MUTATION_TIER_STRYKER_BIN: '/nope.js' }, fileExists: () => false });
+  assert(missing.mode === 'npx' && JSON.stringify(missing.args) === JSON.stringify(npxArgs), 'missing file must fall back to the npx argv');
+  assert(/MUTATION_TIER_STRYKER_BIN/.test(missing.warning || ''), 'missing file must warn, naming the env var');
+});
+
 // R10 spawns a real child, so the sync harness above cannot drive it — awaited
 // explicitly before the summary (top-level await, .mjs).
 async function asyncTest(name, fn) {
@@ -365,8 +382,7 @@ const RATCHET_GREEN_1_TIMEOUT_KERNELS = [
 ];
 
 test('R15 the MUTATION-RATCHET-GREEN-1 batch: every entry in the REAL config is an integer bound 600 < v <= 1500 and resolves per kernel', () => {
-  const configPath = join(import.meta.dirname, '..', 'chaingraph', 'kernels', 'mutation-tiers.config.json');
-  const realConfig = JSON.parse(readFileSync(configPath, 'utf8'));
+  const realConfig = loadConfig(); // merges the per-kernel <id>.mutation.json siblings (PER-KERNEL-CONFIG-SHARD-1)
   const bounds = realConfig.kernelTimeoutSeconds || {};
   for (const id of RATCHET_GREEN_1_TIMEOUT_KERNELS) {
     const v = bounds[id];
@@ -409,24 +425,89 @@ test('R15 findDetmathMarkerRange resolves the marker pair 1-indexed inclusive, a
     'a BEGIN without its END must resolve null (the caller fails loudly, never guesses)');
 });
 
-test('R16 surfaceSplitPatch appends the Stryker directive pair to the marker lines with ZERO line shift (CRLF preserved)', () => {
+// MUTATION-SPLIT-DIRECTIVE-PLACEMENT-1: a tiny comment tokenizer (string-aware)
+// returning every comment's text, so a test asserts the directive is a REAL
+// standalone comment — StrykerJS's instrumenter only parses a comment whose
+// text matches its strykerCommentDirectiveRegex from the start:
+// `Stryker (disable|restore)( (next-line))? ([a-zA-Z, ]+)[:reason]`.
+const STRYKER_DIRECTIVE_RE = /^\s*Stryker (disable|restore)( (next-line))? ([a-zA-Z, ]+)(:.*)?$/s;
+function commentTexts(src) {
+  const out = [];
+  let quote = null;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i], n = src[i + 1];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; else if (c === '\n' && quote !== '`') quote = null; continue; }
+    if (c === '/' && n === '/') { const e = src.indexOf('\n', i); const end = e < 0 ? src.length : e; out.push(src.slice(i + 2, end).replace(/\r$/, '')); i = end; }
+    else if (c === '/' && n === '*') { const e = src.indexOf('*/', i + 2); out.push(src.slice(i + 2, e < 0 ? src.length : e)); i = e < 0 ? src.length : e + 1; }
+    else if (c === '"' || c === "'" || c === '`') quote = c;
+  }
+  return out;
+}
+const directivesOf = (src, kind) => commentTexts(src).filter((t) => { const m = STRYKER_DIRECTIVE_RE.exec(t); return m && m[1] === kind && m[4].trim() === 'all'; });
+const stripDirectiveLines = (patched) => patched.split(/\r?\n/).filter((l) => !/^\/\/ Stryker (disable all|restore all)/.test(l)).join('\n');
+
+test('R16 surfaceSplitPatch inserts the Stryker directive pair as STANDALONE comment lines around the range (CRLF preserved)', () => {
   const patched = surfaceSplitPatch(SPLIT_SRC, [[2, 8]]);
   const pLines = patched.split('\n');
   const sLines = SPLIT_SRC.split('\n');
-  assert(pLines.length === sLines.length,
-    `appending to the marker lines must not shift any line number: ${sLines.length} -> ${pLines.length}`);
-  assert(/\/\/ Stryker disable all:/.test(pLines[1]) && /BEGIN deterministic transcendental math/.test(pLines[1]),
-    `the disable directive must ride ON the BEGIN marker line, got: ${pLines[1]}`);
-  assert(/\/\/ Stryker restore all$/.test(pLines[7]) && /END deterministic transcendental math/.test(pLines[7]),
-    `the restore directive must ride ON the END marker line — and must carry the mandatory 'all' (Stryker 8.7.1's grammar requires the mutator list on restore too; a bare restore never matches and leaves every later mutant ignored), got: ${pLines[7]}`);
-  assert(!/Stryker/.test(pLines.slice(8).join('\n')),
+  assert(pLines.length === sLines.length + 2, `exactly two inserted lines: ${sLines.length} -> ${pLines.length}`);
+  assert(/^\/\/ Stryker disable all:/.test(pLines[1]) && pLines[2] === sLines[1],
+    `the disable directive must be its own line immediately BEFORE the BEGIN marker line, got: ${pLines[1]}`);
+  assert(pLines[8] === sLines[7] && pLines[9] === '// Stryker restore all',
+    `the restore directive must be its own line immediately AFTER the END marker line — with the mandatory 'all' (Stryker 8.7.1's grammar requires the mutator list on restore too), got: ${pLines[9]}`);
+  assert(!/Stryker/.test(pLines.slice(10).join('\n')),
     'code after the END marker must carry no directive — TOOL_ID/meta/compute stay mutated');
-  // The unmutated patched source must still be a behaviorally identical module: only comments differ.
-  assert(patched.replace(/ ?\/\/ Stryker (disable all|restore)[^\n]*/g, '') === SPLIT_SRC,
-    'stripping the directives must reproduce the original source byte-for-byte (comment-only patch)');
+  assert(stripDirectiveLines(patched) === SPLIT_SRC,
+    'stripping the inserted directive lines must reproduce the original source byte-for-byte (comment-only patch)');
   const crlf = surfaceSplitPatch(SPLIT_SRC.replace(/\n/g, '\r\n'), [[2, 8]]);
-  assert(crlf.split('\r\n')[1].includes('// Stryker disable all'),
+  assert(crlf.split('\r\n')[1].startsWith('// Stryker disable all') && !/[^\r]\n/.test(crlf),
     'the CRLF convention must be preserved (no LF-normalization of the sandbox copy)');
+});
+
+test('R16b directive placement: start on a // line, start inside a block comment, end on a // line, code-line start/end, and two ranges ALL yield parseable directive comments', () => {
+  const countOf = (src, kind) => directivesOf(src, kind).length;
+  const origLineOf = (p, text) => p.indexOf(text);
+  // (a) start on a `//` line
+  const a = ['const x = 1;', '// ---- vendored utils ----', 'const v = 2;', 'const y = 3;'].join('\n');
+  const pa = surfaceSplitPatch(a, [[2, 3]], 'vendored');
+  assert(countOf(pa, 'disable') === 1 && countOf(pa, 'restore') === 1, 'start on a // line: one parseable disable and one restore');
+  assert(origLineOf(pa.split('\n'), '// Stryker disable all: vendored — sandbox copy only, tracked kernel bytes unchanged') === 1, 'disable is its own line before the // banner');
+  // (b) start inside a multi-line block comment -> hoisted before the block's opening line
+  const b = ['const x = 1;', '/* ===== BEGIN block', ' * body text', ' ===== */', 'const v = 2;', 'const y = 3;'].join('\n');
+  const pb = surfaceSplitPatch(b, [[3, 5]], 'vendored');
+  assert(countOf(pb, 'disable') === 1 && countOf(pb, 'restore') === 1, 'start inside a block comment: still one parseable pair');
+  assert(pb.split('\n')[1].startsWith('// Stryker disable all') && pb.split('\n')[2] === '/* ===== BEGIN block', 'the disable moved OUTSIDE the block, before its opening line');
+  assert(stripDirectiveLines(pb) === b, 'block comment is intact after the hoist');
+  // (c) end on a `//` line
+  const c = ['const x = 1;', 'const v = 2;', '// ---- end vendored ----', 'const y = 3;'].join('\n');
+  const pc = surfaceSplitPatch(c, [[2, 3]]);
+  assert(countOf(pc, 'disable') === 1 && countOf(pc, 'restore') === 1 && pc.split('\n')[4] === '// Stryker restore all', 'end on a // line: restore is its own line after it');
+  // (c2) end inside a block comment -> pushed after the closing line
+  const c2 = ['const x = 1;', 'const v = 2;', '/* tail', ' still comment */', 'const y = 3;'].join('\n');
+  const pc2 = surfaceSplitPatch(c2, [[2, 3]]);
+  assert(pc2.split('\n')[5] === '// Stryker restore all' && pc2.split('\n')[4] === ' still comment */', 'end in a block comment: restore moves after the closing line');
+  // (d) code-line start and end
+  const d = ['const x = 1;', 'const v = 2;', 'const w = 3;', 'const y = 4;'].join('\n');
+  const pd = surfaceSplitPatch(d, [[2, 3]]);
+  assert(countOf(pd, 'disable') === 1 && countOf(pd, 'restore') === 1, 'code-line boundaries: one parseable pair');
+  assert(pd.split('\n').slice(2, 4).join('|') === 'const v = 2;|const w = 3;', 'the range lines themselves are untouched');
+  // (e) two ranges
+  const e = ['// a', 'const a = 1;', '// b', 'const b = 2;', 'const c = 3;', '// c', 'const d = 4;'].join('\n');
+  const pe = surfaceSplitPatch(e, [[1, 2], [6, 7]]);
+  assert(countOf(pe, 'disable') === 2 && countOf(pe, 'restore') === 2, 'two ranges: two parseable pairs');
+  assert(stripDirectiveLines(pe) === e, 'two-range patch is comment-only');
+  // The OLD placement is inert under the same parser (control): directive appended to a // line is comment text.
+  assert(directivesOf('// banner // Stryker disable all: x\nconst a = 1;', 'disable').length === 0, 'control: an appended directive inside a // comment is NOT a directive');
+});
+
+test('R16c surfaceSplitPatchMapped maps patched lines back to tracked lines and remapReportLines restores report coordinates', () => {
+  const src = ['// h', '// vendored', 'const v = 2;', '// end', 'const y = 3;'].join('\n');
+  const { text, lineMap } = surfaceSplitPatchMapped(src, [[2, 4]]);
+  assert(text.split('\n').length === 7 && JSON.stringify(lineMap) === JSON.stringify([1, 0, 2, 3, 4, 0, 5]), `lineMap, got ${JSON.stringify(lineMap)}`);
+  const report = { files: { 'k.mjs': { mutants: [{ location: { start: { line: 7 }, end: { line: 7 } } }, { location: { start: { line: 4 }, end: { line: 4 } } }] }, 'o.mjs': { mutants: [{ location: { start: { line: 7 }, end: { line: 7 } } }] } } };
+  remapReportLines(report, 'k.mjs', lineMap);
+  assert(report.files['k.mjs'].mutants[0].location.start.line === 5 && report.files['k.mjs'].mutants[1].location.start.line === 3, 'kernel file lines remapped');
+  assert(report.files['o.mjs'].mutants[0].location.start.line === 7, 'other files untouched');
 });
 
 test('R17 resolveSurfaceSplit: no config entry -> null (every other kernel behaves exactly as before); malformed -> LOUD named throw', () => {
@@ -480,11 +561,11 @@ test('R20 ART699 vendored kind: a {kind:"vendored"} entry resolves on ANY kernel
     `a vendored entry must resolve without any markers, got ${JSON.stringify(resolved)}`);
   const patched = surfaceSplitPatch(vendoredSrc, resolved.excludedRanges, 'vendored');
   const pLines = patched.split('\n');
-  assert(pLines.length === vendoredSrc.split('\n').length, 'vendored patch must not shift any line number');
-  assert(/\/\/ Stryker disable all/.test(pLines[1]) && /vendored/.test(pLines[1]), `disable rides the vendored banner line, got: ${pLines[1]}`);
-  assert(/\/\/ Stryker restore all$/.test(pLines[4]), `restore rides the sourceMappingURL line, got: ${pLines[4]}`);
-  assert(!/Stryker/.test(pLines.slice(5).join('\n')), 'the kernel\'s OWN logic (lines after the vendored block) stays fully mutated');
-  assert(patched.replace(/ ?\/\/ Stryker (disable all|restore)[^\n]*/g, '') === vendoredSrc, 'stripping directives reproduces the original byte-for-byte — sandbox-only patch, zero tracked bytes');
+  assert(pLines.length === vendoredSrc.split('\n').length + 2, 'vendored patch inserts exactly the two directive lines');
+  assert(directivesOf(patched, 'disable').length === 1 && /^\/\/ Stryker disable all.*vendored/.test(pLines[1]) && pLines[2].startsWith('// ---- vendored inline'), `disable is its own parseable line before the vendored banner, got: ${pLines[1]}`);
+  assert(directivesOf(patched, 'restore').length === 1 && pLines[5] === '//# sourceMappingURL=sha3.js.map' && pLines[6] === '// Stryker restore all', `restore is its own parseable line after the sourceMappingURL line, got: ${pLines[6]}`);
+  assert(!/Stryker/.test(pLines.slice(7).join('\n')), 'the kernel\'s OWN logic (lines after the vendored block) stays fully mutated');
+  assert(stripDirectiveLines(patched) === vendoredSrc, 'stripping the inserted directive lines reproduces the original byte-for-byte — sandbox-only patch, zero tracked bytes');
 });
 
 test('R21 ART699 vendored kind: a stale sha256 or an out-of-source range fails LOUDLY naming the kernel, range and both hashes (drifted vendored block rots loudly)', () => {
@@ -507,9 +588,8 @@ test('R21 ART699 vendored kind: a stale sha256 or an out-of-source range fails L
 });
 
 test('R22 the real art-699 entry: config range+sha256 match the tracked kernel, and the tracked file carries no Stryker directive', () => {
-  const configPath = join(import.meta.dirname, '..', 'chaingraph', 'kernels', 'mutation-tiers.config.json');
   const kernelPath = join(import.meta.dirname, '..', 'chaingraph', 'kernels', 'art-699-x402-permit2-evidence-recomputer.kernel.mjs');
-  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  const config = loadConfig();
   const entry = config.mutateSurfaceSplits['art-699-x402-permit2-evidence-recomputer'];
   assert(entry && entry.kind === 'vendored', 'art-699 must carry a vendored mutateSurfaceSplits entry');
   const src = readFileSync(kernelPath, 'utf8');
@@ -782,6 +862,198 @@ test('R31 with no artifact ranges the classification is EXACTLY the pre-change t
     && JSON.stringify(after.other) === JSON.stringify(before.other),
     'an empty artifactRanges default must reclassify nothing');
   assert(after.artifact.total === 0 && after.artifact.score === null, 'the empty artifact bucket reports zero');
+});
+
+// ── per-kernel sibling config (PER-KERNEL-CONFIG-SHARD-1) ────────────────
+// Per-kernel entries live in chaingraph/kernels/<id>.mutation.json and
+// <stem>.authorship.json. loadConfig() reads from the REAL checkout (repoRoot), not the
+// Stryker sandbox, so the siblings never need to be copied into a sandbox.
+
+console.log('\nrun-mutation-tier controls — per-kernel sibling config (PER-KERNEL-CONFIG-SHARD-1)');
+
+function siblingScratch(files, base = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'rmt-pkc-'));
+  cleanup.push(dir);
+  for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), JSON.stringify(body));
+  return { dir, base };
+}
+
+test('R32 mergeMutationSiblings merges every sibling key into its map and leaves the base untouched', () => {
+  const { dir } = siblingScratch({
+    'k-a.mutation.json': { kernelTimeoutSeconds: 1234, hookSkip: 'why' },
+    'k-b.mutation.json': { namedLead: 'lead', excluded: 'shape' },
+  });
+  const base = { moneyMathBreakFloor: 60, kernelTimeoutSeconds: { 'k-z': 9 }, hookSkipKernels: { _comment: 'c' } };
+  const m = mergeMutationSiblings(base, dir);
+  assert(m.kernelTimeoutSeconds['k-a'] === 1234 && m.kernelTimeoutSeconds['k-z'] === 9, 'sibling timeout merged alongside the base entry');
+  assert(m.hookSkipKernels['k-a'] === 'why' && m.hookSkipKernels._comment === 'c', 'hookSkip merged, _comment kept');
+  assert(m.namedLeads['k-b'] === 'lead' && m.excludedKernels['k-b'] === 'shape', 'namedLead/excluded merged into maps absent from the base');
+  assert(m.moneyMathBreakFloor === 60 && !('k-a' in base.kernelTimeoutSeconds), 'shared keys carried, base not mutated');
+});
+
+test('R33 an id present in BOTH the legacy map and a sibling, or an unknown sibling key, is a loud refusal', () => {
+  const { dir } = siblingScratch({ 'k-a.mutation.json': { kernelTimeoutSeconds: 5 } });
+  let threw = null;
+  try { mergeMutationSiblings({ kernelTimeoutSeconds: { 'k-a': 7 } }, dir); } catch (e) { threw = e; }
+  assert(threw && /already present/.test(threw.message), `duplicate must be refused, got ${threw && threw.message}`);
+  const bad = siblingScratch({ 'k-b.mutation.json': { kernelTimeoutSecond: 5 } });
+  threw = null;
+  try { mergeMutationSiblings({}, bad.dir); } catch (e) { threw = e; }
+  assert(threw && /unknown key/.test(threw.message), `unknown key must be refused, got ${threw && threw.message}`);
+});
+
+test('R34 loadOriginalAuthorshipAllowlist keys a sibling as chaingraph/kernels/<stem>.mjs and refuses a duplicate legacy key', () => {
+  const root = mkdtempSync(join(tmpdir(), 'rmt-pkc-auth-'));
+  cleanup.push(root);
+  mkdirSync(join(root, 'scripts'), { recursive: true });
+  mkdirSync(join(root, 'chaingraph', 'kernels'), { recursive: true });
+  writeFileSync(join(root, 'scripts', 'original-authorship-bundle-allowlist.json'), JSON.stringify({ _README: { reason: 'r' } }));
+  writeFileSync(join(root, 'chaingraph', 'kernels', '_x.bundle.authorship.json'), JSON.stringify({ reason: 'original' }));
+  const a = loadOriginalAuthorshipAllowlist(root);
+  assert(a['chaingraph/kernels/_x.bundle.mjs'] && a['chaingraph/kernels/_x.bundle.mjs'].reason === 'original', `sibling must key to the bundle path, got ${Object.keys(a)}`);
+  writeFileSync(join(root, 'scripts', 'original-authorship-bundle-allowlist.json'), JSON.stringify({ 'chaingraph/kernels/_x.bundle.mjs': { reason: 'dup' } }));
+  let threw = null;
+  try { loadOriginalAuthorshipAllowlist(root); } catch (e) { threw = e; }
+  assert(threw && /already present/.test(threw.message), 'a duplicate legacy+sibling entry must be refused');
+});
+
+// ── per-kernel trial budget (MUTATION-TRIALS-BUDGET-458-1) ────────────────
+// The key is sibling-only (no global env override), validated as a positive
+// safe integer, and travels into the Stryker child env ONLY for the kernel that
+// declares it. No key = empty fragment = byte-identical behaviour.
+
+console.log('\nrun-mutation-tier controls — per-kernel trial budget (MUTATION-TRIALS-BUDGET-458-1)');
+
+test('R35 mutationTrials is allowlisted, merged, accepted and validated (bad values refused loudly)', () => {
+  const { dir } = siblingScratch({ 'k-a.mutation.json': { mutationTrials: 1000 }, 'k-b.mutation.json': { mutationTrials: 0 } });
+  let m;
+  try { m = mergeMutationSiblings({}, dir); } catch (e) { throw new Error(`mutationTrials key is not allowlisted: ${e.message}`); }
+  assert(m.mutationTrials['k-a'] === 1000 && m.mutationTrials['k-b'] === 0, 'mutationTrials must merge into its own map');
+  assert(mutationTrialsForKernel('k-a', m) === 1000, 'a positive safe integer must be accepted');
+  assert(mutationTrialsForKernel('k-z', m) === null, 'a kernel without the key resolves to null (no budget)');
+  for (const bad of [0, -1, 3.5, '1000', null, Number.MAX_SAFE_INTEGER + 1]) {
+    let threw = null;
+    try { mutationTrialsForKernel('k-a', { mutationTrials: { 'k-a': bad } }); } catch (e) { threw = e; }
+    assert(threw, `${JSON.stringify(bad)} must be refused, never silently accepted`);
+    assert(threw.message.includes('k-a') && /mutationTrials/.test(threw.message), `the refusal must name the kernel and the key: ${threw && threw.message}`);
+  }
+});
+
+test('R36 no key means no env var, and computing the fragment never writes global process.env', () => {
+  const config = { mutationTrials: { 'k-a': 1000 } };
+  const before = process.env.MUTATION_TIER_NUM_RUNS;
+  const eq = (a, b, msg) => assert(JSON.stringify(a) === JSON.stringify(b), `${msg}: got ${JSON.stringify(a)}`);
+  eq(mutationEnvForKernel('k-a', config), { MUTATION_TIER_NUM_RUNS: '1000' }, 'the keyed kernel gets exactly the budget var');
+  eq(mutationEnvForKernel('k-b', config), {}, 'an unkeyed kernel gets no var at all');
+  eq(mutationEnvForKernel('k-a', null), {}, 'no config means no var');
+  assert(process.env.MUTATION_TIER_NUM_RUNS === before, 'mutationEnvForKernel must never mutate global process.env');
+});
+
+await asyncTest('R37 the computed env reaches a spawned child for the keyed kernel only', async () => {
+  const config = { mutationTrials: { 'k-a': 1000 } };
+  const envForA = { ...process.env, ...mutationEnvForKernel('k-a', config) };
+  const envForB = { ...process.env };
+  delete envForB.MUTATION_TIER_NUM_RUNS;
+  const code = "process.stdout.write(String(process.env.MUTATION_TIER_NUM_RUNS || ''));";
+  const a = spawnSync(process.execPath, ['-e', code], { env: envForA, encoding: 'utf8' });
+  const b = spawnSync(process.execPath, ['-e', code], { env: envForB, encoding: 'utf8' });
+  assert(a.status === 0 && a.stdout === '1000', `the keyed kernel's child must see 1000 (got ${a.stdout})`);
+  assert(b.status === 0 && b.stdout === '', `the unkeyed kernel's child must see no var (got ${b.stdout})`);
+});
+
+// ── verdict reuse (MUTATION-TIER-VERDICT-REUSE-1) ────────────────────────
+console.log('\nrun-mutation-tier controls — verdict reuse (MUTATION-TIER-VERDICT-REUSE-1)');
+
+function buildVerdictRepo() {
+  const fx = buildFixtureRepo();
+  const k = join(fx.root, 'chaingraph', 'kernels');
+  mkdirSync(join(fx.root, 'scripts'), { recursive: true });
+  writeFileSync(join(k, 'mutation-tiers.config.json'), JSON.stringify({ strykerVersion: '9.0.0', moneyMathBreakFloor: 80, peripheralBreakFloor: 50 }));
+  writeFileSync(join(k, 'mutation-tier-split.mjs'), '// split v1\n');
+  writeFileSync(join(fx.root, 'scripts', 'run-mutation-tier.mjs'), '// runner v1\n');
+  writeFileSync(join(fx.root, 'scripts', 'lib-sandbox-deps.mjs'), '// deps v1\n');
+  return fx;
+}
+const keyOf = (fx) => kernelVerdictKey('fixture-id', fx.root);
+
+test('R38 verdictKey is stable and changes when EACH input changes (kernel, proptest, fixture, import-closure helper, config, runner, split, deps lib, stryker version)', () => {
+  const fx = buildVerdictRepo();
+  const base = keyOf(fx);
+  assert(/^[0-9a-f]{64}$/.test(base) && keyOf(fx) === base, 'key must be a stable sha256 hex');
+  const mutations = [
+    [fx.kernelRelPath, 'export function buildArtifact() { return 2; }\n'],
+    [fx.proptestRelPath, "import { scale } from './helper.mjs';\nconsole.log(scale(2));\n"],
+    [fx.fixturesRelPath, '{"a":1}\n'],
+    [fx.helperRelPath, 'export const scale = (n) => n * 3;\n'],
+    ['chaingraph/kernels/mutation-tiers.config.json', JSON.stringify({ strykerVersion: '9.0.0', moneyMathBreakFloor: 81, peripheralBreakFloor: 50 })],
+    ['scripts/run-mutation-tier.mjs', '// runner v2\n'],
+    ['chaingraph/kernels/mutation-tier-split.mjs', '// split v2\n'],
+    ['scripts/lib-sandbox-deps.mjs', '// deps v2\n'],
+    ['chaingraph/kernels/mutation-tiers.config.json', JSON.stringify({ strykerVersion: '9.0.1', moneyMathBreakFloor: 80, peripheralBreakFloor: 50 })],
+  ];
+  for (const [rel, body] of mutations) {
+    const fy = buildVerdictRepo();
+    writeFileSync(join(fy.root, rel), body);
+    assert(keyOf(fy) !== base, `changing ${rel} must change the key`);
+  }
+});
+
+test('R39 the key is stable under CRLF vs LF checkouts', () => {
+  const a = buildVerdictRepo();
+  const b = buildVerdictRepo();
+  writeFileSync(join(a.root, a.kernelRelPath), 'export function buildArtifact() {\n  return 1;\n}\n');
+  writeFileSync(join(b.root, b.kernelRelPath), 'export function buildArtifact() {\r\n  return 1;\r\n}\r\n');
+  assert(keyOf(a) === keyOf(b), 'CRLF must not move the key');
+});
+
+test('R40 a PASS record with an equal key is reused; FAIL, TIMEOUT, HARDFAIL, a key mismatch and a missing record are not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rmt-verdicts-'));
+  cleanup.push(dir);
+  const key = 'a'.repeat(64);
+  assert(writePassedVerdict(dir, 'k1', key, { moneyMath: 90 }) === true, 'a PASS is written when the dir is set');
+  const rec = readPassedVerdict(dir, 'k1', key);
+  assert(rec && rec.verdict === 'PASS' && rec.kernel === 'k1' && rec.key === key && rec.scores.moneyMath === 90 && typeof rec.run_id === 'string' && typeof rec.at === 'string', 'record carries kernel, key, scores, run_id, at');
+  for (const verdict of ['FAIL', 'TIMEOUT', 'HARDFAIL']) {
+    writeFileSync(join(dir, `k2.${key}.json`), JSON.stringify({ kernel: 'k2', key, verdict, scores: {}, run_id: 'x', at: 'x' }));
+    assert(readPassedVerdict(dir, 'k2', key) === null, `${verdict} must never be reused`);
+  }
+  assert(readPassedVerdict(dir, 'k1', 'b'.repeat(64)) === null, 'a different key must not reuse');
+  assert(readPassedVerdict(dir, 'nope', key) === null, 'a missing record must not reuse');
+  writeFileSync(join(dir, `k3.${key}.json`), '{not json');
+  assert(readPassedVerdict(dir, 'k3', key) === null, 'a corrupt record must not reuse');
+});
+
+test('R41 env unset (empty dir) means no reuse and no writes', () => {
+  assert(writePassedVerdict('', 'k1', 'c'.repeat(64), {}) === false, 'no dir, no write');
+  assert(readPassedVerdict('', 'k1', 'c'.repeat(64)) === null, 'no dir, no reuse');
+});
+
+async function captureTier(argv, root, env) {
+  const saved = { ...process.env };
+  const logs = [];
+  const origLog = console.log;
+  console.log = (...a) => logs.push(a.join(' '));
+  if (env.MUTATION_VERDICT_DIR === undefined) delete process.env.MUTATION_VERDICT_DIR; else process.env.MUTATION_VERDICT_DIR = env.MUTATION_VERDICT_DIR;
+  try { await runTier(argv, root); } finally { console.log = origLog; process.env = saved; }
+  return logs.join('\n');
+}
+
+await asyncTest('R42 runTier end to end: a seeded PASS with the equal key prints REUSED (no stryker), and a key mismatch does NOT reuse', async () => {
+  const fx = buildVerdictRepo();
+  const dir = mkdtempSync(join(tmpdir(), 'rmt-verdicts-'));
+  cleanup.push(dir);
+  writeFileSync(join(fx.root, fx.kernelRelPath), 'export function buildArtifact() { return 1; }\n');
+  const key = keyOf(fx);
+  writePassedVerdict(dir, 'fixture-id', key, { moneyMath: 95, peripheral: 70 });
+  const out = await captureTier(['--kernel', 'fixture-id'], fx.root, { MUTATION_VERDICT_DIR: dir });
+  // The seeded record stores GITHUB_RUN_ID || 'local' (writePassedVerdict), so on CI the run id is the job's own.
+  assert(out.includes(`REUSED fixture-id key=${key.slice(0, 12)} from run ${process.env.GITHUB_RUN_ID || 'local'}`), `expected a REUSED line, got:\n${out}`);
+  assert(out.includes('1 of 1 kernel(s) REUSED'), 'summary counts the reuse');
+  assert(!out.includes('stryker path:'), 'stryker must not start on a reused kernel');
+  // Mutate the proptest: the seeded record's key no longer matches, so the kernel is NOT reused.
+  writeFileSync(join(fx.root, fx.proptestRelPath), "import { scale } from './helper.mjs';\nconsole.log(scale(9));\n");
+  assert(keyOf(fx) !== key, 'precondition: the key moved');
+  assert(readPassedVerdict(dir, 'fixture-id', keyOf(fx)) === null, 'no record exists for the new key, so the kernel runs');
 });
 
 console.log(`\nrun-mutation-tier controls: ${passed} passed, ${failed} failed`);

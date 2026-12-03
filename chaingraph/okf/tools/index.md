@@ -23,8 +23,36 @@ status: stable
 - [Collateral Swap Eligibility Validator](./515-collateral-swap-eligibility-validator.md) — `validate_collateral_swap_eligibility`
 - [Borrower Escrow Auditor](./732-borrower-escrow-auditor.md) — `audit_borrower_escrow_stmt`
 - [Servicing Compliance Clock](./733-servicing-compliance-clock.md) — `servicing_compliance_clock`
+- [EMV MPM QR Payload Validator](./783-emv-mpm-qr-validator.md) — `validate_emv_mpm_qr_payload`
 - [CBR Data Return Validator](./784-cbr-data-return-validator.md) — `validate_cbr_data_return`
+- [QR Go-Live Readiness Assessor](./785-qr-golive-readiness.md) — `assess_qr_golive_readiness`
 - [Corridor Cost Averages](./787-corridor-cost-averages.md) — `compute_corridor_cost_averages`
+- [Event Contract Position Limit Check](./790-event-position-limit-check.md) — `check_event_contract_position_limits`
+- [Curator Vault Cap Auditor](./792-curator-vault-cap-auditor.md) — `audit_curator_vault_caps`
+- [Event Fee Recompute](./794-event-fee-recompute.md) — `recompute_event_contract_fee`
+- [Stablecoin Refund Dispute Check](./795-stablecoin-refund-dispute.md) — `check_stablecoin_refunds`
+- [Payment System MI Pack](./796-payment-system-mi-pack.md) — `compute_payment_system_mi_pack`
+- [Stablecoin Cash Equivalent Test (FASB Proposed 2026-08)](./797-stablecoin-cash-equivalent-test.md) — `check_stablecoin_cash_equiv`
+- [Assess Sandbox Application Readiness](./798-assess-sandbox-application-readiness.md) — `assess_sandbox_readiness`
+- [Event Contract Terms Lint](./806-event-contract-terms-lint.md) — `lint_event_contract_terms`
+- [Liquid-Staking Share Rate Reconciler](./808-lst-share-rate-reconciler.md) — `reconcile_lst_share_rate`
+- [Contract Bytecode Identity Verifier](./810-contract-bytecode-identity-verifier.md) — `verify_contract_bytecode_identity`
+- [Ethereum Validator Queue and Sweep Wait](./812-eth-staking-queue.md) — `project_eth_validator_queue_wait`
+- [Ethereum Epoch Accounting Recompute](./813-eth-staking-accounting.md) — `recompute_eth_epoch_accounting`
+- [Ethereum Base Fee and Blob Base Fee Recompute](./815-eth-fee-market.md) — `recompute_eth_fee_market`
+- [Ethereum L2 Stage Criteria Classifier](./817-eth-l2-stage-classifier.md) — `classify_l2_stage_criteria`
+- [Zcash Supply Check](./822-zcash-supply-check.md) — `audit_zcash_pool_supply`
+- [ZIP-317 Transfer Fee](./824-zip317-transfer-fee.md) — `recompute_zip317_transfer_fee`
+- [Reconcile UCP Checkout Totals](./825-reconcile-ucp-checkout-totals.md) — `reconcile_ucp_checkout_totals`
+- [Agent Cred Class Matrix](./827-agent-cred-class-matrix.md) — `compute_agent_cred_matrix`
+- [Safe Transaction Hash Recompute](./829-safe-tx-hash-recompute.md) — `recompute_safe_tx_hash`
+- [Payment Services Activity Classifier](./836-payment-services-activity-classifier.md) — `classify_payment_services`
+- [Issuer Reserve Yield Share Check](./837-issuer-yield-share.md) — `check_issuer_reserve_yield_share`
+- [Control Frequency Sample](./838-control-frequency-sample.md) — `plan_control_frequency_sample`
+- [Planning Materiality](./841-planning-materiality.md) — `compute_planning_materiality`
+- [Workload Identity Claims Lint](./844-workload-identity-claims.md) — `lint_workload_identity_token_claims`
+- [Je Period Lock Gate](./845-je-period-lock-gate.md) — `gate_je_period_lock`
+- [Fill Quality Summary](./858-fill-quality-summary.md) — `summarize_fill_quality`
 - [AP2 Mandate-Chain Validator](./art-01-ap2-mandate-chain-validator.md) — `validate_ap2_mandate_chain`
 - [Agent Spend-Policy Simulator](./art-02-agent-spend-policy-simulator.md) — `simulate_spend_policy`
 - [x402 Settlement Cost & Finality Modeler](./art-03-x402-settlement-modeler.md) — `model_x402_settlement`
@@ -85,7 +113,7 @@ status: stable
 - [NIS2 Penalty Exposure Calculator (Art. 34)](./art-143-nis2-penalty-exposure-calculator.md) — `calculate_nis2_penalty_exposure`
 - [NIS2 Incident Significance Scorer (Art. 23 Reporting Threshold)](./art-144-nis2-incident-significance-scorer.md) — `score_nis2_incident_significance`
 - [NIS2 ICT Supply-Chain Diligence Scorer (Art. 21(2)(d) / ENISA)](./art-145-nis2-ict-supply-chain-diligence-scorer.md) — `score_nis2_supply_chain_diligence`
-- [NIS2 Governance Readiness Checker (Art. 20 — Management Body Accountability)](./art-146-nis2-governance-readiness-checker.md) — `check_nis2_governance_readiness`
+- [NIS2 Governance Readiness Checker (Art. 20: Management Body Accountability)](./art-146-nis2-governance-readiness-checker.md) — `check_nis2_governance_readiness`
 - [MCP Server Identity Attestation Validator](./art-147-mcp-server-identity-attestation-validator.md) — `validate_mcp_server_identity`
 - [MCP Authorization Metadata Validator (RFC 9728)](./art-148-mcp-authorization-metadata-validator.md) — `validate_mcp_authorization_metadata`
 - [MCP Registry Entry Conformance Checker](./art-149-mcp-registry-entry-conformance.md) — `check_mcp_registry_entry`
@@ -321,7 +349,7 @@ status: stable
 - [Rate Shock Ladder Replay](./art-369-run-rate-shock-ladder.md) — `run_rate_shock_ladder`
 - [Tempo Stablecoin Issuance Compliance](./art-37-tempo-stablecoin-issuance.md) — `validate_tempo_token_compliance`
 - [Supervisory Scenario Replay (DFAST-lite)](./art-370-supervisory-scenario-replay.md) — `replay_supervisory_scenario`
-- [Portfolio VaR — Monte Carlo (Integer PRNG)](./art-371-simulate-var-monte-carlo.md) — `simulate_var_monte_carlo`
+- [Portfolio VaR: Monte Carlo (Integer PRNG)](./art-371-simulate-var-monte-carlo.md) — `simulate_var_monte_carlo`
 - [Recompute Fund NAV](./art-373-recompute-fund-nav.md) — `recompute_fund_nav`
 - [Test NAV-Error Materiality](./art-374-test-nav-error-materiality.md) — `test_nav_error_materiality`
 - [Compute Fund Expense Ratios](./art-375-compute-fund-expense-ratios.md) — `compute_fund_expense_ratios`
@@ -425,7 +453,7 @@ status: stable
 - [Treasury Clearing Fit Diagnostic](./art-48-treasury-clearing-fit-diagnostic.md) — `run_treasury_clearing_fit`
 - [RDARR Aggregation Recompute](./art-480-rdarr-aggregation-recompute.md) — `rdarr_aggregation_recompute`
 - [RDARR Quality Scorecard](./art-481-rdarr-quality-scorecard.md) — `rdarr_quality_scorecard`
-- [EMIR Trade-Repository Reconciliation Adjudicator](./art-482-emir-recon-adjudicator.md) — `adjudicate_emir_reconciliation`
+- [EMIR Trade-Repository Reconciliation Check](./art-482-emir-recon-adjudicator.md) — `adjudicate_emir_reconciliation`
 - [EMIR Reconciliation Break Ageing](./art-483-emir-break-ageing.md) — `age_emir_reconciliation_breaks`
 - [Published Regulatory Report Edit-Check Runner](./art-484-regrpt-editcheck-runner.md) — `run_regrpt_edit_checks`
 - [Regulatory Report Period-over-Period Variance Explainer](./art-485-regrpt-variance-explainer.md) — `explain_regrpt_variance`
@@ -515,7 +543,7 @@ status: stable
 - [Muni Arbitrage Spending-Exception Checker](./art-569-muni-arbitrage-spending-exception-checker.md) — `check_muni_arbitrage_spending_exception`
 - [Deposit-Token Compliance Validator](./art-57-deposit-token-compliance-validator.md) — `validate_deposit_token_compliance`
 - [UCP 600 / ISBP 745 Document Examination Assembler](./art-570-ucp600-document-examination-assembler.md) — `examine_lc_document_presentation`
-- [Lease Schedule Recompute — ASC 842 / IFRS 16](./art-571-lease-schedule-recompute-asc842-ifrs16.md) — `recompute_lease_schedule_asc842_ifrs16`
+- [Lease Schedule Recompute: ASC 842 / IFRS 16](./art-571-lease-schedule-recompute-asc842-ifrs16.md) — `recompute_lease_schedule_asc842_ifrs16`
 - [Multi-Garnishment Stacking Recomputation](./art-572-multi-garnishment-stacking-recompute.md) — `recompute_garnishment_stack`
 - [Section 16(b) Short-Swing Profit Recomputation](./art-573-section16b-short-swing-profit-recompute.md) — `recompute_section16b_profit`
 - [Certified Payroll / Prevailing Wage Recomputation](./art-574-certified-payroll-prevailing-wage-recompute.md) — `recompute_certified_payroll_pwa`
@@ -588,6 +616,7 @@ status: stable
 - [AI Act Conformity Pack Builder](./art-65-ai-conformity-pack-builder.md) — `build_ai_conformity_pack`
 - [Authzen Conformance Fixture](./art-651-authzen-conformance-fixture.md) — `compute_authzen_conformance_fixture`
 - [Verify Receipt](./art-652-verify-receipt.md) — `compute_verify_receipt`
+- [Pta Verifier](./art-653-pta-verifier.md) — `compute_pta_verifier`
 - [Perp Funding Implied Yield](./art-654-perp-funding-implied-yield.md) — `compute_perp_funding_implied_yield`
 - [Publish Market Mark Head](./art-655-publish-market-mark-head.md) — `publish_market_mark_head`
 - [Derivatives Margin Workbench](./art-656-derivatives-margin-workbench.md) — `compute_derivatives_margin_workbench`
@@ -653,15 +682,29 @@ status: stable
 - [Taxonomy KPI & Green Asset Ratio Aggregator](./art-74-taxonomy-kpi-gar-aggregator.md) — `aggregate_taxonomy_kpi_gar`
 - [Solana Paychan Voucher Verifier](./art-749-solana-paychan-voucher-verifier.md) — `verify_solana_paychan_voucher`
 - [EU Green Bond Factsheet & Allocation Validator](./art-75-eugb-factsheet-validator.md) — `validate_eugb_factsheet`
+- [Diff Evidence Bundles](./art-750-diff-evidence-bundles.md) — `compute_diff_evidence_bundles`
+- [SHA-256 and HMAC-SHA256 Digest Demonstrator](./art-751-sha256-hmac-digest-demonstrator.md) — `compute_sha256_hmac_digest`
+- [Freelance Quarterly Estimated Tax Calculator](./art-752-freelance-quarterly-estimated-tax.md) — `estimate_quarterly_tax`
+- [Home Office and Augusta Rule](./art-753-home-office-augusta.md) — `calculate_home_office_augusta`
 - [Equity Exit Waterfall Modeler](./art-754-equity-exit-waterfall.md) — `calc_equity_exit_waterfall`
+- [Sales OTE & Commission Analyzer](./art-756-sales-ote-commission-analyzer.md) — `analyze_sales_ote_commission`
+- [Dual-Career Household Optimizer](./art-757-dual-career-household-optimizer.md) — `dual_career_optimizer`
 - [HDHP vs. PPO Break-Even](./art-758-hdhp-ppo-break-even.md) — `estimate_hdhp_ppo_breakeven`
 - [ISO AMT Exposure Modeler](./art-759-iso-amt-exposure-modeler.md) — `estimate_iso_amt_exposure`
 - [Climate Scenario Applicator (NGFS / Fit-for-55)](./art-76-climate-scenario-applicator.md) — `apply_climate_scenario`
 - [ESPP Break-Even & Optimal Sell](./art-760-espp-break-even-optimal-sell.md) — `analyze_espp_disposition`
+- [Caregiver Income Impact & Lost Earnings Estimator](./art-761-caregiver-income-impact.md) — `caregiver_income_impact`
 - [AI Displacement Risk Screener](./art-763-ai-displacement-risk-screener.md) — `ai_displacement_risk_screener`
 - [Solo 401(k) vs. SEP-IRA Optimizer](./art-764-solo-401k-vs-sep-ira.md) — `compare_solo401k_sep_simple`
+- [Dependent Care FSA vs. CDCTC Optimizer](./art-765-dependent-care-fsa-cdctc-optimizer.md) — `estimate_dc_fsa_cdctc_split`
+- [Parental Leave Income Gap](./art-766-parental-leave-income-gap.md) — `parental_leave_income_gap`
+- [Medicare Plan Comparison](./art-768-medicare-plan-comparison.md) — `compare_medicare_plans`
+- [Medicare Out-of-Pocket Exposure](./art-769-medicare-oop-exposure.md) — `compute_medicare_oop_exposure`
 - [T+1 Settlement Readiness Diagnostic](./art-77-t1-settlement-readiness-diagnostic.md) — `run_t1_readiness_diagnostic`
+- [Total Cost of Homeownership](./art-770-total-cost-of-homeownership.md) — `total_cost_of_homeownership`
 - [Automation Payback](./art-771-automation-payback.md) — `compute_automation_payback`
+- [Money Primitives Demonstrator](./art-772-money-primitives-demonstrator.md) — `money_primitives_demo`
+- [Daycount Year Fraction](./art-773-daycount-year-fraction.md) — `compute_daycount_year_fraction`
 - [Beacon-Seeded Fair-Sampling Deriver V2](./art-774-beacon-seeded-fair-sampling-v2.md) — `derive_beacon_fair_sample_v2`
 - [PayPal Dispute Deadline & Evidence](./art-776-paypal-dispute-deadline-evidence.md) — `compute_paypal_response`
 - [PSP Dispute Reason Crosswalk](./art-777-psp-dispute-reason-crosswalk.md) — `crosswalk_psp_dispute_reasons`
@@ -669,16 +712,52 @@ status: stable
 - [BNPL Plan Comparator](./art-779-bnpl-plan-comparator.md) — `compare_bnpl_plans`
 - [CSDR Cash-Penalty Calculator](./art-78-csdr-penalty-calculator.md) — `calculate_csdr_penalty`
 - [Solana PDA Bump and ATA Audit](./art-780-solana-pda-ata-audit.md) — `audit_solana_pda_ata`
+- [x402 Exact Solana Payment Outcome Recompute](./art-781-x402-svm-payment-outcome.md) — `verify_x402_svm_outcome`
 - [Modified Premium Calculator](./art-782-modified-premium.md) — `compute_modified_premium`
 - [RFC 4180 CSV Parser](./art-788-csv-rfc4180-parser.md) — `parse_csv_table`
+- [Stablecoin Admin Role Lint](./art-789-stablecoin-admin-role-lint.md) — `lint_stablecoin_admin_roles`
 - [Settlement-Fail Predictor](./art-79-settlement-fail-predictor.md) — `predict_settlement_fail`
+- [Multicurrency JE Balance Check](./art-791-check-je-multicurrency-balance.md) — `check_je_multicurrency_balance`
+- [Government Stablecoin Acceptance Audit](./art-793-government-stablecoin-acceptance.md) — `assess_gov_stablecoin_accept`
 - [SSI Conformance Checker](./art-80-ssi-conformance-checker.md) — `check_ssi_conformance`
+- [Open-Source Agent-Governance Audit-Chain Verifier](./art-805-agt-audit-chain-verifier.md) — `verify_agent_governance_audit_chain`
+- [ERC-3643 Transfer Decision Recompute](./art-807-erc3643-transfer-decision.md) — `recompute_erc3643_transfer_decision`
+- [Private-Input Reserves Cover Outstanding Check](./art-809-check-reserves-cover-outstanding-private.md) — `check_reserves_cover_private`
 - [Allocation/Affirmation Conformance Checker](./art-81-allocation-affirmation-conformance.md) — `check_allocation_affirmation`
+- [Private-Input Debt-to-Income Within Policy Check](./art-811-check-dti-within-policy-private.md) — `check_dti_within_policy_private`
+- [Quadratic Funding Round Recompute](./art-814-qf-pairwise-recompute.md) — `recompute_quadratic_funding_round`
+- [EIP-3009 Agent Spend Gate](./art-816-eip3009-agent-spend-gate.md) — `decide_eip3009_agent_spend`
+- [Privacy Coin Regulatory Classifier (MiCA and AMLR)](./art-818-zcash-reg-classifier.md) — `classify_privacy_coin_regulatory_treatment`
+- [Ucp Request Constraints](./art-819-ucp-request-constraints.md) — `eval_ucp_request_constraints`
 - [Securities-Settlement Message Linter (ISO 20022 sese/semt)](./art-82-securities-settlement-message-linter.md) — `lint_securities_settlement_message`
+- [UCP Capability Negotiation](./art-820-negotiate-ucp-capabilities.md) — `negotiate_ucp_capabilities`
+- [Authenticator Assurance Level Evaluator](./art-826-authenticator-assurance-level.md) — `compute_authn_assurance_level`
+- [Omnibus Token Position Reconciliation](./art-828-reconcile-omnibus-token-position.md) — `reconcile_omnibus_position`
 - [Buy-In Exposure Modeler](./art-83-buy-in-exposure-modeler.md) — `model_buy_in_exposure`
+- [EIP-3009 Spend Exposure Reconciler](./art-830-eip3009-spend-exposure-reconciler.md) — `reconcile_eip3009_spend_exposure`
+- [Receipt Export Envelopes](./art-831-receipt-export-envelopes.md) — `export_receipt_lineage_events`
+- [Card Data Flow Worksheet](./art-832-card-data-flow-scope.md) — `map_card_data_flow_scope`
+- [PAN and SAD Exposure Linter](./art-833-lint-pan-sad-exposure.md) — `lint_pan_sad_exposure`
+- [ASC 606 Transaction Price Allocator](./art-834-asc606-transaction-price-allocator.md) — `allocate_asc606_transaction_price`
+- [Bank Reconciliation Recompute](./art-835-bank-reconciliation-recompute.md) — `recompute_bank_reconciliation`
+- [Statement Footing and Cross-Footing Check](./art-839-statement-footing-crossfoot.md) — `check_statement_footing_crossfoot`
 - [Settlement Efficiency KPI Engine](./art-84-settlement-efficiency-kpi.md) — `compute_settlement_efficiency_kpi`
+- [GL Flux Explainer with Gate](./art-840-gl-flux-explainer.md) — `explain_gl_flux_with_gate`
+- [SOC Report Coverage and Bridge Gap](./art-842-soc-report-coverage-gap.md) — `compute_soc_report_coverage_gap`
+- [TAP Message Structure Check](./art-843-tap-message-validator.md) — `validate_tap_message`
+- [PFMI proportional self-assessment scorer](./art-846-assess-pfmi-proportional.md) — `assess_pfmi_proportional`
+- [Cash-Leg Window Exposure](./art-847-cashleg-window-exposure.md) — `cashleg_window_exposure`
+- [Deferred Comp 457(b) Comparison](./art-849-deferred-comp-457b.md) — `compute_deferred_comp_457b`
 - [PQC Timeline & Migration Fit Diagnostic](./art-85-pqc-timeline-fit-diagnostic.md) — `run_pqc_timeline_fit`
+- [Shariah Equity Purification](./art-850-shariah-equity-purification.md) — `screen_shariah_equity`
+- [Islamic MMF Placement Limits](./art-851-islamic-mmf-placement-limits.md) — `check_islamic_mmf_placement_limits`
+- [Murabahah Ibra' Settlement](./art-852-murabahah-ibra-settlement.md) — `compute_murabahah_ibra_settle`
+- [Sukuk Tradability Composition](./art-854-sukuk-tradability-composition.md) — `check_sukuk_tradability_composition`
+- [Murabahah Tawarruq Sequence Check](./art-855-murabahah-tawarruq-sequence.md) — `check_murabahah_tawarruq_seq`
+- [Ijarah IMBT Rental Schedule](./art-856-ijarah-imbt-schedule.md) — `compute_ijarah_imbt_schedule`
+- [Average Price Allocation](./art-857-average-price-allocation.md) — `allocate_average_price`
 - [TLS / X.509 PKI Migration Planner](./art-86-tls-pki-migration-planner.md) — `plan_tls_pki_migration`
+- [Recompute Book MTM](./art-862-recompute-book-mtm.md) — `recompute_book_mtm`
 - [SWIFT / ISO 20022 PQC Readiness Checker](./art-87-iso20022-pqc-readiness-checker.md) — `check_iso20022_pqc_readiness`
 - [FIDO2 / WebAuthn PQC Conformance Checker](./art-88-fido-pqc-conformance-checker.md) — `check_fido_pqc_conformance`
 - [Blockchain / Stablecoin Quantum-Risk Classifier](./art-89-blockchain-quantum-risk-classifier.md) — `classify_blockchain_quantum_risk`

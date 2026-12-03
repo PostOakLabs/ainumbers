@@ -6,7 +6,7 @@
 <!-- CSP_STANDARD (CONTRACT §0): static documentation page. connect-src 'none': this page makes zero network requests; every curl command on it is for the reader to run from their own machine. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>AINumbers.co: On-Chain Receipt Verification Recipe</title>
-<meta name="description" content="Verify an AINumbers compute-integrity receipt (risc0 Groth16) with one read-only eth_call against RISC Zero's deployed VerifierRouter on Ethereum mainnet or Base. No wallet, no gas, no code we wrote.">
+<meta name="description" content="Verify an AINumbers compute-integrity receipt (risc0 Groth16) with one read-only eth_call against RISC Zero's deployed VerifierRouter on Ethereum mainnet or a supported L2 (Base shown). No wallet, no gas, no code we wrote.">
 <meta name="ain:category" content="learn">
 <meta property="og:title" content="AINumbers.co: On-Chain Receipt Verification Recipe">
 <meta property="og:description" content="Gasless third-party verification of AINumbers zkVM receipts via RISC Zero's deployed VerifierRouter. Read-only eth_call, worked example, honest scope statement.">
@@ -122,7 +122,7 @@ a:hover{color:var(--teal-lt);text-decoration:underline}
   <section class="hero">
     <span class="hero-badge">Read-Only Recipe · No Wallet · No Gas</span>
     <h1>Verify a compute-integrity receipt <span class="hl">on-chain</span> with one <code style="font-size:.7em">eth_call</code></h1>
-    <p class="hero-sub">Every AINumbers tool that carries a compute proof publishes a risc0 zkVM receipt: a Groth16 seal over the claimed journal output. RISC Zero deploys an immutable Groth16 verifier behind a VerifierRouter on Ethereum mainnet and several L2s. This page is the complete recipe for checking one of our receipts against that deployed contract from your own machine, spending nothing, signing nothing, and trusting no code we wrote: the cryptography runs in the deployed contract, and the answer is a yes or a revert. The same seal is also verified directly in the browser: the Agent Work Ledger now runs the in-house pure-JS BN254 Groth16 reference verifier over each receipt locally (parity-gated against the kernel-side verifier), so the on-chain <code>eth_call</code> below serves as the independent second opinion alongside that in-page cryptographic check.</p>
+    <p class="hero-sub">Every AINumbers tool that carries a compute proof publishes a risc0 zkVM receipt: a Groth16 seal over the claimed journal output. RISC Zero deploys an immutable Groth16 verifier behind an emergency-stop proxy and a VerifierRouter on Ethereum mainnet and several L2s. This page is the complete recipe for checking one of our receipts against that deployed contract from your own machine, spending nothing, signing nothing, and trusting no code we wrote: the cryptography runs in the deployed contract, and the answer is a yes or a revert. The same seal is also verified directly in the browser: the Agent Work Ledger now runs the in-house pure-JS BN254 Groth16 reference verifier over each receipt locally (parity-gated against the kernel-side verifier), so the on-chain <code>eth_call</code> below serves as the independent second opinion alongside that in-page cryptographic check.</p>
     <div class="hero-facts">
       <div class="hero-fact"><span class="val">eth_call</span><span class="lbl">read-only, no transaction</span></div>
       <div class="hero-fact"><span class="val">0 gas · 0 keys</span><span class="lbl">nothing to sign or spend</span></div>
@@ -161,7 +161,7 @@ a:hover{color:var(--teal-lt);text-decoration:underline}
   <h3>2.2 imageId</h3>
   <p>Strip the <code>sha256:</code> prefix; the remaining 32-byte hex is the on-chain value.</p>
   <h3>2.3 seal and selector prefix</h3>
-  <p>Base64-decode the seal to 256 raw bytes. The on-chain call needs the 4-byte verifier selector in front: <code>73c457ba</code> for the risc0 v3.0.x Groth16 parameters our receipts are proven under. So the bytes argument is 260 bytes: <code>73 45 c7 ba</code> followed by the decoded seal, hex-encoded for the RPC.</p>
+  <p>Base64-decode the seal to 256 raw bytes. The on-chain call needs the 4-byte verifier selector in front: <code>73c457ba</code> for the risc0 v3.0.x Groth16 parameters our receipts are proven under. So the bytes argument is 260 bytes: <code>73 c4 57 ba</code> followed by the decoded seal, hex-encoded for the RPC.</p>
   <div class="callout">
     <p class="co-title">Where the selector comes from</p>
     <p>The selector is derived from the verifier parameters (the risc0 control root, the BN254 control ID, and the Groth16 verifying-key digest), not from a crate version string. It is computed as <code>bytes4(sha256(tag ‖ control_root ‖ bn254_control_id ‖ verifying_key_digest ‖ 0x0300))</code> under risc0's tagged-struct hashing. Our receipts are proven with cargo-risczero 3.0.5 against the default <code>Groth16ReceiptVerifierParameters</code> (control root <code>a54dc85a…c1f56</code>), the same parameter set risc0-ethereum shipped as its 3.0.0 verifier generation, whose selector is <code>0x73c457ba</code>. Patch releases within the 3.0.x series did not change the circuits or the verifying key, so the selector, which commits to exactly those, is unchanged. Section 4 shows you how to confirm the routing live before you verify, with a one-word <code>getVerifier</code> call.</p>
@@ -201,6 +201,7 @@ a:hover{color:var(--teal-lt);text-decoration:underline}
     <tr><td>Ethereum mainnet</td><td><code>0x8EaB2D97Dfce405A1692a21b3ff3A172d593D319</code></td><td><code>https://ethereum-rpc.publicnode.com</code>, <code>https://eth.drpc.org</code></td></tr>
     <tr><td>Base</td><td><code>0x0b144e07a0826182b6b59788c34b32bfa86fb711</code></td><td><code>https://base-rpc.publicnode.com</code>, <code>https://mainnet.base.org</code></td></tr>
   </table>
+  <p>Other L2 deployments exist: the same router address also routes this selector on Optimism (live <code>getVerifier</code> call, chain ID <code>0xa</code>, checked 2026-11-29), but the routed verifier is emergency-stopped there per risc0-ethereum's <code>contracts/deployment.toml</code>, so this page checks the two listed.</p>
   <p>Reading the answer:</p>
   <ul>
     <li><span class="tag ok">PASS</span>&nbsp;<code>"result":"0x"</code> (empty). <code>verify</code> returns nothing on success; it reverts on failure. The pairing check passed for your exact (imageId, journalDigest) under the routed verifier.</li>
@@ -250,6 +251,8 @@ a:hover{color:var(--teal-lt);text-decoration:underline}
     </ul>
   </div>
 
+  <p>Looking for how a contract, rather than a person, could make this same call? See <a href="./receipt-gate-payout.html">Gate a payout on a receipt</a>.</p>
+
   <h2><span class="sec-n">§7</span>The RPC trust caveat</h2>
   <div class="callout red">
     <p class="co-title">An eth_call is answered by whoever runs the RPC</p>
@@ -263,7 +266,7 @@ a:hover{color:var(--teal-lt);text-decoration:underline}
     <tr><td>VerifierRouter</td><td>Ethereum mainnet</td><td><code>0x8EaB2D97Dfce405A1692a21b3ff3A172d593D319</code></td><td>selector routing, TimelockController-governed additions</td></tr>
     <tr><td>VerifierRouter</td><td>Base</td><td><code>0x0b144e07a0826182b6b59788c34b32bfa86fb711</code></td><td>same design</td></tr>
     <tr><td>Routed verifier (selector <code>0x73c457ba</code>)</td><td>mainnet + Base</td><td><code>0x9F9994Eb4Cb5200198FEfb470f8b50301662e696</code></td><td>emergency-stop proxy fronting the immutable Groth16 verifier</td></tr>
-    <tr><td>Base Groth16 verifier behind the proxy</td><td>mainnet + Base + other chains</td><td><code>0x2a098988600d87650Fb061FfAff08B97149Fa84D</code></td><td>stateless, immutable; carries the v3.0.x control root and verifying key</td></tr>
+    <tr><td>Groth16 verifier (shared implementation) behind the proxy</td><td>mainnet + Base + other chains</td><td><code>0x2a098988600d87650Fb061FfAff08B97149Fa84D</code></td><td>stateless, immutable; carries the v3.0.x control root and verifying key</td></tr>
   </table>
   <p>Design notes worth knowing: verifier implementations are immutable and stateless; each sits behind an emergency-stop proxy whose guardian can permanently disable it if a critical vulnerability is proven; a selector removed from a router can never be re-registered, so each selector maps to at most one implementation across time. The authoritative live list of routers and registered selectors is risc0-ethereum's <code>contracts/deployment.toml</code> on GitHub; our PR evidence for this page cross-checked that table against live <code>getVerifier</code> calls on both chains above.</p>
   <ul>
