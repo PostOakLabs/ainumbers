@@ -1302,7 +1302,7 @@ window.CHAINBUILDER_CATALOG = [
   },
   {
     "tool_id": "art-146-nis2-governance-readiness-checker",
-    "display_name": "NIS2 Governance Readiness Checker (Art. 20 — Management Body Accountability)",
+    "display_name": "NIS2 Governance Readiness Checker (Art. 20: Management Body Accountability)",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-146-nis2-governance-readiness-checker.html",
     "description": "Assess NIS2 Art. 20 management-body accountability: board approval of Art. 21 measures, quarterly status updates, CISO designation, cybersec",
@@ -5318,7 +5318,7 @@ window.CHAINBUILDER_CATALOG = [
   },
   {
     "tool_id": "art-482-emir-recon-adjudicator",
-    "display_name": "EMIR Trade-Repository Reconciliation Adjudicator",
+    "display_name": "EMIR Trade-Repository Reconciliation Check",
     "mandate_type": "attestation_mandate",
     "url": "https://ainumbers.co/chaingraph/art-482-emir-recon-adjudicator.html",
     "description": "Under EMIR Refit the trade repository (TR) runs the inter-TR reconciliation and returns a daily ISO 20022 response naming matched/unreconcil",

@@ -27,7 +27,7 @@ status: stable
 - [DORA ICT Incident Classifier & Reporting Clock](../tools/art-467-dora-incident-classifier.md)
 - [RDARR Aggregation Recompute](../tools/art-480-rdarr-aggregation-recompute.md)
 - [RDARR Quality Scorecard](../tools/art-481-rdarr-quality-scorecard.md)
-- [EMIR Trade-Repository Reconciliation Adjudicator](../tools/art-482-emir-recon-adjudicator.md)
+- [EMIR Trade-Repository Reconciliation Check](../tools/art-482-emir-recon-adjudicator.md)
 - [EMIR Reconciliation Break Ageing](../tools/art-483-emir-break-ageing.md)
 - [FATCA/CRS RO Remediation Closure Tracker](../tools/art-491-ro-remediation-closure.md)
 - [Build Allocation Decision Receipt](../tools/art-515-build-allocation-decision-receipt.md)

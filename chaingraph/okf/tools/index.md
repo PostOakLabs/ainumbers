@@ -113,7 +113,7 @@ status: stable
 - [NIS2 Penalty Exposure Calculator (Art. 34)](./art-143-nis2-penalty-exposure-calculator.md) — `calculate_nis2_penalty_exposure`
 - [NIS2 Incident Significance Scorer (Art. 23 Reporting Threshold)](./art-144-nis2-incident-significance-scorer.md) — `score_nis2_incident_significance`
 - [NIS2 ICT Supply-Chain Diligence Scorer (Art. 21(2)(d) / ENISA)](./art-145-nis2-ict-supply-chain-diligence-scorer.md) — `score_nis2_supply_chain_diligence`
-- [NIS2 Governance Readiness Checker (Art. 20 — Management Body Accountability)](./art-146-nis2-governance-readiness-checker.md) — `check_nis2_governance_readiness`
+- [NIS2 Governance Readiness Checker (Art. 20: Management Body Accountability)](./art-146-nis2-governance-readiness-checker.md) — `check_nis2_governance_readiness`
 - [MCP Server Identity Attestation Validator](./art-147-mcp-server-identity-attestation-validator.md) — `validate_mcp_server_identity`
 - [MCP Authorization Metadata Validator (RFC 9728)](./art-148-mcp-authorization-metadata-validator.md) — `validate_mcp_authorization_metadata`
 - [MCP Registry Entry Conformance Checker](./art-149-mcp-registry-entry-conformance.md) — `check_mcp_registry_entry`
@@ -453,7 +453,7 @@ status: stable
 - [Treasury Clearing Fit Diagnostic](./art-48-treasury-clearing-fit-diagnostic.md) — `run_treasury_clearing_fit`
 - [RDARR Aggregation Recompute](./art-480-rdarr-aggregation-recompute.md) — `rdarr_aggregation_recompute`
 - [RDARR Quality Scorecard](./art-481-rdarr-quality-scorecard.md) — `rdarr_quality_scorecard`
-- [EMIR Trade-Repository Reconciliation Adjudicator](./art-482-emir-recon-adjudicator.md) — `adjudicate_emir_reconciliation`
+- [EMIR Trade-Repository Reconciliation Check](./art-482-emir-recon-adjudicator.md) — `adjudicate_emir_reconciliation`
 - [EMIR Reconciliation Break Ageing](./art-483-emir-break-ageing.md) — `age_emir_reconciliation_breaks`
 - [Published Regulatory Report Edit-Check Runner](./art-484-regrpt-editcheck-runner.md) — `run_regrpt_edit_checks`
 - [Regulatory Report Period-over-Period Variance Explainer](./art-485-regrpt-variance-explainer.md) — `explain_regrpt_variance`
