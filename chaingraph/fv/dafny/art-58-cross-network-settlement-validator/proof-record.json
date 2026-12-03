@@ -1,0 +1,69 @@
+{
+  "tool_id": "art-58-cross-network-settlement-validator",
+  "kernel_path": "chaingraph/kernels/art-58-cross-network-settlement-validator.kernel.mjs",
+  "kernel_digest": "sha256:3bd0c00f1525794b85021aa94d28caed825ccbf0bae6d32f38092cb2ec96bc8b",
+  "model_path": "chaingraph/fv/dafny/art-58-cross-network-settlement-validator/model.dfy",
+  "model_digest": "sha256:5be543869259a7bd78dabbd9bc8ee4b714d15cf04f7872da524d7d420666799a",
+  "spec_digest": "sha256:f612fdaf122f719e630c8a90b1dd235d88a2f4ed2920a960e9e53dbaa4b5cf0d",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "9 verified, 0 errors",
+    "z3_seconds": 3.373
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 7
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 22,
+    "executed": 22,
+    "kill_rate": 1,
+    "by_family": {
+      "S1": [
+        12,
+        12
+      ],
+      "S2": [
+        6,
+        6
+      ],
+      "S3": [
+        0,
+        0
+      ],
+      "B": [
+        4,
+        4
+      ]
+    },
+    "excluded_malformed": 11,
+    "excluded_wrapper_or_lemma": 19,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "1/1",
+    "max_divergence": 0,
+    "tolerance": "settlement_risk_window_sec <= 0"
+  },
+  "properties": [
+    "The model guarantees `o.verdict == verdictOf(mech)`. Pins output_payload.atomicity_verdict; 4 = atomic, 2 or 3 = partial, otherwise at-risk.",
+    "The model guarantees `o.cash_asset_mismatch == (cash_present && asset_present && cash_rank > asset_rank)`. Pins the cash to asset finality finding.",
+    "The model guarantees `o.fx_cash_mismatch == (fx_present && cash_present && fx_rank > cash_rank)`. Pins the fx to cash finality finding.",
+    "The model guarantees `o.unconditional_findings == (if o.verdict == \"atomic\" then 0 else empty_conditional_legs)`. Pins the per-leg unconditional findings.",
+    "The model guarantees `o.finding_count == (if o.cash_asset_mismatch then 1 else 0) + (if o.fx_cash_mismatch then 1 else 0) + o.unconditional_findings`. Pins leg_findings length.",
+    "The model guarantees `o.settlement_risk_window_sec == riskWindow(o.verdict, timeout_sec)`. Pins output_payload.settlement_risk_window_sec; 0, timeout, or ten times timeout.",
+    "The model guarantees `o.pvp_check == pvpCheck(pvp_required, mech)`. Pins output_payload.pvp_check.",
+    "The model guarantees `o.exposure_code == exposureCode(o.verdict)`. Pins residual_exposure class: 0 none, 1 limited, 2 open.",
+    "The model guarantees `o.non_atomic_flag == (o.verdict == \"at-risk\")`. Pins NON_ATOMIC_CROSS_NETWORK.",
+    "The model guarantees `o.finality_mismatch_flag == (o.cash_asset_mismatch || o.fx_cash_mismatch)`. Pins FINALITY_MISMATCH_ACROSS_LEGS.",
+    "The model guarantees `o.pvp_flag == (o.pvp_check == \"PVP_AT_RISK\")`. Pins PVP_NOT_GUARANTEED.",
+    "The model guarantees `o.pfmi_p12_flag == (o.verdict == \"partial\" || o.verdict == \"at-risk\")`. Pins PFMI_P12_DVP_RISK."
+  ],
+  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 1 golden vectors.",
+  "produced_at": "2026-12-02T01:36:24Z"
+}
