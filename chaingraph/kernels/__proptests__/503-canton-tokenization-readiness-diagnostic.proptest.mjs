@@ -1,5 +1,5 @@
 // 503-canton-tokenization-readiness-diagnostic property-test floor (FV-PROPFLOOR-SHARD-A-BOOLDIM-2).
-// kernel_digest_at_authoring: sha256:cd83aaa98a7055cdc55b74bf14d81e559e4797625a9796e5d8deaa43a9021157
+// kernel_digest_at_authoring: sha256:00243e33aa55cf3ec6808de0905889615c88a8788eeec5ada2619cbbca61fddf
 // human_sign_off: PENDING
 //
 // Total-correctness-by-exhaustion, exact shape reused from FV-PROPFLOOR-SHARD-A-BOOLDIM-1's siblings
@@ -149,6 +149,7 @@ function checkP5_missingAnswerIndeterminate() {
 async function checkP6_buildArtifactNeverThrows() {
   let violations = 0, checked = 0;
   const allYes = Object.fromEntries(ALL_QS.map((q) => [q, 'yes']));
+  /** @type {any} */
   let deep = 1; for (let i = 0; i < 600; i++) deep = [deep];
   const wide = new Array(1000001).fill(0);
   for (const delta of [{ zzz: 1e300 }, { zzz: NaN }, { zzz: -Infinity }, { zzz: deep }, { zzz: wide }]) {
