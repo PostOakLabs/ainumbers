@@ -361,12 +361,12 @@ export function compute(pp) {
     <h3>Step 2: Fingerprint the source (§17)</h3>
     <p>Take the SHA-256 of the kernel's source code. That hash is the kernel's identity, and it is published next to the tool so "the published model" becomes a precise, checkable claim rather than a label. The <code>sha256-source</code> entry in <code>compute_images[]</code> sits alongside the zkVM <code>imageId</code>: together they bind a published receipt to a specific kernel source, so a proof cannot be silently re-pointed at different code.</p>
     <div class="cap">§17 kernel identity</div>
-    <div class="code">kernel_digest = SHA-256( utf8( source_of(compute) ) )      // e.g. sha256:a3f1c2...
+    <div class="code">kernel_digest = SHA-256( utf8( source_of(compute) ) )      // e.g. sha256:bb655f6f...
 
 // published in chaingraph.json next to the tool:
 "compute_images": [
-  { "system": "sha256-source", "image_id": "sha256:a3f1c2..." },   // the JS source
-  { "system": "risc0",         "image_id": "sha256:a1a0bc89..." }  // the guest, step 4
+  { "system": "sha256-source", "image_id": "sha256:bb655f6f..." }, // the JS source
+  { "system": "risc0",         "image_id": "sha256:bc07da19..." }  // the guest, step 4
 ]</div>
 
     <h3>Step 3: Run it inside one universal guest</h3>
@@ -494,9 +494,9 @@ verify  e(A, B)  =  e(alpha, beta) · e( vk_x, gamma ) · e(C, delta)
     <div class="code">"audit_signature": {
   "compute_proof": {
     "receiptFormat": "groth16-bn254",
-    "imageId":  "sha256:a1a0bc89...",
-    "journal":  { "kernel_digest": "sha256:a3f1c2...",
-                  "output": { "cet1_ratio": 0.123456, "breach": false },
+    "imageId":  "sha256:bc07da19...",
+    "journal":  { "kernel_digest": "sha256:bb655f6f...",
+                  "output": { "rwa_delta_bn": -15, "verdict": "MINIMAL_IMPACT", ... },
                   "chaingraph_version": "0.4.0" },
     "seal":     "0x... (256-byte Groth16 proof)"
   }
@@ -723,7 +723,7 @@ fmtEnUS(1234.5)             // "1,234.5" always, fixed and deterministic everywh
     <div class="note"><strong>Stage 4, exercised for real:</strong> when a kernel stayed too expensive even after the chunk ladder, the next lever was a second, native-Rust-compiled guest image built for that kernel specifically, trading the "one universal guest" simplicity for raw speed on that one hot path. The content-identification kernel (<code>art-201</code>) is the case that needed it: its in-guest hashing ran to over a billion cycles under the universal QuickJS guest, and a purpose-built native image brought it to a real proof. It carries a second entry in <code>compute_images[]</code> alongside the universal ImageID, not a replacement for it; <code>verifySeal</code> checks whichever image the artifact declares.</div>
 
     <h3 id="full-coverage">Reaching full coverage: how every deferral fell</h3>
-    <p><strong><!--COUNT:zk.provenPct-->93<!--/COUNT-->% of live deterministic nodes are ZK-proven</strong> (<!--COUNT:zk.provenNodes-->729<!--/COUNT--> of <!--COUNT:zk.provenTotal-->779<!--/COUNT--> live nodes, re-derived from <code>chaingraph.json</code> on every build, never a hardcoded figure). Scope, precisely: "live" means shipped and callable today, not a target; "deterministic node" means a kernel with no clock, randomness, or I/O; "ZK-proven" means a real risc0 groth16-bn254 receipt whose journal is byte-identical to the kernel's own <code>compute()</code> output, independently replayable and verifiable offline by anyone, with development mode off for every one of them.</p>
+    <p><strong><!--COUNT:zk.provenPct-->97<!--/COUNT-->% of live deterministic nodes are ZK-proven</strong> (<!--COUNT:zk.provenNodes-->764<!--/COUNT--> of <!--COUNT:zk.provenTotal-->781<!--/COUNT--> live nodes, re-derived from <code>chaingraph.json</code> on every build, never a hardcoded figure). Scope, precisely: "live" means shipped and callable today, not a target; "deterministic node" means a kernel with no clock, randomness, or I/O; "ZK-proven" means a real risc0 groth16-bn254 receipt whose journal is byte-identical to the kernel's own <code>compute()</code> output, independently replayable and verifiable offline by anyone, with development mode off for every one of them.</p>
     <p>Coverage started partial and candid. Nodes that could not yet be proven carried an explicit <code>compute_proof_ready:"deferred"</code> flag; no placeholder or fake proof ever shipped. A downward-only ratchet gate (<code>check-compute-proof-coverage.mjs</code>) ensured the deferred count could only ever go down, never up, and it now reads zero. Getting there meant working through five distinct failure classes, plus one final holdout: the content-identification kernel whose in-guest hashing interpreted to over a billion cycles was carried to a working proof via a second, native-compiled guest image (see the note below), and a 35,000-segment Monte Carlo node followed the same route. Nothing was proven by relaxing what "proven" means; the holdouts took longer compute, not a lower bar.</p>
 
     <div class="cap">coverage, by class</div>
@@ -753,7 +753,7 @@ fmtEnUS(1234.5)             // "1,234.5" always, fixed and deterministic everywh
 
     <div class="lesson">
       <h3>The mass rollout: one guest and a hybrid pipeline</h3>
-      <p>The bulk of deterministic nodes were proven in a single pipeline run: GPU-accelerated succinct proving on an RTX 3080, then a Docker-based Groth16 wrap, about five and a half hours for the full batch. Every receipt was BN254-verified and every journal byte-identical to the V8 output. Six separate gated PRs, zero dev mode. One QuickJS-ng guest (ImageID <code>a1a0bc89</code>) covered every kernel; the kernel source travels as an input, so one compiled program handles all of them.</p>
+      <p>The bulk of deterministic nodes were proven in a single pipeline run: GPU-accelerated succinct proving on an RTX 3080, then a Docker-based Groth16 wrap, about five and a half hours for the full batch. Every receipt was BN254-verified and every journal byte-identical to the V8 output. Six separate gated PRs, zero dev mode. One QuickJS-ng guest covered every kernel; the kernel source travels as an input, so one compiled program handles all of them.</p>
     </div>
 
     <div class="lesson">
@@ -802,7 +802,7 @@ deterministic isHttpsUrl, used everywhere   ~ 6.9 x 10^6 cycles   (~800x cheaper
 
     <div class="lesson">
       <h3>The receipt is a replay you do not have to run</h3>
-      <p>Step back from the mechanics and the whole construction has one shape, the OpenChainGraph receipt. A kernel runs once inside the universal guest (ImageID <code>a1a0bc89</code>), the guest commits the kernel digest and the output to its journal, and the proof binds that journal to that exact program. A reader who holds the receipt re-runs nothing: checking the seal is a replay the prover already performed, compressed to 256 bytes and confirmed with one pairing test. The base execution hash offers the same guarantee the slow way, by actual re-execution, and the cross-engine gate above is what lets the two agree bit for bit, so a receipt and a hand recompute of the same artifact always land on the same output. Recompute-to-verify and prove-to-verify are two readings of one receipt, not two systems.</p>
+      <p>Step back from the mechanics and the whole construction has one shape, the OpenChainGraph receipt. A kernel runs once inside the universal guest (ImageID <code>bc07da19</code>), the guest commits the kernel digest and the output to its journal, and the proof binds that journal to that exact program. A reader who holds the receipt re-runs nothing: checking the seal is a replay the prover already performed, compressed to 256 bytes and confirmed with one pairing test. The base execution hash offers the same guarantee the slow way, by actual re-execution, and the cross-engine gate above is what lets the two agree bit for bit, so a receipt and a hand recompute of the same artifact always land on the same output. Recompute-to-verify and prove-to-verify are two readings of one receipt, not two systems.</p>
     </div>
   </div>
 </section>
@@ -843,7 +843,7 @@ const ok    = await verifySeal(proof, PUBLISHED_IMAGE_ID);
     <pre class="code">curl -L https://risczero.com/install | bash &amp;&amp; rzup install   # Rust + cargo-risczero + r0vm
 
 cargo build --release           # rebuild the guest, then
-r0vm --id                       # confirm the SAME ImageID  ->  sha256:a1a0bc89...
+r0vm --id                       # confirm the SAME ImageID  ->  sha256:bc07da19...
 
 RISC0_DEV_MODE=0 cargo run --release   # real proof: STARK -> groth16-bn254 (never dev mode)</pre>
     <p>Then check that the journal's output equals what the JavaScript kernel produces for the same inputs, and verify your own receipt with the same self-contained verifier. The exact field definitions are in the technical spec under §17 and §18.</p>

@@ -1,0 +1,65 @@
+{
+  "tool_id": "art-687-wash-sale-window-guard",
+  "kernel_path": "chaingraph/kernels/art-687-wash-sale-window-guard.kernel.mjs",
+  "kernel_digest": "sha256:90239f1ed800b3758c774493db294a17aec61bb1f994506ea0d1df46f79c6378",
+  "model_path": "chaingraph/fv/dafny/art-687-wash-sale-window-guard/model.dfy",
+  "model_digest": "sha256:96131e69cc3c34719536ca556a3a1e5fad3211082062a14de36f792f71bc0bff",
+  "spec_digest": "sha256:2b634e6fdfc5725322e0ea650332a1f6f2632d238a9cf5b872ba70010938f161",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "12 verified, 0 errors",
+    "z3_seconds": 2.382
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 3
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 17,
+    "executed": 17,
+    "kill_rate": 1,
+    "by_family": {
+      "S1": [
+        8,
+        8
+      ],
+      "S2": [
+        5,
+        5
+      ],
+      "S3": [
+        2,
+        2
+      ],
+      "B": [
+        2,
+        2
+      ]
+    },
+    "excluded_malformed": 6,
+    "excluded_wrapper_or_lemma": 16,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "4/4",
+    "max_divergence": 0,
+    "tolerance": "replacements_in_window <= 0; disallowed_loss <= 0"
+  },
+  "properties": [
+    "The model guarantees `o.window_start_day == sale_day - 30`. Pins output_payload.window_start; driver formats the integer epoch day back to ISO yyyy-mm-dd.",
+    "The model guarantees `o.window_end_day == sale_day + 30`. Pins output_payload.window_end; inclusive upper endpoint.",
+    "The model guarantees `o.replacements_in_window == countInWindow(purchase_days, purchase_types, o.window_start_day, o.window_end_day)`. Pins output_payload.replacements_in_window, including both endpoints and the sale date.",
+    "The model guarantees `o.flagged == (o.replacements_in_window > 0)`. Pins the branch that selects overall and disallowed_loss.",
+    "The model guarantees `o.disallowed_loss == (if o.flagged then round2(loss) else 0.0)`. Pins output_payload.disallowed_loss at 2dp half up.",
+    "The model guarantees `o.ira_trap == iraInWindow(purchase_days, purchase_types, o.window_start_day, o.window_end_day)`. Pins output_payload.ira_trap; a tax_deferred account inside the window.",
+    "The model guarantees `o.overall == overallOf(o.flagged)`. Pins output_payload.overall.",
+    "The model guarantees `o.ira_trap ==> o.flagged`. From the IraImpliesCount lemma; survives only if gates keep it."
+  ],
+  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 4 golden vectors. Twin replay note: the twin driver returned an object holding both the output payload and the compliance flags, while the compare paths address the output payload directly. Two lines were appended to the driver so that it returns the output payload. The model and the compare file are unchanged, and verification passes without the adaptation.",
+  "produced_at": "2026-12-02T01:36:32Z"
+}
