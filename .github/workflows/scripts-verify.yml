@@ -32,6 +32,27 @@ name: Scripts Verify
 # TOUCHED_KERNEL_IDS in both places and slices it deterministically. The
 # reporter job's aggregate fails iff the main suite OR any tier shard
 # fails/cancels.
+#
+# DERIVED-SELFTEST JOB (2026-11-30): on merge_group the derived-set
+# live regen selftest (scripts/check-derived-regen-live.mjs) runs the full scan (~49 min) and overran the 60-min preflight
+# shard timeout. On merge_group and workflow_dispatch it now runs in its own
+# scripts-verify-derived-selftest job (timeout 90, PREFLIGHT_DERIVED_SELFTEST_LEG=only)
+# and the shard legs skip it (=skip, printed notRun). workflow_run keeps it inside the
+# shards, unchanged (pull_request moved too, see the PR-selftest paragraph below). Job set: group-alive, relevant, scripts-verify
+# (4 shards), scripts-verify-tier-shard (6 shards), scripts-verify-derived-selftest,
+# merge-group-shadow (pull_request, never required) and scripts-verify-required, the
+# reporter. The reporter fails iff the main suite or a tier shard fails/cancels, or
+# the derived-selftest job's result is not exactly `success` on merge_group /
+# workflow_dispatch with a relevant diff (exactly `skipped` everywhere else).
+#
+# PR-SELFTEST JOB (2026-11-30): pull_request moves into the derived-selftest
+# job too (still SCOPED: preflight appends `--changed origin/<base>` from the real
+# pull_request event, the pull_request scoping rule unchanged), because a PR touching a derived
+# generator widens that scope to roughly the full scan and #3465's shard 3/4 died at
+# the 60-min timeout. Shards now skip the selftest on merge_group, workflow_dispatch
+# and pull_request; only workflow_run (push:main) keeps it inside the shards (full).
+# Reporter: on pull_request, non-draft with a relevant diff, the job must be exactly
+# `success`; on an irrelevant or draft PR, exactly `skipped`.
 
 on:
   # REGEN-COMPLETION TRIGGER (2026-10-08 move): main-side gates fire on the
@@ -424,11 +445,32 @@ jobs:
         #
         # PREFLIGHT SHARDING: PREFLIGHT_SHARD scopes this leg to its slice of the
         # full list (see the job comment); run-gate.mjs passes the env through.
+        #
+        # Derived-selftest job (2026-11-30): on merge_group
+        # and workflow_dispatch the derived-set live regen selftest (the full
+        # scan, ~49 min) is carried by the scripts-verify-derived-selftest job below, so
+        # these legs set PREFLIGHT_DERIVED_SELFTEST_LEG=skip there (the entry prints as
+        # notRun naming that job). Every other event gets 'all': workflow_run on main
+        # (full) runs it inside the shards exactly as before.
+        #
+        # PR-selftest job (2026-11-30): pull_request joins the 'skip' set. A PR
+        # that touches a derived generator widens the scoped selftest to roughly the full
+        # scan, and #3465's shard 3/4 was cancelled at exactly 60 min doing that. The
+        # derived-selftest job now carries it on pull_request too, with the SAME scoped
+        # `--changed origin/<base>` command (preflight builds it from GITHUB_EVENT_NAME /
+        # GITHUB_BASE_REF, which that job sees unchanged). workflow_run/push stay 'all'.
         env:
           PREFLIGHT_TIER_LEG: skip
+          PREFLIGHT_DERIVED_SELFTEST_LEG: ${{ (github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request') && 'skip' || 'all' }}
           PREFLIGHT_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci/run-gate.mjs preflight
+
+      # ADVISORY. Any gate whose recorded wall time is over 50% of this
+      # job's timeout-minutes WARNs in the job summary. Never fails the build.
+      - name: Slow-gate advisory
+        if: always() && matrix.shard == 0
+        run: node scripts/check-slow-gates.mjs >> "$GITHUB_STEP_SUMMARY"
 
       # ── the per-PR derivables row: the four per-PR derivable gates, HARD on pull_request ──
       # The four-week red census of failed merge_group runs measured 44 §18
@@ -671,13 +713,57 @@ jobs:
           fi
           echo "base-ref: RESOLVED $BASE @ $(git rev-parse --short=12 "$BASE")"
 
+      # Verdict reuse: per-kernel PASS verdicts, reused only when the exact
+      # sandbox inputs hash equal (scripts/run-mutation-tier.mjs verdictKey). FAIL, timeout and
+      # hard-fail verdicts are never stored, so reuse can only skip work that already passed.
+      # pull_request: actions/cache, one entry per shard and head SHA; restore-keys reads the
+      # previous run's entry on the same branch (bot-sync re-runs).
+      - name: Restore mutation verdicts (pull_request)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/mutation-verdicts
+          key: mutation-verdicts-${{ matrix.shard }}-${{ github.event.pull_request.head.sha }}
+          restore-keys: |
+            mutation-verdicts-${{ matrix.shard }}-
+
+      # merge_group: a queue run cannot read the PR branch's cache (cache scope is the ref), so
+      # it downloads the verdict ARTIFACT the PR run uploaded instead (artifacts are readable
+      # by run id across refs). Fail-open to running: any problem leaves the directory empty.
+      - name: Seed mutation verdicts from the PR's green run (merge_group)
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MUTATION_VERDICT_DIR: ${{ runner.temp }}/mutation-verdicts
+          VERDICT_SHARD: ${{ matrix.shard }}
+          QUEUE_REF: ${{ github.ref }}
+        run: node scripts/ci/mutation-verdict-from-pr.mjs
+
       - name: Mutation tier floor — shard ${{ matrix.shard }}/6 (the only gate this job runs)
         id: scan
         env:
           PREFLIGHT_TIER_LEG: only
           # Keep "/6" in sync with the matrix above.
           PREFLIGHT_TIER_SHARD: ${{ matrix.shard }}/6
+          MUTATION_VERDICT_DIR: ${{ runner.temp }}/mutation-verdicts
         run: node scripts/preflight.mjs
+
+      - name: Save mutation verdicts (pull_request)
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/mutation-verdicts
+          key: mutation-verdicts-${{ matrix.shard }}-${{ github.event.pull_request.head.sha }}
+
+      - name: Upload mutation verdicts artifact (pull_request; read by the merge_group run)
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutation-verdicts-${{ matrix.shard }}
+          path: ${{ runner.temp }}/mutation-verdicts
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Record shard verdict
         id: verdict
@@ -694,6 +780,119 @@ jobs:
       # Fail-fast (merge_group only): see the identical step in the main suite
       # job. One red shard loses the group, so stop the sibling shards and the
       # main suite instead of letting them hold the queue for hours.
+      - name: Fail fast, cancel the rest of this queue group run
+        if: failure() && github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh run cancel "$RUN_ID" --repo "$REPO" || echo "::warning::cancel request failed; the run finishes normally"
+
+  scripts-verify-derived-selftest:
+    # 2026-11-30: the derived-set live regen selftest
+    # (scripts/check-derived-regen-live.mjs) in its own job, on merge_group (and
+    # workflow_dispatch, so it can be exercised on a branch) ONLY. Measured before: in
+    # merge_group the selftest runs the FULL live scan, about 49 min (2,945,705 ms on
+    # one shard 3/4 leg), inside a 60-min shard; 4 of 8 queue runs (46388683954,
+    # 46395191588, 46396373040, 46405992773) had shard 3/4 cancelled at 60.3 min.
+    # Here it runs alone with timeout-minutes: 90, still the full scan, and still
+    # required: scripts-verify-required below needs this job and, on merge_group /
+    # workflow_dispatch with a relevant diff, accepts ONLY `success` (skipped, failure,
+    # cancelled or empty all red the required context), so a wrongly skipped selftest
+    # can never pass silently. The shard legs set PREFLIGHT_DERIVED_SELFTEST_LEG=skip on
+    # the same two events (the entry prints as notRun naming this job); this job sets
+    # =only, so every gate runs exactly once (`node scripts/preflight.mjs --shard-plan 4`
+    # with PREFLIGHT_DERIVED_SELFTEST_LEG=skip asserts it). workflow_run on main (full)
+    # keeps the selftest inside the shards, unchanged.
+    #
+    # PR-selftest job (2026-11-30): pull_request runs here too, SCOPED. Nothing
+    # in this job builds the command: preflight's live-regen context switch
+    # (derivedRegenLiveChangedRef in scripts/preflight.mjs, the pull_request scoping rule)
+    # reads GITHUB_EVENT_NAME=pull_request + GITHUB_BASE_REF and appends
+    # `--changed origin/<base>`, exactly as it did inside a shard. That holds because on
+    # pull_request this job mounts no derived tree (the step below is merge_group/dispatch
+    # only), so run-gate.mjs presents the real event, never merge_group; and the checkout
+    # (merge ref, fetch-depth 0) plus the base-ref tripwire match the shard job's. A PR
+    # whose diff touches no derived input gets the entry's own no-path-touched notRun
+    # (DERIVED_REGEN_LIVE_SCOPE_TOUCHED), so the job finishes in about a minute.
+    name: Derived-set live regen selftest
+    needs: relevant
+    # The shard job's `if:` restricted to the three events that skip the selftest in the
+    # shards: relevance hit, and on pull_request the same draft == false arm. The shard
+    # `if:`'s workflow_run arm is always true on these three events, so dropping it
+    # changes nothing: on merge_group, workflow_dispatch and pull_request this job and the
+    # shard legs run or skip together.
+    if: >-
+      (github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) &&
+      needs.relevant.outputs.hit == 'true'
+    timeout-minutes: 90
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write   # fail-fast step below cancels this merge_group run; no other event uses it
+    steps:
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          # Same checkout as the shard job: the queue/dispatch ref, full history
+          # (the selftest's scope decision diffs against origin/main).
+          ref: ${{ env.GATE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node 20
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '20'
+
+      - name: Assert base ref resolvable
+        # The shard job's tripwire, verbatim in shape.
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="origin/${GITHUB_BASE_REF:-main}"
+          if ! git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null; then
+            echo "::error::base ref $BASE does not resolve in this checkout. The selftest's touched-path scope would degrade. Set fetch-depth: 0 on this job's actions/checkout step."
+            exit 1
+          fi
+          echo "base-ref: RESOLVED $BASE @ $(git rev-parse --short=12 "$BASE")"
+
+      # The shard job's merge_group/dispatch ephemeral derived tree (same two commands,
+      # same scratch path, same derived-root.txt hand-off), so run-gate.mjs presents this
+      # preflight run exactly as it presents a shard leg (merge_group + DERIVED_ROOT).
+      # pull_request skips it, as the shard job does: no DERIVED_ROOT, real event name,
+      # so the selftest keeps its scoped pull_request command.
+      - name: Ephemeral derived tree (merge_group, dispatch)
+        if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCRATCH="${RUNNER_TEMP}/derived-tree"
+          node scripts/assemble-chaingraph.mjs --out "${SCRATCH}/chaingraph/chaingraph.json"
+          node scripts/derived-artifacts.mjs --out "${SCRATCH}"
+          echo "DERIVED_ROOT=${SCRATCH} — freshness gates judge the ephemeral regenerated tree (event: ${GITHUB_EVENT_NAME})."
+          echo "${SCRATCH}" > "${RUNNER_TEMP}/derived-root.txt"
+
+      - name: Derived-set live regen selftest (the only gate this job runs)
+        env:
+          PREFLIGHT_DERIVED_SELFTEST_LEG: only
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci/run-gate.mjs preflight
+
+      - name: Assert clean tree (nothing derived was committed)
+        shell: bash
+        run: |
+          set -euo pipefail
+          s="$(git status --porcelain)"
+          if [ -n "$s" ]; then
+            echo "::error::job dirtied the checkout — the ephemeral derived tree must never touch it:"
+            printf '%s\n' "$s"
+            exit 1
+          fi
+          echo "checkout clean — the ephemeral derived tree touched nothing."
+
+      # Fail-fast (merge_group only): see the identical step in the main suite job.
       - name: Fail fast, cancel the rest of this queue group run
         if: failure() && github.event_name == 'merge_group'
         env:
@@ -799,7 +998,24 @@ jobs:
     # fails the required context. Skipped stays a pass because the legs share
     # one `if:`; they skip together (irrelevant PR, draft, superseded run) or
     # not at all.
-    needs: [relevant, scripts-verify, scripts-verify-tier-shard]
+    #
+    # DERIVED-SELFTEST JOB: the derived-selftest job is the THIRD needed leg, and its
+    # rule is stricter, because it is the leg that the shards stop running on merge_group
+    # and workflow_dispatch: on those two events, when relevant reported hit=true, its
+    # result must be EXACTLY `success` (skipped, failure, cancelled or empty all fail);
+    # on every other event, or when hit is not true (irrelevant diff, dead queue group),
+    # it must be exactly `skipped` (the shards then carry the selftest, or skip with it).
+    # PR-selftest job (2026-11-30): pull_request joins the strict set. On
+    # pull_request with hit=true and a non-draft PR the result must be exactly `success`;
+    # with hit not true, or on a draft (the shards and this job both skip drafts), exactly
+    # `skipped`. The draft arm reads github.event.pull_request.draft and only a literal
+    # `true` relaxes it, so an empty value demands `success` (fails closed).
+    # workflow_run/push keep `skipped`.
+    # This reporter cannot run before that job finishes: it is in `needs`, and
+    # `if: always()` only lets it run after a failed or cancelled leg, never earlier.
+    # The truth table is exercised by scripts/ci/scripts-verify-required.test.mjs,
+    # which runs this exact `run:` block under bash.
+    needs: [relevant, scripts-verify, scripts-verify-tier-shard, scripts-verify-derived-selftest]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -807,15 +1023,29 @@ jobs:
     steps:
       - name: Report
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          HIT: ${{ needs.relevant.outputs.hit }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
           RESULT: ${{ needs.scripts-verify.result }}
           TIER_RESULT: ${{ needs.scripts-verify-tier-shard.result }}
+          DSELF_RESULT: ${{ needs.scripts-verify-derived-selftest.result }}
         run: |
           echo "scripts-verify result: $RESULT"
           echo "scripts-verify-tier-shard result: $TIER_RESULT"
+          echo "scripts-verify-derived-selftest result: $DSELF_RESULT (event: $EVENT_NAME, relevant hit: ${HIT:-<none>}, draft: ${PR_DRAFT:-<none>})"
           for r in "$RESULT" "$TIER_RESULT"; do
             case "$r" in
               success|skipped) ;;
               *) echo "::error::a required leg reported '${r:-<none>}' (not success/skipped)"; exit 1 ;;
             esac
           done
+          case "$EVENT_NAME" in
+            merge_group|workflow_dispatch) if [ "$HIT" = "true" ]; then want=success; else want=skipped; fi ;;
+            pull_request) if [ "$HIT" = "true" ] && [ "$PR_DRAFT" != "true" ]; then want=success; else want=skipped; fi ;;
+            *) want=skipped ;;
+          esac
+          if [ "$DSELF_RESULT" != "$want" ]; then
+            echo "::error::scripts-verify-derived-selftest reported '${DSELF_RESULT:-<none>}'; on $EVENT_NAME (relevant hit: ${HIT:-<none>}, draft: ${PR_DRAFT:-<none>}) it must be exactly '$want'"
+            exit 1
+          fi
           exit 0

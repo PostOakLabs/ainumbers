@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (779 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (782 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -474,6 +474,16 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "compliance_control",
     "url": "https://ainumbers.co/chaingraph/845-je-period-lock-gate.html",
     "description": "Evaluates caller-declared journal entries against a caller-declared, time-varying period-lock policy and reports, per entry, whether the dec",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "858-fill-quality-summary",
+    "display_name": "Fill Quality Summary",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/858-fill-quality-summary.html",
+    "description": "Summarises the fill quality of one order from the fills the caller declares, in exact integer arithmetic. Given the order side and target qu",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -1292,7 +1302,7 @@ window.CHAINBUILDER_CATALOG = [
   },
   {
     "tool_id": "art-146-nis2-governance-readiness-checker",
-    "display_name": "NIS2 Governance Readiness Checker (Art. 20 — Management Body Accountability)",
+    "display_name": "NIS2 Governance Readiness Checker (Art. 20: Management Body Accountability)",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-146-nis2-governance-readiness-checker.html",
     "description": "Assess NIS2 Art. 20 management-body accountability: board approval of Art. 21 measures, quarterly status updates, CISO designation, cybersec",
@@ -2843,7 +2853,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "Multilateral Cash Netting",
     "mandate_type": "analytics_mandate",
     "url": "https://ainumbers.co/chaingraph/art-259-compute-multilateral-netting.html",
-    "description": "Computes N-entity corporate cash netting: gross inter-company positions to net positions to minimum settlement legs using the BIS CPMI greed",
+    "description": "Computes N-entity corporate cash netting: gross inter-company positions to net positions to minimum settlement legs using a greedy matching ",
     "consumes": [],
     "feeds": [
       "art-260-allocate-ihb-interest"
@@ -4162,7 +4172,7 @@ window.CHAINBUILDER_CATALOG = [
   },
   {
     "tool_id": "art-371-simulate-var-monte-carlo",
-    "display_name": "Portfolio VaR — Monte Carlo (Integer PRNG)",
+    "display_name": "Portfolio VaR: Monte Carlo (Integer PRNG)",
     "mandate_type": "risk_control",
     "url": "https://ainumbers.co/chaingraph/art-371-simulate-var-monte-carlo.html",
     "description": "Monte Carlo portfolio Value-at-Risk and Expected Shortfall over a one-factor correlated-asset model. Integer-only xoshiro256** PRNG and fixe",
@@ -5308,7 +5318,7 @@ window.CHAINBUILDER_CATALOG = [
   },
   {
     "tool_id": "art-482-emir-recon-adjudicator",
-    "display_name": "EMIR Trade-Repository Reconciliation Adjudicator",
+    "display_name": "EMIR Trade-Repository Reconciliation Check",
     "mandate_type": "attestation_mandate",
     "url": "https://ainumbers.co/chaingraph/art-482-emir-recon-adjudicator.html",
     "description": "Under EMIR Refit the trade repository (TR) runs the inter-TR reconciliation and returns a daily ISO 20022 response naming matched/unreconcil",
@@ -6297,7 +6307,7 @@ window.CHAINBUILDER_CATALOG = [
   },
   {
     "tool_id": "art-571-lease-schedule-recompute-asc842-ifrs16",
-    "display_name": "Lease Schedule Recompute — ASC 842 / IFRS 16",
+    "display_name": "Lease Schedule Recompute: ASC 842 / IFRS 16",
     "mandate_type": "compliance_control",
     "url": "https://ainumbers.co/chaingraph/art-571-lease-schedule-recompute-asc842-ifrs16.html",
     "description": "Recomputes the present value of a declared lease payment schedule and the full effective-interest amortization -- liability and right-of-use",
@@ -7123,7 +7133,7 @@ window.CHAINBUILDER_CATALOG = [
     "description": "Verifies a plain-text-accounting journal supplied as synthetic text: parses dated transactions and their indented postings, checks each tran",
     "consumes": [],
     "feeds": [],
-    "status": "planned"
+    "status": "live"
   },
   {
     "tool_id": "art-654-perp-funding-implied-yield",
@@ -7911,6 +7921,16 @@ window.CHAINBUILDER_CATALOG = [
     "status": "live"
   },
   {
+    "tool_id": "art-757-dual-career-household-optimizer",
+    "display_name": "Dual-Career Household Optimizer",
+    "mandate_type": "career_workforce",
+    "url": "https://ainumbers.co/chaingraph/art-757-dual-career-household-optimizer.html",
+    "description": "Dual-career household decision aid ported from ApexLogics Apex #92 (AL-99). Three coupled legs in one pass: (Tab 1) childcare break-even; to",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
     "tool_id": "art-758-hdhp-ppo-break-even",
     "display_name": "HDHP vs. PPO Break-Even",
     "mandate_type": "compliance_control",
@@ -8653,6 +8673,16 @@ window.CHAINBUILDER_CATALOG = [
       "cry-04-merkle-batch-verifier",
       "cry-05-agent-action-audit-trail-aggregator"
     ],
+    "status": "live"
+  },
+  {
+    "tool_id": "art-862-recompute-book-mtm",
+    "display_name": "Recompute Book MTM",
+    "mandate_type": "attestation_mandate",
+    "url": "https://ainumbers.co/chaingraph/art-862-recompute-book-mtm.html",
+    "description": "Trading-book market value and unrealised P&L recomputed from marks the caller declares. For a declared book (currency, minor-unit exponent, ",
+    "consumes": [],
+    "feeds": [],
     "status": "live"
   },
   {

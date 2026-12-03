@@ -108,6 +108,7 @@ nav{position:sticky;top:0;z-index:100;background:rgba(8,14,26,.92);backdrop-filt
 .nav-cta{background:var(--gold);color:#080E1A;border:none;border-radius:var(--radius);font-size:.65rem;font-family:'JetBrains Mono',monospace;font-weight:600;letter-spacing:.06em;padding:.35rem .85rem;display:inline-block;transition:opacity .15s}
 .nav-cta:hover{opacity:.85}
 @media(max-width:768px){.nav-pill{display:none}}
+@media(max-width:480px){.nav-inner{gap:10px;padding:0 14px}.nav-breadcrumb{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap}.nav-breadcrumb>:not(:last-child){display:none}.nav-breadcrumb>:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 /* Canonical footer — derived from chaingraph-hub.html */
 footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;margin:0;font-family:'Sora',sans-serif;color:var(--text)}
 .footer-inner{max-width:1440px;margin:0 auto;padding:0 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
@@ -237,10 +238,11 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Kernel digest: sha256:b35abb05342c065e575bd5f9adc60744f4f7cc6b7f818e93f6844f292d1b6b88</li>
   <li>Golden fixtures: <a href="kernels/fixtures/845-je-period-lock-gate.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/845-je-period-lock-gate.proptest.mjs">proptest</a></li>
-  <li>zk receipt: proof deferred</li>
-  <li>Proof status: deferred</li>
+  <li>zk receipt: <a href="kernels/fixtures/compute-proof/845-je-period-lock-gate.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
+  <li>Receipt image id: sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</li>
+  <li>Proof status: verified</li>
   <li>Formal verification tier: not published</li>
-  <li>Formal verification status: <a href="../fv-status/c42548ca927e4589decf66a5377910359e5a0a83495fc2044faf651a04cb7705.json">0.8.13</a></li>
+  <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
   <li>On-chain registry record: <a href="../registry/kernel/b35abb05342c065e575bd5f9adc60744f4f7cc6b7f818e93f6844f292d1b6b88.json">b35abb05342c065e575bd5f9adc60744f4f7cc6b7f818e93f6844f292d1b6b88</a></li>
@@ -1053,6 +1055,7 @@ if (mc) {
   Promise.resolve(mc.registerTool({
     name: 'gate_je_period_lock',
     description: 'Evaluates caller-declared journal entries against a caller-declared, time-varying period-lock policy (open, soft_locked with exempt roles, hard_closed) and resolves reversal dates under one of three declared ERP conventions. Per-entry decisions with refusal codes, self-approval flags, totals, and a canonical policy_digest. A bad policy refuses the whole run (did_not_run). Declared facts only: does not prevent posting, does not verify lock history, does not assert fraud or control effectiveness.',
+    title: 'Journal-Entry Period Lock Gate',
     inputSchema: {
       "type": "object",
       "required": [
@@ -1083,6 +1086,376 @@ if (mc) {
           "type": "array"
         }
       }
+    },
+    outputSchema: {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "allow",
+                  "allow_exempt",
+                  "refuse"
+                ]
+              },
+              "entry_id": {
+                "type": "string"
+              },
+              "exempt_role_used": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "lock_state_at_entry": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "hard_closed",
+                  "open",
+                  "soft_locked",
+                  null
+                ]
+              },
+              "period_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "refusal_code": {
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "enum": [
+                  "BAD_DATE",
+                  "HARD_CLOSED",
+                  "MISSING_ENTERED_ON_AND_AS_OF",
+                  "NO_OPEN_PERIOD_FOR_REVERSAL",
+                  "NO_PERIOD_FOR_DATE",
+                  "SOFT_LOCKED",
+                  null
+                ]
+              },
+              "resolved_effective_date": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "self_approval": {
+                "type": [
+                  "null",
+                  "boolean"
+                ],
+                "enum": [
+                  false,
+                  true,
+                  null
+                ]
+              }
+            },
+            "required": [
+              "decision",
+              "entry_id",
+              "exempt_role_used",
+              "lock_state_at_entry",
+              "period_id",
+              "refusal_code",
+              "resolved_effective_date",
+              "self_approval"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "entry_count": {
+          "type": "number"
+        },
+        "execution_state": {
+          "type": "string",
+          "enum": [
+            "did_not_run",
+            "ran"
+          ]
+        },
+        "policy_digest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "policy_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "totals_by_decision": {
+          "type": "object",
+          "properties": {
+            "allow": {
+              "type": "number"
+            },
+            "allow_exempt": {
+              "type": "number"
+            },
+            "refuse": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "allow",
+            "allow_exempt",
+            "refuse"
+          ],
+          "additionalProperties": false
+        },
+        "totals_by_period": {
+          "type": "object",
+          "properties": {
+            "FY26-01": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "type": "number"
+                },
+                "allow_exempt": {
+                  "type": "number"
+                },
+                "refuse": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "allow",
+                "allow_exempt",
+                "refuse"
+              ],
+              "additionalProperties": false
+            },
+            "FY26-02": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "type": "number"
+                },
+                "allow_exempt": {
+                  "type": "number"
+                },
+                "refuse": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "allow",
+                "allow_exempt",
+                "refuse"
+              ],
+              "additionalProperties": false
+            },
+            "FY26-03": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "type": "number"
+                },
+                "allow_exempt": {
+                  "type": "number"
+                },
+                "refuse": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "allow",
+                "allow_exempt",
+                "refuse"
+              ],
+              "additionalProperties": false
+            },
+            "FY26-12": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "type": "number"
+                },
+                "allow_exempt": {
+                  "type": "number"
+                },
+                "refuse": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "allow",
+                "allow_exempt",
+                "refuse"
+              ],
+              "additionalProperties": false
+            },
+            "FY27-01": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "type": "number"
+                },
+                "allow_exempt": {
+                  "type": "number"
+                },
+                "refuse": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "allow",
+                "allow_exempt",
+                "refuse"
+              ],
+              "additionalProperties": false
+            },
+            "FY27-01B": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "type": "number"
+                },
+                "allow_exempt": {
+                  "type": "number"
+                },
+                "refuse": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "allow",
+                "allow_exempt",
+                "refuse"
+              ],
+              "additionalProperties": false
+            },
+            "FY28-02": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "type": "number"
+                },
+                "allow_exempt": {
+                  "type": "number"
+                },
+                "refuse": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "allow",
+                "allow_exempt",
+                "refuse"
+              ],
+              "additionalProperties": false
+            },
+            "constructor": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "type": "number"
+                },
+                "allow_exempt": {
+                  "type": "number"
+                },
+                "refuse": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "allow",
+                "allow_exempt",
+                "refuse"
+              ],
+              "additionalProperties": false
+            },
+            "hasOwnProperty": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "type": "number"
+                },
+                "allow_exempt": {
+                  "type": "number"
+                },
+                "refuse": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "allow",
+                "allow_exempt",
+                "refuse"
+              ],
+              "additionalProperties": false
+            },
+            "toString": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "type": "number"
+                },
+                "allow_exempt": {
+                  "type": "number"
+                },
+                "refuse": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "allow",
+                "allow_exempt",
+                "refuse"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "PERIOD_LOCK_ENTRIES_REFUSED",
+              "PERIOD_LOCK_EXEMPT_USED",
+              "PERIOD_LOCK_POLICY_FAULT"
+            ]
+          }
+        }
+      },
+      "required": [
+        "entries",
+        "entry_count",
+        "execution_state",
+        "policy_digest",
+        "policy_version",
+        "reason",
+        "totals_by_decision",
+        "totals_by_period",
+        "warnings"
+      ],
+      "additionalProperties": false,
+      "x-derived-from": "fixture"
     },
     annotations: { readOnlyHint: true },
     execute: async function(params) {

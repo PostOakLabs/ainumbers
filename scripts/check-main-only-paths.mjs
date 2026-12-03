@@ -75,7 +75,10 @@ const FIXTURES = resolve(HERE, 'check-main-only-paths.fixtures.json');
 
 // Entries that rewrite count sentinels inside authored pages (verify-counts.mjs --fix,
 // sync-stats.mjs --fix). Each id must exist in COVERED (drift guard in classify()).
-export const SENTINEL_WRITER_IDS = new Set(['counts', 'stats']);
+// MAIN-ONLY-CHROME-REGION-1: 'zk-trust-page' (check-zk-trust-page.mjs --fix) heals only the
+// <!--COUNT:trust.*-->N<!--/COUNT--> sentinel values in chaingraph/zk-trust-stages.html (fixCounts,
+// span-precise); the page's prose and chrome CSS are PR-authored and no regen ever refreshes them.
+export const SENTINEL_WRITER_IDS = new Set(['counts', 'stats', 'zk-trust-page']);
 
 // Entries that rewrite one generated block inside a PR-authored page. Each id must exist in COVERED.
 export const REGION_WRITER_IDS = new Set([
@@ -88,6 +91,8 @@ export const REGION_WRITER_IDS = new Set([
   'replay-roll-surface', // REPLAY-ROLL-SURFACE-1: witness-roll section between REPLAY-ROLL-SURFACE markers on chaingraph/determinism-attestation-explainer.html (the roll JSON itself is whole-file via 'replay-witness-roll', prAbsentOk)
   'fact-stamps',        // FACT-STAMP region on the pilot node/tool pages; the page itself is PR-authored (REGEN-OWNS-FACT-STAMPS-1; gen-fact-stamps.mjs splices strictly inside FACT-STAMP:START..END)
   'node-page-proof-links', // PROOF-LINKS block between <!--PROOF-LINKS-->..<!--/PROOF-LINKS--> on node pages; the page itself is PR-authored (PROOFLINKS-GEN-1; gen-proof-links.mjs splices strictly inside the marker pair)
+  'guides-hub-nodes', // GEN:HUB-NODES swept-member block between <!--GEN:HUB-NODES:START-->..<!--GEN:HUB-NODES:END--> on guides/*-hub.html; the page's prose and chrome are PR-authored (HUB-AUTOSWEEP-GEN-1; gen-guides-hub-nodes.mjs splices strictly inside the marker pair, inserting once before the <footer> on first write). The five hubTools.* hub pages are already declared by the sentinel writer 'counts', whose classification wins (sentinel over region): prose edits stay the PR's business, sentinel lines stay refused — unchanged semantics.
+  'integrator-profile', // GEN:KERNEL-IDENTITY / COMPAT-CONTRACT / LADDER blocks on chaingraph/integrator-profile.html; the page's prose and chrome are PR-authored (MAIN-ONLY-CHROME-REGION-1; gen-integrator-profile.mjs splices strictly inside each GEN:<marker>:START..END pair)
 ]);
 
 // pr-autofix.yml writer-scope containment: the writers' own baseline outputs a PR may carry.
@@ -101,6 +106,7 @@ export const PER_PR_DERIVABLES = new Set([
 // is whole-file main-only, but a re-prove whose journal output shape changed must add a NAMED entry
 // in its PR (the PR-side §18 gate reads the committed monolith, which only main's regen re-splices).
 export const QUARANTINE_PATH = 'scripts/recompute-equality-quarantine.json';
+const META_PATH = 'chaingraph/chaingraph.meta.json';
 export const NODE_SHARD_RE = /^chaingraph\/graph\/nodes\/[^/]+\.json$/;
 
 // Whole-file artifacts a sanctioned row shape still carries, each allowed ONLY when the same diff
@@ -119,6 +125,14 @@ export const NODE_SHARD_RE = /^chaingraph\/graph\/nodes\/[^/]+\.json$/;
 export const ROW_CARRIERS = [
   { paths: ['chaingraph/chaingraph.json', 'chaingraph/chaingraph.meta.json'], row: 'ASSEMBLE/LAND or new-node enrollment (graph/chains/ change, node shard added or removed)',
     when: (changes) => changes.some((c) => c.path.startsWith('chaingraph/graph/chains/') || ((c.status === 'A' || c.status === 'D') && c.path.startsWith('chaingraph/graph/nodes/'))) },
+  // Human structural land (assemble-chaingraph --land-structural): the shard edit is already on main,
+  // so the land PR touches neither chains/ nor a node add/delete. Its signature is on CONTENT: meta
+  // gains >=1 structural_landings entry and loses or alters none (structuralLandingsGainVerdict).
+  { paths: [META_PATH, 'chaingraph/chaingraph.json'], row: 'human structural land (meta structural_landings gains an entry)',
+    when: (changes) => {
+      const m = (changes || []).find((c) => c.path === META_PATH && c.status === 'M' && typeof c.before === 'string' && typeof c.after === 'string');
+      return m ? structuralLandingsGainVerdict(m.before, m.after).ok : false;
+    } },
   { paths: ['registry/absence/tree.json', 'chaingraph/kernels/registry-lineage-records.json'], row: 'lineage publish (registry/lineage/ change)',
     when: (changes) => changes.some((c) => c.path.startsWith('registry/lineage/')) },
   // Evidence-register re-review: wording drift stays red until a human runs the builder-only
@@ -254,6 +268,28 @@ export function quarantineAddOnlyVerdict(beforeText, afterText, changes) {
     if (!modifiedShards.has(shard)) return bad(`added entry ${id} has no modified node shard ${shard}`);
   }
   return { ok: true, added };
+}
+
+/**
+ * Pure verdict for the structural-land carrier (MAIN-ONLY-STRUCTURAL-LANDING-CARRIER-1). before/after
+ * are the base and head texts of chaingraph.meta.json. Carried ONLY when `structural_landings` is an
+ * array in both, every base entry survives byte-identical as a prefix, and at least one entry is
+ * appended. A parse error, a missing array, or a removed/edited entry fails closed.
+ */
+export function structuralLandingsGainVerdict(beforeText, afterText) {
+  const bad = (why) => ({ ok: false, why });
+  let before, after;
+  try { before = JSON.parse(beforeText); } catch (e) { return bad(`base meta JSON unparseable: ${e.message}`); }
+  try { after = JSON.parse(afterText); } catch (e) { return bad(`head meta JSON unparseable: ${e.message}`); }
+  const arr = (d) => (d && typeof d === 'object' && !Array.isArray(d) && Array.isArray(d.structural_landings) ? d.structural_landings : null);
+  const b = arr(before), a = arr(after);
+  if (!b) return bad('base meta has no structural_landings array');
+  if (!a) return bad('head meta has no structural_landings array');
+  if (a.length <= b.length) return bad('structural_landings gained no entry');
+  for (let i = 0; i < b.length; i++) {
+    if (JSON.stringify(a[i]) !== JSON.stringify(b[i])) return bad(`base entry ${i} was edited or reordered`);
+  }
+  return { ok: true, added: a.length - b.length };
 }
 
 // A changed line in a sentinel-only file is main-owned when it carries one of these.
@@ -399,7 +435,7 @@ export function collectChanges(baseRef, headRef, sets) {
   // Quarantine carrier: load both blob texts (merge-base and head) so its `when` can verify the
   // diff is add-only and carries a modified shard per added node. A missing blob fails the gate.
   for (const c of changes) {
-    if (c.path !== QUARANTINE_PATH || c.status !== 'M') continue;
+    if ((c.path !== QUARANTINE_PATH && c.path !== META_PATH) || c.status !== 'M') continue;
     const before = git(['show', `${mb.out}:${c.path}`]);
     const after = git(['show', `${headRef}:${c.path}`]);
     if (!before.ok || !after.ok) return { error: `git show ${c.path} failed: ${before.err || after.err}` };
@@ -430,6 +466,7 @@ function selfTest() {
   console.log('layer 2 — classifier invariants');
   for (const p of fx.mustBeWhole) check(`whole-file: ${p}`, sets.whole.has(p));
   for (const p of fx.mustBeSentinel) check(`sentinel: ${p}`, sets.sentinel.has(p));
+  check('region: chaingraph/integrator-profile.html (MAIN-ONLY-CHROME-REGION-1)', sets.region.has('chaingraph/integrator-profile.html') && !sets.whole.has('chaingraph/integrator-profile.html'));
   for (const p of PER_PR_DERIVABLES) check(`per-PR derivable never refused: ${p}`, !sets.whole.has(p) && !sets.sentinel.has(p));
   let threw = false;
   try { classify([{ id: 'only', artifacts: ['x.json'] }], () => false); } catch { threw = true; }
@@ -442,6 +479,9 @@ function selfTest() {
     { id: 'replay-roll-surface', artifacts: [] },
     { id: 'fact-stamps', artifacts: [] },
     { id: 'node-page-proof-links', artifacts: [] },
+    { id: 'guides-hub-nodes', artifacts: [] },
+    { id: 'zk-trust-page', artifacts: [] },
+    { id: 'integrator-profile', artifacts: [] },
     { id: 'tree', artifacts: ['dir/'] },
   ], (p) => p.endsWith('/'), []);
   check('toy: sentinel-only file is sentinel', toy.sentinel.has('a.html') && !toy.whole.has('a.html'));
@@ -466,6 +506,8 @@ function selfTest() {
   check('quarantine verdict: add-only diff with the added node\'s shard modified passes', quarantineAddOnlyVerdict(qBase, qAdd, qChange).ok);
   check('quarantine verdict: unparseable base fails closed', !quarantineAddOnlyVerdict('{', qAdd, qChange).ok);
   check('quarantine verdict: unparseable head fails closed', !quarantineAddOnlyVerdict(qBase, '{', qChange).ok);
+  check('structural-land verdict: unparseable head fails closed', !structuralLandingsGainVerdict(fx.texts.metaLand0, '{').ok);
+  check('structural-land verdict: missing array fails closed', !structuralLandingsGainVerdict('{"v":1}', fx.texts.metaLand1).ok);
 
   console.log('layer 3 — diff parser + context');
   const parsed = parseUnifiedDiff(fx.unifiedDiff);

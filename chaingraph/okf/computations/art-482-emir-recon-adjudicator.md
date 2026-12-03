@@ -1,6 +1,6 @@
 ---
 type: Attested Computation
-title: "EMIR Trade-Repository Reconciliation Adjudicator — attested computation"
+title: "EMIR Trade-Repository Reconciliation Check — attested computation"
 runtime: server
 computation: "Kernel-backed evaluation for the attestation_mandate decision, producing a hash-anchored OpenChainGraph artifact."
 executor:
@@ -13,9 +13,9 @@ generated: { by: "ainumbers/generate-okf", at: "2026-07-14" }
 status: stable
 ---
 
-# EMIR Trade-Repository Reconciliation Adjudicator — attested computation
+# EMIR Trade-Repository Reconciliation Check — attested computation
 
-> §10.2 Attested Computation binding for [EMIR Trade-Repository Reconciliation Adjudicator](../tools/art-482-emir-recon-adjudicator.md).
+> §10.2 Attested Computation binding for [EMIR Trade-Repository Reconciliation Check](../tools/art-482-emir-recon-adjudicator.md).
 
 ## Executor
 
