@@ -162,6 +162,7 @@ function checkP8_missingAnswerIndeterminate() {
 async function checkP9_buildArtifactNeverThrows() {
   let checked = 0, violations = 0;
   const allYes = allOf(QUESTION_KEYS, 'yes');
+  /** @type {any} */
   let deep = 1; for (let i = 0; i < 600; i++) deep = [deep];
   const wide = new Array(1000001).fill(0);
   for (const delta of [{ zzz: 1e300 }, { zzz: NaN }, { zzz: -Infinity }, { zzz: deep }, { zzz: wide }]) {
