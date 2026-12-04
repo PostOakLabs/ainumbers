@@ -1074,5 +1074,5 @@ test('R43c no split declared + 0 Ignored passes the SPLIT-INERT check', () => {
   assert(splitInertFailure('art-x', null, inertReport(['Killed']), 'k.mjs', 0) === null, 'no split: no assertion');
 });
 
-console.log(`\nrun-mutation-tier controls:${passed} passed, ${failed} failed`);
+console.log(`\nrun-mutation-tier controls: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
