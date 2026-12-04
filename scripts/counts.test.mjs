@@ -22,6 +22,7 @@ import {
   countHubTools, countHubNodes, countHubChains,
   countChainGuideNodes, countChainGuideChains,
   claimedToolNumeral, deriveHubCounts, hubReportLines, repoRoot,
+  enrolledLiveKernels,
 } from './counts.mjs'
 import { resolve, join } from 'path'
 
@@ -283,4 +284,29 @@ try {
   rmSync(probeRoot, { recursive: true, force: true })
 }
 
-console.log(`counts.test.mjs PASS — ${passed} assertion group(s), ${slugs.length} hubs measured by the directory loop`)
+// VERIFY-COUNTS-ENROL-PARITY-1: a tree with one extra live kernel NOT yet in order.nodes must
+// count the same under verify-counts (DERIVED_ROOT, scratch monolith assembled WITHOUT --enroll)
+// as under the regen (--enroll appends it, then counts the enrolled set).
+{
+  const shards = {
+    'a': { tool_id: 'a', status: 'live' },
+    'b': { tool_id: 'b', status: 'live' },
+    'new-live': { tool_id: 'new-live', status: 'live' },
+    'new-draft': { tool_id: 'new-draft', status: 'draft' },
+    'new-nokernel': { tool_id: 'new-nokernel', status: 'live' },
+  }
+  const orderNodes = ['a', 'b']
+  const monolith = [shards.a, shards.b]
+  const hasKernel = id => id !== 'new-nokernel'
+  const readShard = id => shards[id] ?? null
+  const onDiskIds = Object.keys(shards)
+  // Regen reference: enrol (append missing ids), then count live shards with a kernel.
+  const regenCount = [...orderNodes, ...Object.keys(shards).filter(id => !orderNodes.includes(id))]
+    .filter(id => shards[id].status === 'live' && hasKernel(id)).length
+  const got = enrolledLiveKernels(monolith, { orderNodes, onDiskIds, readShard, hasKernel })
+  check('verify-counts enrols a not-yet-in-order live kernel like the regen', got.length, regenCount)
+  check('enrolled set names the new kernel', got.map(k => k.tool_id), ['a', 'b', 'new-live'])
+  check('already-enrolled tree unchanged', enrolledLiveKernels(monolith, { orderNodes, onDiskIds: ['a', 'b'], readShard, hasKernel }).length, 2)
+}
+
+console.log(`counts.test.mjs PASS —${passed} assertion group(s), ${slugs.length} hubs measured by the directory loop`)
