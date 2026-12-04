@@ -22,6 +22,7 @@ import {
   countHubTools, countHubNodes, countHubChains,
   countChainGuideNodes, countChainGuideChains,
   claimedToolNumeral, deriveHubCounts, hubReportLines, repoRoot,
+  enrolledLiveKernels,
 } from './counts.mjs'
 import { resolve, join } from 'path'
 
@@ -148,7 +149,7 @@ check('singular "tool"', claimedToolNumeral(meta('1 free browser-based tool.')),
 // these, which is the point: the counter is measured against the corpus it will gate.
 check('real: credential-workbench-hub tools (§3b, the class-name-only defect)', countHubTools('credential-workbench-hub.html'), 2)
 check('real: agent-payment-dispute-evidence-hub tools (§3b: 1 tool …)', countHubTools('agent-payment-dispute-evidence-hub.html'), 1)
-check('real: agent-payment-dispute-evidence-hub nodes (§3b: … + 2 nodes)', countHubNodes('agent-payment-dispute-evidence-hub.html'), 2)
+check('real: agent-payment-dispute-evidence-hub nodes (§3b: … + 2 nodes; hub has since gained the art-01 card, 3 distinct nodes)', countHubNodes('agent-payment-dispute-evidence-hub.html'), 3)
 check('real: swift-ledger-hub nodes (§3b: 5 nodes, count correct)', countHubNodes('swift-ledger-hub.html'), 5)
 check('real: swift-ledger-hub chains (§3b: 4 links, its copy says 3)', countHubChains('swift-ledger-hub.html'), 4)
 check('real: swift-ledger-hub tools is ZERO (its "5 tools" are nodes)', countHubTools('swift-ledger-hub.html'), 0)
@@ -197,7 +198,7 @@ passed++
 // is unchanged: plain-main verify-counts --check still passes with hubTools.tradetech=11.
 check('tradetech-hub families stay separate', [
   hubCounts['tradetech-hub'].tools, hubCounts['tradetech-hub'].nodes, hubCounts['tradetech-hub'].chains,
-], [11, 10, 3])
+], [11, 11, 3]) // node figure 10→11 as the hub gained a card (VERIFY-COUNTS-ENROL-PARITY-1 repair)
 
 // ── 11. hubReportLines verdicts ──────────────────────────────────────────────
 const report = hubReportLines({
@@ -283,4 +284,29 @@ try {
   rmSync(probeRoot, { recursive: true, force: true })
 }
 
-console.log(`counts.test.mjs PASS — ${passed} assertion group(s), ${slugs.length} hubs measured by the directory loop`)
+// VERIFY-COUNTS-ENROL-PARITY-1: a tree with one extra live kernel NOT yet in order.nodes must
+// count the same under verify-counts (DERIVED_ROOT, scratch monolith assembled WITHOUT --enroll)
+// as under the regen (--enroll appends it, then counts the enrolled set).
+{
+  const shards = {
+    'a': { tool_id: 'a', status: 'live' },
+    'b': { tool_id: 'b', status: 'live' },
+    'new-live': { tool_id: 'new-live', status: 'live' },
+    'new-draft': { tool_id: 'new-draft', status: 'draft' },
+    'new-nokernel': { tool_id: 'new-nokernel', status: 'live' },
+  }
+  const orderNodes = ['a', 'b']
+  const monolith = [shards.a, shards.b]
+  const hasKernel = id => id !== 'new-nokernel'
+  const readShard = id => shards[id] ?? null
+  const onDiskIds = Object.keys(shards)
+  // Regen reference: enrol (append missing ids), then count live shards with a kernel.
+  const regenCount = [...orderNodes, ...Object.keys(shards).filter(id => !orderNodes.includes(id))]
+    .filter(id => shards[id].status === 'live' && hasKernel(id)).length
+  const got = enrolledLiveKernels(monolith, { orderNodes, onDiskIds, readShard, hasKernel })
+  check('verify-counts enrols a not-yet-in-order live kernel like the regen', got.length, regenCount)
+  check('enrolled set names the new kernel', got.map(k => k.tool_id), ['a', 'b', 'new-live'])
+  check('already-enrolled tree unchanged', enrolledLiveKernels(monolith, { orderNodes, onDiskIds: ['a', 'b'], readShard, hasKernel }).length, 2)
+}
+
+console.log(`counts.test.mjs PASS —${passed} assertion group(s), ${slugs.length} hubs measured by the directory loop`)
