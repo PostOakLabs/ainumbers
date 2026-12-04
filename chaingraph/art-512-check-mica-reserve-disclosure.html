@@ -126,7 +126,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 </style>
 <style>.generated-at{font-family:'JetBrains Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.06em;text-align:center;margin-bottom:10px}</style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-512-check-mica-reserve-disclosure.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:3123cd816d8e2879a6ea052f973621b149340b5cd6072232bf2666e1bbe9c333">
+<meta name="kernel-digest" content="sha256:1d013574f7a5229a6e2d5d415da5fa5098b04bb42b2c6cbfa3c476c58bb6adca">
 <meta name="ai-tool" content="check_mica_reserve_disclosure">
 </head>
 <body>
@@ -224,7 +224,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     </div>
 
     <div class="section-head">Reserve Components, As Published</div>
-    <div class="q"><label><span class="dim">Field</span>reserve_components (JSON array of objects: asset_class, amount, custodian_type, segregated)</label>
+    <div class="q"><label><span class="dim">Field</span>reserve_components (JSON array of objects: asset_class, amount, custodian_type, segregated, credit_institution_deposit)</label>
       <textarea id="reserve_components" spellcheck="false" aria-label="reserve_components"></textarea></div>
 
     <div class="section-head">Your Declared Rules</div>
@@ -238,7 +238,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <textarea id="concentration_limits" spellcheck="false" style="min-height:70px"></textarea></div>
     <div class="grid3">
       <div class="q"><label><span class="dim">Field</span>Minimum Segregated Percent</label>
-        <input type="text" id="min_segregated_pct" placeholder="blank = EMT default of 30"></div>
+        <input type="text" id="min_segregated_pct" placeholder="blank = none declared (the EMT 30% deposit floor is tested separately)"></div>
       <div class="q"><label><span class="dim">Field</span>Cadence (days)</label>
         <input type="number" id="cadence_days" step="1" placeholder="e.g. 31"></div>
       <div class="q"><label><span class="dim">Field</span>Decimal Places</label>
@@ -439,7 +439,10 @@ function dayToIso(day) {
   return String(c.y).padStart(4, '0') + '-' + String(c.m).padStart(2, '0') + '-' + String(c.d).padStart(2, '0');
 }
 
-const EMT_DEFAULT_MIN_SEGREGATED_PCT = '30';
+// MiCA (EU) 2023/1114 Art 54(a): "at least 30 % of the funds received is always
+// deposited in separate accounts in credit institutions". Measured, never read
+// from a flag; e-money token only.
+const EMT_ART54A_DEPOSIT_FLOOR_PCT = '30';
 
 const NOT_PROVEN = [
   { item: 'Rule accuracy', detail: 'The eligible asset classes, concentration limits, minimum segregated percentage, acceptable custodian types and disclosure cadence are every one of them caller-supplied and asserted. This kernel ships no reporting template and no eligible-asset table, performs no lookups of any kind (zero-egress), and does not verify these rules against the regulation, a technical standard, or any supervisory expectation.' },
@@ -570,9 +573,7 @@ function compute(pp) {
     minSegregatedPctApplied = String(rules.min_segregated_pct);
     minSegregatedPctSource = 'caller_declared';
   } else if (tokenType === 'EMT') {
-    minSegregatedPctApplied = EMT_DEFAULT_MIN_SEGREGATED_PCT;
-    minSegregatedPctSource = 'default_emt_30';
-    compliance_flags.push('MICA_SEGREGATION_MINIMUM_DEFAULTED');
+    minSegregatedPctSource = 'not_declared';
   } else {
     judgmentFields.push({
       field: 'declared_rules.min_segregated_pct',
@@ -584,6 +585,21 @@ function compute(pp) {
   const minSegregatedFixed = minSegregatedPctApplied === null ? null : toFixed(minSegregatedPctApplied);
   const meetsMinimum = minSegregatedFixed === null ? null : segregationPctFixed >= minSegregatedFixed;
   if (meetsMinimum === false) compliance_flags.push('MICA_SEGREGATION_SHORT');
+
+  // MiCA Art 54(a) deposit floor, e-money token only: a component counts only when
+  // marked BOTH credit_institution_deposit AND segregated. Funds received is taken
+  // as tokens_in_circulation (par issue). A missing marker is not a pass.
+  const floorApplies = tokenType === 'EMT';
+  const fundsReceivedFixed = circulationFixed;
+  let depositFixed = 0n;
+  for (const c of components) {
+    if (c && c.credit_institution_deposit === true && c.segregated === true) depositFixed += toFixed(c.amount);
+  }
+  const depositPctFixed = fundsReceivedFixed > 0n ? mulFixed(divFixed(depositFixed, fundsReceivedFixed), HUNDRED) : 0n;
+  const meetsDepositFloor = !floorApplies || fundsReceivedFixed <= 0n
+    ? null
+    : depositFixed * 100n >= BigInt(EMT_ART54A_DEPOSIT_FLOOR_PCT) * fundsReceivedFixed;
+  if (meetsDepositFloor === false) compliance_flags.push('MICA_EMT_DEPOSIT_FLOOR_SHORT');
 
   const acceptableCustodians = Array.isArray(rules.acceptable_custodian_types) ? rules.acceptable_custodian_types.map(String) : [];
   const custodiansDeclared = acceptableCustodians.length > 0;
@@ -705,8 +721,13 @@ function compute(pp) {
         : concentration_breaches.length + ' asset classes exceed the declared concentration limit, each named with its excess.')
     : (limitKeys.length > 0 ? 'No declared concentration limit is exceeded.' : 'No concentration limits were declared, so no limit was tested.'));
   rationale.push(minSegregatedPctApplied === null
-    ? 'No minimum segregated percentage applies: none was declared and the token is not an e-money token, so no default was invented.'
-    : 'Segregated proportion is ' + roundFixedToString(segregationPctFixed, decimalPlaces, roundingMode) + '% against a minimum of ' + minSegregatedPctApplied + '% (' + (minSegregatedPctSource === 'caller_declared' ? 'declared by the caller' : 'the e-money-token default, applied only because the caller declared nothing') + ').');
+    ? 'No minimum segregated percentage applies: none was declared by the caller, and no default was invented.'
+    : 'Segregated proportion is ' + roundFixedToString(segregationPctFixed, decimalPlaces, roundingMode) + '% against a minimum of ' + minSegregatedPctApplied + '% (declared by the caller).');
+  rationale.push(!floorApplies
+    ? 'The MiCA Art 54(a) deposit floor applies to an e-money token only, so it was not tested.'
+    : (meetsDepositFloor === null
+        ? 'Funds received is zero or negative, so the MiCA Art 54(a) deposit share is undefined and the floor was not judged.'
+        : 'Credit-institution deposits in separate accounts are ' + roundFixedToString(depositPctFixed, decimalPlaces, roundingMode) + '% of funds received against the MiCA Art 54(a) floor of ' + EMT_ART54A_DEPOSIT_FLOOR_PCT + '% (' + (meetsDepositFloor ? 'met' : 'NOT met') + ').'));
   rationale.push(custodiansDeclared
     ? (undeclared_custodian_components.length > 0
         ? (undeclared_custodian_components.length === 1
@@ -758,6 +779,16 @@ function compute(pp) {
       undeclared_custodian_components: undeclared_custodian_components,
       acceptable_custodian_types_declared: acceptableCustodians,
     },
+    emt_deposit_floor: {
+      applies: floorApplies,
+      rule: floorApplies ? 'Regulation (EU) 2023/1114 Art 54(a)' : null,
+      floor_pct: floorApplies ? EMT_ART54A_DEPOSIT_FLOOR_PCT : null,
+      funds_received: floorApplies ? fixedToPlainString(fundsReceivedFixed, decimalPlaces) : null,
+      funds_received_source: floorApplies ? 'tokens_in_circulation' : null,
+      credit_institution_deposit_amount: floorApplies ? fixedToPlainString(depositFixed, decimalPlaces) : null,
+      credit_institution_deposit_pct: floorApplies ? roundFixedToString(depositPctFixed, decimalPlaces, roundingMode) : null,
+      meets_floor: meetsDepositFloor,
+    },
     cadence: {
       cadence_days_declared: cadenceDeclared ? cadenceDays : null,
       window_start: windowStartDay === null ? null : dayToIso(windowStartDay),
@@ -782,7 +813,7 @@ const PRESETS = {
   covered: {
     issuer_id: 'ISSUER-DEMO-01', disclosure_ref: 'RESERVE-DISCLOSURE-2026-06', rules_version: 'reader-rules-1.0',
     as_of: '2026-06-30', token_type: 'EMT', tokens_in_circulation: '500000000',
-    reserve_components: '[\n  {"component_id":"C1","asset_class":"bank_deposit","amount":"205000000","custodian_type":"credit_institution","segregated":true},\n  {"component_id":"C2","asset_class":"sovereign_bill","amount":"200000000","custodian_type":"credit_institution","segregated":false},\n  {"component_id":"C3","asset_class":"reverse_repo","amount":"107500000","custodian_type":"investment_firm","segregated":false}\n]',
+    reserve_components: '[\n  {"component_id":"C1","asset_class":"bank_deposit","amount":"205000000","custodian_type":"credit_institution","segregated":true,"credit_institution_deposit":true},\n  {"component_id":"C2","asset_class":"sovereign_bill","amount":"200000000","custodian_type":"credit_institution","segregated":false},\n  {"component_id":"C3","asset_class":"reverse_repo","amount":"107500000","custodian_type":"investment_firm","segregated":false}\n]',
     eligible_asset_classes: 'bank_deposit, sovereign_bill, reverse_repo',
     acceptable_custodian_types: 'credit_institution, investment_firm, casp',
     concentration_limits: '{"bank_deposit":"60","sovereign_bill":"60","reverse_repo":"30"}',
@@ -793,7 +824,7 @@ const PRESETS = {
   shortfall: {
     issuer_id: 'ISSUER-DEMO-02', disclosure_ref: 'RESERVE-DISCLOSURE-2026-06', rules_version: 'reader-rules-1.0',
     as_of: '2026-06-30', token_type: 'EMT', tokens_in_circulation: '500000000',
-    reserve_components: '[\n  {"component_id":"C1","asset_class":"bank_deposit","amount":"150000000","custodian_type":"credit_institution","segregated":true},\n  {"component_id":"C2","asset_class":"sovereign_bill","amount":"250000000","custodian_type":"credit_institution","segregated":false},\n  {"component_id":"C3","asset_class":"corporate_bond","amount":"60000000","custodian_type":"unknown_custodian","segregated":false}\n]',
+    reserve_components: '[\n  {"component_id":"C1","asset_class":"bank_deposit","amount":"150000000","custodian_type":"credit_institution","segregated":true,"credit_institution_deposit":true},\n  {"component_id":"C2","asset_class":"sovereign_bill","amount":"250000000","custodian_type":"credit_institution","segregated":false},\n  {"component_id":"C3","asset_class":"corporate_bond","amount":"60000000","custodian_type":"unknown_custodian","segregated":false}\n]',
     eligible_asset_classes: 'bank_deposit, sovereign_bill',
     acceptable_custodian_types: 'credit_institution, investment_firm, casp',
     concentration_limits: '{"bank_deposit":"60","sovereign_bill":"50"}',
@@ -804,7 +835,7 @@ const PRESETS = {
   gaps: {
     issuer_id: 'ISSUER-DEMO-03', disclosure_ref: 'RESERVE-DISCLOSURE-2026-H1', rules_version: 'reader-rules-1.0',
     as_of: '2026-06-30', token_type: 'EMT', tokens_in_circulation: '100000000',
-    reserve_components: '[\n  {"component_id":"C1","asset_class":"bank_deposit","amount":"100000000","custodian_type":"credit_institution","segregated":true}\n]',
+    reserve_components: '[\n  {"component_id":"C1","asset_class":"bank_deposit","amount":"100000000","custodian_type":"credit_institution","segregated":true,"credit_institution_deposit":true}\n]',
     eligible_asset_classes: 'bank_deposit',
     acceptable_custodian_types: 'credit_institution',
     concentration_limits: '{}',
@@ -815,7 +846,7 @@ const PRESETS = {
   artNoMin: {
     issuer_id: 'ISSUER-DEMO-06', disclosure_ref: 'RESERVE-DISCLOSURE-ART', rules_version: 'reader-rules-1.0',
     as_of: '2026-06-30', token_type: 'ART', tokens_in_circulation: '80000000',
-    reserve_components: '[\n  {"component_id":"C1","asset_class":"bank_deposit","amount":"40000000","custodian_type":"credit_institution","segregated":true},\n  {"component_id":"C2","asset_class":"sovereign_bill","amount":"45000000","custodian_type":"casp","segregated":false}\n]',
+    reserve_components: '[\n  {"component_id":"C1","asset_class":"bank_deposit","amount":"40000000","custodian_type":"credit_institution","segregated":true,"credit_institution_deposit":true},\n  {"component_id":"C2","asset_class":"sovereign_bill","amount":"45000000","custodian_type":"casp","segregated":false}\n]',
     eligible_asset_classes: 'bank_deposit, sovereign_bill',
     acceptable_custodian_types: 'credit_institution, casp',
     concentration_limits: '{"sovereign_bill":"60"}',
@@ -988,6 +1019,7 @@ async function run() {
     '<tr><td>Acceptable custodian types (yours)</td><td>' + esc(seg.acceptable_custodian_types_declared.join(', ') || '—') + '</td></tr>' +
     '<tr><td>Minimum segregated percent applied</td><td>' + (seg.min_segregated_pct_applied === null ? '—' : esc(seg.min_segregated_pct_applied) + '%') + ' (' + esc(seg.min_segregated_pct_source) + ')</td></tr>' +
     '<tr><td>Meets that minimum</td><td>' + (seg.meets_declared_minimum === null ? '—' : String(seg.meets_declared_minimum)) + '</td></tr>' +
+    '<tr><td>MiCA Art 54(a) deposit floor (e-money token)</td><td>' + (output_payload.emt_deposit_floor.applies ? esc(output_payload.emt_deposit_floor.credit_institution_deposit_pct) + '% of funds received vs ' + esc(output_payload.emt_deposit_floor.floor_pct) + '% (' + (output_payload.emt_deposit_floor.meets_floor === null ? 'not judged' : (output_payload.emt_deposit_floor.meets_floor ? 'met' : 'NOT met')) + ')' : 'not applicable') + '</td></tr>' +
     '<tr><td>Cadence (yours)</td><td>' + (output_payload.cadence.cadence_days_declared === null ? '—' : output_payload.cadence.cadence_days_declared + ' days') + '</td></tr>' +
     '<tr><td>Window</td><td>' + esc(output_payload.cadence.window_start || '—') + ' to ' + esc(output_payload.cadence.window_end || '—') + '</td></tr>' +
     '<tr><td>Publications read</td><td>' + esc(output_payload.cadence.disclosure_dates_ordered.join(', ') || '—') + '</td></tr>' +
@@ -1112,7 +1144,7 @@ function exportCSV() {
   </div>
   <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
   <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `check_mica_reserve_disclosure`. Task: Check a token issuer's published reserve disclosure, the amount in circulation and the value and composition of the reserve, against the composition, concentration, segregation and publication-cadence terms the reader supplies.
-Call it with arguments: {"policy_parameters":{"issuer_id":"ISSUER-DEMO-01","disclosure_ref":"RESERVE-DISCLOSURE-2026-06","rules_version":"reader-rules-1.0","as_of":"2026-06-30","token_type":"EMT","tokens_in_circulation":"500000000","reserve_components":[{"component_id":"C1","asset_class":"bank_deposit","amount":"205000000","custodian_type":"credit_institution","segregated":true},{"component_id":"C2","asset_class":"sovereign_bill","amount":"200000000","custodian_type":"credit_institution","segregated":false},{"component_id":"C3","asset_class":"reverse_repo","amount":"107500000","custodian_type":"investment_firm","segregated":false}],"declared_rules":{"eligible_asset_classes":["bank_deposit","sovereign_bill","reverse_repo"],"concentration_limits":{"bank_deposit":"60","sovereign_bill":"60","reverse_repo":"30"},"acceptable_custodian_types":["credit_institution","investment_firm","casp"],"cadence_days":31},"disclosure_dates":["2026-01-31","2026-02-28","2026-03-31","2026-04-30","2026-05-31","2026-06-30"],"window_start":"2026-01-01","window_end":"2026-06-30","rounding":{"decimal_places":2,"mode":"half_up"}}}
+Call it with arguments: {"policy_parameters":{"issuer_id":"ISSUER-DEMO-01","disclosure_ref":"RESERVE-DISCLOSURE-2026-06","rules_version":"reader-rules-1.0","as_of":"2026-06-30","token_type":"EMT","tokens_in_circulation":"500000000","reserve_components":[{"component_id":"C1","asset_class":"bank_deposit","amount":"205000000","custodian_type":"credit_institution","segregated":true,"credit_institution_deposit":true},{"component_id":"C2","asset_class":"sovereign_bill","amount":"200000000","custodian_type":"credit_institution","segregated":false},{"component_id":"C3","asset_class":"reverse_repo","amount":"107500000","custodian_type":"investment_firm","segregated":false}],"declared_rules":{"eligible_asset_classes":["bank_deposit","sovereign_bill","reverse_repo"],"concentration_limits":{"bank_deposit":"60","sovereign_bill":"60","reverse_repo":"30"},"acceptable_custodian_types":["credit_institution","investment_firm","casp"],"cadence_days":31},"disclosure_dates":["2026-01-31","2026-02-28","2026-03-31","2026-04-30","2026-05-31","2026-06-30"],"window_start":"2026-01-01","window_end":"2026-06-30","rounding":{"decimal_places":2,"mode":"half_up"}}}
 Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string, or re-run the in-page WebMCP tool `check_mica_reserve_disclosure`.
 Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
 PII rule: All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.
