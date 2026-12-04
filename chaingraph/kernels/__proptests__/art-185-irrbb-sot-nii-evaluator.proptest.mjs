@@ -70,7 +70,9 @@ function checkP1_thresholdAgreement() {
     const declineAbs = Math.abs(Math.min(0, expWorst));
     const expPct = pp.baseline.projected_nii > 0 ? Math.round((declineAbs / pp.baseline.projected_nii) * 10000) / 100 : 0;
     const expThresholdSet = pp.baseline.sot_nii_threshold_pct > 0;
-    const expOutlier = expThresholdSet && expPct > pp.baseline.sot_nii_threshold_pct;
+    // Unrounded compare (strict >); the rounded expPct is display only.
+    const expOutlier = expThresholdSet && pp.baseline.projected_nii > 0
+      && declineAbs * 100 > pp.baseline.sot_nii_threshold_pct * pp.baseline.projected_nii;
     if (r.worst_delta_nii !== expWorst) violations++;
     if (r.delta_nii_pct_of_nii !== expPct) violations++;
     if (r.threshold_set !== expThresholdSet) violations++;
