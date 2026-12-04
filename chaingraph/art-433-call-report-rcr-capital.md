@@ -13,8 +13,9 @@ Maps caller-declared FFIEC Call Report (FFIEC 031) Schedule RC-R regulatory-capi
 - cet1_min_pct (number, optional): Percentage value
 - constants_version (any, required): type not evidenced by kernel source
 - entity_id (any, required): type not evidenced by kernel source
-- eslr_buffer_pct (number, optional): Percentage value
+- eslr_buffer_pct (number, required): Percentage value
 - is_gsib (boolean, required)
+- parent_method1_surcharge_pct (number, required): Percentage value
 - reporting_period (any, required): type not evidenced by kernel source
 - slr_min_pct (number, optional): Percentage value
 - tier1_capital_usd (number, required): Amount in US dollars
