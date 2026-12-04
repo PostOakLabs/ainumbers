@@ -154,10 +154,10 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     </div>
     <div class="row3">
       <div class="q"><label class="q-label" for="winMin">Report window (minutes)</label><input type="number" id="winMin" value="15" step="1" min="0"></div>
-      <div class="q"><label class="q-label" for="hStart">Trading hours start (min UTC from midnight)</label><input type="number" id="hStart" value="480" step="1" min="0"></div>
-      <div class="q"><label class="q-label" for="hEnd">Trading hours end (min UTC from midnight)</label><input type="number" id="hEnd" value="1110" step="1" min="0"></div>
+      <div class="q"><label class="q-label" for="hStart">Trading hours start (min Eastern from midnight)</label><input type="number" id="hStart" value="480" step="1" min="0"></div>
+      <div class="q"><label class="q-label" for="hEnd">Trading hours end (min Eastern from midnight)</label><input type="number" id="hEnd" value="1110" step="1" min="0"></div>
     </div>
-    <div class="q"><label class="q-label" for="holidays">Declared holidays (comma-separated YYYY-MM-DD)</label><input type="text" id="holidays" value=""></div>
+    <div class="q"><label class="q-label" for="holidays">Declared holidays (comma-separated YYYY-MM-DD, Eastern date)</label><input type="text" id="holidays" value=""></div>
 
     <div class="section-head">CAT Event (single-event structural check)</div>
     <div class="row5"><div class="q-label">Category</div><div class="q-label">Timestamp</div><div class="q-label">Quantity</div><div class="q-label">Strike (options)</div></div>
@@ -230,7 +230,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   </div>
   <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
   <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `lint_trace_cat_reports`. Task: TRACE (FINRA Rule 6730) trade-report timeliness lint against a caller-declared trading calendar and hours window, computing the reporting deadline from the execution timestamp with weekend/holiday-aware rollover, plus a CAT (Consolidated Audit Trail) equity/option order-event structural format-lint over a representative subset of required fields.
-Call it with arguments: {"policy_parameters":{"execution_timestamp":"2026-07-20T14:00:00.000Z","report_timestamp":"2026-07-20T14:05:00.000Z","calendar":{"weekend_days":[0,6],"holidays":[],"calendar_version":"finra-2026-standard"},"trading_hours":{"start_minutes_utc":480,"end_minutes_utc":1110},"report_window_minutes":15,"cat_events":[{"event_category":"equity","event_type":"NEW_ORDER","event_timestamp":"2026-07-20T14:00:00.000Z","firm_designated_id":"FIRM-1","order_id":"ORD-1","symbol":"ABC","side":"BUY","quantity":100}]}}
+Call it with arguments: {"policy_parameters":{"execution_timestamp":"2026-07-20T14:00:00.000Z","report_timestamp":"2026-07-20T14:05:00.000Z","calendar":{"weekend_days":[0,6],"holidays":[],"calendar_version":"finra-2026-standard"},"trading_hours":{"start_minutes_et":480,"end_minutes_et":1110},"report_window_minutes":15,"cat_events":[{"event_category":"equity","event_type":"NEW_ORDER","event_timestamp":"2026-07-20T14:00:00.000Z","firm_designated_id":"FIRM-1","order_id":"ORD-1","symbol":"ABC","side":"BUY","quantity":100}]}}
 Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string, or re-run the in-page WebMCP tool `lint_trace_cat_reports`.
 Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
 PII rule: All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.
@@ -376,34 +376,47 @@ async function computeExecHash(pp, op) {
 }
 
 function safe(v, d) { var n = Number(v); return Number.isFinite(n) ? n : d; }
-function isoDate(ms) { return new Date(ms).toISOString().slice(0,10); }
-function dayStartMs(ms) { return Math.floor(ms / MS_DAY) * MS_DAY; }
-function isTradingDay(ms, weekend, holidays) {
-  var dow = new Date(ms).getUTCDay();
+// FINRA Rule 6730(a)(1): every band is Eastern Time, so day, weekday, holiday date and hours are
+// computed on the US Eastern clock (UTC-5 EST; UTC-4 EDT from the 2nd Sunday of March 02:00 to the
+// 1st Sunday of November 02:00, per the US statutory DST rule), never on the UTC day.
+var ET_STD = -5 * 3600000, ET_DST = -4 * 3600000;
+function etOffsetMs(utcMs) {
+  var y = new Date(utcMs).getUTCFullYear();
+  var marDow = new Date(Date.UTC(y, 2, 1)).getUTCDay();
+  var dstStart = Date.UTC(y, 2, 1 + ((7 - marDow) % 7) + 7, 7);
+  var novDow = new Date(Date.UTC(y, 10, 1)).getUTCDay();
+  var dstEnd = Date.UTC(y, 10, 1 + ((7 - novDow) % 7), 6);
+  return utcMs >= dstStart && utcMs < dstEnd ? ET_DST : ET_STD;
+}
+function etLocalDayStart(utcMs) { return Math.floor((utcMs + etOffsetMs(utcMs)) / MS_DAY) * MS_DAY; }
+function localToUtc(localMs) { return localMs - etOffsetMs(localMs - ET_STD); }
+function isoDate(localDayMs) { return new Date(localDayMs).toISOString().slice(0,10); }
+function isTradingDay(localDayMs, weekend, holidays) {
+  var dow = new Date(localDayMs).getUTCDay();
   if (weekend.indexOf(dow) >= 0) return false;
-  if (holidays.indexOf(isoDate(ms)) >= 0) return false;
+  if (holidays.indexOf(isoDate(localDayMs)) >= 0) return false;
   return true;
 }
-function nextTradingDayStart(fromMs, weekend, holidays, startMin) {
-  var day = dayStartMs(fromMs) + MS_DAY;
+function nextTradingDayOpen(localDayMs, weekend, holidays, startMin) {
+  var day = localDayMs + MS_DAY;
   for (var i = 0; i < CALENDAR_SEARCH_CAP_DAYS; i++) {
-    if (isTradingDay(day, weekend, holidays)) return day + startMin * 60000;
+    if (isTradingDay(day, weekend, holidays)) return localToUtc(day + startMin * 60000);
     day += MS_DAY;
   }
   return null;
 }
 function computeDeadline(executionMs, weekend, holidays, startMin, endMin, windowMin) {
-  var dStart = dayStartMs(executionMs);
-  var tStart = dStart + startMin * 60000, tEnd = dStart + endMin * 60000;
-  var withinHours = isTradingDay(dStart, weekend, holidays) && executionMs >= tStart && executionMs <= tEnd;
-  if (withinHours) {
-    var candidate = executionMs + windowMin * 60000;
-    if (candidate <= tEnd) return candidate;
-    var nxt = nextTradingDayStart(dStart, weekend, holidays, startMin);
-    return nxt === null ? null : nxt + windowMin * 60000;
+  var day = etLocalDayStart(executionMs);
+  var open = localToUtc(day + startMin * 60000), close = localToUtc(day + endMin * 60000);
+  var biz = isTradingDay(day, weekend, holidays);
+  var winMs = windowMin * 60000;
+  if (biz && executionMs < open) return open + winMs; // 6730(a)(1)(A)
+  if (biz && executionMs < close) {
+    var candidate = executionMs + winMs; // 6730(a)(1)(B)
+    if (candidate <= close) return candidate;
   }
-  var nextOpen = nextTradingDayStart(executionMs, weekend, holidays, startMin);
-  return nextOpen === null ? null : nextOpen + windowMin * 60000;
+  var nextOpen = nextTradingDayOpen(day, weekend, holidays, startMin); // 6730(a)(1)(C)/(D)
+  return nextOpen === null ? null : nextOpen + winMs;
 }
 
 function lintTrace(pp) {
@@ -415,7 +428,7 @@ function lintTrace(pp) {
       execution_timestamp: pp.execution_timestamp || null, report_timestamp: pp.report_timestamp || null,
       calendar_version: pp.calendar.calendar_version, report_window_minutes: pp.report_window_minutes };
   }
-  var deadline = computeDeadline(executionMs, weekend, holidays, pp.trading_hours.start_minutes_utc, pp.trading_hours.end_minutes_utc, pp.report_window_minutes);
+  var deadline = computeDeadline(executionMs, weekend, holidays, pp.trading_hours.start_minutes_et, pp.trading_hours.end_minutes_et, pp.report_window_minutes);
   var timely = deadline === null ? null : reportMs <= deadline;
   var lateBy = deadline === null ? null : Math.max(0, Math.round((reportMs - deadline) / 60000));
   return {
@@ -445,7 +458,7 @@ function runCompute() {
     execution_timestamp: document.getElementById('execTs').value,
     report_timestamp: document.getElementById('repTs').value,
     calendar: { weekend_days: [0,6], holidays: holidays, calendar_version: 'finra-2026-standard' },
-    trading_hours: { start_minutes_utc: Math.round(safe(document.getElementById('hStart').value, 480)), end_minutes_utc: Math.round(safe(document.getElementById('hEnd').value, 1110)) },
+    trading_hours: { start_minutes_et: Math.round(safe(document.getElementById('hStart').value, 480)), end_minutes_et:Math.round(safe(document.getElementById('hEnd').value, 1110)) },
     report_window_minutes: Math.max(0, safe(document.getElementById('winMin').value, 15)),
     cat_events: [{
       event_category: document.getElementById('catCat').value, event_type: 'NEW_ORDER',
@@ -472,7 +485,7 @@ function runCompute() {
     trace_result: trace, cat_events_checked: catResults.length, cat_events_valid: catValid, cat_violations: catInvalid,
     rules_version: 'trace-6730-cat-lint-2026.1',
     regulatory_basis: 'FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).',
-    note: 'TRACE deadline computed against the caller-declared trading calendar and hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check.'
+    note: 'TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check.'
   };
 
   _lastResult = { pp: pp, output_payload: op, compliance_flags: flags };
