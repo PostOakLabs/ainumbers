@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:c62ba6456819dce8756770a395024a9508cf9685dd9d3ca1409ebe2d6e01546c
+// kernel_digest_at_authoring: sha256:fad4a486bb246337f3bb0edbf3bf5a386ff79d704fbedd5fed54c4891a7a2a6a
 //
 // FV-PROPFLOOR-SHARD-B23-1 — property-test floor for art-433-call-report-rcr-capital.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (cet1/tier1/total-capital ratios are raw float
