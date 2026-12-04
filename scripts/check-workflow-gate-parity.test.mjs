@@ -23,7 +23,7 @@
  * Run: node scripts/check-workflow-gate-parity.test.mjs
  */
 import {
-  statusParity, reversePresence, prReachable, workflowCommands, preflightCommands,
+  statusParity, reversePresence, pushOnlyParity, prReachable, workflowCommands, preflightCommands,
   unwrapRunGate, scriptOf, normalizeCmd, softeners, HARD, SPLIT,
 } from './check-workflow-gate-parity.mjs';
 
@@ -363,6 +363,43 @@ test('AXIS3 - the --no-allowlist lever re-reds every declared gate (permanent RE
   assert(reversePresence(revBase([]), { allowlist }).problems.length === 0, 'declared ⇒ green');
   const red = reversePresence(revBase([]), { allowlist, useAllowlist: false });
   assert(has(red, 'unwired-preflight-gate'), 'useAllowlist:false must re-expose the declared case');
+});
+
+// ── AXIS 4 (MQ-MAIN-LINT-PARITY-1): push-only lints ──────────────────────────
+// The #2980 shape in miniature: a lint a main-side workflow runs raw that merge_group
+// never runs. RED until it is in preflight GATES (the cheap fix) or declared.
+const LINT = 'node chaingraph/kernels/lint-thing.mjs';
+const pushBase = (workflows, preflight = new Map([[REV, [7]]])) => ({ preflight, workflows });
+const noPush = { allowlist: new Map() };
+
+test('AXIS4 RED - a push-only lint (main-side workflow, not in preflight) fails', () => {
+  const r = pushOnlyParity(pushBase([mainOnlyWorkflow(LINT)]), noPush);
+  assert(has(r, 'push-only-gate'), `expected push-only-gate, got ${kinds(r)}`);
+  assert(r.census.undeclared.length === 1, 'must land in the undeclared bucket');
+});
+
+test('AXIS4 GREEN - the same lint added to preflight GATES (merge_group runs it) passes', () => {
+  const r = pushOnlyParity(pushBase([mainOnlyWorkflow(LINT)], new Map([[REV, [7]], [LINT, [8]]])), noPush);
+  assert(r.problems.length === 0, `expected clean, got ${kinds(r)}`);
+  assert(r.census.covered.length === 1, 'must land in the covered bucket');
+});
+
+test('AXIS4 GREEN - the same lint run by a PR-reachable workflow (merge_group) passes', () => {
+  const r = pushOnlyParity(pushBase([mainOnlyWorkflow(LINT), prWorkflow(LINT)]), noPush);
+  assert(r.problems.length === 0, `expected clean, got ${kinds(r)}`);
+});
+
+test('AXIS4 GREEN - a declared push-only command passes; a stale declaration does not', () => {
+  const ok = pushOnlyParity(pushBase([mainOnlyWorkflow(LINT)]), { allowlist: new Map([['lint-thing.mjs', 'live-site, expensive']]) });
+  assert(ok.problems.length === 0 && ok.census.allowlisted[0].reason === 'live-site, expensive', 'declared => green, reason kept');
+  const stale = pushOnlyParity(pushBase([prWorkflow(LINT)]), { allowlist: new Map([['lint-thing.mjs', 'stale']]) });
+  assert(has(stale, 'stale-declaration'), 'an entry matching no main-side command is stale');
+});
+
+test('AXIS4 - the --no-allowlist lever re-reds a declared command, and an empty preflight set fails closed', () => {
+  const allowlist = new Map([['lint-thing.mjs', 'declared']]);
+  assert(has(pushOnlyParity(pushBase([mainOnlyWorkflow(LINT)]), { allowlist, useAllowlist: false }), 'push-only-gate'), 'lever re-exposes it');
+  assert(has(pushOnlyParity(pushBase([mainOnlyWorkflow(LINT)], new Map()), noPush), 'pushonly-empty'), 'empty set fails closed');
 });
 
 console.log(`\ncheck-workflow-gate-parity.test.mjs: ${pass} passed, ${fail} failed`);

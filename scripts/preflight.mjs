@@ -1345,6 +1345,10 @@ const GATES = [
   // helpers (automerge-label.yml dequeued path). Was authored with #2918 but never run.
   ['Merge-queue eject hold fixture proof (cancelled ejecting run, MQ-EJECT-CANCELLED-RUN-1)',
     'node --test scripts/mq-eject-hold.test.mjs'],
+  // automerge-label.yml puts scripts/ci/gh-retry.sh in front of gh: transient
+  // GitHub API errors retry with backoff, anything else returns at once.
+  ['gh retry wrapper fixture proof (transient API errors retry, others pass through)',
+    'node --test scripts/ci/gh-retry.test.mjs'],
   // The regen deadman retries a failed main regen only for a transient step,
   // never for a deterministic gate red.
   ['Regen deadman retry decision fixture proof (gate red skips the retry)',
@@ -2652,6 +2656,23 @@ const GATES = [
   // RED+GREEN pair (GATE-SELFTEST-META-1).
   ['Guides hub node-sweep freshness (HUB-AUTOSWEEP-GEN-1)', 'node scripts/gen-guides-hub-nodes.mjs --check'],
   ['Guides hub node-sweep writer self-test (RED+GREEN)', 'node scripts/gen-guides-hub-nodes.selftest.mjs'],
+  // HUB-AUTOSWEEP-GATE-1: the "2+ workflows => hub, every node swept into its
+  // hub" gate. Hard in PR mode and on main's preflight: it reads the authored
+  // topic mapping, the guides directory and the assembled graph (read-only),
+  // none of which a regen writes. (b) is satisfied on a PR when the hub exists
+  // (the regen above sweeps the card in); the main-side workflow re-runs it as
+  // `--main` AFTER that regen, reading the real hrefs. Failures present at
+  // landing are frozen in scripts/hub-autosweep-grandfather.json. The
+  // self-test is the RED+GREEN pair (GATE-SELFTEST-META-1).
+  ['Hub autosweep: 2+ nodes need a hub, every node swept in (HUB-AUTOSWEEP-GATE-1)', 'node scripts/check-hub-autosweep.mjs'],
+  ['Hub autosweep self-test (RED+GREEN)', 'node scripts/check-hub-autosweep.selftest.mjs'],
+  // HUB-COPY-HALLMARKS-PR-PARITY-1: main's regen sweeps node copy into the hub
+  // cards and THEN runs copy-hallmarks; a PR never sweeps, so the plain gate
+  // above judges hub bytes without the new copy (#3478). This sweeps all hubs
+  // into a scratch tree from a scratch assembly and runs the same gate there.
+  // Read-only on the checkout.
+  ['Post-sweep hub copy-hallmarks (HUB-COPY-HALLMARKS-PR-PARITY-1)', 'node scripts/check-swept-hub-hallmarks.mjs'],
+  ['Post-sweep hub copy-hallmarks self-test (RED+GREEN)', 'node scripts/check-swept-hub-hallmarks.selftest.mjs'],
   // CHAIN-PROMPT-INFRA-1: the chain example prompt is mandatory for every chain
   // (CONTRACT §A3.1). The gate below is hard in both contexts — it reads the
   // authored SSOT and the assembled graph, neither of which a main-side regen
@@ -3181,7 +3202,19 @@ if (SHARD_PLAN_IDX !== -1) {
     // Same keys, different multiplicity (a gate run in both a shard and the job).
     if (!expectExec.some((k) => !ge.has(k)) && !gotExec.some((k) => !ex.has(k))) console.log(`  DSELF-COUNT\tsame gates, ${gotExec.length} executions vs ${expectExec.length}: something runs twice`);
   }
-  process.exit(onceOk && slicesOk && dselfOk ? 0 : 1);
+  // QUEUE-SELFTEST-OWN-JOB-2 event shape: on pull_request the derived-selftest job (not
+  // a shard) now runs the selftest, and it must run the SCOPED command
+  // (DERIVED-SET-SCOPE-PR-1129), never the full scan. With GITHUB_EVENT_NAME=pull_request,
+  // a safe base ref and no DERIVED_REGEN_LIVE_FULL=1, the job's real entry must carry
+  // ` --changed origin/<base>`; a full-scan entry there is a SCOPE-MISMATCH. Off
+  // pull_request (or when the entry is its own no-path-touched notRun) this prints n/a.
+  const evName = process.env.GITHUB_EVENT_NAME || '';
+  const dselfReal = !DSELF_REAL_ENTRY[2]?.notRun;
+  const wantScope = evName === 'pull_request' && dselfReal && process.env.DERIVED_REGEN_LIVE_FULL !== '1'
+    ? derivedRegenLiveChangedRef(null, process.env) : null;
+  const scopeOk = !wantScope || DSELF_REAL_ENTRY[1].endsWith(` --changed ${wantScope}`);
+  console.log(`DERIVED-SELFTEST-SCOPE event=${evName || '<none>'} entry=${dselfReal ? DSELF_REAL_ENTRY[1] : 'notRun (no derived path touched)'}: ${wantScope ? (scopeOk ? `SCOPED (--changed ${wantScope})` : `SCOPE-MISMATCH (pull_request must pass --changed ${wantScope})`) : 'n/a (scoping asserted on pull_request only)'}`);
+  process.exit(onceOk && slicesOk && dselfOk && scopeOk ? 0 : 1);
 }
 const SHARD_OWNER = SHARD ? shardPlanFor(SHARD.count).owner : null;
 // PROPTEST-FLOOR-SHARD-1: owner -1 is the replicated marker — every shard keeps that
@@ -3380,6 +3413,11 @@ async function runQuickSuite(selfTest) {
       process.exit(1);
     }
     console.log('✅ --quick --self-test PASSED — ordering, ≤90 s budget, clean-tree and presence controls all green.');
+  }
+  // STALE-STAMP-QUICK-WIRE-1: report-only SHADOW leg (not a gate, never in QUICK_GATES, sunset 2026-12-06).
+  // It cannot change the exit code below: the module never throws and this call is wrapped too.
+  if (!red.length) {
+    try { await (await import('./lib/stale-stamp-shadow.mjs')).runShadow({ repo: REPO, ref: QUICK_REF }); } catch { /* shadow never blocks */ }
   }
   process.exit(red.length ? 1 : 0);
 }

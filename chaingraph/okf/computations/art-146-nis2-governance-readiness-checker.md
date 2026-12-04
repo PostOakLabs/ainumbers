@@ -1,6 +1,6 @@
 ---
 type: Attested Computation
-title: "NIS2 Governance Readiness Checker (Art. 20 — Management Body Accountability) — attested computation"
+title: "NIS2 Governance Readiness Checker (Art. 20: Management Body Accountability) — attested computation"
 runtime: server
 computation: "Kernel-backed evaluation for the compliance_mandate decision, producing a hash-anchored OpenChainGraph artifact."
 executor:
@@ -13,9 +13,9 @@ generated: { by: "ainumbers/generate-okf", at: "2026-07-14" }
 status: stable
 ---
 
-# NIS2 Governance Readiness Checker (Art. 20 — Management Body Accountability) — attested computation
+# NIS2 Governance Readiness Checker (Art. 20: Management Body Accountability) — attested computation
 
-> §10.2 Attested Computation binding for [NIS2 Governance Readiness Checker (Art. 20 — Management Body Accountability)](../tools/art-146-nis2-governance-readiness-checker.md).
+> §10.2 Attested Computation binding for [NIS2 Governance Readiness Checker (Art. 20: Management Body Accountability)](../tools/art-146-nis2-governance-readiness-checker.md).
 
 ## Executor
 
