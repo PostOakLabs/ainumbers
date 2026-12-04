@@ -74,7 +74,7 @@ const HPML = {
 
 // ---- CARD ACT PENALTY FEES (Reg Z 1026.52(b), Subpart G) ----
 // Do NOT re-derive this table from the eCFR or CFR face text: both still PRINT a rule a federal
-// court vacated, and printed is not in force. Verify against the Federal Register.
+// court set aside (CFR text, as of 2026-12-04), and printed is not in force. Verify against the Federal Register.
 //
 // THE RULE: the safe harbor in force is $30 first violation / $41 subsequent violation,
 // 12 CFR 1026.52(b)(1)(ii)(A)/(B), effective 2022-01-01, for late fees and all other penalty
@@ -85,11 +85,12 @@ const HPML = {
 // THE VACATUR: the CFPB Credit Card Penalty Fees rule (89 FR 19128, FR doc 2024-05011, eff.
 // 2024-05-14) would have set $8 for larger issuers' late fees and raised (A)/(B) to $32/$43.
 // The court stayed it 2024-05-10, four days before its effective date, and on 2025-04-15
-// VACATED it in full on the parties' consent judgment (Chamber of Commerce v. CFPB,
-// No. 4:24-cv-00213-P, N.D. Tex., ECF 150: "the Court hereby VACATES the rule entitled, Credit
-// Card Penalty Fees (Regulation Z), 89 Fed. Reg. 19128 (Mar. 15, 2024)"). The order carves out
-// no part of the rule, so the $32/$43 revision fell with the $8 cap. $8, $32 and $43 never took
-// effect. (The 5th Cir. No. 24-10266 is the 2024-05-03 mandamus about transfer, not a vacatur.)
+// set it aside in full on the parties' consent judgment (Chamber of Commerce v. CFPB,
+// No. 4:24-cv-00213-P, N.D. Tex., ECF 150, as of 2025-04-15: "the Court hereby VACATES the rule
+// entitled, Credit Card Penalty Fees (Regulation Z), 89 Fed. Reg. 19128 (Mar. 15, 2024)"). The
+// order carves out no part of the rule, so the $32/$43 revision fell with the $8 cap. $8, $32
+// and $43 never took effect. (5th Cir. No. 24-10266, 2024-05-03, is the mandamus about transfer,
+// not a ruling on the rule; see 89 FR 19128.)
 //
 // UNSETTLED: 12 CFR 1026.52(b)(1)(ii)(D) calls for annual adjustment, but the CFPB has published
 // none since 2022 (87 FR 78831, 88 FR 65113, 89 FR 95080 and 90 FR 57890 do not amend 1026.52),
