@@ -230,6 +230,7 @@ if (isMain) {
   const si = argv.indexOf('--seed');
   const oi = argv.indexOf('--out');
   const seed = si !== -1 ? Number(argv[si + 1]) : rotatingSeed();
+  /** @type {any[]} */
   const results = [];
   for (const spec of PILOT) {
     try { results.push(await runPilotKernel(spec, seed)); }
