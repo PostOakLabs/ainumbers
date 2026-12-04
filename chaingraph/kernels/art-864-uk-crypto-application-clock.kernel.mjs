@@ -33,7 +33,7 @@ const HOUR_MS = 3600000;
 
 const TS_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/;
 
-// Days since 1970-01-01 for a proleptic Gregorian civil date (integer arithmetic only).
+// Days counted from 1970-01-01 for a proleptic Gregorian civil date (integer arithmetic only).
 function daysFromCivil(y, m, d) {
   const yy = m <= 2 ? y - 1 : y;
   const era = Math.floor(yy / 400);
