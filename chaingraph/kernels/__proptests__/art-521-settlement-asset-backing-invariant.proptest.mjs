@@ -134,6 +134,15 @@ function checkP2_boundary_categorical() {
     if (output_payload.backing_intact_before !== null) violations++;
     if (output_payload.backing_intact_after !== null) violations++;
   }
+  // missing-input cure: absent circulation under segregated is INDETERMINATE, never intact
+  {
+    const pp = mk(1000, 10000, 1000);
+    delete pp.value_in_circulation_minor_units;
+    const r = compute(pp);
+    checked++;
+    if (r.output_payload.backing_intact_before !== null || r.output_payload.backing_intact_after !== null) violations++;
+    if (r.compliance_flags.includes('BACKING_INTACT') || !r.compliance_flags.includes('BACKING_INPUTS_INSUFFICIENT')) violations++;
+  }
   return { name: 'P2_backing_threshold_and_vacuous_switch_forced_categorical', trials: checked, violations };
 }
 
