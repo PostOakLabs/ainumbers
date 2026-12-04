@@ -35514,92 +35514,8 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {
-                  "entity_name": {
-                    "type": "string",
-                    "description": "Illustrative entity name"
-                  },
-                  "lei": {
-                    "type": "string",
-                    "description": "Legal Entity Identifier (optional, 20 chars)"
-                  },
-                  "entity_type": {
-                    "type": "string",
-                    "enum": [
-                      "g_sib",
-                      "regional_bank",
-                      "broker_dealer",
-                      "asset_manager",
-                      "hedge_fund",
-                      "custodian",
-                      "other"
-                    ]
-                  },
-                  "q1": {
-                    "type": "boolean",
-                    "description": "Has your ops team tested atomic DvP/PvP settlement end-to-end?"
-                  },
-                  "q2": {
-                    "type": "boolean",
-                    "description": "Do you have a settlement-failure / unwind procedure defined?"
-                  },
-                  "q3": {
-                    "type": "boolean",
-                    "description": "Are your target assets DTC-eligible or Fed-eligible?"
-                  },
-                  "q4": {
-                    "type": "boolean",
-                    "description": "Have you mapped tokenized assets to HQLA tiers?"
-                  },
-                  "q5": {
-                    "type": "boolean",
-                    "description": "Have you identified a regulated cash-leg provider (USDC, deposit token)?"
-                  },
-                  "q6": {
-                    "type": "boolean",
-                    "description": "Has your cash-leg provider completed a reserve attestation?"
-                  },
-                  "q7": {
-                    "type": "boolean",
-                    "description": "Have you configured Daml party visibility / sub-transaction privacy?"
-                  },
-                  "q8": {
-                    "type": "boolean",
-                    "description": "Does your privacy config satisfy AML / audit disclosure obligations?"
-                  },
-                  "q9": {
-                    "type": "boolean",
-                    "description": "Have you completed counterparty KYA for Canton onboarding?"
-                  },
-                  "q10": {
-                    "type": "boolean",
-                    "description": "Have you screened all parties against FATF Travel Rule requirements?"
-                  },
-                  "q11": {
-                    "type": "boolean",
-                    "description": "Have you assessed SCO60 Group 1a treatment for your tokenized assets?"
-                  },
-                  "q12": {
-                    "type": "boolean",
-                    "description": "Have you engaged your prudential regulator on the Canton pilot?"
-                  }
-                },
-                "required": [
-                  "entity_name",
-                  "entity_type",
-                  "q1",
-                  "q2",
-                  "q3",
-                  "q4",
-                  "q5",
-                  "q6",
-                  "q7",
-                  "q8",
-                  "q9",
-                  "q10",
-                  "q11",
-                  "q12"
-                ]
+                "required": [],
+                "properties": {}
               }
             }
           }
@@ -35613,7 +35529,10 @@
                   "type": "object",
                   "properties": {
                     "domain_scores": {
-                      "type": "object",
+                      "type": [
+                        "object",
+                        "null"
+                      ],
                       "properties": {
                         "aml_kya": {
                           "type": "number"
@@ -35658,8 +35577,17 @@
                         ]
                       }
                     },
+                    "missing_answers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "total_score": {
-                      "type": "number"
+                      "type": [
+                        "number",
+                        "null"
+                      ]
                     },
                     "verdict": {
                       "type": "string"
@@ -46638,7 +46566,7 @@
       "post": {
         "operationId": "compute_derivatives_margin_workbench",
         "summary": "Derivatives Margin Workbench",
-        "description": "Computes event-market linear PnL (settlement vs strike, scalar payoff), margin health (unrealized PnL, buffer, liquidation price, leverage) against a caller-declared venue margin model (regulated-DCM or offshore-perp class, with its own initial/maintenance margin rates rather than an internal per-venue lookup table), and, when a second position is supplied, two-position correlation-VaR cross-margin efficiency (siloed vs shared capital requirement). Closed-form pedagogical approximations of the same computations live risk engines run, not a stress-grid or SPAN-style margin system, and not financial advice.\n\n**Tool URL:** https://ainumbers.co/tools/656-derivatives-margin-workbench.html\n**AP2/Policy Mandate export:** yes",
+        "description": "Computes event-market linear PnL (settlement vs strike, scalar payoff), margin health (unrealized PnL, buffer, liquidation price, leverage) against a caller-declared venue margin model (regulated-DCM or offshore-perp class, with its own initial/maintenance margin rates rather than an internal per-venue lookup table), and, when a second position is supplied, two-position correlation-VaR cross-margin efficiency (siloed vs shared capital requirement). Closed-form pedagogical approximations of the same computations live risk engines run, not a stress-grid or SPAN-style margin system, and not financial advice. Inputs are strict: sides, margin mode and venue class are exact lowercase enums, imr and mmr must be fractions in (0, 1] with mmr not above imr, and prices and notionals must be finite numbers in domain; a bad or missing field refuses the whole computation (input_valid false, input_issues listing each field and reason) instead of being coerced or clamped.\n\n**Tool URL:** https://ainumbers.co/tools/656-derivatives-margin-workbench.html\n**AP2/Policy Mandate export:** yes",
         "tags": [
           "margin health",
           "liquidation price",
@@ -46699,6 +46627,13 @@
                     "warnings": {
                       "type": "array",
                       "description": "Reader-facing mirror of the raised compliance_flags, one message per flag."
+                    },
+                    "input_valid": {
+                      "type": "boolean"
+                    },
+                    "input_issues": {
+                      "type": "array",
+                      "description": "Each refused input as { field, reason }; empty when input_valid is true. When refused, event_market, margin and cross_margin are null."
                     }
                   }
                 }
@@ -125582,7 +125517,7 @@
       "post": {
         "operationId": "compute_perp_funding_implied_yield",
         "summary": "Perp Funding Implied Yield",
-        "description": "Recomputes a perpetual-contract funding rate and its simple-annualized implied yield from caller-declared inputs, for either of two declared funding-mechanism variants: offshore-8h-twap (a continuous TWAP-sampled premium-index-plus-interest-rate-differential-clamp formula, the shape observed on offshore crypto perpetual venues) or kalshi-periodic (a simpler point-in-time price-differential reset, modeled against the CFTC's 2026 regulated-perpetual-contract framework). The funding mechanism, and every numeric parameter of it (interval length, clamp bound), is always a declared input, never an assumed default. An optional prev_funding_hash chains this print to its predecessor's own execution_hash, turning a series of same-pair prints into a walkable, cryptographically bound funding history. Complements the landed Prediction Market Artifact Validator (T631) in copy only, with no file overlap: that tool validates settlement artifacts for event markets, this one recomputes the ongoing funding-rate carry on a perpetual position. Verify-only: recomputes a caller-declared formula from caller-declared inputs, never fetches a live market price or a venue's actual current funding print, and never asserts that any venue's own published print matches this recompute. A declared input outside the domain (invalid mechanism, non-positive price, malformed prior-print hash, etc.) is rejected by name, never silently clamped or coerced.\n\n**Tool URL:** https://ainumbers.co/chaingraph/art-654-perp-funding-implied-yield.html\n**AP2/Policy Mandate export:** yes",
+        "description": "Recomputes a perpetual-contract funding rate and its simple-annualized implied yield from caller-declared inputs, for either of two declared funding-mechanism variants: offshore-8h-twap (a continuous TWAP-sampled premium-index-plus-interest-rate-differential-clamp formula, the shape observed on offshore crypto perpetual venues) or periodic-settlement (the earlier input name kalshi-periodic is still accepted as an alias and is emitted as periodic-settlement) (a simpler point-in-time price-differential reset, modeled against the CFTC's 2026 regulated-perpetual-contract framework). The funding mechanism, and every numeric parameter of it (interval length, clamp bound), is always a declared input, never an assumed default. An optional prev_funding_hash chains this print to its predecessor's own execution_hash, turning a series of same-pair prints into a walkable, cryptographically bound funding history. Complements the landed Prediction Market Artifact Validator (T631) in copy only, with no file overlap: that tool validates settlement artifacts for event markets, this one recomputes the ongoing funding-rate carry on a perpetual position. Verify-only: recomputes a caller-declared formula from caller-declared inputs, never fetches a live market price or a venue's actual current funding print, and never asserts that any venue's own published print matches this recompute. A declared input outside the domain (invalid mechanism, non-positive price, malformed prior-print hash, etc.) is rejected by name, never silently clamped or coerced. Numbers must be JSON numbers: strings, empty strings and null are refused, and the only default is an absent interest_rate_pct (0). A refusal is reported as input_valid false with input_issues listing each field and reason.\n\n**Tool URL:** https://ainumbers.co/chaingraph/art-654-perp-funding-implied-yield.html\n**AP2/Policy Mandate export:** yes",
         "tags": [
           "TODO_TAGS_REVIEW"
         ],
@@ -125607,34 +125542,31 @@
                 ],
                 "properties": {
                   "clamp_pct": {
-                    "type": "number",
-                    "description": "Percentage value"
+                    "description": "Percentage value; type not evidenced by kernel source"
                   },
                   "funding_mechanism": {
                     "description": "type not evidenced by kernel source"
                   },
                   "index_price": {
-                    "type": "number"
+                    "description": "type not evidenced by kernel source"
                   },
                   "interest_rate_pct": {
-                    "type": "number",
-                    "description": "Percentage value"
+                    "description": "Percentage value; type not evidenced by kernel source"
                   },
                   "interval_hours": {
-                    "type": "number"
+                    "description": "type not evidenced by kernel source"
                   },
                   "mark_price": {
-                    "type": "number"
+                    "description": "type not evidenced by kernel source"
                   },
                   "position_notional": {
-                    "type": "number"
+                    "description": "type not evidenced by kernel source"
                   },
                   "position_side": {
                     "description": "type not evidenced by kernel source"
                   },
                   "premium_index_pct": {
-                    "type": "number",
-                    "description": "Percentage value"
+                    "description": "Percentage value; type not evidenced by kernel source"
                   },
                   "prev_funding_hash": {
                     "description": "type not evidenced by kernel source"
@@ -125674,12 +125606,7 @@
                     "domain_errors": {
                       "type": "array",
                       "items": {
-                        "type": "string",
-                        "enum": [
-                          "INVALID_FUNDING_MECHANISM",
-                          "INVALID_MARK_PRICE",
-                          "INVALID_PREV_FUNDING_HASH"
-                        ]
+                        "type": "string"
                       }
                     },
                     "funding_mechanism": {
@@ -125698,6 +125625,12 @@
                       "type": [
                         "string",
                         "null"
+                      ],
+                      "enum": [
+                        "flat",
+                        "position_pays",
+                        "position_receives",
+                        null
                       ]
                     },
                     "funding_rate_pct": {
@@ -125714,6 +125647,32 @@
                     },
                     "index_price": {
                       "type": "number"
+                    },
+                    "input_issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "reason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "input_valid": {
+                      "type": "boolean",
+                      "enum": [
+                        false,
+                        true
+                      ]
                     },
                     "interest_rate_pct": {
                       "type": "number"
@@ -125762,6 +125721,13 @@
                       "type": [
                         "string",
                         "null"
+                      ],
+                      "enum": [
+                        "venue-a",
+                        "venue-b",
+                        "venue-c",
+                        "x",
+                        null
                       ]
                     }
                   },
@@ -125773,6 +125739,8 @@
                     "funding_payment_direction",
                     "funding_rate_pct",
                     "implied_annual_funding_yield_pct",
+                    "input_issues",
+                    "input_valid",
                     "interval_hours",
                     "periods_per_year",
                     "position_side",
