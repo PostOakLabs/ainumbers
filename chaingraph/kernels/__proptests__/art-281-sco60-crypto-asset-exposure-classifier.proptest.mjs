@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:27ca4b94e8f9b63be974894cab2c35fdb00b72b8c405455fead9dc3a6de0cdd9
+// kernel_digest_at_authoring: sha256:2590e8978af8218211c4676f99c4fba8e53fcd8ecbb381b0aa22bddb88bd9ae8
 //
 // FV-PROPFLOOR-SHARD-B10-1 — property-test floor for art-281-sco60-crypto-asset-exposure-classifier.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (infra_addon_pct_applied is Math.min-capped
