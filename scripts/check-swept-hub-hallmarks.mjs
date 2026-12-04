@@ -34,9 +34,42 @@ import { gitEnv } from './_git-env-lib.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Build the scratch tree for `repo`. Returns { tmp, swept, hubs }. */
-export async function buildSweptTree(repo = REPO, { mutateGraph, beforeSweep, withSitemap = true } = {}) {
-  const tmp = mkdtempSync(join(tmpdir(), 'swept-hubs-'));
+// TEMP-DIR-LEAK-CLEANUP-1: every scratch dir this module makes is tracked and removed on ANY
+// exit path. main()'s process.exit(1) inside its try skipped the finally block, so a red run
+// left the whole mirrored tree behind (218 dirs / 4.5 GB measured 2026-12-02). One exit/signal
+// listener sweeps whatever is still tracked; disposeSweptTree() removes one and untracks it.
+const LIVE_SCRATCH = new Set();
+let scratchHooksInstalled = false;
+function sweepLiveScratch() {
+  for (const d of LIVE_SCRATCH) { try { rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ } }
+  LIVE_SCRATCH.clear();
+}
+export function trackScratch(dir) {
+  LIVE_SCRATCH.add(dir);
+  if (!scratchHooksInstalled) {
+    scratchHooksInstalled = true;
+    process.on('exit', sweepLiveScratch);
+    for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { sweepLiveScratch(); process.exit(sig === 'SIGINT' ? 130 : 143); });
+  }
+  return dir;
+}
+export function disposeSweptTree(dir) {
+  try { rmSync(dir, { recursive: true, force: true }); } catch { /* the exit listener retries */ }
+  if (!existsSync(dir)) LIVE_SCRATCH.delete(dir);
+}
+
+/** Build the scratch tree for `repo`. Returns { tmp, swept, hubs }. The caller owns disposeSweptTree(tmp); a throw here removes it. */
+export async function buildSweptTree(repo = REPO, opts = {}) {
+  const tmp = trackScratch(mkdtempSync(join(tmpdir(), 'swept-hubs-')));
+  try {
+    return await buildSweptTreeIn(tmp, repo, opts);
+  } catch (e) {
+    disposeSweptTree(tmp);
+    throw e;
+  }
+}
+
+async function buildSweptTreeIn(tmp, repo, { mutateGraph, beforeSweep, withSitemap = true } = {}) {
   // 1. assembled monolith from the shards, scratch only.
   mkdirSync(join(tmp, 'chaingraph', 'graph'), { recursive: true });
   const asm = spawnSync(process.execPath, ['scripts/assemble-chaingraph.mjs', '--out', join(tmp, 'chaingraph', 'chaingraph.json')], {
@@ -139,7 +172,7 @@ async function main() {
     }
     console.log(`✓ post-sweep hub copy-hallmarks clean: ${hubs} hub page(s) swept into scratch (${swept.length} differ from committed), ${secs}s.`);
   } finally {
-    try { rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ }
+    disposeSweptTree(tmp);
   }
 }
 
