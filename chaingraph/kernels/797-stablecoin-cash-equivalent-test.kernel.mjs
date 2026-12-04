@@ -217,12 +217,13 @@ export function compute(pp) {
         ['issuer_reserve_short_term_liquid_one_to_one']));
 
   // c5: short-term — original maturity within the declared three-month convention
-  // Proposed ASC 230-10-55-24(b): characteristic b ("so near their maturity ...") is met for an
+  // The proposed text meets its second characteristic ("so near their maturity ...") for an
   // on-demand digital asset for two reasons together: (1) the holder's contractual on-demand
   // redemption right at $1 per unit and (2) the issuer's segregated 1:1 reserve of cash and
-  // short-term Treasury bills. Case C (55-27/55-28) has the same redemption right but fails on
+  // short-term Treasury bills. The Case C shape has the same redemption right but fails on
   // reserve nature. So with NO maturity field, c5 passes only when BOTH hold (c1 and c4 inputs);
   // the redemption right alone is not enough. A declared maturity keeps the 90-day cut below.
+  // Paragraph cites live in the node page and shard metadata, not here.
   let c5Status; let c5Reason; let c5Refs = ['original_maturity_days'];
   if (holding.original_maturity_days === undefined) {
     if (onDemand === true && reserves === true) {
