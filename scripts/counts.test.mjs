@@ -149,7 +149,7 @@ check('singular "tool"', claimedToolNumeral(meta('1 free browser-based tool.')),
 // these, which is the point: the counter is measured against the corpus it will gate.
 check('real: credential-workbench-hub tools (§3b, the class-name-only defect)', countHubTools('credential-workbench-hub.html'), 2)
 check('real: agent-payment-dispute-evidence-hub tools (§3b: 1 tool …)', countHubTools('agent-payment-dispute-evidence-hub.html'), 1)
-check('real: agent-payment-dispute-evidence-hub nodes (§3b: … + 2 nodes)', countHubNodes('agent-payment-dispute-evidence-hub.html'), 2)
+check('real: agent-payment-dispute-evidence-hub nodes (§3b: … + 2 nodes; hub has since gained the art-01 card, 3 distinct nodes)', countHubNodes('agent-payment-dispute-evidence-hub.html'), 3)
 check('real: swift-ledger-hub nodes (§3b: 5 nodes, count correct)', countHubNodes('swift-ledger-hub.html'), 5)
 check('real: swift-ledger-hub chains (§3b: 4 links, its copy says 3)', countHubChains('swift-ledger-hub.html'), 4)
 check('real: swift-ledger-hub tools is ZERO (its "5 tools" are nodes)', countHubTools('swift-ledger-hub.html'), 0)
@@ -198,7 +198,7 @@ passed++
 // is unchanged: plain-main verify-counts --check still passes with hubTools.tradetech=11.
 check('tradetech-hub families stay separate', [
   hubCounts['tradetech-hub'].tools, hubCounts['tradetech-hub'].nodes, hubCounts['tradetech-hub'].chains,
-], [11, 10, 3])
+], [11, 11, 3]) // node figure 10→11 as the hub gained a card (VERIFY-COUNTS-ENROL-PARITY-1 repair)
 
 // ── 11. hubReportLines verdicts ──────────────────────────────────────────────
 const report = hubReportLines({
