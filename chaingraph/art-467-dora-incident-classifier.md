@@ -1,6 +1,6 @@
-# DORA ICT Incident Classifier & Reporting Clock
+# DORA Major-Incident Reporting Clock (2025/301 Art. 5 Stage Deadlines)
 
-Classifies an ICT-related incident as major or non-major under DORA (EU 2022/2554) Art. 18, applying the published RTS (EU 2024/1772) numeric criteria (clients affected %, duration, geographical spread, data losses, economic impact, critical-services impact, reputational impact), then starts the DORA Art. 19 reporting clock (4-hour initial notification, 72-hour intermediate report, 1-calendar-month final report, all from classification) once classified major. Follows the art-428-cyber-incident-clock deadline-clock pattern for the EU DORA regime; see that node for the analogous US banking/SEC/NYDFS clock. Not a duplicate of the existing art-09-dora-incident-classifier (earlier draft-RTS citation, no notification-clock link, infrastructure_mandate) - art-467 cites the final 2024 RTS/ITS package and is built to the attestation-clock pattern; the overlap between the two is flagged for review, not hidden. This node classifies and computes deadlines only; it does not itself transmit, file, or submit any regulatory notification, and it is not legal advice.
+Computes the DORA 2025/301 Art. 5 report-stage deadline schedule from caller-declared timestamps: initial = min(classification + 4h, awareness + 24h), whichever earlier; intermediate = initial submission + 72h; final = one month from the intermediate submission or the latest updated intermediate (Regulation 1182/71 month arithmetic); weekend/bank-holiday extension to noon next working day, denied on initial/intermediate for credit institutions, CCPs, trading-venue operators, NIS2 essential/important and NCA-notified entities, kept on final. Upstream clock producer of dora-escalation-demo (art-467 feeds art-09; art-09 consumes this clock result). Does not classify; classification lives in art-09 (2024/1772 Art. 8(1)). Not legal advice.
 
 - Page: https://ainumbers.co/chaingraph/art-467-dora-incident-classifier.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-467-dora-incident-classifier.md
@@ -8,41 +8,38 @@ Classifies an ICT-related incident as major or non-major under DORA (EU 2022/255
 
 ## Inputs
 
-- classification_at (any, required): type not evidenced by kernel source
-- clients_affected_pct (any, required): Percentage value; type not evidenced by kernel source
-- critical_services_affected (boolean, required)
-- data_losses (boolean, required)
-- duration_minutes (any, required): type not evidenced by kernel source
-- economic_impact_amount (any, required): type not evidenced by kernel source
-- geographical_spread_countries_count (any, required): Count; type not evidenced by kernel source
-- incident_id (any, required): type not evidenced by kernel source
-- reputational_impact (boolean, required)
+- entity_class (string, required)
+- awareness_at (string, required): ISO-8601 with explicit offset; 24h initial-report limb starts here
+- classification_at (string, required): ISO-8601 with explicit offset; 4h initial-report limb starts here
+- initial_submitted_at (string, optional): ISO-8601 with explicit offset; intermediate 72h limb starts here
+- intermediate_submitted_at (string, optional): ISO-8601 with explicit offset; final one-month limb starts here
+- latest_intermediate_update_at (string, optional): ISO-8601 with explicit offset; re-bases the final deadline when later than the intermediate submission
+- logical_date (string, optional): ISO-8601 with explicit offset; the declared as-of instant for stage states (never a wall clock)
+- bank_holiday_calendar_ref (string, optional): Declared calendar id; never inferred
+- bank_holiday_dates (array, optional): YYYY-MM-DD dates observed under the declared calendar
+- member_state_utc_offset (string, optional): Member State UTC offset (Z or +/-hh:mm) for weekends and the noon cut-off. Absent: UTC applied and flagged.
+- extension_withdrawn_by_nca (boolean, optional): NCA withdrew the Art. 5 extension after notice
+- tpp_aggregated_submission (boolean, optional): 2025/302 Art. 7 TPP aggregated reporting path declared
 
 ## Outputs
 
-- criteria_detail (array, optional)
-- incident_id (string, optional)
-- major_incident (boolean, optional)
-- note (string, optional)
-- qualifying_criteria (array, optional)
-- reporting_clock (string, optional)
-- table_source (string, optional)
+- schedule_state (string, optional)
+- entity_class (string, optional)
+- reporting_clock (object, optional)
+- tpp_aggregated_submission (boolean, optional)
+- reporting_path_note (string, optional)
 - table_version (string, optional)
-- verdict (string, optional)
+- table_source (string, optional)
+- note (string, optional)
 
 ## Sample
 
 ```json
 {
-  "incident_id": "INC-2026-0100",
-  "classification_at": "2026-07-20T09:00:00Z",
-  "clients_affected_pct": 2,
-  "duration_minutes": 30,
-  "geographical_spread_countries_count": 1,
-  "data_losses": false,
-  "economic_impact_amount": 5000,
-  "critical_services_affected": false,
-  "reputational_impact": false
+  "entity_class": "other",
+  "awareness_at": "2026-07-20T09:00:00Z",
+  "classification_at": "2026-07-20T10:00:00Z",
+  "logical_date": "2026-07-20T11:00:00Z"
 }
 ```
 
