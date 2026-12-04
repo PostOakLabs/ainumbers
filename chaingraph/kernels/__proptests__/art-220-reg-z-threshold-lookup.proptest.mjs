@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:0d1692ca8219b6bbb13b90eb63b60610aaebd17ec605d3a5532e767b56dbac55
+// kernel_digest_at_authoring: sha256:4cac10cac4718efb530dd606b4bde3ee454b3592962baf1ed063b0f283eb0b0b
 //
 // FV-PROPFLOOR-SHARD-B6-1 — property-test floor for art-220-reg-z-threshold-lookup.
 // Class B (bounded categorical). ⚠ RECLASSIFIED float:no by this row's FIX-2-CARRY duty

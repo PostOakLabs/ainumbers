@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:fdefc00a406661e194bea25330e113e996c7bfc3ae6c0d103cac27d8f5649c12
+// kernel_digest_at_authoring: sha256:203d25dc728268a570ba1147dd4fe8723f4d05a8e1b5d51d17208765c389e604
 //
 // FV-PROPFLOOR-SHARD-B7-1 — property-test floor for art-233-check-card-act-ability-to-pay.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (annual_income/12 division through r4 rounding,
