@@ -118,7 +118,7 @@ function checkP6_safeHarborRule() {
     if (sh.first_violation !== 30 || sh.subsequent_within_6_cycles !== 41 || sh.table_version !== '2022-01-01') violations++;
     if (sh.legal_status !== 'UNSETTLED') violations++;
     if (!sh.rule_note.includes('2025-04-15') || !sh.rule_note.includes('N.D. Tex.')) violations++;
-    for (const v of Object.values(sh)) if ([8, 32, 43].includes(v)) violations++;
+    for (const v of Object.values(sh)) if (typeof v === 'number' && [8, 32, 43].includes(v)) violations++;
   }
   return { name: 'P6_safe_harbor_30_41_never_vacated_amounts', trials: checked, violations };
 }
