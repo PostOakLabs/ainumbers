@@ -2839,6 +2839,7 @@ const GATES = [
   // and each catches cases the other passes.
   ['Derived-artifact declare parity (DERIVED-DECLARE-PARITY-1)', 'node scripts/check-derived-declare-parity.mjs --check'],
   ['Derived-artifact declare parity self-test (SO #40b pairing)', 'node scripts/check-derived-declare-parity.test.mjs'],
+  ['regen_catalog contactPoint self-test (ORA-INDEX-CONTACTPOINT-GEN-1)', 'node scripts/regen-catalog-contactpoint.test.mjs'],
   // DERIVED-SET-SELFTEST-1: the DYNAMIC complement to DERIVED-DECLARE-PARITY-1's
   // static analysis — actually RUNS every COVERED regen command in a scratch
   // worktree and watches the filesystem + `git status`, catching what static
