@@ -414,6 +414,7 @@ const MANIFEST = {
 
 const BASE_RW_PCT = { '1a': 100, '1b': 100, '2a': 100, '2b': 1250 };
 const GROUP2_LIMIT_PCT_OF_TIER1 = 1;
+const GROUP2_HARD_LIMIT_PCT_OF_TIER1 = 2;
 const MAX_INFRA_ADDON_MULTIPLIER = 2.5;
 
 let _lastArtifact=null, _lastPP=null, _lastOP=null, _lastFlags=null;
@@ -427,10 +428,23 @@ function compute(pp) {
   const meets_group1_conditions = b(pos.meets_group1_conditions);
   const hedge_effective = b(pos.hedge_effective);
 
+  // SCO60.117-118: above 1% of Tier 1 only the excess gets Group 2b; above 2% all Group 2 exposures do.
+  const group2_exposure_amount = g(pos.group2_exposure_amount);
+  const bank_tier1_capital = g(pos.bank_tier1_capital);
+  const tier1_usable = bank_tier1_capital > 0;
+  const group2_limit_indeterminate = !tier1_usable && group2_exposure_amount > 0;
+  const group2_exposure_pct_tier1 = tier1_usable ? (group2_exposure_amount / bank_tier1_capital) * 100 : 0;
+  const group2_limit_breached = group2_limit_indeterminate ? null : group2_exposure_pct_tier1 > GROUP2_LIMIT_PCT_OF_TIER1;
+  const group2_hard_limit_breached = group2_limit_indeterminate ? null : group2_exposure_pct_tier1 > GROUP2_HARD_LIMIT_PCT_OF_TIER1;
+  const group2b_treated_amount = group2_limit_indeterminate ? null
+    : group2_hard_limit_breached ? group2_exposure_amount
+    : group2_limit_breached ? group2_exposure_amount - (GROUP2_LIMIT_PCT_OF_TIER1 / 100) * bank_tier1_capital
+    : 0;
+
   let group;
   if (classification === 'tokenized_traditional' && meets_group1_conditions) group = '1a';
   else if (classification === 'stablecoin_arte' && meets_group1_conditions) group = '1b';
-  else if (classification === 'hedged_position' && hedge_effective) group = '2a';
+  else if (classification === 'hedged_position' && hedge_effective && group2_hard_limit_breached !== true) group = '2a';
   else group = '2b';
 
   const infra_addon_pct_input = g(pos.infrastructure_risk_addon_pct);
@@ -441,22 +455,20 @@ function compute(pp) {
   const base_risk_weight_pct = BASE_RW_PCT[group];
   const risk_weight_applied_pct = base_risk_weight_pct * (1 + infra_addon_pct_applied / 100);
 
-  const group2_exposure_amount = g(pos.group2_exposure_amount);
-  const bank_tier1_capital = g(pos.bank_tier1_capital);
-  const group2_exposure_pct_tier1 = bank_tier1_capital > 0 ? (group2_exposure_amount / bank_tier1_capital) * 100 : 0;
-  const group2_limit_breached = group2_exposure_pct_tier1 > GROUP2_LIMIT_PCT_OF_TIER1;
-
   const gaps = [];
+  if (group2_limit_indeterminate) gaps.push('TIER1_CAPITAL_MISSING_LIMIT_INDETERMINATE');
   if (group2_limit_breached) gaps.push('GROUP2_EXPOSURE_LIMIT_BREACHED');
+  if (group2_hard_limit_breached) gaps.push('GROUP2_EXPOSURE_OVER_2PCT_ALL_GROUP2B');
   if (infra_addon_capped) gaps.push('INFRA_ADDON_CAPPED_AT_LOCAL_MAX');
-  const pillar3_precheck_pass = !group2_limit_breached;
+  const pillar3_precheck_pass = group2_limit_breached === false;
 
   const compliance_flags = ['SCO60_GROUP_CLASSIFIED'];
   if (group === '2b') compliance_flags.push('SCO60_CONSERVATIVE_TREATMENT');
+  if (group2_limit_indeterminate) compliance_flags.push('SCO60_GROUP2_LIMIT_INDETERMINATE');
   if (group2_limit_breached) compliance_flags.push('SCO60_GROUP2_LIMIT_BREACHED');
   if (!pillar3_precheck_pass) compliance_flags.push('DIS55_PRECHECK_FAIL');
 
-  return { output_payload: { classification, group, base_risk_weight_pct, infra_addon_pct_input, infra_addon_pct_applied, infra_addon_capped, risk_weight_applied_pct, group2_exposure_pct_tier1, group2_limit_breached, pillar3_precheck_pass, gaps }, compliance_flags };
+  return { output_payload: { classification, group, base_risk_weight_pct, infra_addon_pct_input, infra_addon_pct_applied, infra_addon_capped, risk_weight_applied_pct, group2_exposure_pct_tier1, group2_limit_breached, group2_hard_limit_breached, group2b_treated_amount, group2_limit_indeterminate, pillar3_precheck_pass, gaps }, compliance_flags };
 }
 
 async function cgHash(pp, op) {
@@ -515,11 +527,15 @@ async function runCalculator() {
   document.getElementById('heroRow').innerHTML = `
     <div class="hero-stat"><div class="hero-val" style="color:var(--teal-lt)">${op.group}</div><div class="hero-lbl">SCO60 Group</div></div>
     <div class="hero-stat"><div class="hero-val">${op.risk_weight_applied_pct}%</div><div class="hero-lbl">RW Applied</div></div>
-    <div class="hero-stat"><div class="hero-val" style="color:${op.group2_limit_breached?'var(--warn)':'var(--green)'}">${op.group2_limit_breached?'BREACHED':'OK'}</div><div class="hero-lbl">Group 2 Limit</div></div>
+    <div class="hero-stat"><div class="hero-val" style="color:${op.group2_limit_breached===false?'var(--green)':'var(--warn)'}">${op.group2_limit_indeterminate?'INDETERMINATE':op.group2_hard_limit_breached?'OVER 2%':op.group2_limit_breached?'OVER 1%':'OK'}</div><div class="hero-lbl">Group 2 Limit</div></div>
   `;
-  document.getElementById('verdictBox').innerHTML = op.group2_limit_breached
-    ? `<div class="verdict warn">⚠ Group 2 exposure (${op.group2_exposure_pct_tier1.toFixed(3)}% of Tier 1) exceeds the ${GROUP2_LIMIT_PCT_OF_TIER1}% limit: the whole Group 2 book requires Group 2b treatment.</div>`
-    : `<div class="verdict pass">✓ Group ${op.group} classified, risk weight ${op.risk_weight_applied_pct}% applied, Group 2 exposure within limit.</div>`;
+  document.getElementById('verdictBox').innerHTML = op.group2_limit_indeterminate
+    ? `<div class="verdict warn">⚠ Tier 1 capital is missing or not positive, so the Group 2 exposure limit cannot be assessed (SCO60.117-118).</div>`
+    : op.group2_hard_limit_breached
+    ? `<div class="verdict warn">⚠ Group 2 exposure (${op.group2_exposure_pct_tier1.toFixed(3)}% of Tier 1) exceeds 2%: all Group 2 exposures receive Group 2b treatment (SCO60.118).</div>`
+    : op.group2_limit_breached
+    ? `<div class="verdict warn">⚠ Group 2 exposure (${op.group2_exposure_pct_tier1.toFixed(3)}% of Tier 1) exceeds ${GROUP2_LIMIT_PCT_OF_TIER1}%: the excess over 1% (${op.group2b_treated_amount}) receives Group 2b treatment (SCO60.118).</div>`
+    :`<div class="verdict pass">✓ Group ${op.group} classified, risk weight ${op.risk_weight_applied_pct}% applied, Group 2 exposure within limit.</div>`;
 
   document.getElementById('capBox').innerHTML = `
     <div class="form-label" style="margin-top:12px;margin-bottom:6px">SCO60 base risk weights (all groups)</div>

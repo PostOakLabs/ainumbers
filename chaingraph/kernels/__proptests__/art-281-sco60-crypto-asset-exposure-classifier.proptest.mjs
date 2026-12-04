@@ -102,6 +102,10 @@ function checkP3_limitAgreement() {
       ? (pp.position.group2_exposure_amount / pp.position.bank_tier1_capital) * 100 > 1
       : false;
     if (r.output_payload.group2_limit_breached !== expected) violations++;
+    // SCO60.118: above 2% every Group 2 position is 2b; hard breach iff pct > 2 exactly.
+    const pct = (pp.position.group2_exposure_amount / pp.position.bank_tier1_capital) * 100;
+    if (r.output_payload.group2_hard_limit_breached !== (pct > 2)) violations++;
+    if (pct > 2 && pp.position.classification === 'hedged_position' && r.output_payload.group !== '2b') violations++;
   }
   return { name: 'P3_group2_limit_breached_matches_fixed_1pct_tier1_threshold', trials: checked, violations };
 }
