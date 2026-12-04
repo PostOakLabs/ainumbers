@@ -7,7 +7,7 @@
  *   1. reserve_sum        — usdc_pct + usyc_pct + other_pct must = 100
  *   2. us_issuers_only    — GENIUS Act §4: US-issued eligible assets only
  *   3. genius_yield       — GENIUS §4(a)(11): US PPSIs may NOT pass yield to holders
- *   4. mica_art54         — MiCA Art. 54: EU EMT issuers need reserve segregation
+ *   4. mica_art54         — EU EMT issuers need >=30% of funds received in separate credit-institution deposits (measured)
  *   5. usyc_ceiling       — USYC ≤ 80% (tokenized MMF; liquidity risk above 80%)
  *   6. cctp_domains       — ≥2 CCTP v2 domains for cross-chain eligibility
  *   7. attestation        — cadence must be monthly or more frequent
@@ -19,7 +19,11 @@ import { executionHash } from './_hash.mjs';
 const TOOL_ID      = 'art-45-arc-xreserve-linter';
 const TOOL_VERSION = '1.0.0';
 
-const CADENCE_PASS = new Set(['daily', 'weekly', 'monthly']);
+// E-money-token deposit floor: at least 30 % of the funds received deposited in
+// separate accounts in credit institutions (clause cited in the node metadata).
+const MICA_ART54A_DEPOSIT_FLOOR_PCT = 30;
+
+const CADENCE_PASS =new Set(['daily', 'weekly', 'monthly']);
 
 function grade(failCount, warnCount) {
   if (failCount === 0 && warnCount === 0) return 'A';
@@ -40,7 +44,8 @@ export function compute(pp) {
     is_us_ppsi           = true,
     is_eu_emt            = false,
     reserve_segregated   = false,
-    cctp_domains         = 0,
+    ci_deposit_pct       = null,
+    cctp_domains        = 0,
     attestation_cadence  = 'quarterly',
     mint_role_segregated = false,
   } = pp;
@@ -89,10 +94,21 @@ export function compute(pp) {
     cite:    'GENIUS Act §4(a)(11)',
   });
 
-  // Check 4: MiCA Art. 54 reserve segregation
+  // Check 4: e-money-token deposit floor, MEASURED. The rule is that at least
+  // 30 % of the funds received is always deposited in separate accounts in
+  // credit institutions. The test is the credit-institution
+  // deposit share (ci_deposit_pct, percent of funds received) against 30, AND the
+  // deposits must sit in separate accounts (reserve_segregated). A missing or
+  // out-of-range ci_deposit_pct is never a pass. The USYC 80% / xReserve
+  // attribution (check 5) rests on private program terms and is not checked here.
   const micaApplies = !!is_eu_emt;
-  const micaPass    = !micaApplies || !!reserve_segregated;
-  const micaWarn    = micaApplies && !reserve_segregated;
+  const ciRaw       = ci_deposit_pct;
+  const ciSupplied  = ciRaw !== undefined && ciRaw !== null && String(ciRaw).trim() !== '';
+  const ciPct       = ciSupplied ? Number(ciRaw) : NaN;
+  const ciValid     = Number.isFinite(ciPct) && ciPct >= 0 && ciPct <= 100;
+  const ciShort     = micaApplies && ciValid && ciPct < MICA_ART54A_DEPOSIT_FLOOR_PCT;
+  const micaPass    = !micaApplies || (ciValid && ciPct >= MICA_ART54A_DEPOSIT_FLOOR_PCT && !!reserve_segregated);
+  const micaWarn    = micaApplies && !micaPass && !ciShort;
   checks.push({
     id:      'mica_art54',
     pass:    micaPass,
@@ -100,8 +116,12 @@ export function compute(pp) {
     message: !micaApplies
       ? 'MiCA Art. 54 not applicable (non-EU EMT issuer)'
       : micaPass
-        ? 'MiCA Art. 54: reserve assets held in segregated custody ✓'
-        : 'MiCA Art. 54: EU EMT issuers must hold reserve in segregated custody accounts',
+        ? `MiCA Art. 54(a): ${ciPct}% of funds received deposited in separate accounts in credit institutions, at or above the 30% floor ✓`
+        : ciShort
+          ? `MiCA Art. 54(a): ${ciPct}% of funds received is deposited in credit institutions, below the 30% floor`
+          : !ciValid
+            ? 'MiCA Art. 54(a): ci_deposit_pct (percent of funds received deposited in credit institutions) was not supplied or is outside 0-100, so the 30% floor cannot be judged'
+            : 'MiCA Art. 54(a): the credit-institution deposits must be held in separate accounts (reserve_segregated is not set)',
     cite:    'MiCA (EU) 2023/1114 Art. 54',
   });
 
