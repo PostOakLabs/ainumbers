@@ -100,7 +100,7 @@ import { sealParameterSet } from '../chaingraph/kernels/_computeproof.mjs';
 // ceiling only in a separate PR after a re-seal batch's rollback window, never in the batch itself and never
 // automatically by main's regen (a same-bytes revert restores legacy receipts; scripts/check-reseal-batch.mjs
 // refuses a ceiling move inside a batch).
-export const LEGACY_CEILING = 730;
+export const LEGACY_CEILING = 27;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..');

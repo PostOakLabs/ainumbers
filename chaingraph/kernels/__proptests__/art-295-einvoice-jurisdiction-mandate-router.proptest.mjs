@@ -65,8 +65,9 @@ function mkPP(rng) {
   };
 }
 
-// Re-verified 2026-11-25: DE's 2025-01-01 receive date is not on an official page, so DE joins AE/MY as DRAFT-PIN.
-const CONFIRMED_DATE_REGIMES = { FR: '2026-09-01', BE: '2026-01-01', PL: '2026-02-01' };
+// Re-verified 2026-11-25: DE's 2025-01-01 receive date is not on an official page, so DE joins MY as DRAFT-PIN
+// (DE routes to phase_unconfirmed, asserted in P5). AE is pinned to 2027-01-01 in the kernel table, so it is date-confirmed.
+const CONFIRMED_DATE_REGIMES = { FR: '2026-09-01', AE: '2027-01-01', BE: '2026-01-01', PL: '2026-02-01' };
 const ALL_REGIME_COUNTRIES = ['FR', 'DE', 'AE', 'MY', 'BE', 'PL'];
 
 // ---------- P1: boundedness — phase_status always one of the declared enum values ----------
@@ -122,7 +123,7 @@ const BOUNDARY_CASES = [
   [{ supplier_country: 'DE', buyer_country: 'FR', transaction_type: 'B2B', transaction_date: '2026-09-01' }, 'transaction_date exactly at FR mandatory_from — phase_status must be mandatory (>= is inclusive)'],
   [{ supplier_country: 'DE', buyer_country: 'FR', transaction_type: 'B2B', transaction_date: '2026-08-31' }, 'transaction_date 1 day before FR mandatory_from — phase_status must be phase_in_pending'],
   [{ supplier_country: 'DE', buyer_country: 'FR', transaction_type: 'B2B', transaction_date: '2026-09-02' }, 'transaction_date 1 day after FR mandatory_from — phase_status must be mandatory'],
-  [{ supplier_country: 'US', buyer_country: 'AE', transaction_type: 'B2B', transaction_date: '2026-09-01' }, 'AE mandatory_from is DRAFT-PIN (non-date string) — dateAtOrPast must return null, phase_status phase_unconfirmed'],
+  [{ supplier_country: 'US', buyer_country: 'AE', transaction_type: 'B2B', transaction_date: '2026-09-01' }, 'AE mandatory_from is 2027-01-01 — a 2026-09-01 date is before it, phase_status phase_in_pending'],
   [{ supplier_country: 'US', buyer_country: 'MY', transaction_type: 'B2C', transaction_date: '2026-09-01' }, 'B2C with buyer_country=MY is the sole B2C carve-in — must route through the regime table, not out-of-scope'],
   [{ supplier_country: 'US', buyer_country: 'GB', transaction_type: 'B2C', transaction_date: '2026-09-01' }, 'B2C with buyer_country other than MY — must be consumer_out_of_scope regardless of supplier'],
   [{ supplier_country: 'ZZ', buyer_country: 'ZZ', transaction_type: 'B2B', transaction_date: '2026-09-01' }, 'neither country has a regime — phase_status must be not_yet_mandated'],
@@ -139,6 +140,34 @@ function checkP4_forced() {
   return rows;
 }
 
+// ---------- P5: DE mandatory_from is DRAFT-PIN in the kernel table — any DE-routed B2B input must be phase_unconfirmed ----------
+function checkP5_deUnconfirmed() {
+  let violations = 0, checked = 0;
+  for (const transaction_date of ['2024-12-31', '2025-01-01', '2026-09-01', '2027-01-01', '2028-01-01']) {
+    const r = compute({ supplier_country: 'US', buyer_country: 'DE', transaction_type: 'B2B', transaction_date });
+    checked++;
+    if (r.output_payload.regime_country !== 'DE' || r.output_payload.phase_status !== 'phase_unconfirmed') violations++;
+  }
+  return { name: 'P5_de_draft_pin_routes_to_phase_unconfirmed', trials: checked, violations };
+}
+
+// ---------- P6: input normalisation — country codes are trimmed and upper-cased; a non-ISO-date transaction_date is non-comparable ----------
+function checkP6_normalisation() {
+  let violations = 0, checked = 0;
+  const expectStatus = (pp, want) => {
+    checked++;
+    if (compute(pp).output_payload.phase_status !== want) violations++;
+  };
+  expectStatus({ supplier_country: 'US', buyer_country: ' fr ', transaction_type: 'B2B', transaction_date: '2026-09-01' }, 'mandatory');
+  expectStatus({ supplier_country: ' ae', buyer_country: 'US', transaction_type: 'B2B', transaction_date: '2027-01-01' }, 'mandatory');
+  expectStatus({ supplier_country: 'US', buyer_country: 'AE', transaction_type: 'B2B', transaction_date: '2026-12-31' }, 'phase_in_pending');
+  for (const bad of ['', '2026-09-01x', 'x2026-09-01', '26-09-01', '2026/09/01']) {
+    expectStatus({ supplier_country: 'US', buyer_country: 'FR', transaction_type: 'B2B', transaction_date: bad }, 'phase_unconfirmed');
+  }
+  expectStatus({ supplier_country: 'US', buyer_country: 'FR', transaction_type: 'B2B' }, 'phase_unconfirmed');
+  return { name: 'P6_country_normalisation_and_non_iso_date_unconfirmed', trials: checked, violations };
+}
+
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
   console.error('FIXTURE ORACLE FAILED — spec/harness not trusted. Failures:', JSON.stringify(results.fixture_oracle.failures, null, 2));
@@ -148,6 +177,8 @@ if (!oracleOk) {
 results.properties.push(checkP1_phaseStatusBounded());
 results.properties.push(checkP2_b2cOutOfScope());
 results.properties.push(checkP3_dateThresholdExact());
+results.properties.push(checkP5_deUnconfirmed());
+results.properties.push(checkP6_normalisation());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);

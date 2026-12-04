@@ -1,0 +1,74 @@
+{
+  "tool_id": "art-82-securities-settlement-message-linter",
+  "kernel_path": "chaingraph/kernels/art-82-securities-settlement-message-linter.kernel.mjs",
+  "kernel_digest": "sha256:2ad79af4b3bfd8d91a04886d9edfee8f37018b827cc9fb189caa66583cfebcc3",
+  "model_path": "chaingraph/fv/dafny/art-82-securities-settlement-message-linter/model.dfy",
+  "model_digest": "sha256:6ff7070ad8fa92ced3307c8357da0385387cff3eb247dd283177e64e1c61f952",
+  "spec_digest": "sha256:c02043ff126db7bdc287b4606a515dce09ce196640723c92606f4d7dae06a504",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "13 verified, 0 errors",
+    "z3_seconds": 2.57
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 6
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 13,
+    "executed": 13,
+    "kill_rate": 1,
+    "by_family": {
+      "S1": [
+        8,
+        8
+      ],
+      "S2": [
+        3,
+        3
+      ],
+      "S3": [
+        0,
+        0
+      ],
+      "B": [
+        2,
+        2
+      ]
+    },
+    "excluded_malformed": 22,
+    "excluded_wrapper_or_lemma": 28,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "1/1",
+    "max_divergence": 0,
+    "tolerance": "pass_rate <= 0; total_messages <= 0; pass_count <= 0; fail_count <= 0; warn_count <= 0; out_of_scope_count <= 0; total_issues <= 0"
+  },
+  "properties": [
+    "The model guarantees `o.missing_mandatory == (countFalse(mandatoryPresent) > 0)`.",
+    "The model guarantees `o.invalid_isin == (isin != NoStr && !validIsin(isin))`. Pins INVALID_ISIN; an absent ISIN is not flagged.",
+    "The model guarantees `o.invalid_bic == (countBadBics(bics) > 0)`.",
+    "The model guarantees `o.date_before == (isSese023 && datesPresent && settleDate < tradeDate)`. Pins SETTLEMENT_DATE_BEFORE_TRADE_DATE for sese.023; ISO strings compare lexicographically.",
+    "The model guarantees `o.missing_qty == (needsQty && !qtyPresent)`. Pins the MISSING_QUANTITY WARNING for sese.023 and sese.024.",
+    "The model guarantees `o.has_error == (o.missing_mandatory || o.invalid_isin || o.invalid_bic || o.date_before)`. Pins the ERROR branch of status.",
+    "The model guarantees `o.status == (if o.has_error then \"FAIL\" else (if o.missing_qty then \"WARN\" else \"PASS\"))`. Pins results[i].status for an in-scope message.",
+    "The model guarantees `o.issue_count == countFalse(mandatoryPresent) + b2i(o.invalid_isin) + countBadBics(bics) + b2i(o.date_before) + b2i(o.missing_qty)`. Pins the per-message contribution to total_issues.",
+    "The model guarantees `o.has_error ==> o.status == \"FAIL\"`. From S7; survives only if gates keep it.",
+    "The model guarantees `o.missing_mandatory ==> countFalse(mandatoryPresent) > 0`.",
+    "The model guarantees `o.invalid_bic ==> countBadBics(bics) > 0`.",
+    "The model guarantees `o.invalid_isin ==> o.has_error`.",
+    "The model guarantees `o.date_before ==> o.has_error`.",
+    "The model guarantees `o.missing_mandatory ==> o.has_error`.",
+    "The model guarantees `o.invalid_bic ==> o.has_error`.",
+    "The model guarantees `o.status == \"PASS\" ==> !o.has_error`.",
+    "The model guarantees `!o.has_error && o.missing_qty ==> o.status == \"WARN\"`."
+  ],
+  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 1 golden vectors. Model edit note: two commented-out ensures blocks were deleted from the model. Each removed clause already exists as an active ensures clause in the same contract, and every active line is byte-identical to the earlier file. The removed comments and their active equivalents are listed in DEADCOMMENT-DISCLOSURE.json beside the model.",
+  "produced_at": "2026-12-02T01:36:35Z"
+}
