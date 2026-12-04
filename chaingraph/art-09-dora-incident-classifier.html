@@ -767,8 +767,9 @@ function compute(pp) {
   pp = pp || {};
 
   const malformed = [];
-  const gatewayRaw = typeof pp.critical_services_affected === 'boolean' ? pp.critical_services_affected : (pp.critical_services_affected == null ? null : 'malformed');
-  if (gatewayRaw === 'malformed') malformed.push('critical_services_affected');
+  /* malformed => recorded and treated as not declared (null), as the kernel's boolOrNull does */
+  const gatewayRaw = typeof pp.critical_services_affected === 'boolean' ? pp.critical_services_affected : null;
+  if (pp.critical_services_affected != null && gatewayRaw === null) malformed.push('critical_services_affected');
 
   const clientsPct = numOrNull(pp.clients_affected_pct);
   const clientsCount = numOrNull(pp.clients_affected_count);
@@ -835,8 +836,9 @@ function compute(pp) {
   const gatewayBranchMet = gatewayAssessed && gatewayMet && (singleConditionMet || twoOtherMet);
   const groupPartiallyDeclared = groupRef != null && (groupCount == null || groupRootCause == null);
   const groupComplete = groupRef != null && groupCount != null && groupCount >= 2 && groupRootCause === true;
-  const aggregationApplied = !gatewayBranchMet ? false : (groupRef != null && groupExempt !== true && groupComplete && groupCount >= 2 && groupRootCause === true);
-  const major = gatewayBranchMet || aggregationApplied;
+  const aggregationApplied = groupComplete && groupExempt !== true && gatewayBranchMet;
+  const aggregationExempt = groupComplete && groupExempt === true;
+  const major = groupComplete ? aggregationApplied : gatewayBranchMet;
 
   let determination_code;
   if (malformed.length) determination_code = 'malformed';
@@ -848,6 +850,7 @@ function compute(pp) {
     if (!gatewayAssessed) reason_codes.push('GATEWAY_NOT_ASSESSED');
     if (groupPartiallyDeclared) reason_codes.push('RECURRING_GROUP_PARTIALLY_DECLARED');
   }
+  if (determination_code === 'not_major' && aggregationExempt) reason_codes.push('RECURRING_AGGREGATION_EXEMPT_ART_8_2');
   if (determination_code === 'major') {
     reason_codes.push(aggregationApplied ? 'MAJOR_RECURRING_AGGREGATION_ART_8_2'
       : singleConditionMet ? 'MAJOR_GATEWAY_PLUS_9_5_B_MALICIOUS_ACCESS' : 'MAJOR_GATEWAY_PLUS_TWO_OTHER_THRESHOLDS');

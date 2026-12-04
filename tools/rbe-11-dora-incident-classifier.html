@@ -329,6 +329,9 @@ footer{border-top:1px solid var(--border);padding:1.75rem 1.5rem;margin-top:1.5r
           <input type="datetime-local" id="intermediateSubmitted">
           <label data-i18n="label_latest_update" for="latestUpdate">Latest updated intermediate (UTC, optional)</label>
           <input type="datetime-local" id="latestUpdate">
+          <label for="memberStateOffset">Member State UTC offset (weekend and noon are read in the entity's local time)</label>
+          <input type="text" id="memberStateOffset" value="+00:00" placeholder="+01:00">
+          <span style="font-size:.62rem;color:var(--muted)">Offset in force at the deadline, e.g. +01:00 or Z (2025/301 Art. 5)</span>
         </div>
       </div>
       <div class="panel-row">
@@ -948,8 +951,14 @@ function classifyIncident(){
   const latestUpdMs = latestUpdateStr ? new Date(latestUpdateStr + 'Z').getTime() : null;
   const limbClass = classificationTime + DORA_RTS_THRESHOLDS.initial_notification_hours_from_classification * 3600000;
   const limbAware = awarenessMs != null ? awarenessMs + DORA_RTS_THRESHOLDS.initial_notification_hours_from_awareness * 3600000 : null;
-  const isNonWorkingDay = (ms) => { const d = new Date(ms); return d.getUTCDay() === 0 || d.getUTCDay() === 6; };
-  const rollToNoonNextWorkingDay = (ms) => { const d = new Date(ms); let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 12, 0, 0, 0); let guard = 0; while (guard < 60) { const dow = new Date(t).getUTCDay(); if (dow !== 0 && dow !== 6) return t; t += 24 * 3600000; guard++; } return t; };
+  /* Weekends and the noon cut-off are read in the entity's Member State local time (2025/301 Art. 5);
+     the offset is declared by the user, same contract as the art-467 kernel's member_state_utc_offset. */
+  const offRaw = (document.getElementById('memberStateOffset').value || 'Z').trim();
+  const offOk = /^(Z|[+-]\d{2}:?\d{2})$/.test(offRaw);
+  let offMin = 0;
+  if (offOk && offRaw !== 'Z') { const dg = offRaw.slice(1).replace(':', ''); offMin = (offRaw[0] === '-' ? -1 : 1) * (parseInt(dg.slice(0, 2), 10) * 60 + parseInt(dg.slice(2, 4), 10)); }
+  const isNonWorkingDay = (ms) => { const dw = new Date(ms + offMin * 60000).getUTCDay(); return dw === 0 || dw === 6; };
+  const rollToNoonNextWorkingDay = (ms) => { const d = new Date(ms + offMin * 60000); let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 12, 0, 0, 0) - offMin * 60000; let guard = 0; while (guard < 60) { if (!isNonWorkingDay(t)) return t; t += 24 * 3600000; guard++; } return t; };
   const entityClassEl = document.getElementById('entityClass');
   const entityClass = entityClassEl ? entityClassEl.value : 'other';
   const EXTENSION_DENIED = ['credit_institution', 'ccp', 'trading_venue', 'nis2_essential_important', 'nca_notified'];
