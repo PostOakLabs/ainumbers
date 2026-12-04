@@ -30,7 +30,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { deriveInputSchema, checkDerivedSchemas, wouldFlipToEmittable, PROVENANCE, TYPE_NOT_EVIDENCED } from './gen-input-schemas.mjs';
+import { deriveInputSchema, checkDerivedSchemas, wouldFlipToEmittable, foldOwnedManifest, PROVENANCE, TYPE_NOT_EVIDENCED } from './gen-input-schemas.mjs';
 import { illegalTypeViolations } from './check-manifest-schema.mjs';
 import { gitEnv } from './_git-env-lib.mjs';
 
@@ -81,9 +81,39 @@ export function compute(pp) {
 }
 export function buildArtifact(input) { return { artifact: input }; }
 `,
+  // D1: a non-identifier string default must survive (stripJS blanks it).
+  'fx-905-string-default': `const TOOL_ID = 'fx-905-string-default';
+export function compute(pp) {
+  const algo = pp.pqc_algorithm ?? 'ML-DSA-65';
+  return { algo };
+}
+export function buildArtifact(input) { return { artifact: input }; }
+`,
+  // D1: a comment before the next destructuring default must not hide it (art-71 shape).
+  'fx-906-comment-before-default': `const TOOL_ID = 'fx-906-comment-before-default';
+export function compute(pp) {
+  const {
+    first_usd = null, // 'a'|'b' note with a quote
+    horizon_yrs = 7, // years
+    label_text = 'Q1-2026', // free text
+  } = pp;
+  return { first_usd, horizon_yrs, label_text };
+}
+export function buildArtifact(input) { return { artifact: input }; }
+`,
 };
 
 const expected = {
+  'fx-905-string-default': {
+    properties: { pqc_algorithm: { default: 'ML-DSA-65' } },
+    typeless: [],
+    required: [],
+  },
+  'fx-906-comment-before-default': {
+    properties: { horizon_yrs: { default: 7 }, label_text: { default: 'Q1-2026' } },
+    typeless: [],
+    required: [],
+  },
   'fx-901-enum-inference': {
     properties: {
       risk_level: { type: 'string', enum: ['high', 'low', 'medium'] },
@@ -283,6 +313,30 @@ async function main() {
       JSON.stringify(refolded) === JSON.stringify(homeManifest.input_schema));
     // restore the GREEN home state for the flip-guard controls below
     fs.writeFileSync(path.join(tmp, 'manifests', 'fx-901-enum-inference.manifest.json'), JSON.stringify(homeManifest, null, 2) + '\n', 'utf8');
+
+    // ── --refresh-owned: explicit refresh of a stale owned manifest without a home ──
+    console.log('--refresh-owned (owned manifest, no x_null_distinct home):');
+    const staleSchema = { type: 'object', properties: { pqc_algorithm: { default: '         ', description: TYPE_NOT_EVIDENCED } } };
+    const staleManifest = {
+      tool_id: 'fx-905-string-default',
+      keep_me: { nested: [1, 2] },
+      input_schema: JSON.parse(JSON.stringify(staleSchema)),
+      input_schema_provenance: PROVENANCE,
+      mcp_tool_definition: { name: 'fx_905', description: 'd', inputSchema: JSON.parse(JSON.stringify(staleSchema)) },
+    };
+    fs.writeFileSync(path.join(tmp, 'manifests', 'fx-905-string-default.manifest.json'), JSON.stringify(staleManifest, null, 2) + '\n', 'utf8');
+    const item905 = { toolId: 'fx-905-string-default', kernelFile: 'chaingraph/kernels/fx-905-string-default.kernel.mjs', manifest: 'manifests/fx-905-string-default.manifest.json' };
+    const refused = await foldOwnedManifest(tmp, item905);
+    check('default (no flag): owned manifest without a home is still refused',
+      typeof refused.error === 'string' && /x_null_distinct home/.test(refused.error), JSON.stringify(refused).slice(0, 160));
+    const refreshed = await foldOwnedManifest(tmp, item905, { refreshOwned: true });
+    check('--refresh-owned: derived default restored in input_schema',
+      refreshed.manifest?.input_schema?.properties?.pqc_algorithm?.default === 'ML-DSA-65', JSON.stringify(refreshed.manifest?.input_schema));
+    check('--refresh-owned: mcp_tool_definition.inputSchema kept in parity',
+      JSON.stringify(refreshed.manifest?.mcp_tool_definition?.inputSchema) === JSON.stringify(refreshed.manifest?.input_schema));
+    check('--refresh-owned: provenance and every non-derived key kept',
+      refreshed.manifest?.input_schema_provenance === PROVENANCE && JSON.stringify(refreshed.manifest?.keep_me) === JSON.stringify(staleManifest.keep_me)
+      && refreshed.manifest?.mcp_tool_definition?.name === 'fx_905');
 
     // ── WebMCP flip guard ──
     console.log('WebMCP flip guard:');
