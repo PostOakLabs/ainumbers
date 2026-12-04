@@ -346,7 +346,6 @@ const rootPages = [
   { icon: '🏠', name: 'Home / Tool Suite', href: 'index.html' },
   { icon: '🧭', name: 'Start (guided entry point)', href: 'start.html' },
   { icon: 'ℹ️', name: 'About', href: 'about.html' },
-  { icon: '🧱', name: 'What Sets It Apart (the numbers behind the claims)', href: 'what-sets-it-apart.html' },
   { icon: '🏅', name: 'Credits', href: 'credits.html' },
   { icon: '📋', name: 'Methods (how outputs are checked)', href: 'methods.html' },
   { icon: '🧾', name: 'Groth16 Receipts (compute proofs)', href: 'groth16.html' },
