@@ -1,0 +1,3187 @@
+{
+  "tool_id": "art-865-stripe-payout-gl-recon",
+  "note": "Synthetic exports only (no real account data). V = reconciled, X = one VARIANCE identity each, I = one INDETERMINATE reason each, P = precedence, R = refusal (at least one per input class). Every expected integer and status was derived by hand from the spec rules and asserted before golden_hash was pinned. Row and payout caps (5000 / 500) are exercised in the proptest. human_sign_off: PENDING.",
+  "vectors": [
+    {
+      "name": "V1-single-payout-reconciled",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "RECONCILED",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "RECONCILED",
+            "row_count": 3,
+            "batch_net": 13005,
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": -1500,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [],
+            "indeterminate_reasons": []
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 3,
+          "payout_amount": 13005,
+          "batch_net": 13005,
+          "bank_deposit_total_declared": 13005,
+          "gl_clearing_total_declared": 13005
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "efc14adaf99c9327d19738bbd1779db044ab34ea80749ffefb6a28f49cf27dc6"
+    },
+    {
+      "name": "V2-multi-payout-refund-dispute-after-payout-reserve-hold-release",
+      "policy_parameters": {
+        "currency": "usd",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_1a",
+            "automatic_payout_id": "po_1",
+            "reporting_category": "charge",
+            "amount": 20000,
+            "fee": 600,
+            "net": 19400
+          },
+          {
+            "balance_transaction_id": "txn_1b",
+            "automatic_payout_id": "po_1",
+            "reporting_category": "charge",
+            "amount": 8000,
+            "fee": 262,
+            "net": 7738
+          },
+          {
+            "balance_transaction_id": "txn_1c",
+            "automatic_payout_id": "po_1",
+            "reporting_category": "risk_reserved_funds",
+            "amount": -2000,
+            "fee": 0,
+            "net": -2000,
+            "type": "reserved_funds"
+          },
+          {
+            "balance_transaction_id": "txn_2a",
+            "automatic_payout_id": "po_2",
+            "reporting_category": "refund",
+            "amount": -3000,
+            "fee": 0,
+            "net": -3000
+          },
+          {
+            "balance_transaction_id": "txn_2b",
+            "automatic_payout_id": "po_2",
+            "reporting_category": "dispute",
+            "amount": -5000,
+            "fee": 1500,
+            "net": -6500,
+            "type": "adjustment"
+          },
+          {
+            "balance_transaction_id": "txn_2c",
+            "automatic_payout_id": "po_2",
+            "reporting_category": "risk_reserved_funds",
+            "amount": 2000,
+            "fee": 0,
+            "net": 2000,
+            "type": "reserved_funds"
+          },
+          {
+            "balance_transaction_id": "txn_2d",
+            "automatic_payout_id": "po_2",
+            "reporting_category": "charge",
+            "amount": 12000,
+            "fee": 378,
+            "net": 11622
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_1",
+            "payout_amount": 25138,
+            "bank_deposit_total": 25138,
+            "gl_clearing_total": 25138
+          },
+          {
+            "payout_id": "po_2",
+            "payout_amount": 4122,
+            "bank_deposit_total": 4122,
+            "gl_clearing_total": 4122
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "RECONCILED",
+        "currency": "usd",
+        "run_label": null,
+        "payouts": [
+          {
+            "payout_id": "po_1",
+            "status": "RECONCILED",
+            "row_count": 3,
+            "batch_net": 25138,
+            "payout_amount": 25138,
+            "bank_deposit_total": 25138,
+            "gl_clearing_total": 25138,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 28000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": -2000,
+              "fee_rows": 0,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 862
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [],
+            "indeterminate_reasons": []
+          },
+          {
+            "payout_id": "po_2",
+            "status": "RECONCILED",
+            "row_count": 4,
+            "batch_net": 4122,
+            "payout_amount": 4122,
+            "bank_deposit_total": 4122,
+            "gl_clearing_total": 4122,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 12000,
+              "refunds": -3000,
+              "disputes": -5000,
+              "reserves": 2000,
+              "fee_rows": 0,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 1878
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [],
+            "indeterminate_reasons": []
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 2,
+          "row_count": 7,
+          "payout_amount": 29260,
+          "batch_net": 29260,
+          "bank_deposit_total_declared": 29260,
+          "gl_clearing_total_declared": 29260
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "61753b3f5b766a996c04b5559eb7a587a8caebcbf929ce5a2f4e34731b264162"
+    },
+    {
+      "name": "V3-payout-row-present-and-matching",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          },
+          {
+            "balance_transaction_id": "txn_PO",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "payout",
+            "amount": -13005,
+            "fee": 0,
+            "net": -13005,
+            "type": "payout"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "RECONCILED",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "RECONCILED",
+            "row_count": 3,
+            "batch_net": 13005,
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005,
+            "payout_row_net": -13005,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": -1500,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "HOLDS",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [],
+            "indeterminate_reasons": []
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 4,
+          "payout_amount": 13005,
+          "batch_net": 13005,
+          "bank_deposit_total_declared": 13005,
+          "gl_clearing_total_declared": 13005
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "0917d260d817ef3c49d4c5ce1bcb208a4ed1bda343036e815d0eb72da8cca99e"
+    },
+    {
+      "name": "X-ROW-NET-break",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4800,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "VARIANCE",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "VARIANCE",
+            "row_count": 3,
+            "batch_net": 12980,
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": -1500,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "BROKEN",
+              "BATCH_NET": "BROKEN",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [
+              {
+                "identity": "ROW_NET",
+                "balance_transaction_id": "txn_A2",
+                "delta": -25
+              },
+              {
+                "identity": "BATCH_NET",
+                "delta": -25
+              }
+            ],
+            "indeterminate_reasons": []
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 3,
+          "payout_amount": 13005,
+          "batch_net": 12980,
+          "bank_deposit_total_declared": 13005,
+          "gl_clearing_total_declared": 13005
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [
+          "SPGR_ROW_NET_BREAK",
+          "SPGR_BATCH_NET_BREAK"
+        ],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "5b6bf9476987c23818410092e37d798248638a3b65a79ec25050161e7d87918b"
+    },
+    {
+      "name": "X-BATCH-NET-break",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13100,
+            "bank_deposit_total": 13100,
+            "gl_clearing_total": 13100
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "VARIANCE",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "VARIANCE",
+            "row_count": 3,
+            "batch_net": 13005,
+            "payout_amount": 13100,
+            "bank_deposit_total": 13100,
+            "gl_clearing_total": 13100,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": -1500,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "BROKEN",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [
+              {
+                "identity": "BATCH_NET",
+                "delta": -95
+              }
+            ],
+            "indeterminate_reasons": []
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 3,
+          "payout_amount": 13100,
+          "batch_net": 13005,
+          "bank_deposit_total_declared": 13100,
+          "gl_clearing_total_declared": 13100
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [
+          "SPGR_BATCH_NET_BREAK"
+        ],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "a4329c21c5512c7e8a7c11ae956a36c8033effd61f235b3b16877cde6380f647"
+    },
+    {
+      "name": "X-PAYOUT-ROW-break",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          },
+          {
+            "balance_transaction_id": "txn_PO",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "payout",
+            "amount": -13000,
+            "fee": 0,
+            "net": -13000
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "VARIANCE",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "VARIANCE",
+            "row_count": 3,
+            "batch_net": 13005,
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005,
+            "payout_row_net": -13000,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": -1500,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "BROKEN",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [
+              {
+                "identity": "PAYOUT_ROW",
+                "delta": -5
+              }
+            ],
+            "indeterminate_reasons": []
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 4,
+          "payout_amount": 13005,
+          "batch_net": 13005,
+          "bank_deposit_total_declared": 13005,
+          "gl_clearing_total_declared": 13005
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [
+          "SPGR_PAYOUT_ROW_BREAK"
+        ],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "76eddc03c54f87e82d14ccb30cd116a34cc8fdb6139df355e3855c3805449eff"
+    },
+    {
+      "name": "X-BANK-DEPOSIT-break",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 12905,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "VARIANCE",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "VARIANCE",
+            "row_count": 3,
+            "batch_net": 13005,
+            "payout_amount": 13005,
+            "bank_deposit_total": 12905,
+            "gl_clearing_total": 13005,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": -1500,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "BROKEN",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [
+              {
+                "identity": "BANK_DEPOSIT",
+                "delta": 100
+              }
+            ],
+            "indeterminate_reasons": []
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 3,
+          "payout_amount": 13005,
+          "batch_net": 13005,
+          "bank_deposit_total_declared": 12905,
+          "gl_clearing_total_declared": 13005
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [
+          "SPGR_BANK_BREAK"
+        ],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "6878165e6a93d4c3c1a16baad1e3c455235c668e3d0c3a40e6a272b818f52615"
+    },
+    {
+      "name": "X-GL-CLEARING-break",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13505
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "VARIANCE",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "VARIANCE",
+            "row_count": 3,
+            "batch_net": 13005,
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13505,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": -1500,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "BROKEN"
+            },
+            "variances": [
+              {
+                "identity": "GL_CLEARING",
+                "delta": -500
+              }
+            ],
+            "indeterminate_reasons": []
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 3,
+          "payout_amount": 13005,
+          "batch_net": 13005,
+          "bank_deposit_total_declared": 13005,
+          "gl_clearing_total_declared": 13505
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [
+          "SPGR_GL_BREAK"
+        ],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "48d8ae3a60a068089f6d4f7232f8b7c9ccc78d37d1c3e92950b216c06dd5e981"
+    },
+    {
+      "name": "I-NO-ROWS-FOR-PAYOUT",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          },
+          {
+            "payout_id": "po_B",
+            "payout_amount": 500,
+            "bank_deposit_total": 500,
+            "gl_clearing_total": 500
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "INDETERMINATE",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "RECONCILED",
+            "row_count": 3,
+            "batch_net": 13005,
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": -1500,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [],
+            "indeterminate_reasons": []
+          },
+          {
+            "payout_id": "po_B",
+            "status": "INDETERMINATE",
+            "row_count": 0,
+            "batch_net": 0,
+            "payout_amount": 500,
+            "bank_deposit_total": 500,
+            "gl_clearing_total": 500,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 0,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": 0,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 0
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "NOT_TESTED",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [],
+            "indeterminate_reasons": [
+              "NO_ROWS_FOR_PAYOUT"
+            ]
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 2,
+          "row_count": 3,
+          "payout_amount": 13505,
+          "batch_net": 13005,
+          "bank_deposit_total_declared": 13505,
+          "gl_clearing_total_declared": 13505
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "2c75228d11e62ae40228f45612602e631b1bb539c0e2f2613d2b7af63a873b43"
+    },
+    {
+      "name": "I-UNKNOWN-REPORTING-CATEGORY",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "mystery_bucket",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "INDETERMINATE",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "INDETERMINATE",
+            "row_count": 3,
+            "batch_net": 13005,
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": 0,
+              "other": 0,
+              "unknown": -1500,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [],
+            "indeterminate_reasons": [
+              "UNKNOWN_REPORTING_CATEGORY"
+            ]
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 3,
+          "payout_amount": 13005,
+          "batch_net": 13005,
+          "bank_deposit_total_declared": 13005,
+          "gl_clearing_total_declared": 13005
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [
+          "SPGR_UNKNOWN_CATEGORY"
+        ],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "f417baf570f7edaf38b087f956daed00716dab5b659cdee2a6b809cff18d98b1"
+    },
+    {
+      "name": "I-PAYOUT-REVERSED",
+      "policy_parameters": {
+        "currency": "usd",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_F1",
+            "automatic_payout_id": "po_F",
+            "reporting_category": "charge",
+            "amount": 1000,
+            "fee": 59,
+            "net": 941
+          },
+          {
+            "balance_transaction_id": "txn_F2",
+            "automatic_payout_id": "po_F",
+            "reporting_category": "payout_reversal",
+            "amount": 941,
+            "fee": 0,
+            "net": 941,
+            "type": "payout_failure"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_F",
+            "payout_amount": 1882,
+            "bank_deposit_total": 1882,
+            "gl_clearing_total": 1882
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "INDETERMINATE",
+        "currency": "usd",
+        "run_label": null,
+        "payouts": [
+          {
+            "payout_id": "po_F",
+            "status": "INDETERMINATE",
+            "row_count": 2,
+            "batch_net": 1882,
+            "payout_amount": 1882,
+            "bank_deposit_total": 1882,
+            "gl_clearing_total": 1882,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 1000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": 0,
+              "other": 941,
+              "unknown": 0,
+              "fees_total": 59
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [],
+            "indeterminate_reasons": [
+              "PAYOUT_REVERSED"
+            ]
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 2,
+          "payout_amount": 1882,
+          "batch_net": 1882,
+          "bank_deposit_total_declared": 1882,
+          "gl_clearing_total_declared": 1882
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "9c31c917f4b79b67d8f49fd7310cad4b815c28a6c0f0f9a527cfaa39f99128d0"
+    },
+    {
+      "name": "I-BANK-TOTAL-NOT-DECLARED",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "INDETERMINATE",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "INDETERMINATE",
+            "row_count": 3,
+            "batch_net": 13005,
+            "payout_amount": 13005,
+            "bank_deposit_total": null,
+            "gl_clearing_total": 13005,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": -1500,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "NOT_TESTED",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [],
+            "indeterminate_reasons": [
+              "BANK_TOTAL_NOT_DECLARED"
+            ]
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 3,
+          "payout_amount": 13005,
+          "batch_net": 13005,
+          "bank_deposit_total_declared": 0,
+          "gl_clearing_total_declared": 13005
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "8e1e23227876ee525641136722c5f18c3a1642668516346ae9dc6891e81f4e00"
+    },
+    {
+      "name": "I-GL-TOTAL-NOT-DECLARED",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "INDETERMINATE",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "INDETERMINATE",
+            "row_count": 3,
+            "batch_net": 13005,
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": null,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": -1500,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "NOT_TESTED"
+            },
+            "variances": [],
+            "indeterminate_reasons": [
+              "GL_TOTAL_NOT_DECLARED"
+            ]
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 3,
+          "payout_amount": 13005,
+          "batch_net": 13005,
+          "bank_deposit_total_declared": 13005,
+          "gl_clearing_total_declared": 0
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "865a8916f511ab3e197ed95448c5effbfb4ab5e0fbb295d509ccbd2462052fd1"
+    },
+    {
+      "name": "I-ORPHAN-ROWS",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          },
+          {
+            "balance_transaction_id": "txn_Z1",
+            "automatic_payout_id": "po_Z",
+            "reporting_category": "charge",
+            "amount": 700,
+            "fee": 50,
+            "net": 650
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "INDETERMINATE",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "RECONCILED",
+            "row_count": 3,
+            "batch_net": 13005,
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": -1500,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "HOLDS",
+              "GL_CLEARING": "HOLDS"
+            },
+            "variances": [],
+            "indeterminate_reasons": []
+          }
+        ],
+        "orphan_transaction_ids": [
+          "txn_Z1"
+        ],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 4,
+          "payout_amount": 13005,
+          "batch_net": 13005,
+          "bank_deposit_total_declared": 13005,
+          "gl_clearing_total_declared": 13005
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [
+          "SPGR_ORPHAN_ROWS"
+        ],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "cb58ab0000d958699d593568eeee4844c1bc9a23ddaf3dbd40125a2f218df4ce"
+    },
+    {
+      "name": "P-VARIANCE-OVER-INDETERMINATE",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "gl_clearing_total": 13000
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "VARIANCE",
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "status": "VARIANCE",
+            "row_count": 3,
+            "batch_net": 13005,
+            "payout_amount": 13005,
+            "bank_deposit_total": null,
+            "gl_clearing_total": 13000,
+            "payout_row_net": null,
+            "breakdown": {
+              "charges": 15000,
+              "refunds": 0,
+              "disputes": 0,
+              "reserves": 0,
+              "fee_rows": -1500,
+              "other": 0,
+              "unknown": 0,
+              "fees_total": 495
+            },
+            "identities": {
+              "ROW_NET": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "BANK_DEPOSIT": "NOT_TESTED",
+              "GL_CLEARING": "BROKEN"
+            },
+            "variances": [
+              {
+                "identity": "GL_CLEARING",
+                "delta": 5
+              }
+            ],
+            "indeterminate_reasons": [
+              "BANK_TOTAL_NOT_DECLARED"
+            ]
+          }
+        ],
+        "orphan_transaction_ids": [],
+        "totals": {
+          "payout_count": 1,
+          "row_count": 3,
+          "payout_amount": 13005,
+          "batch_net": 13005,
+          "bank_deposit_total_declared": 0,
+          "gl_clearing_total_declared": 13000
+        },
+        "refusal": null,
+        "errors": [],
+        "warnings": [
+          "SPGR_GL_BREAK"
+        ],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "c08f3ee50652fe9b98c315a87828ab79276500da54ff1cb6c163edb4de3e5975"
+    },
+    {
+      "name": "R-NULL-INPUT",
+      "policy_parameters": null,
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "INPUT_TYPE",
+          "detail": "policy_parameters: object required"
+        },
+        "errors": [
+          "INPUT_TYPE"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "bbd2b89f316163f4fd6a5fd0d3e0a4207ad7f5bd45be34e4c9b5a31f48c4ff7a"
+    },
+    {
+      "name": "R-CURRENCY-MISSING",
+      "policy_parameters": {
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "INPUT_MISSING",
+          "detail": "currency"
+        },
+        "errors": [
+          "INPUT_MISSING"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "be913a08d0a93955eaf4b2e8079ee4dcdf2d02f451499a4934b86efefcdb84c4"
+    },
+    {
+      "name": "R-CURRENCY-NULL",
+      "policy_parameters": {
+        "currency": null,
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "INPUT_TYPE",
+          "detail": "currency: three lowercase letters required"
+        },
+        "errors": [
+          "INPUT_TYPE"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "3031687daa0220a2410d961fa5924ab960c2acac70371f0a34c41d50fae70404"
+    },
+    {
+      "name": "R-CURRENCY-UPPERCASE",
+      "policy_parameters": {
+        "currency": "USD",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "INPUT_TYPE",
+          "detail": "currency: three lowercase letters required"
+        },
+        "errors": [
+          "INPUT_TYPE"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "fd8799f543ae6ad25acf2c4da2a87e0bf0a8e3412fcde47d6e8f0ca492b8063f"
+    },
+    {
+      "name": "R-CURRENCY-MIX",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment",
+            "currency": "eur"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "CURRENCY_MIX",
+          "detail": "transactions[1].currency differs from the run currency"
+        },
+        "errors": [
+          "CURRENCY_MIX"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "eb7732c157004584572f787adb848190c0c0f62c6df36482024a0a115395b942"
+    },
+    {
+      "name": "R-FLOAT-AMOUNT",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 100.5,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "INPUT_TYPE",
+          "detail": "transactions[0].amount: integer minor units required"
+        },
+        "errors": [
+          "INPUT_TYPE"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "8a439eeb2f48a5986556db4074fe5e1882625e1cfbe7d63420bf509f8b5a5944"
+    },
+    {
+      "name": "R-NUMERIC-STRING",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": "320",
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "INPUT_TYPE",
+          "detail": "transactions[0].fee: integer minor units required"
+        },
+        "errors": [
+          "INPUT_TYPE"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "4e762e65ddbee202a6188e1c692af8a9d219dfdb33ebd451d87acca433b9515e"
+    },
+    {
+      "name": "R-UNSAFE-INTEGER-SUM",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 9007199254740991,
+            "fee": 0,
+            "net": 9007199254740991,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 9007199254740991,
+            "fee": 0,
+            "net": 9007199254740991,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "UNSAFE_INTEGER",
+          "detail": "payouts.po_A.BATCH_NET: beyond 2^53-1"
+        },
+        "errors": [
+          "UNSAFE_INTEGER"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "586e16085044a04367785c92654e8ecdfb0b7e23b291fdfc21945381b5652d0f"
+    },
+    {
+      "name": "R-NEGATIVE-PAYOUT",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": -1,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "INPUT_TYPE",
+          "detail": "payouts[0].payout_amount: must be >= 0"
+        },
+        "errors": [
+          "INPUT_TYPE"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "2779c710168f4791efa0574691f547dee5f799d46608e0f7b94705d6efdeb0e2"
+    },
+    {
+      "name": "R-NO-PAYOUT-ID",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "INPUT_MISSING",
+          "detail": "transactions[0].automatic_payout_id"
+        },
+        "errors": [
+          "INPUT_MISSING"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "42bdcbdc7cd2ce81a1078aea4dc4b9175e5d7d46289875db8c88dbfdac452fba"
+    },
+    {
+      "name": "R-TRANSACTIONS-WRONG-TYPE",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": "rows",
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "INPUT_TYPE",
+          "detail": "transactions: array required"
+        },
+        "errors": [
+          "INPUT_TYPE"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "8d722fcc5274a9c470a8c9332584f2b9155cec0dcf633f0501d642b03fbc3ee0"
+    },
+    {
+      "name": "R-ROW-COUNT-ZERO",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "ROW_COUNT",
+          "detail": "transactions: 1 to 5000 rows required"
+        },
+        "errors": [
+          "ROW_COUNT"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "2d59585819d3a05aaa5a5b26a85c8f6fe4365fa02e6b990192f4bbe476d18a28"
+    },
+    {
+      "name": "R-PAYOUT-COUNT-ZERO",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": []
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "PAYOUT_COUNT",
+          "detail": "payouts: 1 to 500 declared payouts required"
+        },
+        "errors": [
+          "PAYOUT_COUNT"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "2a17ee2e245b7520b4905192c825da6c6599d5dd8762f5bc54e86ce22f202584"
+    },
+    {
+      "name": "R-DUPLICATE-TRANSACTION-ID",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "DUPLICATE_TRANSACTION_ID",
+          "detail": "transactions[1].balance_transaction_id: repeated"
+        },
+        "errors": [
+          "DUPLICATE_TRANSACTION_ID"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "1b0b609dad9f18a6dac7ca229e18122be6007b3d89c947a917bac5a69a51093d"
+    },
+    {
+      "name": "R-DUPLICATE-PAYOUT-ID",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          },
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "DUPLICATE_PAYOUT_ID",
+          "detail": "payouts[1].payout_id: repeated"
+        },
+        "errors": [
+          "DUPLICATE_PAYOUT_ID"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "f9451d1adfe2ddd87f493737ddeedc85c02fc685191a6dfbd930041812b3f2ea"
+    },
+    {
+      "name": "R-PROTOTYPE-ID",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "__proto__",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "KEY_FORBIDDEN",
+          "detail": "transactions[0].automatic_payout_id: reserved name"
+        },
+        "errors": [
+          "KEY_FORBIDDEN"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "3f153f84597381d11b27de2acca6321acb09eb59a289ceb629e80a67eb8cc0d9"
+    },
+    {
+      "name": "R-PROTOTYPE-PAYOUT-ID",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "constructor",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "constructor",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "constructor",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "constructor",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "KEY_FORBIDDEN",
+          "detail": "payouts[0].payout_id: reserved name"
+        },
+        "errors": [
+          "KEY_FORBIDDEN"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "5413c16663976d0fe34f1d474ae7d8cfdd9d66cb0c75a5f93c86bb26914c19a0"
+    },
+    {
+      "name": "R-IMPOSSIBLE-DATE",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-02-31"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "DATE_INVALID",
+          "detail": "transactions[0].available_on: impossible calendar date"
+        },
+        "errors": [
+          "DATE_INVALID"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "37160df3eb8b09d2a17a55652a1199a46d7ad50914d6e8a9f7a3470cbb5c91e3"
+    },
+    {
+      "name": "R-PII-FIELD",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03",
+            "customer_email": "x"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "PII_FIELD",
+          "detail": "transactions[0].customer_email: personal or descriptive fields are refused; ids and amounts only"
+        },
+        "errors": [
+          "PII_FIELD"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "6a74e4d17339a4ec2a3541930a0c59076b2a9a4a56c75e836f8b4e2471dabbde"
+    },
+    {
+      "name": "R-UNKNOWN-FIELD",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005,
+            "memo": "x"
+          }
+        ]
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "UNKNOWN_FIELD",
+          "detail": "payouts[0].memo: not an accepted field"
+        },
+        "errors": [
+          "UNKNOWN_FIELD"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "be88827f803e602fa0d8c1228377484f144184a4030ffdb4989fb866b1011a15"
+    },
+    {
+      "name": "R-SCOPE-API-KEY",
+      "policy_parameters": {
+        "currency": "usd",
+        "run_label": "synth-2026-11",
+        "transactions": [
+          {
+            "balance_transaction_id": "txn_A1",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 10000,
+            "fee": 320,
+            "net": 9680,
+            "type": "charge",
+            "currency": "usd",
+            "available_on": "2026-11-03"
+          },
+          {
+            "balance_transaction_id": "txn_A2",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "charge",
+            "amount": 5000,
+            "fee": 175,
+            "net": 4825,
+            "type": "payment"
+          },
+          {
+            "balance_transaction_id": "txn_A3",
+            "automatic_payout_id": "po_A",
+            "reporting_category": "fee",
+            "amount": -1500,
+            "fee": 0,
+            "net": -1500,
+            "type": "stripe_fee"
+          }
+        ],
+        "payouts": [
+          {
+            "payout_id": "po_A",
+            "payout_amount": 13005,
+            "bank_deposit_total": 13005,
+            "gl_clearing_total": 13005
+          }
+        ],
+        "api_key": "sk_test_x"
+      },
+      "output_payload": {
+        "status": "REFUSED",
+        "currency": null,
+        "run_label": null,
+        "payouts": null,
+        "orphan_transaction_ids": null,
+        "totals": null,
+        "refusal": {
+          "code": "SCOPE_REQUEST",
+          "detail": "policy_parameters.api_key: keys, credentials and money movement are out of scope"
+        },
+        "errors": [
+          "SCOPE_REQUEST"
+        ],
+        "warnings": [],
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect platform and connected-account splits are not modelled.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money."
+      },
+      "golden_hash": "d45ab7fe9f6ef1375154b36422490791fdb214a14382dfe0c4f847c32e4e5ff5"
+    }
+  ]
+}
