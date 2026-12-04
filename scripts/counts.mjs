@@ -77,6 +77,29 @@ import { deriveFromGraph, trustCountKeys } from './zk-trust-inventory.mjs'
 import { deriveLiveKernels, evaluateCoverage } from './check-fv-floor-coverage.mjs'
 import { sourceDigest } from '../chaingraph/kernels/_buildid.mjs'
 import { makeNumericCountProseRegex } from './check-count-prose.mjs'
+import { missingShardIds } from './assemble-chaingraph.mjs'
+
+// Live kernels of the monolith PLUS the live kernels of any shard the regen's --enroll would
+// append (VERIFY-COUNTS-ENROL-PARITY-1). Pure over injected readers so counts.test.mjs can
+// drive it with a fixture; same name/tool_id shape deriveLiveKernels() returns.
+export function enrolledLiveKernels(monolithNodes, { orderNodes, onDiskIds, readShard, hasKernel }) {
+  const fromNode = n => ({ tool_id: n.tool_id, name: n.mcp_name || n.tool_id })
+  const seen = new Set()
+  const out = []
+  const add = n => {
+    if (!n || n.status !== 'live') return
+    const k = fromNode(n)
+    if (seen.has(k.tool_id) || !hasKernel(k.tool_id)) return
+    seen.add(k.tool_id)
+    out.push(k)
+  }
+  for (const n of monolithNodes) add(n)
+  for (const id of missingShardIds(orderNodes, onDiskIds)) {
+    const shard = readShard(id)
+    if (shard) add({ ...shard, tool_id: shard.tool_id || id })
+  }
+  return out
+}
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -418,10 +441,16 @@ export async function deriveCounts() {
   // content. DERIVED_ROOT unset: byte-for-byte unchanged.
   let liveKernels
   if (DERIVED_ROOT) {
-    liveKernels = (chaingraph.nodes ?? [])
-      .filter(n => n.status === 'live')
-      .map(n => ({ tool_id: n.tool_id, name: n.mcp_name || n.tool_id }))
-      .filter(k => existsSync(resolve(KDIR, `${k.tool_id}.kernel.mjs`)))
+    // VERIFY-COUNTS-ENROL-PARITY-1: the page regen assembles with --enroll, so a node
+    // shard on disk but absent from order.nodes (a kernel-adding PR) is in the count it
+    // writes. The scratch monolith above is assembled WITHOUT enrolment, so enrol the
+    // same ids here, by the assembler's own selection rule (missingShardIds).
+    liveKernels = enrolledLiveKernels(chaingraph.nodes ?? [], {
+      orderNodes: JSON.parse(readFileSync(resolve(repoRoot, 'chaingraph', 'chaingraph.meta.json'), 'utf8')).order?.nodes ?? [],
+      onDiskIds: readdirSync(resolve(repoRoot, 'chaingraph', 'graph', 'nodes')).filter(f => f.endsWith('.json')).map(f => f.slice(0, -'.json'.length)),
+      readShard: id => { try { return JSON.parse(readFileSync(resolve(repoRoot, 'chaingraph', 'graph', 'nodes', `${id}.json`), 'utf8')) } catch { return null } },
+      hasKernel: tool_id => existsSync(resolve(KDIR, `${tool_id}.kernel.mjs`)),
+    })
   } else {
     ;({ liveKernels } = deriveLiveKernels())
   }
