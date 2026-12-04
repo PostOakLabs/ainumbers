@@ -1,7 +1,7 @@
 import { executionHash } from './_hash.mjs';
 
 const TOOL_ID = 'art-220-reg-z-threshold-lookup';
-const TOOL_VERSION = '1.1.0';
+const TOOL_VERSION = '1.2.0';
 
 export const meta = {
   tool_id: TOOL_ID, tool_version: TOOL_VERSION,
@@ -68,44 +68,44 @@ const HPML = {
   2024: { fr_citation: 'Reg Z §1026.35(a)(1) rate triggers unchanged since 2014; §1026.35(c)(2)(ii) special-appraisal exemption FR 2023-25047, 88 FR 83311 (eff. 2024-01-01)', effective: '2014-01-10', first_lien_pp: 1.5, first_lien_jumbo_pp: 2.5, sub_lien_pp: 3.5, hpml_special_appraisal_exemption_threshold: 32400 },
   2025: { fr_citation: 'Reg Z §1026.35(a)(1) rate triggers unchanged since 2014; §1026.35(c)(2)(ii) special-appraisal exemption FR 2024-23277, 89 FR 82931 (eff. 2025-01-01)', effective: '2014-01-10', first_lien_pp: 1.5, first_lien_jumbo_pp: 2.5, sub_lien_pp: 3.5, hpml_special_appraisal_exemption_threshold: 33500 },
   2026: { fr_citation: 'Reg Z §1026.35(a)(1) rate triggers unchanged since 2014; §1026.35(c)(2)(ii) special-appraisal exemption FR 2025-22875, 90 FR 58141 (eff. 2026-01-01)', effective: '2014-01-10', first_lien_pp: 1.5, first_lien_jumbo_pp: 2.5, sub_lien_pp: 3.5, hpml_special_appraisal_exemption_threshold: 34200 },
+  // 2027: 12 CFR 1026.35(c)(2)(ii) exemption threshold $35,500 (up from $34,200), FR 2026-24344, 91 FR 76955, published 2026-11-30, eff. 2027-01-01 (rate triggers unchanged).
+  2027: { fr_citation: 'Reg Z §1026.35(a)(1) rate triggers unchanged since 2014; §1026.35(c)(2)(ii) special-appraisal exemption FR 2026-24344, 91 FR 76955 (eff. 2027-01-01)', effective: '2014-01-10', first_lien_pp: 1.5, first_lien_jumbo_pp: 2.5, sub_lien_pp: 3.5, hpml_special_appraisal_exemption_threshold: 35500 },
 };
 
 // ---- CARD ACT PENALTY FEES (Reg Z 1026.52(b), Subpart G) ----
-// ⚠ THIS TABLE IS ADJUDICATED. Read board/done/ART220-CARD-PENALTY-RECORD-1.md and
-// research/ART220-CARD-PENALTY-RECORD-2026-09-08.md sections 6-7 before changing a figure, and do
-// NOT re-derive it from the eCFR face text: the eCFR still PRINTS a provision a federal court
-// voided, and printed is not in force. This is the exact hallucination class the node exists to
-// block, and an earlier revision of this very kernel fell into it.
+// Do NOT re-derive this table from the eCFR or CFR face text: both still PRINT a rule a federal
+// court vacated, and printed is not in force. Verify against the Federal Register.
 //
-// THE VACATUR (FR 2024-05011; re-verified as of 2026-09-20), pinned to the primary record:
-// the CFPB Credit Card Penalty Fees Final Rule
-// (89 FR 19128, FR doc 2024-05011) introduced an $8 late-payment cap for larger issuers. It was
-// preliminarily enjoined 2024-05-10, FOUR DAYS before its 2024-05-14 effective date, so it was
-// never operative for a single day, and was then VACATED 2025-04-15 under 5 U.S.C. 706(2) on the
-// parties' joint consent motion in Chamber of Commerce of the United States of America v. CFPB,
-// No. 4:24-cv-00213-P (N.D. Tex., Fort Worth Div., Pittman, J.). No appeal.
-// Docket: https://www.courtlistener.com/docket/68319595/
-// No agency removal document has been published, so the void $8 text is still printed in the
-// eCFR at its 2026-09-03 currency. eCFR currency is not force-of-law currency.
+// THE RULE: the safe harbor in force is $30 first violation / $41 subsequent violation,
+// 12 CFR 1026.52(b)(1)(ii)(A)/(B), effective 2022-01-01, for late fees and all other penalty
+// fees, all issuers. Regulatory text, 86 FR 60360: "(A) $30; (B) $41 if the card issuer
+// previously imposed a fee pursuant to paragraph (b)(1)(ii)(A) ..."; effective date, 86 FR 60357:
+// "This final rule is effective January 1, 2022."
 //
-// CONSEQUENCE FOR THE VALUES (re-verified as of 2026-09-20): the vacatur voids the 2024
-// carve-out, not the general branch. So the
-// general penalty-fee safe harbor each row's fr_citation names stands as ONE rule covering late
-// fees and other violations alike, at its current CPI-adjusted amounts: $32 for a first violation,
-// $43 for each subsequent violation of the same type within the same or next six billing cycles.
-// There is no separate late-fee number in force. The 2026 annual threshold adjustment
-// (FR 2025-22773, 90 FR 57890, eff. 2026-01-01) did NOT move them: a verbatim full-text read
-// returned ZERO occurrences of "1026.52", and its only amendatory instructions revise
-// Supplement I comments to other parts of Reg Z (record sections 7c / 7d).
-const CARD_PENALTY_NOTE_PRE2024 = 'General penalty-fee safe harbor under 12 CFR 1026.52(b)(1)(ii)(A)/(B), covering late fees and other violations alike. As retrieved 2026-09-03 from the eCFR versioner API, the paragraph read $29 first / $40 subsequent for 2021 (last adjusted 84 FR 37567) and $30 / $41 from 2022-01-01 (86 FR 60360).';
-const CARD_PENALTY_NOTE_2024ON = 'General penalty-fee safe harbor under 12 CFR 1026.52(b)(1)(ii)(A)/(B): $32 for a first violation, $43 for each subsequent violation of the same type within the same or next six billing cycles. It covers late fees and other violations alike. The CFPB $8 late-fee cap (89 FR 19128) is VOID and never took operative effect: preliminarily enjoined 2024-05-10, four days before its 2024-05-14 effective date, and vacated 2025-04-15 under 5 U.S.C. 706(2) in Chamber of Commerce v. CFPB, No. 4:24-cv-00213-P (N.D. Tex.), docket https://www.courtlistener.com/docket/68319595/ . No agency removal document has been published, so the void $8 text is still printed in the eCFR (currency 2026-09-03); printed is not in force. FR 2025-22773, 90 FR 57890 did not readjust these amounts for the 2026 cycle.';
+// THE VACATUR: the CFPB Credit Card Penalty Fees rule (89 FR 19128, FR doc 2024-05011, eff.
+// 2024-05-14) would have set $8 for larger issuers' late fees and raised (A)/(B) to $32/$43.
+// The court stayed it 2024-05-10, four days before its effective date, and on 2025-04-15
+// VACATED it in full on the parties' consent judgment (Chamber of Commerce v. CFPB,
+// No. 4:24-cv-00213-P, N.D. Tex., ECF 150: "the Court hereby VACATES the rule entitled, Credit
+// Card Penalty Fees (Regulation Z), 89 Fed. Reg. 19128 (Mar. 15, 2024)"). The order carves out
+// no part of the rule, so the $32/$43 revision fell with the $8 cap. $8, $32 and $43 never took
+// effect. (The 5th Cir. No. 24-10266 is the 2024-05-03 mandamus about transfer, not a vacatur.)
+//
+// UNSETTLED: 12 CFR 1026.52(b)(1)(ii)(D) calls for annual adjustment, but the CFPB has published
+// none since 2022 (87 FR 78831, 88 FR 65113, 89 FR 95080 and 90 FR 57890 do not amend 1026.52),
+// and the printed CFR / eCFR still show the vacated text. Rows 2024+ carry legal_status
+// 'UNSETTLED' and compute() raises CARD_PENALTY_SAFE_HARBOR_UNSETTLED for them.
+const CARD_PENALTY_NOTE_PRE2024 = 'General penalty-fee safe harbor under 12 CFR 1026.52(b)(1)(ii)(A)/(B), covering late fees and other violations alike: $29 first / $40 subsequent for 2021 (86 FR 60364, through December 31, 2021) and $30 / $41 from 2022-01-01 (86 FR 60357; text at 86 FR 60360).';
+const CARD_PENALTY_NOTE_2024ON = 'General penalty-fee safe harbor under 12 CFR 1026.52(b)(1)(ii)(A)/(B): $30 for a first violation and $41 for each subsequent violation of the same type within the same or next six billing cycles, for late fees and other violations alike, for all card issuers. Last set by the CFPB effective 2022-01-01 (86 FR 60357; text at 86 FR 60360). The CFPB\'s 2024 Credit Card Penalty Fees rule (89 FR 19128), which would have set an $8 late fee for larger issuers and raised these amounts to $32 and $43, was stayed by the court on 2024-05-10, before its 2024-05-14 effective date, and vacated in full on 2025-04-15 (Chamber of Commerce v. CFPB, No. 4:24-cv-00213-P, N.D. Tex.). The CFPB has published no adjustment to these amounts since 2022, although 12 CFR 1026.52(b)(1)(ii)(D) calls for annual adjustment, and the printed CFR and eCFR still show the vacated text. Status: unsettled; confirm with counsel before relying on any amount other than $30 and $41.';
+const CARD_PENALTY_CITATION_2024ON = 'Reg Z §1026.52(b)(1)(ii)(A)/(B); 86 FR 60357 (text 86 FR 60360), eff. 2022-01-01; not readjusted by 87 FR 78831, 88 FR 65113, 89 FR 95080 or 90 FR 57890; 89 FR 19128 stayed 2024-05-10 and vacated in full 2025-04-15 (N.D. Tex. 4:24-cv-00213-P)';
 const CARD_PENALTY = {
   2021: { fr_citation: 'Reg Z §1026.52(b)(1)(ii)(A)/(B); 84 FR 37567', effective: '2019-08-01', late_fee_first: 29, late_fee_subsequent: 40, returned_payment: 29, over_limit: 29, note: CARD_PENALTY_NOTE_PRE2024 },
-  2022: { fr_citation: 'Reg Z §1026.52(b)(1)(ii)(A)/(B); 86 FR 60360', effective: '2022-01-01', late_fee_first: 30, late_fee_subsequent: 41, returned_payment: 30, over_limit: 30, note: CARD_PENALTY_NOTE_PRE2024 },
-  2023: { fr_citation: 'Reg Z §1026.52(b)(1)(ii)(A)/(B); 86 FR 60360', effective: '2022-01-01', late_fee_first: 30, late_fee_subsequent: 41, returned_payment: 30, over_limit: 30, note: CARD_PENALTY_NOTE_PRE2024 },
-  2024: { fr_citation: 'Reg Z §1026.52(b)(1)(ii)(A)/(B) as printed at eCFR currency 2026-09-03; the $8 branch of 89 FR 19128 is void ab initio (N.D. Tex. 4:24-cv-00213-P, 2025-04-15)', effective: '2024-01-01', late_fee_first: 32, late_fee_subsequent: 43, returned_payment: 32, over_limit: 32, note: CARD_PENALTY_NOTE_2024ON },
-  2025: { fr_citation: 'Reg Z §1026.52(b)(1)(ii)(A)/(B) as printed at eCFR currency 2026-09-03; the $8 branch of 89 FR 19128 is void ab initio (N.D. Tex. 4:24-cv-00213-P, 2025-04-15)', effective: '2025-01-01', late_fee_first: 32, late_fee_subsequent: 43, returned_payment: 32, over_limit: 32, note: CARD_PENALTY_NOTE_2024ON },
-  2026: { fr_citation: 'Reg Z §1026.52(b)(1)(ii)(A)/(B) as printed at eCFR currency 2026-09-03, not readjusted by FR 2025-22773, 90 FR 57890; the $8 branch of 89 FR 19128 is void ab initio (N.D. Tex. 4:24-cv-00213-P, 2025-04-15)', effective: '2026-01-01', late_fee_first: 32, late_fee_subsequent: 43, returned_payment: 32, over_limit: 32, note: CARD_PENALTY_NOTE_2024ON },
+  2022: { fr_citation: 'Reg Z §1026.52(b)(1)(ii)(A)/(B); 86 FR 60357 (text 86 FR 60360)', effective: '2022-01-01', late_fee_first: 30, late_fee_subsequent: 41, returned_payment: 30, over_limit: 30, note: CARD_PENALTY_NOTE_PRE2024 },
+  2023: { fr_citation: 'Reg Z §1026.52(b)(1)(ii)(A)/(B); 86 FR 60357 (text 86 FR 60360); not readjusted by 87 FR 78831', effective: '2022-01-01', late_fee_first: 30, late_fee_subsequent: 41, returned_payment: 30, over_limit: 30, note: CARD_PENALTY_NOTE_PRE2024 },
+  // 2024-2026: deciding sources are 86 FR 60360 ($30/$41), the 2023-2026 annual notices (none amends 1026.52) and ECF 150 (vacates 89 FR 19128 in full).
+  2024: { fr_citation: CARD_PENALTY_CITATION_2024ON, effective: '2022-01-01', late_fee_first: 30, late_fee_subsequent: 41, returned_payment: 30, over_limit: 30, legal_status: 'UNSETTLED', note: CARD_PENALTY_NOTE_2024ON },
+  2025: { fr_citation: CARD_PENALTY_CITATION_2024ON, effective: '2022-01-01', late_fee_first: 30, late_fee_subsequent: 41, returned_payment: 30, over_limit: 30, legal_status: 'UNSETTLED', note: CARD_PENALTY_NOTE_2024ON },
+  2026: { fr_citation: CARD_PENALTY_CITATION_2024ON, effective: '2022-01-01', late_fee_first: 30, late_fee_subsequent: 41, returned_payment: 30, over_limit: 30, legal_status: 'UNSETTLED', note: CARD_PENALTY_NOTE_2024ON },
 };
 
 const TABLES = {
@@ -154,16 +154,22 @@ export function compute(pp) {
     };
   }
 
+  const isCard = table === 'card_penalty';
   const output_payload = {
     table,
     year,
     available_years,
     data: row,
     regulatory_basis: 'Reg Z 12 CFR 1026 (version-pinned threshold table)',
-    note: 'This node exists because agents hallucinate current-year dollar thresholds. Values are pinned at build time; refresh yearly. Always verify at consumerfinance.gov for the latest effective rule.',
+    note: isCard
+      ? 'This node exists because agents hallucinate current-year dollar thresholds. Values are pinned at build time; refresh yearly. Verify against the Federal Register, not the eCFR or CFPB eRegs, which print stale or vacated amounts for §1026.52.'
+      : 'This node exists because agents hallucinate current-year dollar thresholds. Values are pinned at build time; refresh yearly. Always verify at consumerfinance.gov for the latest effective rule.',
   };
 
-  return { output_payload, compliance_flags: [] };
+  const compliance_flags = [];
+  if (isCard && year >= 2024) compliance_flags.push('CARD_PENALTY_SAFE_HARBOR_UNSETTLED');
+
+  return { output_payload, compliance_flags };
 }
 
 export async function buildArtifact(pp, { now, parent_hashes = [], parent_tool_ids = [], chain_depth = 0 } = {}) {
