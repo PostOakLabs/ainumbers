@@ -111,7 +111,7 @@ export const SECTOR_FACTORS = {
 // Apex source carried 2010-vintage codes for ten rows (for example 15-1132
 // Software Developers, Applications, which SOC 2018 replaced with 15-1252);
 // those ten code strings were corrected to the SOC 2018 code for the same
-// occupation. Titles, probabilities, task splits and row order are unchanged.
+// occupation. Titles, probabilities, task splits and row order were kept as they were (SOC 2018 code list, https://www.bls.gov/soc/2018/).
 // 25-3099 (was 25-3031): the 0.37 probability is UNGROUNDED, it matches no
 // Frey-Osborne education occupation; kept as-is per the owner's ruling.
 // 29-1229 (was 29-1215): kept probability 0.004 matches Frey-Osborne Physicians
