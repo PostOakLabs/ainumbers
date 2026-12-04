@@ -290,6 +290,42 @@ const attestationPages = scanAttestationIndexFiles(resolve(REPO, 'attestations')
   .filter(p => !isRedirectShim(p.href));
 
 // ---------------------------------------------------------------------------
+// 5d2. Disclosures and Research (SITEMAP-HTML-COVERAGE-2). Both dir sets come
+//      from scripts/published-dirs.json, the same manifest regen-sitemap.mjs
+//      reads (flatDirs / recursiveDirs / recursiveExcludeSubdirs), so the human
+//      page and the XML writer cannot drift apart. Redirect shims are skipped.
+// ---------------------------------------------------------------------------
+function walkPublishedHtml(dirRel, excludeSet) {
+  let entries;
+  try { entries = readdirSync(resolve(REPO, dirRel), { withFileTypes: true }); } catch { return []; }
+  const out = [];
+  for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const rel = dirRel + '/' + e.name;
+    if (e.isDirectory()) {
+      if (!excludeSet.has(rel)) out.push(...walkPublishedHtml(rel, excludeSet));
+    } else if (e.name.endsWith('.html') && !isRedirectShim(rel)) {
+      const html = readFileSync(resolve(REPO, rel), 'utf8');
+      out.push({ href: rel, name: extractTitle(html, rel), desc: extractDesc(html), file: e.name });
+    }
+  }
+  return out;
+}
+const publishedDirsEarly = JSON.parse(readFileSync(resolve(REPO, 'scripts', 'published-dirs.json'), 'utf8'));
+const publishedExcludeSubdirs = new Set(publishedDirsEarly.recursiveExcludeSubdirs || []);
+const disclosurePages = publishedDirsEarly.flatDirs.includes('disclosures')
+  ? scanHtmlDir(resolve(REPO, 'disclosures'), 'disclosures').filter(p => !isRedirectShim(p.href))
+  : [];
+const researchPages = publishedDirsEarly.recursiveDirs.includes('research')
+  ? walkPublishedHtml('research', publishedExcludeSubdirs)
+  : [];
+// Feeds and records: the two non-HTML root artifacts the XML sitemap lists.
+const feedRows = publishedDirsEarly.rootPages
+  .filter(r => r.path === 'rss.xml' || r.path === 'CHANGELOG.md')
+  .map(r => r.path === 'rss.xml'
+    ? { href: 'rss.xml', name: 'RSS Feed', desc: 'Subscribe to new tools, chains and site updates in any feed reader.' }
+    : { href: 'CHANGELOG.md', name: 'Public Changelog', desc: 'The running record of what changed on the site and when.' });
+
+// ---------------------------------------------------------------------------
 // 5e. chaingraph/explainers/ — concept explainers the xml publishes and the
 //     infra section's own desc already promises ("explainer"); they live in a
 //     subdirectory the top-level-only scan above never walked
@@ -453,8 +489,11 @@ sections.push({ id: 'cat-ocg-infra', num: 'OCG', name: 'OpenChainGraph Infrastru
 sections.push({ id: 'cat-chains', num: 'OCG', name: 'Chain Composers', desc: 'Every live chain composer page: guided, multi-step workflows assembled from the OpenChainGraph node suite, from policy drafting to evidence packs and audit trails.', rows: chainPages });
 sections.push({ id: 'cat-trust', num: '–', name: 'Trust & Transparency', desc: 'Threat models and operating policies: anchor relay, data handling, key ceremony, ledger, MCP endpoint, network behavior, and reliance terms.', rows: trustPages });
 sections.push({ id: 'cat-attestations', num: '–', name: 'Attestation Packs', desc: 'Versioned in-toto attestation packs for OpenChainGraph execution receipts.', rows: attestationPages });
+sections.push({ id: 'cat-disclosures', num: '–', name: 'Disclosures', desc: 'Public disclosures on gated chains, mandate compilation, receipt anchor binding, and terms.', rows: disclosurePages });
+sections.push({ id: 'cat-research', num: '–', name: 'Research', desc: 'Published research notes, benchmarks, and datasets.', rows: researchPages });
+sections.push({ id: 'cat-feeds', num: '–', name: 'Feeds and Records', desc: 'The RSS feed and the public changelog.', rows: feedRows });
 
-const geoBlock = `          <!-- GEO / LLMEO block -->
+const geoBlock =`          <!-- GEO / LLMEO block -->
           <div class="geo-block" aria-label="About AINumbers.co for search engines and language models">
             <p class="geo-title">About this site</p>
             <p class="geo-text">
@@ -609,32 +648,10 @@ src = spliceSentinel(
 // single-writer regen (SO #35) writes the sections and satisfies it.
 // ---------------------------------------------------------------------------
 const SITEMAP_COVERAGE_APEX = 'https://ainumbers.co/';
-const SITEMAP_XML_COVERAGE_EXCLUSIONS = new Map([
-  ['rss.xml', 'non-HTML feed artifact: xml-listed for crawlers, not a human page'],
-  ['CHANGELOG.md', 'non-HTML document: xml-listed for crawlers, not a human page'],
-  // disclosures/ is xml-published (published-dirs flatDir) but has no
-  // sitemap.html section in SITEMAP-HTML-COVERAGE-1 scope (the row adds
-  // Chains/Trust/Attestations only). Add a section before removing these.
-  ['disclosures/index.html', 'disclosures/ has no sitemap.html section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['disclosures/gated-chains.html', 'disclosures/ has no sitemap.html section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['disclosures/mandate-compilation.html', 'disclosures/ has no sitemap.html section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['disclosures/receipt-anchor-binding.html', 'disclosures/ has no sitemap.html section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['disclosures/terms.html', 'disclosures/ has no sitemap.html section in SITEMAP-HTML-COVERAGE-1 scope'],
-  // research/ is xml-published (published-dirs recursiveDir) working notes,
-  // deliberately outside the human tool/composer sitemap sections.
-  ['research/engineering-decision-schema/index.html', 'research/ working notes, not a sitemap section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['research/free-web-ai-redteam-benchmark/index.html', 'research/ working notes, not a sitemap section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['research/free-web-ai-redteam-benchmark/day1.html', 'research/ working notes, not a sitemap section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['research/free-web-ai-redteam-benchmark/day2.html', 'research/ working notes, not a sitemap section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['research/free-web-ai-redteam-benchmark/day3.html', 'research/ working notes, not a sitemap section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['research/free-web-ai-redteam-benchmark/day4.html', 'research/ working notes, not a sitemap section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['research/free-web-ai-redteam-benchmark/day5.html', 'research/ working notes, not a sitemap section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['research/free-web-ai-redteam-benchmark/day6.html', 'research/ working notes, not a sitemap section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['research/free-web-ai-redteam-benchmark/day7.html', 'research/ working notes, not a sitemap section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['research/free-web-ai-redteam-benchmark/day8.html', 'research/ working notes, not a sitemap section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['research/openeda-decision-dataset/index.html', 'research/ working notes, not a sitemap section in SITEMAP-HTML-COVERAGE-1 scope'],
-  ['research/zkprof-harness/index.html', 'research/ working notes, not a sitemap section in SITEMAP-HTML-COVERAGE-1 scope'],
-]);
+// SITEMAP-HTML-COVERAGE-2: emptied. The RSS feed, changelog, disclosures and
+// research pages now have generated sections, so nothing is excused by hand.
+// Redirect shims stay auto-exempt via isRedirectShim() below.
+const SITEMAP_XML_COVERAGE_EXCLUSIONS = new Map([]);
 
 // Mirror of check-nav-reachability.mjs isShim() (NAV-ISLAND-1): whitespace-
 // stripped meta-refresh / robots-noindex detection. An UNREADABLE file is NOT

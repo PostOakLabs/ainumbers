@@ -26,7 +26,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { copySandboxDeps, shortCircuitFixtureOracle, neutralizationTargets, decomposeMoneyMath, decomposedGateDecision, kernelTimeoutSecondsFromEnv, kernelTimeoutSecondsForKernel, mutationTrialsForKernel, mutationEnvForKernel, runProcessBounded, resolveStrykerInvocation, findDetmathMarkerRange, surfaceSplitPatch, surfaceSplitPatchMapped, remapReportLines, resolveSurfaceSplit, survivorLocations, assertSurvivorsComplete, buildJsonResult, artifactConstRanges, tierOfMutantWithArtifact, tierReportWithArtifact, loadConfig, kernelVerdictKey, readPassedVerdict, writePassedVerdict, runTier, installScratchCleanup } from './run-mutation-tier.mjs';
+import { copySandboxDeps, shortCircuitFixtureOracle, neutralizationTargets, decomposeMoneyMath, decomposedGateDecision, kernelTimeoutSecondsFromEnv, kernelTimeoutSecondsForKernel, mutationTrialsForKernel, mutationEnvForKernel, runProcessBounded, resolveStrykerInvocation, findDetmathMarkerRange, surfaceSplitPatch, surfaceSplitPatchMapped, remapReportLines, resolveSurfaceSplit, survivorLocations, assertSurvivorsComplete, buildJsonResult, artifactConstRanges, tierOfMutantWithArtifact, tierReportWithArtifact, loadConfig, kernelVerdictKey, readPassedVerdict, writePassedVerdict, runTier, splitInertFailure, installScratchCleanup } from './run-mutation-tier.mjs';
 import { mergeMutationSiblings, loadOriginalAuthorshipAllowlist } from './lib-per-kernel-config.mjs';
 import { classifyKernelSource, tierReport } from '../chaingraph/kernels/mutation-tier-split.mjs';
 
@@ -1083,6 +1083,24 @@ installScratchCleanup(d); console.log(d); ${tail}`;
     assert(d && r.status === status, `${label}: child status ${r.status}, stdout ${JSON.stringify(r.stdout)}, stderr ${r.stderr}`);
     assert(!existsSync(d), `${label}: ${d} survived the child`);
   }
+});
+
+// MUTATION-SPLIT-IGNORED-ASSERT-1: a declared split with 0 Ignored is a hard fail.
+const inertReport = (statuses) => ({ files: { 'k.mjs': { mutants: statuses.map((s, i) => ({ id: String(i), status: s, location: { start: { line: 10 + i, column: 1 }, end: { line: 10 + i, column: 2 } } })) } } });
+const inertSplit = { kind: 'vendored', excludedRanges: [[10, 11]] };
+
+test('R43a declared split + 0 Ignored => SPLIT-INERT hard fail naming kernel, ranges and in-range count', () => {
+  const msg = splitInertFailure('art-x', inertSplit, inertReport(['Killed', 'Survived', 'Killed']), 'k.mjs', 0);
+  assert(typeof msg === 'string' && msg.startsWith('SPLIT-INERT: art-x declares excluded range(s) 10-11 but Stryker ignored 0 mutants'), `got ${msg}`);
+  assert(msg.includes('2 mutant(s) in the report fall inside'), `expected in-range count 2, got ${msg}`);
+});
+
+test('R43b declared split + Ignored > 0 passes the SPLIT-INERT check', () => {
+  assert(splitInertFailure('art-x', inertSplit, inertReport(['Ignored', 'Ignored', 'Killed']), 'k.mjs', 2) === null, 'Ignored > 0 must pass');
+});
+
+test('R43c no split declared + 0 Ignored passes the SPLIT-INERT check', () => {
+  assert(splitInertFailure('art-x', null, inertReport(['Killed']), 'k.mjs', 0) === null, 'no split: no assertion');
 });
 
 console.log(`\nrun-mutation-tier controls: ${passed} passed, ${failed} failed`);

@@ -1,7 +1,7 @@
 ---
 type: DecisionTool
-title: "DORA ICT Incident Classifier & Reporting Clock"
-description: "Classifies an ICT-related incident as major or non-major under DORA (EU 2022/2554) Art. 18, applying the published RTS (EU 2024/1772) numeric criteria (clients affected %, duration, geographical spread, data losses, economic impact, critical-services impact, reputational impact), then starts the DORA Art. 19 reporting clock (4-hour initial notification, 72-hour intermediate report, 1-calendar-month final report, all from classification) once classified major. Follows the art-428-cyber-incident-clock deadline-clock pattern for the EU DORA regime; see that node for the analogous US banking/SEC/NYDFS clock. Not a duplicate of the existing art-09-dora-incident-classifier (earlier draft-RTS citation, no notification-clock link, infrastructure_mandate) -- art-467 cites the final 2024 RTS/ITS package and is built to the attestation-clock pattern; the overlap between the two is flagged for review, not hidden. This node classifies and computes deadlines only; it does not itself transmit, file, or submit any regulatory notification, and it is not legal advice."
+title: "DORA Major-Incident Reporting Clock (2025/301 Art. 5 Stage Deadlines)"
+description: "Computes the DORA 2025/301 Art. 5 report-stage deadline schedule from caller-declared timestamps: initial = min(classification + 4h, awareness + 24h), whichever earlier; intermediate = initial submission + 72h; final = one month from the intermediate submission or the latest updated intermediate (Regulation 1182/71 month arithmetic); weekend/bank-holiday extension to noon next working day, denied on initial/intermediate for credit institutions, CCPs, trading-venue operators, NIS2 essential/important and NCA-notified entities, kept on final. Upstream clock producer of dora-escalation-demo (art-467 feeds art-09; art-09 consumes this clock result). Does not classify; classification lives in art-09 (2024/1772 Art. 8(1)). Not legal advice."
 resource: https://ainumbers.co/chaingraph/art-467-dora-incident-classifier.html
 tags: ["attestation_mandate", "wave-74", "mcp:classify_dora_ict_incident_and_clock_deadlines"]
 timestamp: 2026-07-14
@@ -14,7 +14,7 @@ sources:
     title: "public tool page"
 ---
 
-# DORA ICT Incident Classifier & Reporting Clock
+# DORA Major-Incident Reporting Clock (2025/301 Art. 5 Stage Deadlines)
 
 > Exports a decision via MCP `classify_dora_ict_incident_and_clock_deadlines` — mandate type `attestation_mandate`.
 
@@ -32,7 +32,7 @@ A hash-anchored OpenChainGraph artifact (decision, not context).
 
 **Consumes:** _none (root node)_
 
-**Feeds:** _terminal node_
+**Feeds:** [DORA Major-Incident Classifier (2024/1772 Art. 8(1) Gateway)](./art-09-dora-incident-classifier.md)
 
 ## Attested computation
 
