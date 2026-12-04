@@ -11,11 +11,19 @@ export const meta = {
   gpu: false,
 };
 
-// Annex IV permanent minimums (EUR)
+// Annex IV permanent minimums (EUR), Regulation (EU) 2023/1114 Annex IV, "Minimum capital
+// requirements under Article 67(1), point (a)":
+//   Class 1 (execution of orders, placing, transfer services, reception and transmission of
+//           orders, advice, portfolio management)                         EUR 50 000
+//   Class 2 (class 1 services and custody and administration, exchange of crypto-assets for
+//           funds, exchange of crypto-assets for other crypto-assets)      EUR 125 000
+//   Class 3 (class 2 services and operation of a trading platform)         EUR 150 000
+// Input ids are kept stable: 'advisory' = class 1, 'custody-exchange' = class 2,
+// 'trading-platform' = class 3.
 const PERMANENT_MINIMUMS = {
   'advisory': 50000,
-  'trading-platform': 125000,
-  'custody-exchange': 150000,
+  'custody-exchange': 125000,
+  'trading-platform': 150000,
 };
 
 export function compute(pp) {
@@ -26,7 +34,26 @@ export function compute(pp) {
     own_funds_form = 'cet1',
   } = pp.inputs ?? pp;
 
-  const permanent_minimum = PERMANENT_MINIMUMS[service_class] ?? 50000;
+  // An unrecognised service class is INDETERMINATE: no amount is invented for it.
+  if (!Object.prototype.hasOwnProperty.call(PERMANENT_MINIMUMS, service_class)) {
+    return {
+      output_payload: {
+        status: 'INDETERMINATE',
+        reason: 'service_class is not one of advisory, custody-exchange, trading-platform (Annex IV classes 1, 2, 3); no minimum capital amount is applied',
+        required_own_funds: null,
+        permanent_minimum: null,
+        fixed_overheads_quarter: null,
+        binding_basis: null,
+        own_funds_held,
+        surplus_shortfall: null,
+        form_eligible: own_funds_form === 'cet1',
+        reference_version: '2026-06',
+        note: 'Art 67 + Annex IV MiCA Reg. (EU) 2023/1114.',
+      },
+      compliance_flags: ['SERVICE_CLASS_UNKNOWN'],
+    };
+  }
+  const permanent_minimum = PERMANENT_MINIMUMS[service_class];
   const foh_quarter = fixed_overheads_annual / 4;
   const required = Math.max(permanent_minimum, foh_quarter);
   const surplus_shortfall = own_funds_held - required;
