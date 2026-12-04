@@ -24,7 +24,7 @@ status: stable
 - [Evidence Bundle Tier Labeler](../tools/art-408-evidence-bundle-tier-labeler.md)
 - [Cyber Incident Notification Clock](../tools/art-428-cyber-incident-clock.md)
 - [Workpaper Bundle Composer](../tools/art-465-workpaper-bundle-composer.md)
-- [DORA ICT Incident Classifier & Reporting Clock](../tools/art-467-dora-incident-classifier.md)
+- [DORA Major-Incident Reporting Clock (2025/301 Art. 5 Stage Deadlines)](../tools/art-467-dora-incident-classifier.md)
 - [RDARR Aggregation Recompute](../tools/art-480-rdarr-aggregation-recompute.md)
 - [RDARR Quality Scorecard](../tools/art-481-rdarr-quality-scorecard.md)
 - [EMIR Trade-Repository Reconciliation Check](../tools/art-482-emir-recon-adjudicator.md)
