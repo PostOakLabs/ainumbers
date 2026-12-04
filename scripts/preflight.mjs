@@ -1345,6 +1345,10 @@ const GATES = [
   // helpers (automerge-label.yml dequeued path). Was authored with #2918 but never run.
   ['Merge-queue eject hold fixture proof (cancelled ejecting run, MQ-EJECT-CANCELLED-RUN-1)',
     'node --test scripts/mq-eject-hold.test.mjs'],
+  // automerge-label.yml puts scripts/ci/gh-retry.sh in front of gh: transient
+  // GitHub API errors retry with backoff, anything else returns at once.
+  ['gh retry wrapper fixture proof (transient API errors retry, others pass through)',
+    'node --test scripts/ci/gh-retry.test.mjs'],
   // The regen deadman retries a failed main regen only for a transient step,
   // never for a deterministic gate red.
   ['Regen deadman retry decision fixture proof (gate red skips the retry)',
@@ -2662,6 +2666,13 @@ const GATES = [
   // self-test is the RED+GREEN pair (GATE-SELFTEST-META-1).
   ['Hub autosweep: 2+ nodes need a hub, every node swept in (HUB-AUTOSWEEP-GATE-1)', 'node scripts/check-hub-autosweep.mjs'],
   ['Hub autosweep self-test (RED+GREEN)', 'node scripts/check-hub-autosweep.selftest.mjs'],
+  // HUB-COPY-HALLMARKS-PR-PARITY-1: main's regen sweeps node copy into the hub
+  // cards and THEN runs copy-hallmarks; a PR never sweeps, so the plain gate
+  // above judges hub bytes without the new copy (#3478). This sweeps all hubs
+  // into a scratch tree from a scratch assembly and runs the same gate there.
+  // Read-only on the checkout.
+  ['Post-sweep hub copy-hallmarks (HUB-COPY-HALLMARKS-PR-PARITY-1)', 'node scripts/check-swept-hub-hallmarks.mjs'],
+  ['Post-sweep hub copy-hallmarks self-test (RED+GREEN)', 'node scripts/check-swept-hub-hallmarks.selftest.mjs'],
   // CHAIN-PROMPT-INFRA-1: the chain example prompt is mandatory for every chain
   // (CONTRACT §A3.1). The gate below is hard in both contexts — it reads the
   // authored SSOT and the assembled graph, neither of which a main-side regen
@@ -3402,6 +3413,11 @@ async function runQuickSuite(selfTest) {
       process.exit(1);
     }
     console.log('✅ --quick --self-test PASSED — ordering, ≤90 s budget, clean-tree and presence controls all green.');
+  }
+  // STALE-STAMP-QUICK-WIRE-1: report-only SHADOW leg (not a gate, never in QUICK_GATES, sunset 2026-12-06).
+  // It cannot change the exit code below: the module never throws and this call is wrapped too.
+  if (!red.length) {
+    try { await (await import('./lib/stale-stamp-shadow.mjs')).runShadow({ repo: REPO, ref: QUICK_REF }); } catch { /* shadow never blocks */ }
   }
   process.exit(red.length ? 1 : 0);
 }

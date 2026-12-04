@@ -459,6 +459,40 @@ jobs:
           if-no-files-found: ignore
           retention-days: 10
 
+      # Keep Stryker's per-mutant report (one
+      # mutation-report.json per kernel, plus mutation-report.nofixture.json on
+      # decomposed runs) so the next nightly can name which mutants flipped against
+      # a pin. run-mutation-tier.mjs writes them to
+      # <os.tmpdir()>/ain-mutation-tier-<pid>/reports/<kernel-id>/ and never deletes
+      # them, so they are still on disk here; copy them into one folder named by
+      # kernel id. REPORT-ONLY: this step cannot change any verdict or pin.
+      - name: 📦 Collect per-mutant Stryker reports
+        if: always()
+        run: |
+          dest="$RUNNER_TEMP/mutation-reports-shard-${{ matrix.shard }}"
+          mkdir -p "$dest"
+          for d in "${TMPDIR:-/tmp}"/ain-mutation-tier-*/reports/*/; do
+            [ -d "$d" ] || continue
+            id="$(basename "$d")"
+            mkdir -p "$dest/$id"
+            cp -f "$d"mutation-report*.json "$dest/$id/" 2>/dev/null || true
+          done
+          echo "collected per-mutant reports:"
+          du -sh "$dest" || true
+          ls "$dest" | wc -l
+
+      - name: ⬆ Upload per-mutant Stryker reports (permutant diff input)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutation-reports-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/mutation-reports-shard-${{ matrix.shard }}
+          if-no-files-found: ignore
+          # 30 days: long enough to diff against the next nightly (and a couple
+          # after it) without keeping ~hundreds of MB per run for a month and more.
+          retention-days: 30
+          compression-level: 6
+
   summarize:
     name: Summarize full-estate scan
     needs: mutation-shard

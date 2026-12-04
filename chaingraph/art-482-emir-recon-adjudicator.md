@@ -1,4 +1,4 @@
-# EMIR Trade-Repository Reconciliation Adjudicator
+# EMIR Trade-Repository Reconciliation Check
 
 Under EMIR Refit the trade repository (TR) runs the inter-TR reconciliation and returns a daily ISO 20022 response naming matched/unreconciled fields per UTI - a firm holds that TR response plus its own submitted state, never both counterparties' raw extracts. This node independently reproduces the reconciliation verdict from the TR response + the firm's submitted state, under a policy-supplied per-cycle field/tolerance/suppression table, and emits a stable per-break key (uti::field_name) so consecutive cycles diff cleanly. Disagreement with the TR's own stated match status is a first-class output, never an error. Lifecycle events (amendment, compression, termination) are ordinary inputs. Not art-156-emir-counterparty-pairing-reconciler, which compares two counterparties' own extracts directly - a premise EMIR Refit's TR-mediated reconciliation model replaced. Feeds art-483-emir-break-ageing.
 
