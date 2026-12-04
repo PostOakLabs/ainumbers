@@ -33,7 +33,7 @@ export const meta = {
 //   The CFPB Credit Card Penalty Fees rule (89 FR 19128, 2024-03-15) would have set
 //   $8 for larger issuers' late fees and raised (A)/(B) to $32/$43. It never took
 //   effect: the court stayed it 2024-05-10, before its 2024-05-14 effective date,
-//   and set it aside in full on 2025-04-15 (consent judgment, N.D. Tex., Chamber of
+//   and vacated it in full on 2025-04-15 (consent judgment, N.D. Tex., Chamber of
 //   Commerce v. CFPB, No. 4:24-cv-00213-P, ECF 150, as of 2025-04-15: "VACATES the
 //   rule entitled, Credit Card Penalty Fees (Regulation Z), 89 Fed. Reg. 19128", no carve-out).
 //   So $8, $32 and $43 were never in force. The CFPB has published no adjustment
