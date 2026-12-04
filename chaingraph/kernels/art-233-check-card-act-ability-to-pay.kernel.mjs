@@ -24,12 +24,12 @@ export const meta = {
 //     Method B: DTI approach -- (monthly_obligations / monthly_income) <= threshold
 //     Method C: income proxy -- stated income validated against demographic model
 //
-// §1026.52(b) Penalty Fee Safe Harbor:
+// Penalty-fee safe harbor (Reg Z 1026.52(b)):
 //   Safe-harbor caps in force (last set by the CFPB, effective 2022-01-01;
 //   86 FR 60357, regulatory text at 86 FR 60360 "(A) $30; (B) $41"):
 //     First violation:       $30
 //     Subsequent violation:  $41 (within 6 billing cycles)
-//   Per 12 CFR §1026.52(b)(1)(ii)(A)-(B), late fees and other penalty fees alike.
+//   Per Reg Z 1026.52(b)(1)(ii)(A)-(B), late fees and other penalty fees alike.
 //   The CFPB Credit Card Penalty Fees rule (89 FR 19128, 2024-03-15) would have set
 //   $8 for larger issuers' late fees and raised (A)/(B) to $32/$43. It never took
 //   effect: the court stayed it 2024-05-10, before its 2024-05-14 effective date,
@@ -37,19 +37,19 @@ export const meta = {
 //   Commerce v. CFPB, No. 4:24-cv-00213-P, ECF 150, as of 2025-04-15: "VACATES the
 //   rule entitled, Credit Card Penalty Fees (Regulation Z), 89 Fed. Reg. 19128", no carve-out).
 //   So $8, $32 and $43 were never in force. The CFPB has published no adjustment
-//   since 2022, and the printed CFR / eCFR still show the vacated text: status
+//   since 2022, and the printed rule text still shows the vacated text (as of 2026-12-04): status
 //   UNSETTLED (see penalty_fee_safe_harbor.rule_note).
-// table_version: "CARD-ACT-REG-Z-1026-51-52-2022"
+// table_version: "CARD-ACT-REG-Z-1026-51-52-SAFE-HARBOR-30-41"
 
 function safeNum(v, def) { const n = Number(v); return Number.isFinite(n) ? n : def; }
 function safeStr(v) { return typeof v === 'string' ? v.trim() : ''; }
 function r4(v) { return Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : 0; }
 function r2(v) { return Number.isFinite(v) ? Math.round(v * 1e2) / 1e2 : 0; }
 
-// §1026.52(b) safe-harbor penalty fees (effective 2022-01-01)
-const PENALTY_FEE_FIRST_VIOLATION = 30;     // 12 CFR 1026.52(b)(1)(ii)(A), 86 FR 60360, eff. 2022-01-01
-const PENALTY_FEE_SUBSEQUENT = 41;           // 12 CFR 1026.52(b)(1)(ii)(B), 86 FR 60360, eff. 2022-01-01
-const SAFE_HARBOR_TABLE_VERSION = '2022-01-01'; // 12 CFR 1026.52(b)(1)(ii)(A)/(B), 86 FR 60360, eff. 2022-01-01
+// Reg Z 1026.52(b) safe-harbor penalty fees (effective 2022-01-01)
+const PENALTY_FEE_FIRST_VIOLATION = 30;     // Reg Z 1026.52(b)(1)(ii)(A), 86 FR 60360, eff. 2022-01-01
+const PENALTY_FEE_SUBSEQUENT = 41;           // Reg Z 1026.52(b)(1)(ii)(B), 86 FR 60360, eff. 2022-01-01
+const SAFE_HARBOR_TABLE_VERSION = '2022-01-01'; // Reg Z 1026.52(b)(1)(ii)(A)/(B), 86 FR 60360, eff. 2022-01-01
 
 // One frozen object used by both output branches so the two copies cannot drift.
 const PENALTY_FEE_SAFE_HARBOR = Object.freeze({
@@ -59,7 +59,7 @@ const PENALTY_FEE_SAFE_HARBOR = Object.freeze({
   legal_status: 'UNSETTLED',
   rule_note: 'Safe harbor shown: $30 first violation, $41 subsequent violation, under 12 CFR 1026.52(b)(1)(ii)(A)/(B), last set by the CFPB effective 2022-01-01 (86 FR 60357). The CFPB\'s 2024 rule that would have set $8 and $32/$43 (89 FR 19128) never took effect: it was stayed on 2024-05-10 and vacated in full on 2025-04-15 (N.D. Tex. No. 4:24-cv-00213-P). The CFPB has published no adjustment since 2022, and the printed CFR still shows the vacated text; confirm with counsel before relying on a different amount.',
 });
-const TABLE_VERSION = 'CARD-ACT-REG-Z-1026-51-52-2022';
+const TABLE_VERSION = 'CARD-ACT-REG-Z-1026-51-52-SAFE-HARBOR-30-41';
 const TABLE_SOURCE = 'CARD Act of 2009 Pub. L. 111-24 §109; 12 CFR §1026.51 (effective Aug 22 2010); 12 CFR §1026.52(b)(1)(ii)(A) $30 / (B) $41 safe harbors, effective 2022-01-01 (86 FR 60357, 60360); 89 FR 19128 vacated in full 2025-04-15 (N.D. Tex. No. 4:24-cv-00213-P)';
 
 // Under-21 threshold: applicant under 21 must independently qualify

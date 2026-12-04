@@ -68,16 +68,16 @@ const HPML = {
   2024: { fr_citation: 'Reg Z §1026.35(a)(1) rate triggers unchanged since 2014; §1026.35(c)(2)(ii) special-appraisal exemption FR 2023-25047, 88 FR 83311 (eff. 2024-01-01)', effective: '2014-01-10', first_lien_pp: 1.5, first_lien_jumbo_pp: 2.5, sub_lien_pp: 3.5, hpml_special_appraisal_exemption_threshold: 32400 },
   2025: { fr_citation: 'Reg Z §1026.35(a)(1) rate triggers unchanged since 2014; §1026.35(c)(2)(ii) special-appraisal exemption FR 2024-23277, 89 FR 82931 (eff. 2025-01-01)', effective: '2014-01-10', first_lien_pp: 1.5, first_lien_jumbo_pp: 2.5, sub_lien_pp: 3.5, hpml_special_appraisal_exemption_threshold: 33500 },
   2026: { fr_citation: 'Reg Z §1026.35(a)(1) rate triggers unchanged since 2014; §1026.35(c)(2)(ii) special-appraisal exemption FR 2025-22875, 90 FR 58141 (eff. 2026-01-01)', effective: '2014-01-10', first_lien_pp: 1.5, first_lien_jumbo_pp: 2.5, sub_lien_pp: 3.5, hpml_special_appraisal_exemption_threshold: 34200 },
-  // 2027: 12 CFR 1026.35(c)(2)(ii) exemption threshold $35,500 (up from $34,200), FR 2026-24344, 91 FR 76955, published 2026-11-30, eff. 2027-01-01 (rate triggers unchanged).
+  // 2027: Reg Z 1026.35(c)(2)(ii) exemption threshold $35,500 (up from $34,200), FR 2026-24344, 91 FR 76955, published 2026-11-30, eff. 2027-01-01 (rate triggers unchanged).
   2027: { fr_citation: 'Reg Z §1026.35(a)(1) rate triggers unchanged since 2014; §1026.35(c)(2)(ii) special-appraisal exemption FR 2026-24344, 91 FR 76955 (eff. 2027-01-01)', effective: '2014-01-10', first_lien_pp: 1.5, first_lien_jumbo_pp: 2.5, sub_lien_pp: 3.5, hpml_special_appraisal_exemption_threshold: 35500 },
 };
 
 // ---- CARD ACT PENALTY FEES (Reg Z 1026.52(b), Subpart G) ----
-// Do NOT re-derive this table from the eCFR or CFR face text: both still PRINT a rule a federal
-// court set aside (CFR text, as of 2026-12-04), and printed is not in force. Verify against the Federal Register.
+// Do NOT re-derive this table from the e-regulation site or the printed rule text: both still PRINT a rule a federal
+// court set aside (as of 2026-12-04), and printed is not in force. Verify against the Federal Register.
 //
 // THE RULE: the safe harbor in force is $30 first violation / $41 subsequent violation,
-// 12 CFR 1026.52(b)(1)(ii)(A)/(B), effective 2022-01-01, for late fees and all other penalty
+// Reg Z 1026.52(b)(1)(ii)(A)/(B), effective 2022-01-01, for late fees and all other penalty
 // fees, all issuers. Regulatory text, 86 FR 60360: "(A) $30; (B) $41 if the card issuer
 // previously imposed a fee pursuant to paragraph (b)(1)(ii)(A) ..."; effective date, 86 FR 60357:
 // "This final rule is effective January 1, 2022."
@@ -92,9 +92,9 @@ const HPML = {
 // and $43 never took effect. (5th Cir. No. 24-10266, 2024-05-03, is the mandamus about transfer,
 // not a ruling on the rule; see 89 FR 19128.)
 //
-// UNSETTLED: 12 CFR 1026.52(b)(1)(ii)(D) calls for annual adjustment, but the CFPB has published
+// UNSETTLED: Reg Z 1026.52(b)(1)(ii)(D) calls for annual adjustment, but the CFPB has published
 // none since 2022 (87 FR 78831, 88 FR 65113, 89 FR 95080 and 90 FR 57890 do not amend 1026.52),
-// and the printed CFR / eCFR still show the vacated text. Rows 2024+ carry legal_status
+// and the printed rule text and the e-regulation site still show the vacated text (as of 2026-12-04). Rows 2024+ carry legal_status
 // 'UNSETTLED' and compute() raises CARD_PENALTY_SAFE_HARBOR_UNSETTLED for them.
 const CARD_PENALTY_NOTE_PRE2024 = 'General penalty-fee safe harbor under 12 CFR 1026.52(b)(1)(ii)(A)/(B), covering late fees and other violations alike: $29 first / $40 subsequent for 2021 (86 FR 60364, through December 31, 2021) and $30 / $41 from 2022-01-01 (86 FR 60357; text at 86 FR 60360).';
 const CARD_PENALTY_NOTE_2024ON = 'General penalty-fee safe harbor under 12 CFR 1026.52(b)(1)(ii)(A)/(B): $30 for a first violation and $41 for each subsequent violation of the same type within the same or next six billing cycles, for late fees and other violations alike, for all card issuers. Last set by the CFPB effective 2022-01-01 (86 FR 60357; text at 86 FR 60360). The CFPB\'s 2024 Credit Card Penalty Fees rule (89 FR 19128), which would have set an $8 late fee for larger issuers and raised these amounts to $32 and $43, was stayed by the court on 2024-05-10, before its 2024-05-14 effective date, and vacated in full on 2025-04-15 (Chamber of Commerce v. CFPB, No. 4:24-cv-00213-P, N.D. Tex.). The CFPB has published no adjustment to these amounts since 2022, although 12 CFR 1026.52(b)(1)(ii)(D) calls for annual adjustment, and the printed CFR and eCFR still show the vacated text. Status: unsettled; confirm with counsel before relying on any amount other than $30 and $41.';
@@ -168,7 +168,10 @@ export function compute(pp) {
   };
 
   const compliance_flags = [];
-  if (isCard && year >= 2024) compliance_flags.push('CARD_PENALTY_SAFE_HARBOR_UNSETTLED');
+  if (isCard && year >= 2024) {
+    compliance_flags.push('CARD_PENALTY_SAFE_HARBOR_UNSETTLED');
+    output_payload.caveats = ['CARD_PENALTY_SAFE_HARBOR_UNSETTLED: legal status unsettled; confirm with counsel before relying on any amount other than $30 and $41.'];
+  }
 
   return { output_payload, compliance_flags };
 }
