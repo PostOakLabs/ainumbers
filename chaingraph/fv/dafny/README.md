@@ -61,3 +61,33 @@ from `chaingraph/fv-pilot/<tool_id>.json` records: the badge shows only while
 the recorded kernel digest still matches the kernel's current bytes. Which
 kernels carry a proof, and which do not, is stated on the methods page; the
 absence of a folder here means the kernel has no machine proof.
+
+## Proof folders published without a badge
+
+The following 37 folders are published as proof folders only. Their
+`chaingraph/fv-pilot/` records are unchanged, so none of them carries the class
+C badge. Each `proof-record.json` was produced by a fresh re-run of the four
+gates on the exact published bytes.
+
+`art-58`, `art-651`, `art-394`, `art-287`, `art-558`, `art-433`, `art-601`,
+`art-224`, `art-418`, `art-199`, `art-393`, `art-85`, `art-413`, `art-293`,
+`art-213`, `art-491`, `art-362`, `art-241`, `art-687`, `art-47`, `art-206`,
+`art-401`, `art-673`, `art-208`, `art-82`, `art-192`, `art-397`, `art-193`,
+`art-194`, `art-550`, `art-349`, `art-676`, `art-674`, `art-678`, `art-677`,
+`art-57`, `art-657`.
+
+Where a folder's replay needed an adaptation, the adaptation is named in the
+`claim` field of its `proof-record.json` and in a Notes section of its
+`spec.md`:
+
+- `art-558`: one compare path outside the replayed output payload was removed.
+- `art-687`, `art-47`, `art-206`, `art-401`: the twin driver was adapted to
+  return the output payload.
+- `art-676`, `art-674`, `art-678`, `art-677`, `art-57`: the twin driver was
+  wrapped in a Proxy that maps double-underscore field names to the
+  quadruple-underscore names Dafny generates.
+- `art-82`: two commented-out ensures blocks were deleted from the model, each
+  duplicating an active clause; see `DEADCOMMENT-DISCLOSURE.json` in its folder.
+
+The driver and compare-file adaptations touch only the replay harness; the
+model's verification result does not depend on them.
