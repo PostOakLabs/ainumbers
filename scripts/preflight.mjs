@@ -1345,6 +1345,10 @@ const GATES = [
   // helpers (automerge-label.yml dequeued path). Was authored with #2918 but never run.
   ['Merge-queue eject hold fixture proof (cancelled ejecting run, MQ-EJECT-CANCELLED-RUN-1)',
     'node --test scripts/mq-eject-hold.test.mjs'],
+  // automerge-label.yml puts scripts/ci/gh-retry.sh in front of gh: transient
+  // GitHub API errors retry with backoff, anything else returns at once.
+  ['gh retry wrapper fixture proof (transient API errors retry, others pass through)',
+    'node --test scripts/ci/gh-retry.test.mjs'],
   // The regen deadman retries a failed main regen only for a transient step,
   // never for a deterministic gate red.
   ['Regen deadman retry decision fixture proof (gate red skips the retry)',
@@ -3409,6 +3413,11 @@ async function runQuickSuite(selfTest) {
       process.exit(1);
     }
     console.log('✅ --quick --self-test PASSED — ordering, ≤90 s budget, clean-tree and presence controls all green.');
+  }
+  // STALE-STAMP-QUICK-WIRE-1: report-only SHADOW leg (not a gate, never in QUICK_GATES, sunset 2026-12-06).
+  // It cannot change the exit code below: the module never throws and this call is wrapped too.
+  if (!red.length) {
+    try { await (await import('./lib/stale-stamp-shadow.mjs')).runShadow({ repo: REPO, ref: QUICK_REF }); } catch { /* shadow never blocks */ }
   }
   process.exit(red.length ? 1 : 0);
 }

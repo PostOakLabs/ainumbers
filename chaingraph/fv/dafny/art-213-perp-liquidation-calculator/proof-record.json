@@ -1,0 +1,74 @@
+{
+  "tool_id": "art-213-perp-liquidation-calculator",
+  "kernel_path": "chaingraph/kernels/art-213-perp-liquidation-calculator.kernel.mjs",
+  "kernel_digest": "sha256:67d193e22593b52e68bada73b78c6777813b11bd4c2407bd4083298e4d2db90b",
+  "model_path": "chaingraph/fv/dafny/art-213-perp-liquidation-calculator/model.dfy",
+  "model_digest": "sha256:8835bc6daa2b934a252b19e8171a4cf8e8f8a12e8817598a1fff801faed19418",
+  "spec_digest": "sha256:0ab81bb1bd1af369a7dcc304301376d592d9d070807057fdade71d152e764965",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "12 verified, 0 errors",
+    "z3_seconds": 2.657
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 3
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 42,
+    "executed": 44,
+    "kill_rate": 0.955,
+    "by_family": {
+      "S1": [
+        16,
+        16
+      ],
+      "S2": [
+        15,
+        16
+      ],
+      "S3": [
+        0,
+        1
+      ],
+      "B": [
+        11,
+        11
+      ]
+    },
+    "excluded_malformed": 8,
+    "excluded_wrapper_or_lemma": 26,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "3/3",
+    "max_divergence": 0,
+    "tolerance": "leverage <= 0.0001; entry_price <= 0.0001; mark_price <= 0.0001; position_size <= 0.0001; notional <= 0.0001; imr_pct <= 0.0001; mmr_pct <= 0.0001; initial_margin <= 0.0001; maintenance_threshold <= 0.0001; unrealized_pnl <= 0.0001; margin_balance <= 0.0001; buffer <= 0.0001; buffer_pct <= 0.0001; liq_price <= 0.0001; distance_to_liq_pct <= 0.0001; cross_margin_efficiency.spot_offset_usd <= 0.0001; cross_margin_efficiency.correlation <= 0.0001; cross_margin_efficiency.hedge_offset <= 0.0001; cross_margin_efficiency.effective_margin <= 0.0001; cross_margin_efficiency.effective_buffer <= 0.0001"
+  },
+  "properties": [
+    "The model guarantees `o.notional == entry * size`. Pins output_payload.notional before round6.",
+    "The model guarantees `o.imr_pct == venueIMR(venue, leverage) * 100.0`. Pins output_payload.imr_pct before round4.",
+    "The model guarantees `o.mmr_pct == (if has_mmr_override then mmr_override else venueMMR(venue, leverage)) * 100.0`. Pins output_payload.mmr_pct before round4.",
+    "The model guarantees `o.initial_margin == o.notional * venueIMR(venue, leverage)`. Pins output_payload.initial_margin before round6.",
+    "The model guarantees `o.maintenance_threshold == o.notional * (if has_mmr_override then mmr_override else venueMMR(venue, leverage))`. Pins output_payload.maintenance_threshold before round6.",
+    "The model guarantees `o.unrealized_pnl == pnlFor(side, mark, entry, size)`. Pins output_payload.unrealized_pnl before round6.",
+    "The model guarantees `o.margin_balance == o.initial_margin + o.unrealized_pnl`. Pins output_payload.margin_balance before round6.",
+    "The model guarantees `o.liq_price == liqFor(side, entry, leverage, if has_mmr_override then mmr_override else venueMMR(venue, leverage))`. Pins output_payload.liq_price before round6.",
+    "The model guarantees `o.distance_to_liq_pct == distanceFor(side, o.liq_price, mark)`. Pins output_payload.distance_to_liq_pct before round4.",
+    "The model guarantees `o.buffer == o.margin_balance - o.maintenance_threshold`. Pins output_payload.buffer before round6.",
+    "The model guarantees `o.buffer_pct == bufferPctOf(o.buffer, o.maintenance_threshold)`. Pins output_payload.buffer_pct before round4.",
+    "The model guarantees `o.health == healthFor(o.buffer_pct)`. Pins output_payload.health; GREEN over 100, AMBER over 0, else RED.",
+    "The model guarantees `o.cross_applicable == (mode == \"cross\" && side == \"short\" && spot_offset > 0.0)`. Pins whether output_payload.cross_margin_efficiency is an object or null.",
+    "The model guarantees `o.hedge_offset == (if o.cross_applicable then spot_offset * absReal(correlation) else 0.0)`. Pins cross_margin_efficiency.hedge_offset before round2.",
+    "The model guarantees `o.effective_margin == (if o.cross_applicable then o.initial_margin + o.hedge_offset else 0.0)`. Pins cross_margin_efficiency.effective_margin before round2.",
+    "The model guarantees `o.effective_buffer == (if o.cross_applicable then o.effective_margin + o.unrealized_pnl - o.maintenance_threshold else 0.0)`. Pins cross_margin_efficiency.effective_buffer before round2.",
+    "The model guarantees `o.health == \"RED\" ==> o.buffer_pct <= 100.0`. Monotone health direction; survives if gates keep it."
+  ],
+  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 3 golden vectors.",
+  "produced_at": "2026-12-02T01:36:30Z"
+}
