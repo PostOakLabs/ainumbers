@@ -311,11 +311,21 @@ export function compute(pp) {
       if (tokens <= 0) {
         reserveRatio = { verdict: 'INDETERMINATE', detail: 'outstanding_tokens_reported is missing or non-positive — coverage ratio cannot be computed.' };
       } else {
-        coverage_ratio_pct = parseFloat(((total_reserves_usd_recomputed / total_liabilities_usd) * 100).toFixed(4));
-        if (coverage_ratio_pct >= 100) {
-          reserveRatio = { verdict: 'MET', detail: `Recomputed reserves (${total_reserves_usd_recomputed}) cover ${coverage_ratio_pct.toFixed(2)}% of liabilities (${total_liabilities_usd}), computed from the per-asset-class breakdown, not the stated top-line figure.` };
+        // The reserve-backing provision (citation in node metadata) requires identifiable
+        // reserves "on an at least 1 to 1 basis, with reserves comprising" the enumerated
+        // assets. A line the caller
+        // declares outside the enumeration ('non_eligible') is not a reserve for the
+        // 1:1 test, so it is left out of the coverage numerator. The comparison runs on
+        // exact values; the 4 dp coverage_ratio_pct is a display figure only.
+        const ineligibleUsd = breakdown.reduce((s, l) => s + (l?.asset_class === 'non_eligible' ? Number(l?.amount_usd ?? 0) : 0), 0);
+        const eligibleReservesExact = breakdown.reduce((s, l) => s + (l?.asset_class === 'non_eligible' ? 0 : Number(l?.amount_usd ?? 0)), 0);
+        const liabilitiesExact = tokens * price + 0; // + 0 normalises -0, as the toFixed(2) path did
+        coverage_ratio_pct = parseFloat(((eligibleReservesExact / liabilitiesExact) * 100).toFixed(4));
+        const exclNote = ineligibleUsd !== 0 ? ` ${ineligibleUsd} of declared non-eligible lines is excluded from the 1:1 reserves (reserves comprise the enumerated assets only).` : '';
+        if (eligibleReservesExact >= liabilitiesExact) {
+          reserveRatio = { verdict: 'MET', detail: `Recomputed reserves (${total_reserves_usd_recomputed}) cover ${coverage_ratio_pct.toFixed(2)}% of liabilities (${total_liabilities_usd}), computed from the per-asset-class breakdown, not the stated top-line figure.${exclNote}` };
         } else {
-          reserveRatio = { verdict: 'NOT_MET', detail: `Recomputed reserves (${total_reserves_usd_recomputed}) cover only ${coverage_ratio_pct.toFixed(2)}% of liabilities (${total_liabilities_usd}), computed from the per-asset-class breakdown.` };
+          reserveRatio = { verdict: 'NOT_MET', detail: `Recomputed reserves (${total_reserves_usd_recomputed}) cover only ${coverage_ratio_pct.toFixed(2)}% of liabilities (${total_liabilities_usd}), computed from the per-asset-class breakdown.${exclNote}` };
         }
       }
     }
@@ -396,7 +406,11 @@ export function compute(pp) {
   const counterparty_concentration = [];
   if (legAPresent && breakdown.length > 0 && total_reserves_usd_recomputed !== null && total_reserves_usd_recomputed > 0) {
     const byCounterparty = new Map();
+    // Reserve assets are the enumerated assets only; declared
+    // non-eligible lines are neither tested nor counted in the denominator.
+    const concentrationDenominator = breakdown.reduce((s, l) => s + (l?.asset_class === 'non_eligible' ? 0 : Number(l?.amount_usd ?? 0)), 0);
     for (const line of breakdown) {
+      if (line?.asset_class === 'non_eligible') continue;
       const key = line?.institution ?? line?.asset_class ?? 'unspecified';
       const basis = concentrationExemptBasis(line?.asset_class);
       const group = byCounterparty.get(key) ?? { exemptAmount: 0, testedAmount: 0, basis: null };
@@ -410,7 +424,7 @@ export function compute(pp) {
     }
     for (const [counterparty, group] of byCounterparty) {
       if (group.testedAmount === 0) {
-        const pctOfTotal = parseFloat(((group.exemptAmount / total_reserves_usd_recomputed) * 100).toFixed(4));
+        const pctOfTotal = parseFloat(((group.exemptAmount / concentrationDenominator) * 100).toFixed(4));
         counterparty_concentration.push({
           counterparty,
           amount_usd: parseFloat(group.exemptAmount.toFixed(2)),
@@ -421,13 +435,16 @@ export function compute(pp) {
           ref: CONCENTRATION_REF,
         });
       } else {
-        const pctOfTotal = parseFloat(((group.testedAmount / total_reserves_usd_recomputed) * 100).toFixed(4));
+        // The 40 percent counterparty limit is compared on the exact
+        // share; pct_of_recomputed_reserves is rounded for display only.
+        const pctOfTotal = parseFloat(((group.testedAmount / concentrationDenominator) * 100).toFixed(4));
+        const exceedsExact = group.testedAmount * 100 > CONCENTRATION_LIMIT_PCT * concentrationDenominator;
         counterparty_concentration.push({
           counterparty,
           amount_usd: parseFloat(group.testedAmount.toFixed(2)),
           pct_of_recomputed_reserves: pctOfTotal,
           exempt_basis: null,
-          exceeds_concentration_limit: pctOfTotal > CONCENTRATION_LIMIT_PCT,
+          exceeds_concentration_limit: exceedsExact,
           limit_pct: CONCENTRATION_LIMIT_PCT,
           ref: CONCENTRATION_REF,
         });

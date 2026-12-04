@@ -532,11 +532,22 @@ function compute(pp) {
       if (tokens <= 0) {
         reserveRatio = { verdict: 'INDETERMINATE', detail: 'outstanding_tokens_reported is missing or non-positive — coverage ratio cannot be computed.' };
       } else {
-        coverage_ratio_pct = parseFloat(((total_reserves_usd_recomputed / total_liabilities_usd) * 100).toFixed(4));
-        if (coverage_ratio_pct >= 100) {
-          reserveRatio = { verdict: 'MET', detail: 'Recomputed reserves (' + total_reserves_usd_recomputed + ') cover ' + coverage_ratio_pct.toFixed(2) + '% of liabilities (' + total_liabilities_usd + '), computed from the per-asset-class breakdown, not the stated top-line figure.' };
+        // GENIUS Act Pub. L. 119-27 4(a)(1)(A): reserves "on an at least 1 to 1 basis, with reserves
+        // comprising" the enumerated assets. Declared non_eligible lines are not reserves; the
+        // comparison runs on exact values and the 4 dp ratio is a display figure only.
+        var ineligibleUsd = 0;
+        var eligibleReservesExact = 0;
+        for (var ei = 0; ei < breakdown.length; ei++) {
+          var eAmt = Number((breakdown[ei] && breakdown[ei].amount_usd) || 0);
+          if (breakdown[ei] && breakdown[ei].asset_class === 'non_eligible') ineligibleUsd += eAmt; else eligibleReservesExact += eAmt;
+        }
+        var liabilitiesExact = tokens * price + 0;
+        coverage_ratio_pct = parseFloat(((eligibleReservesExact / liabilitiesExact) * 100).toFixed(4));
+        var exclNote = ineligibleUsd !== 0 ? ' ' + ineligibleUsd + ' of declared non-eligible lines is excluded from the 1:1 reserves (reserves comprise the enumerated assets only).' : '';
+        if (eligibleReservesExact >= liabilitiesExact) {
+          reserveRatio = { verdict: 'MET', detail: 'Recomputed reserves (' + total_reserves_usd_recomputed + ') cover ' + coverage_ratio_pct.toFixed(2) + '% of liabilities (' + total_liabilities_usd + '), computed from the per-asset-class breakdown, not the stated top-line figure.' + exclNote };
         } else {
-          reserveRatio = { verdict: 'NOT_MET', detail: 'Recomputed reserves (' + total_reserves_usd_recomputed + ') cover only ' + coverage_ratio_pct.toFixed(2) + '% of liabilities (' + total_liabilities_usd + '), computed from the per-asset-class breakdown.' };
+          reserveRatio = { verdict: 'NOT_MET', detail: 'Recomputed reserves (' + total_reserves_usd_recomputed + ') cover only ' + coverage_ratio_pct.toFixed(2) + '% of liabilities (' + total_liabilities_usd + '), computed from the per-asset-class breakdown.' + exclNote };
         }
       }
     }
@@ -598,8 +609,13 @@ function compute(pp) {
   if (legAPresent && breakdown.length > 0 && total_reserves_usd_recomputed !== null && total_reserves_usd_recomputed > 0) {
     var groups = {};
     var order = [];
+    var concentrationDenominator = 0;
+    for (var di = 0; di < breakdown.length; di++) {
+      if (!(breakdown[di] && breakdown[di].asset_class === 'non_eligible')) concentrationDenominator += Number((breakdown[di] && breakdown[di].amount_usd) || 0);
+    }
     for (var bi = 0; bi < breakdown.length; bi++) {
       var line2 = breakdown[bi];
+      if (line2 && line2.asset_class === 'non_eligible') continue;
       var key = (line2 && (line2.institution || line2.asset_class)) || 'unspecified';
       var basis = concentrationExemptBasis(line2 && line2.asset_class);
       if (!(key in groups)) { groups[key] = { exemptAmount: 0, testedAmount: 0, basis: null }; order.push(key); }
@@ -614,11 +630,12 @@ function compute(pp) {
       var counterparty = order[oi];
       var g = groups[counterparty];
       if (g.testedAmount === 0) {
-        var pctExempt = parseFloat(((g.exemptAmount / total_reserves_usd_recomputed) * 100).toFixed(4));
+        var pctExempt = parseFloat(((g.exemptAmount / concentrationDenominator) * 100).toFixed(4));
         counterparty_concentration.push({ counterparty: counterparty, amount_usd: parseFloat(g.exemptAmount.toFixed(2)), pct_of_recomputed_reserves: pctExempt, exempt_basis: g.basis, exceeds_concentration_limit: null, limit_pct: CONCENTRATION_LIMIT_PCT, ref: CONCENTRATION_REF });
       } else {
-        var pctTested = parseFloat(((g.testedAmount / total_reserves_usd_recomputed) * 100).toFixed(4));
-        counterparty_concentration.push({ counterparty: counterparty, amount_usd: parseFloat(g.testedAmount.toFixed(2)), pct_of_recomputed_reserves: pctTested, exempt_basis: null, exceeds_concentration_limit: pctTested > CONCENTRATION_LIMIT_PCT, limit_pct: CONCENTRATION_LIMIT_PCT, ref: CONCENTRATION_REF });
+        var pctTested = parseFloat(((g.testedAmount / concentrationDenominator) * 100).toFixed(4));
+        var exceedsExact = g.testedAmount * 100 > CONCENTRATION_LIMIT_PCT * concentrationDenominator;
+        counterparty_concentration.push({ counterparty: counterparty, amount_usd: parseFloat(g.testedAmount.toFixed(2)), pct_of_recomputed_reserves: pctTested, exempt_basis: null, exceeds_concentration_limit: exceedsExact, limit_pct: CONCENTRATION_LIMIT_PCT, ref: CONCENTRATION_REF });
       }
     }
   }

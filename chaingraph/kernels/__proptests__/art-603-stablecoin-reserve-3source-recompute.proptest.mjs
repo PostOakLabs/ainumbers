@@ -1,5 +1,5 @@
 // art-603-stablecoin-reserve-3source-recompute.proptest.mjs — FV property-test FLOOR (FVFLOOR-BACKFILL-0811-1).
-// kernel_digest_at_authoring: sha256:2ab3f0b33aeb38c56b77a129faa2beb19e0ba6b0943efd5c704bc6c1aefb2189
+// kernel_digest_at_authoring: sha256:f6bcf9fcf54d4266b9175e53bc1373ef0e24b7bea3f89293ffe4f7781191f708
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md section 3, class B -- bounded-numeric coverage-
@@ -195,11 +195,12 @@ function checkP4_ulp_boundary_forcing() {
     if (o.reserve_ratio.verdict !== 'INDETERMINATE') violations++;
     if (o.reserve_ratio.coverage_ratio_pct !== null) violations++;
     if (Number.isNaN(o.reserve_ratio.coverage_ratio_pct)) violations++; }
-  // REGRESSION-CAPTURE (defect 1, documented above): a rounding-cliff amount whose true ratio
-  // (99.999999%) rounds UP to a displayed 100.0000% is CURRENTLY misclassified MET.
+  // CURED (defect 1, ART603-ROUNDING-CURE-1): GENIUS Act Pub. L. 119-27 4(a)(1)(A) requires reserves
+  // "on an at least 1 to 1 basis". 999999.99 < 1000000, so the verdict is NOT_MET on the exact values;
+  // only the DISPLAY ratio rounds to 100 at 4 dp.
   { checked++;
     const { output_payload: o } = compute({ leg_a: baseLegA({ outstanding_tokens_reported: 1000000, token_price: 1, asset_breakdown: [{ asset_class: 'us_coin_and_currency', amount_usd: 999999.99 }] }) });
-    if (o.reserve_ratio.verdict !== 'MET' || o.reserve_ratio.coverage_ratio_pct !== 100) violations++; }
+    if (o.reserve_ratio.verdict !== 'NOT_MET' || o.reserve_ratio.coverage_ratio_pct !== 100) violations++; }
   // REGRESSION-CAPTURE (defect 2, documented above): token_price of -0 drives total_liabilities_usd
   // to (positive) zero, and the resulting Infinity ratio is CURRENTLY misclassified MET.
   { checked++;
@@ -471,10 +472,13 @@ function checkP7_exact_output_pinning() {
     pin('S14 leg_b echo', o.leg_b, { as_of: '2027-01-04', source_digest: null, accession_number: 'ACC-1', filing_date: '2027-01-05' });
     pin('S14 leg_c echo', o.leg_c, { as_of: '2027-01-11', source_digest: 'sha256:' + 'c'.repeat(64) });
   }
-  // S15 — non-eligible holding + two discrepant reconciles: all four flags, in order.
+  // S15 — non-eligible holding + two discrepant reconciles: four flags, in order (zero eligible reserves against 1000000 tokens adds RESERVE_RATIO_DEFICIENCY). A line declared
+  // non_eligible is not a reserve (GENIUS Act 4(a)(1)(A) "reserves comprising" the enumerated
+  // assets), so it is not tested against the 40 percent counterparty limit and the
+  // CONCENTRATION_LIMIT_EXCEEDED flag no longer fires for it (ART603-ROUNDING-CURE-1).
   {
     const { output_payload: o, compliance_flags: fl } = compute({ leg_a: A({ asset_breakdown: [{ asset_class: 'non_eligible', amount_usd: 1000000, maturity_bucket_days: 0 }], reserves_in_fund_fraction: 1 }), leg_b: B({ total_net_assets: 1100000 }), leg_c: C({ onchain_supply: 2000000 }) });
-    pin('S15 flags order', fl, ['STABLECOIN_3SRC_NOT_MET', 'CROSS_SOURCE_DISCREPANCY', 'GENIUS_NON_ELIGIBLE_HOLDING_DECLARED', 'CONCENTRATION_LIMIT_EXCEEDED']);
+    pin('S15 flags order', fl, ['STABLECOIN_3SRC_NOT_MET', 'RESERVE_RATIO_DEFICIENCY', 'CROSS_SOURCE_DISCREPANCY', 'GENIUS_NON_ELIGIBLE_HOLDING_DECLARED']);
     pin('S15 overall', o.overall_determination, 'NOT_MET');
   }
   // S16 — the all-good case: MET overall, exactly one MET flag, rec1 reconciled.
