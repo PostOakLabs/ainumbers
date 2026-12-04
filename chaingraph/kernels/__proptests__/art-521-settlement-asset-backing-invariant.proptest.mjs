@@ -1,5 +1,5 @@
 // art-521-settlement-asset-backing-invariant.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C26-1).
-// kernel_digest_at_authoring: sha256:5384b225c2a6966b869b5794fc30998a1fd6cb4c43acf283e0babeb2c6f23709
+// kernel_digest_at_authoring: sha256:a64e4d62ca7182295173449bbf2160ccb63f0e8a33c33ec9e15399b45680c044
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.

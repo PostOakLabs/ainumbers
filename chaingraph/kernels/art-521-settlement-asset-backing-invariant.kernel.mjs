@@ -128,7 +128,7 @@ export function compute(pp) {
   // An absent or invalid circulation is coerced to 0 for arithmetic only; it can never yield BACKING_INTACT.
   // Under a segregated model the backing question is then INDETERMINATE (intact flags null, BACKING_INPUTS_INSUFFICIENT).
   // An explicitly supplied 0 is a valid declaration and keeps its defined verdict.
-  const backing_indeterminate = backing_applicable && !isSafeIntAmount(pp.value_in_circulation_minor_units);
+  const backing_indeterminate = backing_applicable && rejected_inputs.some((r) => r.where === 'value_in_circulation_minor_units');
   const backing_ratio_bps = toBpsOrNull(pp.backing_ratio_bps, 'backing_ratio_bps', rejected_inputs) ?? 10000;
   const idle_cost_bps = toBpsOrNull(pp.idle_cost_bps, 'idle_cost_bps', rejected_inputs) ?? 0;
   const cost_per_crossing_minor_units = toMinorUnits(pp.cost_per_crossing_minor_units, 'cost_per_crossing_minor_units', rejected_inputs);
