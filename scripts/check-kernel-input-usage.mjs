@@ -123,6 +123,59 @@ function localUsedAfter(lines, declLine, local) {
   return false;
 }
 
+// KERNEL-INPUT-USAGE-PRIVATE-PROFILE-1 (2026-12-03). A kernel that declares a section 25
+// `private_input_profile` (SPEC.md section 25, `ocg-private-input@1`) takes its PRIVATE WITNESS as
+// buildArtifact's first argument (art-809: `buildArtifact(raw, ...)`, `const r = raw || {}`, then
+// `r.reserves`, `r.outstanding_salt`, ...), and its compute() is a decoy that never reads the
+// witness. For those kernels ONLY, `<witness>.<key>` / `<witness>['<key>']` / `{ key } = <witness>`
+// inside buildArtifact count as reads of a DECLARED key (they only ever clear DECLARED-NOT-READ:
+// they add no READ-NOT-USED / READ-NOT-DECLARED finding). Every other kernel is untouched.
+const PRIVATE_PROFILE_RE = /\bprivate_input_profile\s*:/;
+export function isPrivateProfileKernel(src) {
+  return PRIVATE_PROFILE_RE.test(src);
+}
+
+// Body text of `function buildArtifact(...) { ... }` plus its first parameter name, or null.
+function buildArtifactOf(src) {
+  const m = new RegExp(`function\\s+buildArtifact\\s*\\(\\s*(${ID})`).exec(src);
+  if (!m) return null;
+  const open = src.indexOf('{', src.indexOf(')', m.index));
+  if (open < 0) return null;
+  let depth = 0, end = src.length;
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}' && --depth === 0) { end = i + 1; break; }
+  }
+  return { param: m[1], body: src.slice(open, end) };
+}
+
+// Keys read off the witness inside buildArtifact (the parameter and its direct `const x = param`
+// aliases, optionally `|| {}` / `?? {}`).
+function witnessReadKeys(src) {
+  const ba = buildArtifactOf(src);
+  const keys = new Set();
+  if (!ba) return keys;
+  const names = new Set([ba.param]);
+  const aliasRe = new RegExp(`\\b(?:const|let)\\s+(${ID})\\s*=\\s*${ba.param}\\b\\s*(?:(?:\\|\\||\\?\\?)\\s*\\{\\s*\\})?\\s*[;\\n]`, 'g');
+  let m;
+  while ((m = aliasRe.exec(ba.body))) names.add(m[1]);
+  for (const n of names) {
+    const obj = n.replace(/\$/g, '\\$');
+    const member = new RegExp(`\\b${obj}\\.(${ID})`, 'g');
+    const bracket = new RegExp(`\\b${obj}\\[(['"])(${ID})\\1\\]`, 'g');
+    const destr = new RegExp(`\\{([^{}]+)\\}\\s*=\\s*${obj}\\b`, 'g');
+    while ((m = member.exec(ba.body))) keys.add(m[1]);
+    while ((m = bracket.exec(ba.body))) keys.add(m[2]);
+    while ((m = destr.exec(ba.body))) {
+      for (const part of m[1].split(',')) {
+        const km = new RegExp(`^\\s*(?:(${ID})\\s*:\\s*)?(${ID})\\s*(?:=[^,]*)?$`).exec(part);
+        if (km) keys.add(km[1] || km[2]);
+      }
+    }
+  }
+  return keys;
+}
+
 // Pure kernel half of the scan (exported for the self-test): given one kernel's source and its
 // manifest's declared input keys, return { read: Set, unusedBound: Set, neverRead: Set, notDeclared: Set }.
 export function classifyKernel(src, declared) {
@@ -132,8 +185,11 @@ export function classifyKernel(src, declared) {
     if (!declared.includes(key)) { notDeclared.push(key); continue; }
     if (e.bound !== null && !localUsedAfter(lines, e.declLine, e.bound)) unusedBound.push(key);
   }
-  for (const d of declared) if (!reads.has(d)) neverRead.push(d);
-  return { read: new Set(reads.keys()), unusedBound, neverRead, notDeclared };
+  const witness = isPrivateProfileKernel(src) ? witnessReadKeys(src) : new Set();
+  for (const d of declared) if (!reads.has(d) && !witness.has(d)) neverRead.push(d);
+  const read = new Set(reads.keys());
+  for (const k of witness) if (declared.includes(k)) read.add(k);
+  return { read, unusedBound, neverRead, notDeclared };
 }
 
 // Pure whole scan (exported for the self-test): root must contain chaingraph/kernels and

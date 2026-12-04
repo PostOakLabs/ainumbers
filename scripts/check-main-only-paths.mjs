@@ -289,6 +289,19 @@ export function structuralLandingsGainVerdict(beforeText, afterText) {
   for (let i = 0; i < b.length; i++) {
     if (JSON.stringify(a[i]) !== JSON.stringify(b[i])) return bad(`base entry ${i} was edited or reordered`);
   }
+  // CARRIER-STRUCTURAL-LANDINGS-SHAPE-CHECK-1: every appended entry must have the shape
+  // assemble-chaingraph's buildSanctionStamp writes (row, landed_utc, sanctioned[]).
+  for (let i = b.length; i < a.length; i++) {
+    const e = a[i];
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return bad(`appended entry ${i} is not an object`);
+    if (typeof e.row !== 'string' || !e.row.trim()) return bad(`appended entry ${i} has no non-empty row`);
+    if (typeof e.landed_utc !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(e.landed_utc) || Number.isNaN(Date.parse(e.landed_utc))) {
+      return bad(`appended entry ${i} has no ISO UTC landed_utc`);
+    }
+    if (!Array.isArray(e.sanctioned) || e.sanctioned.length === 0 || !e.sanctioned.every((s) => typeof s === 'string' && s.trim())) {
+      return bad(`appended entry ${i} has no non-empty sanctioned list`);
+    }
+  }
   return { ok: true, added: a.length - b.length };
 }
 
@@ -508,6 +521,19 @@ function selfTest() {
   check('quarantine verdict: unparseable head fails closed', !quarantineAddOnlyVerdict(qBase, '{', qChange).ok);
   check('structural-land verdict: unparseable head fails closed', !structuralLandingsGainVerdict(fx.texts.metaLand0, '{').ok);
   check('structural-land verdict: missing array fails closed', !structuralLandingsGainVerdict('{"v":1}', fx.texts.metaLand1).ok);
+  // CARRIER-STRUCTURAL-LANDINGS-SHAPE-CHECK-1: shape of the appended entry (one RED per field).
+  const goodEntry = { row: 'NEW-ROW', row_state: 'claimed', landed_utc: '2026-12-01T12:00:00.000Z', sanctioned: ['chain-removed y'] };
+  const withEntry = (e) => JSON.stringify({ structural_landings: [JSON.parse(fx.texts.metaLand0).structural_landings[0], e], v: 1 });
+  const dropKey = (k) => { const e = { ...goodEntry }; delete e[k]; return e; };
+  check('shape: well-formed appended entry is carried', structuralLandingsGainVerdict(fx.texts.metaLand0, withEntry(goodEntry)).ok);
+  for (const k of ['row', 'sanctioned', 'landed_utc']) {
+    const v = structuralLandingsGainVerdict(fx.texts.metaLand0, withEntry(dropKey(k)));
+    check(`shape: appended entry missing ${k} is refused`, !v.ok && v.why.includes(k), v.why);
+  }
+  check('shape: empty row is refused', !structuralLandingsGainVerdict(fx.texts.metaLand0, withEntry({ ...goodEntry, row: '  ' })).ok);
+  check('shape: empty sanctioned list is refused', !structuralLandingsGainVerdict(fx.texts.metaLand0, withEntry({ ...goodEntry, sanctioned: [] })).ok);
+  check('shape: non-ISO landed_utc is refused', !structuralLandingsGainVerdict(fx.texts.metaLand0, withEntry({ ...goodEntry, landed_utc: 'yesterday' })).ok);
+  check('shape: non-object appended entry is refused', !structuralLandingsGainVerdict(fx.texts.metaLand0, withEntry('x')).ok);
 
   console.log('layer 3 — diff parser + context');
   const parsed = parseUnifiedDiff(fx.unifiedDiff);

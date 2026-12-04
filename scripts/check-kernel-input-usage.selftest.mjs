@@ -81,6 +81,41 @@ try {
   check('shape 4 read ({ <key> } = pp)', clean.read.has('channel'));
   check('clean kernel has zero unused-bound reads', clean.unusedBound.length === 0, JSON.stringify(clean.unusedBound));
 
+  // ---------------------------------------------------------------- layer 1b: section 25 private profile
+  // KERNEL-INPUT-USAGE-PRIVATE-PROFILE-1. Inline sources through the SHIPPED classifyKernel().
+  console.log('layer 1b — section 25 private-profile kernels count buildArtifact witness reads');
+  const privSrc = (readLines, profile = true) => [
+    'export const meta = {',
+    "  tool_id: 'art-9100-private-fixture',",
+    profile ? "  private_input_profile: 'ocg-private-input@1'," : '',
+    '};',
+    'export function compute(pp) { return { unit: pp.unit ?? null }; }',
+    'export async function buildArtifact(raw, { now } = {}) {',
+    '  const r = raw || {};',
+    ...readLines,
+    '  return { r, now };',
+    '}',
+    '',
+  ].join('\n');
+  const privDeclared = ['unit', 'reserves', 'outstanding', 'salt_a'];
+  // GREEN control: art-809 shape (witness keys read only in buildArtifact via the alias and the param).
+  const green = classifyKernel(privSrc(['  const a = r.reserves; const b = r.outstanding;', "  const s = raw['salt_a'];", '  return [a, b, s];']), privDeclared);
+  check('GREEN: private-profile kernel, witness keys read only in buildArtifact -> no DECLARED-NOT-READ',
+    green.neverRead.length === 0, JSON.stringify(green.neverRead));
+  // RED control: a key read in neither compute() nor buildArtifact still reports.
+  const red = classifyKernel(privSrc(['  const a = r.reserves; const b = r.outstanding;', '  return [a, b];']), privDeclared);
+  check('RED: private-profile kernel, salt_a read nowhere -> still DECLARED-NOT-READ salt_a',
+    JSON.stringify(red.neverRead) === JSON.stringify(['salt_a']), JSON.stringify(red.neverRead));
+  // Scope control: the SAME buildArtifact reads in a kernel WITHOUT the profile change nothing.
+  const plain = classifyKernel(privSrc(['  const a = r.reserves; const b = r.outstanding;', "  const s = raw['salt_a'];", '  return [a, b, s];'], false), privDeclared);
+  check('SCOPE: no private_input_profile -> witness reads NOT counted (reserves, outstanding, salt_a stay DECLARED-NOT-READ)',
+    JSON.stringify(plain.neverRead) === JSON.stringify(['reserves', 'outstanding', 'salt_a']), JSON.stringify(plain.neverRead));
+  // Reads outside buildArtifact do not count, and undeclared witness keys add no finding.
+  const outside = classifyKernel(privSrc(['  return 1;']) + 'function helper(r) { return r.salt_a; }\n', privDeclared);
+  check('SCOPE: a read outside buildArtifact does not count', outside.neverRead.includes('salt_a'), JSON.stringify(outside.neverRead));
+  const extra = classifyKernel(privSrc(['  const z = r.not_in_schema; return z;']), privDeclared);
+  check('SCOPE: undeclared witness key adds no READ-NOT-DECLARED', extra.notDeclared.length === 0, JSON.stringify(extra.notDeclared));
+
   // ---------------------------------------------------------------- layer 2: ratchet mechanics
   console.log('layer 2 — ratchet mechanics (accept, shield, fail-new, prune, json, missing-baseline)');
 
