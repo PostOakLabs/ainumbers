@@ -2,7 +2,7 @@
 // (FV-PBT-FLOOR-BUILD-SPEC.md). Authored against the APEXPORT-104 porting payload
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV
 // 2026-10-18, Builder-verifies-at-land 18/18).
-// kernel_digest_at_authoring: sha256:91fb630e8e4abce5da6b62416996e456f8665988098ae412e7f24786ac07dedc
+// kernel_digest_at_authoring: sha256:b9b9f54c285bc9f2def0744f24ef1607f161990321d3b275f2022a23502c3bc4
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
@@ -39,11 +39,11 @@ import { runFixtureOracle, summarize, mulberry32, pick } from './_pbt-common.mjs
 
 const KERNEL_ID = 'art-763-ai-displacement-risk-screener';
 
-const SOC_SAMPLES = ['15-1132', '41-2011', '43-9021', '29-1141', '13-2041', '11-1021', '53-3032', '25-4022', '47-2031', '35-3031'];
+const SOC_SAMPLES = ['15-1252', '41-2011', '43-9021', '29-1141', '13-2041', '11-1021', '53-3032', '25-4022', '47-2031', '35-3031'];
 const ED_LEVELS = ['no_degree', 'associate', 'bachelor', 'master', 'doctorate'];
 
 const basePP = () => ({
-  soc_code: '15-1132', rc: 15, rm: 4, nra: 60, nri: 16, nrm: 5,
+  soc_code: '15-1252', rc: 15, rm: 4, nra: 60, nri: 16, nrm: 5,
   sector_exp: 0.45, ed_level: 'bachelor', years_role: 5,
 });
 

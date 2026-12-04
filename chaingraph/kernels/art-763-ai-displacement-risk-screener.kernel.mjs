@@ -21,8 +21,10 @@
 // - Task splits are Apex-embedded approximations labelled "O*NET 2024"; the
 //   live O*NET database fetched at porting time is release 31.0. UNGROUNDED as
 //   exact O*NET cell values (approximations, Apex-authored).
-// - Median salaries labelled "BLS OES 2025" could NOT be fetched at porting
-//   time (BLS returned HTTP 403). UNGROUNDED — salary branch marked below.
+// - Median salaries are BLS OEWS May 2025 national annual medians (cross-industry,
+//   datatype 13), https://www.bls.gov/oes/tables.htm. They replace the earlier
+//   Apex values labelled "BLS OES 2025", which could not be fetched at porting
+//   time (BLS returned HTTP 403). The salary branch stays informational only.
 // - Composite weights, sector factors, education adjustments and tier cutoffs
 //   are Apex-authored (no official counterpart). UNGROUNDED — marked below.
 
@@ -99,75 +101,85 @@ export const SECTOR_FACTORS = {
 // prob = Frey-Osborne automation probability 0-1 (2013 VINTAGE — stale).
 // Task splits = approximate O*NET task-content distributions (Apex-authored
 // approximations; UNGROUNDED as exact O*NET cells).
-// medianSal = USD labelled "BLS OES 2025" (UNREACHABLE this run, BLS HTTP 403;
-// UNGROUNDED — informational salary-delta branch only, never in the score).
-// NOTE: SOC codes are 2018-SOC vintage (e.g. 15-1132 was retired in the 2019
-// SOC split into 15-1252/15-1253/15-1254); retained VERBATIM as lookup keys
-// for fidelity (see .d/DIFFERS.md D1). 62 rows (page copy says "~200").
+// medianSal = USD, BLS OEWS May 2025 national annual median for the row's SOC
+// 2018 code (informational salary-delta branch only, never in the score).
+// Two rows read an OEWS aggregate because OEWS publishes no line of its own for
+// the code: 21-1011 uses 21-1018 (Substance Abuse, Behavioral Disorder, and
+// Mental Health Counselors) and 31-1121 uses 31-1120 (Home Health and Personal
+// Care Aides, broad).
+// NOTE: SOC codes are SOC 2018 codes (https://www.bls.gov/soc/2018/). The
+// Apex source carried 2010-vintage codes for ten rows (for example 15-1132
+// Software Developers, Applications, which SOC 2018 replaced with 15-1252);
+// those ten code strings were corrected to the SOC 2018 code for the same
+// occupation. Titles, probabilities, task splits and row order are unchanged.
+// 25-3099 (was 25-3031): the 0.37 probability is UNGROUNDED, it matches no
+// Frey-Osborne education occupation; kept as-is per the owner's ruling.
+// 29-1229 (was 29-1215): kept probability 0.004 matches Frey-Osborne Physicians
+// and Surgeons. 62 rows (page copy says "~200").
 /** @type {Array<[string, string, number, number, number, number, number, number, number]>} SOC row: [soc, title, prob, rc, rm, nra, nri, nrm, medianSal]. */
 export const SOC_TABLE = [
-  ["11-1021","General & Operations Manager",0.16,28,5,38,26,3,109820],
-  ["11-2021","Marketing Manager",0.14,22,3,40,30,5,156580],
-  ["11-3021","Computer & IS Manager",0.08,18,2,48,28,4,169510],
-  ["11-3031","Financial Manager",0.07,26,2,45,23,4,156100],
-  ["11-9111","Medical & Health Services Manager",0.10,22,3,38,32,5,110680],
-  ["13-1071","Human Resources Specialist",0.55,40,5,22,30,3,67650],
-  ["13-1111","Management Analyst",0.24,28,3,42,22,5,99410],
-  ["13-1151","Training Specialist",0.22,30,4,28,35,3,62700],
-  ["13-2011","Accountant / Auditor",0.94,55,5,25,12,3,79880],
-  ["13-2041","Credit Analyst",0.98,70,3,14,8,5,82380],
-  ["13-2051","Financial Analyst",0.23,35,3,42,15,5,99890],
-  ["13-2099","Financial Specialist (other)",0.58,45,4,28,18,5,77910],
-  ["15-1121","Computer Systems Analyst",0.20,30,4,46,16,4,102240],
-  ["15-1132","Software Developer",0.04,15,4,60,16,5,132270],
-  ["15-1141","Database Administrator",0.14,30,5,48,12,5,101000],
-  ["15-1211","Computer/IS Research Scientist",0.04,12,2,68,14,4,136620],
-  ["15-1221","Computer Network Architect",0.07,20,4,55,16,5,126900],
-  ["15-2051","Data Scientist",0.04,15,3,65,12,5,108020],
-  ["17-1011","Architect",0.02,18,5,50,20,7,96000],
-  ["17-2051","Civil Engineer",0.02,22,8,48,14,8,95890],
-  ["17-2112","Industrial Engineer",0.01,20,8,52,12,8,96350],
-  ["17-2141","Mechanical Engineer",0.01,18,8,52,12,10,96310],
-  ["19-1020","Biological Scientist",0.02,15,10,55,12,8,85880],
-  ["21-1011","Substance Abuse Counselor",0.003,12,3,22,58,5,49330],
-  ["21-1022","Healthcare Social Worker",0.01,15,2,25,55,3,60840],
-  ["23-1011","Lawyer",0.04,30,2,45,20,3,145760],
-  ["25-2021","Elementary School Teacher",0.01,10,4,28,55,3,61620],
-  ["25-2031","Secondary School Teacher",0.008,10,4,30,52,4,62360],
-  ["25-3031","Tutors & Instructors (other)",0.37,25,5,30,35,5,43510],
-  ["25-9099","Education Worker (other)",0.55,42,5,20,28,5,43210],
-  ["29-1141","Registered Nurse",0.009,18,12,28,35,7,86070],
-  ["29-1171","Nurse Practitioner",0.003,14,8,35,38,5,124680],
-  ["29-1215","Hospitalist / Physician",0.004,10,5,42,40,3,229300],
-  ["29-1151","Oral & Maxillofacial Surgeon",0.004,8,10,38,30,14,237020],
-  ["29-2055","Surgical Technologist",0.53,20,30,22,18,10,57870],
-  ["29-2061","Licensed Practical Nurse",0.12,22,18,25,28,7,60250],
-  ["29-2099","Health Technologist (other)",0.50,35,20,22,18,5,56120],
-  ["31-1132","Home Health Aide",0.39,15,30,10,32,13,30180],
-  ["33-3051","Police Officer",0.09,15,15,25,35,10,70820],
-  ["35-1011","Chef / Head Cook",0.11,10,35,20,22,13,60760],
-  ["35-2014","Cook, Restaurant",0.92,12,52,5,10,21,34940],
-  ["35-3031","Waiter / Waitress",0.94,10,20,5,38,27,31370],
-  ["37-2011","Janitor / Cleaner",0.66,5,55,5,10,25,34320],
-  ["41-2011","Cashier",0.97,30,30,5,25,10,31670],
-  ["41-2031","Retail Salesperson",0.92,20,20,10,38,12,36160],
-  ["41-4012","Sales Rep, Non-Technical",0.92,28,10,18,38,6,62890],
-  ["43-3021","Billing / Posting Clerk",0.97,72,5,10,8,5,48330],
-  ["43-4051","Customer Service Rep",0.55,48,8,12,28,4,39680],
-  ["43-9021","Data Entry Keyer",0.99,75,10,8,4,3,37400],
-  ["43-9061","Office Clerk (General)",0.96,68,10,8,10,4,40250],
-  ["43-6011","Executive Secretary",0.40,50,5,20,22,3,65840],
-  ["47-2031","Carpenter",0.56,8,40,20,12,20,60200],
-  ["47-2111","Electrician",0.15,8,30,28,18,16,61550],
-  ["47-2152","Plumber",0.38,8,32,22,18,20,61550],
-  ["49-9021","HVAC Mechanic",0.35,8,30,28,15,19,57300],
-  ["51-4121","Welder",0.73,5,50,15,10,20,48160],
-  ["51-9111","Packaging Machine Operator",0.98,10,65,8,5,12,40300],
-  ["53-3032","Truck Driver (Heavy)",0.79,5,55,8,10,22,53200],
-  ["53-3031","Driver / Sales Worker",0.69,8,45,8,22,17,40780],
-  ["13-1041","Compliance Officer",0.52,45,4,28,18,5,76920],
-  ["15-2011","Actuary",0.04,18,2,65,10,5,120000],
-  ["25-4022","Librarian",0.65,42,12,25,18,3,62580],
+  ["11-1021","General & Operations Manager",0.16,28,5,38,26,3,105770],
+  ["11-2021","Marketing Manager",0.14,22,3,40,30,5,166790],
+  ["11-3021","Computer & IS Manager",0.08,18,2,48,28,4,175140],
+  ["11-3031","Financial Manager",0.07,26,2,45,23,4,166570],
+  ["11-9111","Medical & Health Services Manager",0.10,22,3,38,32,5,123860],
+  ["13-1071","Human Resources Specialist",0.55,40,5,22,30,3,75940],
+  ["13-1111","Management Analyst",0.24,28,3,42,22,5,101860],
+  ["13-1151","Training Specialist",0.22,30,4,28,35,3,69280],
+  ["13-2011","Accountant / Auditor",0.94,55,5,25,12,3,83680],
+  ["13-2041","Credit Analyst",0.98,70,3,14,8,5,83510],
+  ["13-2051","Financial Analyst",0.23,35,3,42,15,5,102740],
+  ["13-2099","Financial Specialist (other)",0.58,45,4,28,18,5,81100],
+  ["15-1211","Computer Systems Analyst",0.20,30,4,46,16,4,105850],
+  ["15-1252","Software Developer",0.04,15,4,60,16,5,135980],
+  ["15-1242","Database Administrator",0.14,30,5,48,12,5,104620],
+  ["15-1221","Computer/IS Research Scientist",0.04,12,2,68,14,4,140300],
+  ["15-1241","Computer Network Architect",0.07,20,4,55,16,5,134050],
+  ["15-2051","Data Scientist",0.04,15,3,65,12,5,120230],
+  ["17-1011","Architect",0.02,18,5,50,20,7,99280],
+  ["17-2051","Civil Engineer",0.02,22,8,48,14,8,100840],
+  ["17-2112","Industrial Engineer",0.01,20,8,52,12,8,102440],
+  ["17-2141","Mechanical Engineer",0.01,18,8,52,12,10,104110],
+  ["19-1029","Biological Scientist",0.02,15,10,55,12,8,98920],
+  ["21-1011","Substance Abuse Counselor",0.003,12,3,22,58,5,59350], // wage is the OEWS 21-1018 aggregate (no own OEWS line)
+  ["21-1022","Healthcare Social Worker",0.01,15,2,25,55,3,67880],
+  ["23-1011","Lawyer",0.04,30,2,45,20,3,159670],
+  ["25-2021","Elementary School Teacher",0.01,10,4,28,55,3,63970],
+  ["25-2031","Secondary School Teacher",0.008,10,4,30,52,4,72040],
+  ["25-3099","Tutors & Instructors (other)",0.37,25,5,30,35,5,66140], // 0.37 is UNGROUNDED: it matches no Frey-Osborne education occupation; kept per owner ruling
+  ["25-9099","Education Worker (other)",0.55,42,5,20,28,5,50890],
+  ["29-1141","Registered Nurse",0.009,18,12,28,35,7,97550],
+  ["29-1171","Nurse Practitioner",0.003,14,8,35,38,5,132300],
+  ["29-1229","Hospitalist / Physician",0.004,10,5,42,40,3,265930],
+  ["29-1022","Oral & Maxillofacial Surgeon",0.004,8,10,38,30,14,352220],
+  ["29-2055","Surgical Technologist",0.53,20,30,22,18,10,64650],
+  ["29-2061","Licensed Practical Nurse",0.12,22,18,25,28,7,64400],
+  ["29-2099","Health Technologist (other)",0.50,35,20,22,18,5,50290],
+  ["31-1121","Home Health Aide",0.39,15,30,10,32,13,35800], // wage is the OEWS 31-1120 broad aggregate (no own OEWS line)
+  ["33-3051","Police Officer",0.09,15,15,25,35,10,76210],
+  ["35-1011","Chef / Head Cook",0.11,10,35,20,22,13,62470],
+  ["35-2014","Cook, Restaurant",0.92,12,52,5,10,21,37390],
+  ["35-3031","Waiter / Waitress",0.94,10,20,5,38,27,35230],
+  ["37-2011","Janitor / Cleaner",0.66,5,55,5,10,25,36840],
+  ["41-2011","Cashier",0.97,30,30,5,25,10,32880],
+  ["41-2031","Retail Salesperson",0.92,20,20,10,38,12,35410],
+  ["41-4012","Sales Rep, Non-Technical",0.92,28,10,18,38,6,72080],
+  ["43-3021","Billing / Posting Clerk",0.97,72,5,10,8,5,48500],
+  ["43-4051","Customer Service Rep",0.55,48,8,12,28,4,44770],
+  ["43-9021","Data Entry Keyer",0.99,75,10,8,4,3,41340],
+  ["43-9061","Office Clerk (General)",0.96,68,10,8,10,4,45010],
+  ["43-6011","Executive Secretary",0.40,50,5,20,22,3,76590],
+  ["47-2031","Carpenter",0.56,8,40,20,12,20,60580],
+  ["47-2111","Electrician",0.15,8,30,28,18,16,63190],
+  ["47-2152","Plumber",0.38,8,32,22,18,20,63800],
+  ["49-9021","HVAC Mechanic",0.35,8,30,28,15,19,61010],
+  ["51-4121","Welder",0.73,5,50,15,10,20,53750],
+  ["51-9111","Packaging Machine Operator",0.98,10,65,8,5,12,43220],
+  ["53-3032","Truck Driver (Heavy)",0.79,5,55,8,10,22,58640],
+  ["53-3031","Driver / Sales Worker",0.69,8,45,8,22,17,38770],
+  ["13-1041","Compliance Officer",0.52,45,4,28,18,5,80730],
+  ["15-2011","Actuary",0.04,18,2,65,10,5,130000],
+  ["25-4022","Librarian",0.65,42,12,25,18,3,68270],
 ];
 
 const SOC_BY_CODE = {};
@@ -190,7 +202,7 @@ function tierOf(score) {
 // Returns { score, adj_score, tier, prob, routine_frac, sector_exp,
 //   automation_pct, routine_pct, sector_pct, title, soc, median_salary_usd,
 //   alts: [{ soc, title, score, sim, salary_delta_vs_selected_usd|null }] }.
-// median_salary_usd / salary deltas are UNGROUNDED informational (BLS 403).
+// median_salary_usd / salary deltas are informational (BLS OEWS May 2025).
 export const meta = {
   tool_id: TOOL_ID, tool_version: TOOL_VERSION,
   mcp_name: 'ai_displacement_risk_screener',
@@ -268,7 +280,7 @@ function computeFlat(pp) {
     title: cand.title,
     score: cand._score,
     sim: cand._sim,
-    // UNGROUNDED salary-delta branch (Apex L550-553; BLS OES 2025 unfetched).
+    // Informational salary-delta branch (Apex L550-553; BLS OEWS May 2025 medians).
     salary_delta_vs_selected_usd: (medSal && cand.salary) ? (cand.salary - medSal) : null,
   }));
 
@@ -284,7 +296,7 @@ function computeFlat(pp) {
     sector_pct: Math.round(sector_exp * 100),
     title,
     soc,
-    median_salary_usd: medSal, // UNGROUNDED (BLS fetch failed; informational only)
+    median_salary_usd: medSal, // BLS OEWS May 2025 (informational only)
     alts,
   };
 }
