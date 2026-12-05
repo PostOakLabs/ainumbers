@@ -88,7 +88,7 @@ export function compute(pp) {
     window_months,
     file_by_preconditions: expired
       ? [
-          'Transitional period ended 1 July 2026: cease providing crypto-asset services in the Union until authorised under Article 63',
+          'Transitional period ended on 1 July 2026, so cease providing crypto-asset services in the Union until authorised under Article 63',
           'Ensure Art 62 application pack complete',
         ]
       : [
