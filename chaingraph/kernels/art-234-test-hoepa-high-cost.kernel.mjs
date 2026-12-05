@@ -100,8 +100,6 @@ export function compute(pp) {
     return {
       output_payload: {
         error: 'year_not_in_table',
-        is_high_cost: null,
-        triggers_fired: null,
         year,
         available_years,
         table_version: 'HOEPA-REGZ-2026-01-01',
