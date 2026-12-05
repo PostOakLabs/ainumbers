@@ -3768,14 +3768,40 @@ async function pMapLimit(items, limit, worker) {
   await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, run));
 }
 
+// PREFLIGHT-HEARTBEAT-1: progress goes to STDERR only (a per-gate done line and a
+// periodic heartbeat) so a long pool is visibly alive. stdout, its declaration
+// order, the summary and every verdict are untouched.
+const progress = { done: 0, total: 0, running: new Set(), t0: Date.now(), timer: null };
+function progressDone(label, ms, ok) {
+  progress.running.delete(label);
+  progress.done++;
+  process.stderr.write(`· done ${label} (${ms}ms) ${ok ? 'PASS' : 'FAIL'} [${progress.done}/${progress.total}]\n`);
+}
+function startHeartbeat(total) {
+  progress.total = total;
+  progress.done = 0;
+  progress.t0 = Date.now();
+  const every = Number(process.env.PREFLIGHT_HEARTBEAT_MS) || 30000;
+  progress.timer = setInterval(() => {
+    const el = Math.round((Date.now() - progress.t0) / 1000);
+    const names = [...progress.running].slice(0, 4).join(' | ');
+    process.stderr.write(`· heartbeat ${el}s: ${progress.done}/${progress.total} done, running: ${names}\n`);
+  }, every);
+}
+function stopHeartbeat() {
+  if (progress.timer) { clearInterval(progress.timer); progress.timer = null; }
+}
+
 async function runGateAt(i, ffStop) {
   if (ffStop && ffStop.stop) return; // fail-fast: no NEW gate starts after the first FAIL
   const [label, cmd, meta] = RUN_GATES[i];
   const t0 = Date.now();
+  progress.running.add(label);
   const { err, stdout, stderr } = await new Promise((res) => {
     exec(cmd, { cwd: REPO, env: gateEnvFor(cmd) }, (err, stdout, stderr) => res({ err, stdout, stderr }));
   });
   const ms = Date.now() - t0;
+  progressDone(label, ms, !err);
   if (!err) {
     const declared = expectedRedFor(label);
     slots[i] = {
@@ -3819,15 +3845,20 @@ async function runGateAt(i, ffStop) {
   if (ffStop && !declared) ffStop.stop = true; // fail-fast: let in-flight gates finish, start no new ones
 }
 
-if (KEEP_GOING) {
-  await pMapLimit(runnableIdx, CONCURRENCY, (i) => runGateAt(i, null));
-} else {
-  const ffStop = { stop: false };
-  for (const i of serialRunIdx) {
-    if (ffStop.stop) break;
-    await runGateAt(i, ffStop);
+startHeartbeat(runnableIdx.length + (KEEP_GOING ? 0 : serialRunIdx.length));
+try {
+  if (KEEP_GOING) {
+    await pMapLimit(runnableIdx, CONCURRENCY, (i) => runGateAt(i, null));
+  } else {
+    const ffStop = { stop: false };
+    for (const i of serialRunIdx) {
+      if (ffStop.stop) break;
+      await runGateAt(i, ffStop);
+    }
+    await pMapLimit(runnableIdx, CONCURRENCY, (i) => runGateAt(i, ffStop));
   }
-  await pMapLimit(runnableIdx, CONCURRENCY, (i) => runGateAt(i, ffStop));
+} finally {
+  stopHeartbeat();
 }
 
 // Print and record in GATES DECLARATION ORDER (never completion order), so the
