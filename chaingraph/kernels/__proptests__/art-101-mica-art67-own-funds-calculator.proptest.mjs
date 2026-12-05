@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:60227811ebbdd36842062ea10dad4b449daabb4496810619190dc44f828840d3
+// kernel_digest_at_authoring: sha256:e03ab0b875af4ba8f320e56553ac911e5db4bbb06bf35636e4f4b5c2fad24bdb
 //
 // FV-PROPFLOOR-SHARD-B2-1 — property-test floor for art-101-mica-art67-own-funds-calculator.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (fixed_overheads_annual/4 division, own_funds

@@ -27,12 +27,17 @@ const PERMANENT_MINIMUMS = {
 };
 
 export function compute(pp) {
-  const src = pp.inputs ?? pp;
+  const {
+    service_class: service_class_in,
+    fixed_overheads_annual: fixed_overheads_annual_in,
+    own_funds_held: own_funds_held_in,
+    own_funds_form: own_funds_form_in,
+  } = pp.inputs ?? pp;
   // An absent input and an explicit null give the same answer (the documented defaults).
-  const service_class = src.service_class ?? 'advisory';
-  const fixed_overheads_annual = src.fixed_overheads_annual ?? 0;
-  const own_funds_held = src.own_funds_held ?? 0;
-  const own_funds_form = src.own_funds_form ?? 'cet1';
+  const service_class = service_class_in ?? 'advisory';
+  const fixed_overheads_annual = fixed_overheads_annual_in ?? 0;
+  const own_funds_held = own_funds_held_in ?? 0;
+  const own_funds_form = own_funds_form_in ?? 'cet1';
 
   // An unrecognised service class is INDETERMINATE: no amount is invented for it.
   if (!Object.prototype.hasOwnProperty.call(PERMANENT_MINIMUMS, service_class)) {
