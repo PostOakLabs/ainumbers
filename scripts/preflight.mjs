@@ -99,7 +99,7 @@ import { checkPreflightCap, refusalMessage } from './lib/preflight-cap.mjs';
 import { affectedPlan, missingHygiene, AFFECTED_HYGIENE_CMDS } from './lib/affected-gates.mjs';
 import { parseShardSpec, planShards, loadTimings } from './lib/preflight-shard.mjs';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir, freemem } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -886,11 +886,12 @@ function runSelfTest() {
       const childFile = join(vRoot, 'child.mjs');
       writeFileSync(childFile, [
         `import { execSync } from 'node:child_process';`,
-        `import { mkdirSync, writeFileSync } from 'node:fs';`,
+        `import { mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';`,
         `import { join } from 'node:path';`,
         `import { gitEnv } from '${gitEnvUrl}';`,
         block,
-        `installVerdictWriter(${JSON.stringify(repoDir)}, { started: 'S', mode: 'affected', leg: 'all', shard: process.env.VT_SHARD || null, tierLeg: process.env.VT_TIER || undefined, expectRed: process.argv[3] ? [process.argv[3]] : [], results: () => [{ state: 'PASS' }, { state: 'PASS' }, { state: 'FAIL' }] });`,
+        `installVerdictWriter(${JSON.stringify(repoDir)}, { started: 'S', mode: 'affected', leg: 'all', shard: process.env.VT_SHARD || null, tierLeg: process.env.VT_TIER || undefined, expectRed: process.argv[3] ? [process.argv[3]] : [], runListSize: 9, fullListSha: 'abc123', derivedScope: process.env.VT_SCOPE || undefined, results: () => [{ state: 'PASS' }, { state: 'PASS' }, { state: 'FAIL' }, { state: 'ADVISORY' }, { state: 'UNAVAILABLE' }, { state: 'DID-NOT-RUN' }, { state: 'EXPECTED-RED' }] });`,
+        `if (process.env.VT_DIRTY_AT_EXIT) process.prependListener('exit', () => writeFileSync(${JSON.stringify(join(repoDir, 'late.txt'))}, 'x'));`,
         `const m = process.argv[2];`,
         `if (m === 'kill') process.kill(process.pid, 'SIGTERM'); else process.exitCode = m === 'fail' ? 1 : 0;`,
         `setTimeout(() => {}, 5000);`,
@@ -932,6 +933,35 @@ function runSelfTest() {
       rmSync(vf, { force: true });
       spawnSync(process.execPath, [childFile, 'kill']);
       check('a SIGTERM kill before exit writes nothing', readV() === null, existsSync(vf) ? 'file exists' : 'no file');
+
+      // D1: --quick never installs the writer.
+      const installLine = src.slice(src.indexOf('// VERDICT' + '-END\n')).split('\n').find((l) => l.startsWith('if (!PUSH_SAFETY'));
+      check('D1: the verdict writer is not installed under --quick', !!installLine && /!QUICK/.test(installLine), String(installLine));
+      // D2: denominator, list identity and all six states.
+      spawnSync(process.execPath, [childFile, 'pass']);
+      v = readV();
+      check('D2: records gates_total, full_list_sha and counts for all six states',
+        !!v && v.gates_total === 9 && v.full_list_sha === 'abc123' && v.gates_passed === 2 && v.gates_failed === 1 && v.gates_expected_red === 1 && v.gates_did_not_run === 1 && v.gates_advisory === 1 && v.gates_unavailable === 1, JSON.stringify(v));
+      // D3: a stale pass is removed at install; a killed run leaves no file.
+      mkdirSync(join(repoDir, '.tmp'), { recursive: true });
+      writeFileSync(vf, JSON.stringify({ exit: 0, stale: true }));
+      spawnSync(process.execPath, [childFile, 'kill']);
+      check('D3: a killed run removes the stale verdict and leaves none', readV() === null, existsSync(vf) ? 'stale file survived' : 'no file');
+      // D4: run id present, no temp leftovers.
+      spawnSync(process.execPath, [childFile, 'pass']);
+      v = readV();
+      check('D4: records a run_id and leaves no temp file beside the verdict', !!v && typeof v.run_id === 'string' && v.run_id.length > 3 && readdirSync(join(repoDir, '.tmp')).every((f) => f === 'preflight-verdict.json'), JSON.stringify(v) + ' ' + readdirSync(join(repoDir, '.tmp')).join(','));
+      // D5: tree dirtied after start is caught at exit.
+      rmSync(vf, { force: true });
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_DIRTY_AT_EXIT: '1' } });
+      v = readV();
+      check('D5: a tree dirtied during the run records tree_clean_start true, tree_clean_exit false, tree_clean false',
+        !!v && v.tree_clean_start === true && v.tree_clean_exit === false && v.tree_clean === false, JSON.stringify(v));
+      rmSync(join(repoDir, 'late.txt'), { force: true });
+      // D6a: derived-selftest scope recorded.
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_SCOPE: 'origin/main' } });
+      v = readV();
+      check('D6a: records the derived-selftest scope', !!v && v.derived_selftest_scope === 'origin/main', JSON.stringify(v));
     } finally {
       rmSync(vRoot, { recursive: true, force: true });
     }
@@ -3323,16 +3353,28 @@ const RUN_LIST_SIZE = RUN_GATES.length + (TIER_ONLY_SCOPE || !SHARD_OWNS_POSTLOO
 // VERDICT-BEGIN
 function writeVerdictFile(root, v) {
   mkdirSync(join(root, '.tmp'), { recursive: true });
-  writeFileSync(join(root, '.tmp', 'preflight-verdict.json'), JSON.stringify(v, null, 2) + '\n');
+  // D4: temp file in the same directory, then rename into place: a reader sees the old
+  // file or the new one, never a torn write.
+  const finalPath = join(root, '.tmp', 'preflight-verdict.json');
+  const tmpPath = `${finalPath}.${process.pid}.tmp`;
+  writeFileSync(tmpPath, JSON.stringify(v, null, 2) + '\n');
+  renameSync(tmpPath, finalPath);
 }
 function installVerdictWriter(root, ctx) {
-  // PREFLIGHT-VERDICT-READER-1: tree cleanliness is measured NOW (preflight start), not at exit.
-  // null = could not be measured (the reader treats it as not clean).
-  let treeClean = null;
-  try {
-    const por = execSync('git status --porcelain', { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString();
-    treeClean = por.split('\n').filter((l) => l.trim() && !/\.tmp\/?$|preflight-verdict\.json/.test(l.trim())).length === 0;
-  } catch { /* unmeasurable */ }
+  // D3: a verdict is only ever left by a run that reached its own exit. Remove any stale
+  // file now, so a killed or refused run leaves none behind (never an old pass).
+  try { unlinkSync(join(root, '.tmp', 'preflight-verdict.json')); } catch { /* none there */ }
+  // D4: identity of this run, matched by a reader against what it launched.
+  const runId = `${process.pid}-${Date.now()}`;
+  // PREFLIGHT-VERDICT-READER-1: tree cleanliness is measured at preflight start AND again
+  // at exit (D5). null = could not be measured (the reader treats it as not clean).
+  const measureTree = () => {
+    try {
+      const por = execSync('git status --porcelain', { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+      return por.split('\n').filter((l) => l.trim() && !/\.tmp\/?$|preflight-verdict\.json/.test(l.trim())).length === 0;
+    } catch { return null; }
+  };
+  const treeCleanStart = measureTree();
   // PREFLIGHT-VERDICT-READER-1-RESUME-1: HEAD at preflight start (null = unmeasurable), so a
   // commit made mid-run shows as head_start !== head.
   let headStart = null;
@@ -3343,7 +3385,10 @@ function installVerdictWriter(root, ctx) {
       try { head = execSync('git rev-parse HEAD', { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* no head */ }
       let rs = [];
       try { rs = ctx.results() || []; } catch { /* ledger not yet initialised */ }
+      const treeCleanExit = measureTree();
+      const count = (s) => rs.filter((r) => r.state === s).length;
       writeVerdictFile(root, {
+        run_id: runId,
         head,
         head_start: headStart,
         shard: ctx.shard || null,
@@ -3353,18 +3398,34 @@ function installVerdictWriter(root, ctx) {
         ended: new Date().toISOString(),
         mode: ctx.mode,
         leg: ctx.leg,
-        tree_clean: treeClean,
+        // D5: clean means clean at start AND at exit (null if either was unmeasurable).
+        tree_clean: treeCleanStart === true && treeCleanExit === true ? true : (treeCleanStart === null || treeCleanExit === null ? null : false),
+        tree_clean_start: treeCleanStart,
+        tree_clean_exit: treeCleanExit,
         expect_red: (ctx.expectRed || []).length > 0,
         expect_red_ids: ctx.expectRed || [],
-        gates_passed: rs.filter((r) => r.state === 'PASS').length,
-        gates_failed: rs.filter((r) => r.state === 'FAIL').length,
+        // D2: the denominator, the list identity, and all six ledger states.
+        gates_total: ctx.runListSize ?? null,
+        full_list_sha: ctx.fullListSha || null,
+        gates_passed: count('PASS'),
+        gates_failed: count('FAIL'),
+        gates_expected_red: count('EXPECTED-RED'),
+        gates_did_not_run: count('DID-NOT-RUN'),
+        gates_advisory: count('ADVISORY'),
+        gates_unavailable: count('UNAVAILABLE'),
+        // D6a: what scope the derived-selftest gate ran at (the --changed ref, 'full', or 'full-forced').
+        derived_selftest_scope: ctx.derivedScope || null,
       });
     } catch { /* best effort: never change the exit path */ }
   });
 }
 // VERDICT-END
-if (!PUSH_SAFETY) {
+// D1: --quick runs a ~13-gate subset, so it never writes (nor removes) a verdict.
+if (!PUSH_SAFETY && !QUICK) {
   installVerdictWriter(REPO, {
+    runListSize: RUN_LIST_SIZE,
+    fullListSha: FULL_LIST_SHA,
+    derivedScope: process.env.DERIVED_REGEN_LIVE_FULL === '1' ? 'full-forced' : (regenLiveChangedRef || 'full'),
     started: new Date().toISOString(),
     mode: AFFECTED ? 'affected' : (changedRef ? 'changed' : 'full'),
     leg: DSELF_LEG,
