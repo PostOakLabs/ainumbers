@@ -12,6 +12,9 @@ export const meta = {
 // QM APR-APOR spread test per Reg Z §1026.43(e)(2)(vi) and §1026.43(b)(4).
 // Determines General QM pass/fail AND safe-harbor vs rebuttable-presumption status.
 //
+// Year rule: the loan-size cutoff is keyed by year (2026 only today). Any other year returns
+// error `year_not_in_table` with flag LOOKUP_YEAR_UNAVAILABLE and no QM verdict. Omitted year = 2026.
+//
 // Spread thresholds (version-pinned — same structure applies from 2014 rule onward):
 //   First-lien loans >= $137,958 (2026 threshold): spread must be < 2.25 pp
 //   First-lien loans < $137,958 (small loan): spread must be < 3.5 pp
@@ -26,9 +29,14 @@ export const meta = {
 // This node does NOT bundle APOR data -- APOR changes weekly, version-pinning would rot.
 
 // Spread thresholds table (version-pinned, rule-of-law values, not index-adjusted)
+// The first-lien loan-size cutoff changes by year, so it is keyed by year. One row only:
+// 2026 = 137958 (90 FR 57890, 12 CFR 1026.43(e)(3) first tier). Any other year is refused
+// with `year_not_in_table` (same shape as art-220) until a published row is added.
+const LOAN_SIZE_CUTOFF_BY_YEAR = { 2026: 137958 };
+const DEFAULT_YEAR = 2026;
+
 const SPREAD_THRESHOLDS = {
   first_lien_standard: {
-    loan_size_cutoff: 137958, // 2026 threshold (§1026.43(e)(2)(vi)(A))
     below_cutoff_spread: 3.5,
     above_cutoff_spread: 2.25,
     manufactured_housing_spread: 6.5,
@@ -56,7 +64,20 @@ export function compute(pp) {
   const lien_type = pp.lien_type === 'subordinate' ? 'subordinate' : 'first';
   const is_manufactured = Boolean(pp.is_manufactured_housing);
   const loan_amount = safeNum(pp.loan_amount, 0);
-  const year = Math.round(safeNum(pp.year, 2026));
+  const year = Math.round(safeNum(pp.year, DEFAULT_YEAR));
+
+  // Fail closed: no cutoff row for this year means no verdict (never the 2026 cutoff by default).
+  if (!Object.prototype.hasOwnProperty.call(LOAN_SIZE_CUTOFF_BY_YEAR, year)) {
+    return {
+      output_payload: {
+        error: 'year_not_in_table',
+        year,
+        available_years: Object.keys(LOAN_SIZE_CUTOFF_BY_YEAR).map(Number).sort((a, b) => a - b),
+        note: 'The first-lien loan-size cutoff is version-pinned per year. Only years in available_years are supported; no QM verdict is issued for any other year.',
+      },
+      compliance_flags: ['LOOKUP_YEAR_UNAVAILABLE'],
+    };
+  }
 
   const spread = r4(apr_pct - apor_pct);
 
@@ -70,7 +91,7 @@ export function compute(pp) {
     threshold_basis = 'manufactured_housing_first_lien_6.5pp';
   } else {
     // Size-based threshold for standard first-lien
-    const cutoff = SPREAD_THRESHOLDS.first_lien_standard.loan_size_cutoff;
+    const cutoff = LOAN_SIZE_CUTOFF_BY_YEAR[year];
     if (loan_amount >= cutoff) {
       applicable_threshold = SPREAD_THRESHOLDS.first_lien_standard.above_cutoff_spread;
       threshold_basis = 'first_lien_standard_2.25pp';
