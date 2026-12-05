@@ -6,6 +6,36 @@ Computes a month-by-month rental schedule for an ijarah lease that ends with the
 - Markdown twin: https://ainumbers.co/chaingraph/art-856-ijarah-imbt-schedule.md
 - MCP tool: compute_ijarah_imbt_schedule (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- authority (any, optional)
+- margin_bp (number, optional)
+- floor_rental_minor_units (any, optional)
+- cap_rental_minor_units (any, optional)
+- benchmark_path_bp (any, optional)
+- fixed_component_minor_units (any, optional)
+- transfer_price_minor_units (number, optional)
+- rental_revisions (any, optional)
+
+## Outputs
+
+- asset_cost_minor_units (string,null, required)
+- authority (string,null, required)
+- domain_errors (array, required)
+- exception_used (null,object, required)
+- mutual_revision_agreed (boolean,null, required)
+- not_a_shariah_ruling (boolean, required)
+- refusal_code (null,string, required)
+- rental_basis (string,null, required)
+- rounding_rule (string,null, required)
+- schedule (array, required)
+- tenor_months (number,null, required)
+- total_loss (null,object, required)
+- totals (object,null, required)
+- transfer (object,null, required)
+- valid_input (boolean, required)
+- warnings (array, required)
+
 ## Sample
 
 ```json

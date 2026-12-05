@@ -6,6 +6,41 @@ Summarises the fill quality of one order from the fills the caller declares, in 
 - Markdown twin: https://ainumbers.co/chaingraph/858-fill-quality-summary.md
 - MCP tool: summarize_fill_quality (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- order_side (string, optional)
+- order_target_qty (string, optional)
+- currency (string, optional)
+- price_decimals (any, optional)
+- market_volume_shares (string, optional)
+- market_volume_window (string, optional)
+- fills (array, optional)
+- orders_placed (string, optional)
+- cancels (string, optional)
+
+## Outputs
+
+- auction_fill_share_pct (string, optional)
+- cancel_ratio (string, optional)
+- currency (string, optional)
+- domain_errors (array, required)
+- fill_rate_pct (string, optional)
+- filled_qty (string, optional)
+- fills_count (string, optional)
+- market_volume_window (string, optional)
+- minor_unit_exponent (string, optional)
+- order_complete (string, optional)
+- order_side (string, optional)
+- order_to_trade_ratio (string, optional)
+- participation_pct (string, optional)
+- price_decimals (string, optional)
+- price_quantity_sum (string, optional)
+- refused (boolean, required)
+- unfilled_qty (string, optional)
+- vwap_price (string, optional)
+- vwap_residual (string, optional)
+- warnings (array, required)
+
 ## Sample
 
 ```json

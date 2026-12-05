@@ -6,6 +6,21 @@ Validate EMIR Refit UTI format (ISO 23897, 52 alphanumeric characters max), gene
 - Markdown twin: https://ainumbers.co/chaingraph/art-154-emir-uti-completeness-checker.md
 - MCP tool: check_emir_uti_completeness (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- uti (string, optional)
+- generating_party (string, optional)
+- trade_unix (number, optional)
+- uti_shared_unix (number, optional)
+
+## Outputs
+
+- format_ok (boolean, required)
+- generator_known (boolean, required)
+- lag_h (number, required)
+- shared_on_time (boolean, required)
+- uti_complete (boolean, required)
+
 ## Sample
 
 ```json

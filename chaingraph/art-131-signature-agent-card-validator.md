@@ -6,6 +6,18 @@ Validate the Signature Agent Card (Cloudflare/Bedrock AgentCore schema): require
 - Markdown twin: https://ainumbers.co/chaingraph/art-131-signature-agent-card-validator.md
 - MCP tool: validate_signature_agent_card (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- card (object, required)
+- directory_keyids (array, required)
+
+## Outputs
+
+- card_key_count (number, required)
+- card_valid (boolean, required)
+- keys_consistent (boolean, required)
+- missing_fields (array, required)
+
 ## Sample
 
 ```json

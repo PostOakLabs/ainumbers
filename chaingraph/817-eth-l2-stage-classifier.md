@@ -6,6 +6,27 @@ Classifies the properties a caller declares for one Ethereum layer-2 against the
 - Markdown twin: https://ainumbers.co/chaingraph/817-eth-l2-stage-classifier.md
 - MCP tool: classify_l2_stage_criteria (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- proof_system_type (string, optional)
+- fraud_proof_external_actors (number, optional)
+- council_min_share_to_compromise_pct (number, optional)
+
+## Outputs
+
+- criteria (array, optional)
+- declared_level (string, optional)
+- edge_cases_not_evaluated (array, optional)
+- failed_criteria (array, optional)
+- first_unresolved_stage (null,number, optional)
+- highest_confirmed_stage (number,null, optional)
+- indeterminate_criteria (array, optional)
+- issues (array, required)
+- live_stage_asserted (boolean, optional)
+- refusal_code (string, optional)
+- refused (boolean, required)
+- stage_tallies (array, optional)
+
 ## Sample
 
 ```json

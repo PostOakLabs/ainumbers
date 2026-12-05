@@ -6,6 +6,26 @@ Reconstruct the RFC 9421 signature base and verify the Ed25519 Web Bot Auth sign
 - Markdown twin: https://ainumbers.co/chaingraph/art-129-webbotauth-signature-verifier.md
 - MCP tool: verify_webbotauth_signature (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- covered_components (array, required)
+- signature_params (string, required)
+- signature_b64 (string, required)
+- public_key_jwk (object, required)
+- alg (string, required)
+- expected_tag (string, optional)
+- created (number, optional)
+- now_unix (number, optional)
+- max_age_s (number, optional)
+
+## Outputs
+
+- alg_ok (boolean, required)
+- fresh (boolean, required)
+- signature_cryptographically_valid (boolean, required)
+- tag_ok (boolean, required)
+- verdict (string, required)
+
 ## Sample
 
 ```json

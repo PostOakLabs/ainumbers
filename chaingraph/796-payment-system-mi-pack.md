@@ -6,6 +6,45 @@ Computes a payment system's management-information pack from declared AGGREGATE 
 - Markdown twin: https://ainumbers.co/chaingraph/796-payment-system-mi-pack.md
 - MCP tool: compute_payment_system_mi_pack (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- profile (string, optional)
+- transactions (object, optional)
+- availability (object, optional)
+- fraud (object, optional)
+- complaints (object, optional)
+- adoption (object, optional)
+- cost (object, optional)
+- transparency (object, optional)
+- failures (array, optional)
+- period (any, optional)
+- prior_period (any, optional)
+
+## Outputs
+
+- allowed_profiles (array, optional)
+- by_channel_not_an_array (boolean, optional)
+- data_quality (array, required)
+- deltas (array, required)
+- evidence (object, required)
+- failures_not_an_array (boolean, optional)
+- identifier_or_free_text_value_in_declared_field (boolean, optional)
+- kpis (array, required)
+- malformed_channel_entry (boolean, optional)
+- malformed_failure_entry (boolean, optional)
+- manual_review_required (boolean, required)
+- period (null, optional)
+- period_date_not_a_real_calendar_date (boolean, optional)
+- period_wrong_type (boolean, optional)
+- prior_period_wrong_type (boolean, optional)
+- profile (string, optional)
+- profile_not_in_closed_set (boolean, optional)
+- profile_notes (array, required)
+- refused_because (string, optional)
+- refused_field (string, optional)
+- transactions_count_missing_or_not_nonnegative_integer (boolean, optional)
+- verdict (string, required)
+
 ## Sample
 
 ```json

@@ -6,6 +6,28 @@ Pre-sign gate for one EIP-3009 (ERC-3009, Draft) transferWithAuthorization or re
 - Markdown twin: https://ainumbers.co/chaingraph/art-816-eip3009-agent-spend-gate.md
 - MCP tool: decide_eip3009_agent_spend (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- now_unix (number, optional)
+- authorization (object, optional)
+- domain (object, optional)
+- policy (object, optional)
+- ledger (array, optional)
+
+## Outputs
+
+- authorization_echo (object,null, required)
+- authorization_meta (object,null, required)
+- decision (string, required)
+- exposure (object, required)
+- headroom (object, required)
+- not_evaluated (array, required)
+- primary_reason (object,null, required)
+- reasons (array, required)
+- receipt (object, required)
+- refusals (array, required)
+- warn_count (number, required)
+
 ## Sample
 
 ```json
