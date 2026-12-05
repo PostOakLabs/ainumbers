@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:0a2c6c768159e004a4be516f27462520d1e1459d4323169d1530a336a0172053
+// kernel_digest_at_authoring: sha256:52839265deb24dc2be97cf5989b855943fd76cb4f12f9b388b697b74f4ea2007
 //
 // FV-PROPFLOOR-SHARD-B7-1 — property-test floor for art-225-va-funding-fee-residual.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (r2/r4 rounding of base_loan*rate products,

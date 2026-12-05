@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:cb99858043a626cef3ee2982c902f5dc20456fe04034d70adf63b9a8177fd864
+// kernel_digest_at_authoring: sha256:b276ab0180f43c84228abc5e3ef91dac0d7b208f6e1288fa5a620a7dee6a3a21
 // FV floor (PBT-floor tier, FV-PBT-FLOOR-BUILD-SPEC.md) for art-618-naic-clo-rbc-factor-calculator.
 // Engineering QC only -- no assurance-grade vocabulary. Separate from, and narrower than, the
 // class-A exhaustive-enumeration verification artifact at research/NAIC-CLO-RBC-K-1-verification-artifact.json,
