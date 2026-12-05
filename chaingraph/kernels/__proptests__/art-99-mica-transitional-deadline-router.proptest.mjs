@@ -51,11 +51,16 @@ function mulberry32(seed) {
   };
 }
 function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
+// Art 143(3): "until 1 July 2026" at the latest -> as_of strictly after it is expired:
+// window 0 (never negative or -0), decision 'transitional-expired' for either registration value.
+function isExpired(as_of) { return as_of > TRANSITIONAL_END; }
 function expectedWindowMonths(as_of) {
+  if (isExpired(as_of)) return 0;
   const diffMs = new Date(TRANSITIONAL_END).getTime() - new Date(as_of).getTime();
   return Math.round(diffMs / (1000 * 60 * 60 * 24 * 30.44));
 }
-function expectedDecision(existing_registration, window_months) {
+function expectedDecision(existing_registration, window_months, as_of) {
+  if (isExpired(as_of)) return 'transitional-expired';
   if (existing_registration === 'no' && window_months < 1) return 'wind-down';
   return 'file';
 }
@@ -129,7 +134,8 @@ function checkP3_decisionAgreement() {
     };
     const { output_payload } = compute({ inputs });
     checked++;
-    if (output_payload.decision !== expectedDecision(inputs.existing_registration, output_payload.window_months)) violations++;
+    if (output_payload.decision !== expectedDecision(inputs.existing_registration, output_payload.window_months, inputs.as_of)) violations++;
+    if (Object.is(output_payload.window_months, -0) || (output_payload.window_months !== null && output_payload.window_months < 0)) violations++;
   }
   return { name: 'P3_decision_agreement_random300', trials: checked, violations };
 }
@@ -154,9 +160,17 @@ function checkP4_forcedCategoricalBoundaries() {
   r = compute({ inputs: { existing_registration: 'yes', as_of: '2026-07-01' } }).output_payload;
   checked++; if (r.decision !== 'file') violations++;
 
-  // After the deadline the window is negative and an unregistered CASP must wind down.
-  r = compute({ inputs: { existing_registration: 'no', as_of: '2026-09-12' } }).output_payload;
-  checked++; if (r.window_months !== -2 || r.decision !== 'wind-down') violations++;
+  // After the deadline (Art 143(3) "until 1 July 2026") the transitional regime is over for
+  // both registration values: 'transitional-expired', window 0 (not negative, not -0).
+  for (const asOf of ['2026-07-02', '2026-09-12', '2026-12-03']) {
+    for (const reg of REGISTRATION_VALUES) {
+      r = compute({ inputs: { existing_registration: reg, as_of: asOf } });
+      checked++;
+      if (r.output_payload.decision !== 'transitional-expired') violations++;
+      if (!Object.is(r.output_payload.window_months, 0)) violations++;
+      if (!r.compliance_flags.includes('TRANSITIONAL_PERIOD_EXPIRED')) violations++;
+    }
+  }
 
   // Missing / malformed as_of: 'unresolved' with AS_OF_REQUIRED, window_months null, and the
   // deadline still emitted (it does not depend on the caller's clock).
