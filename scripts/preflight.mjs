@@ -890,7 +890,7 @@ function runSelfTest() {
         `import { join } from 'node:path';`,
         `import { gitEnv } from '${gitEnvUrl}';`,
         block,
-        `installVerdictWriter(${JSON.stringify(repoDir)}, { started: 'S', mode: 'affected', leg: 'all', expectRed: process.argv[3] ? [process.argv[3]] : [], results: () => [{ state: 'PASS' }, { state: 'PASS' }, { state: 'FAIL' }] });`,
+        `installVerdictWriter(${JSON.stringify(repoDir)}, { started: 'S', mode: 'affected', leg: 'all', shard: process.env.VT_SHARD || null, tierLeg: process.env.VT_TIER || undefined, expectRed: process.argv[3] ? [process.argv[3]] : [], results: () => [{ state: 'PASS' }, { state: 'PASS' }, { state: 'FAIL' }] });`,
         `const m = process.argv[2];`,
         `if (m === 'kill') process.kill(process.pid, 'SIGTERM'); else process.exitCode = m === 'fail' ? 1 : 0;`,
         `setTimeout(() => {}, 5000);`,
@@ -905,6 +905,16 @@ function runSelfTest() {
         JSON.stringify(v));
       check('a clean tree at start records tree_clean true and expect_red false',
         !!v && v.tree_clean === true && v.expect_red === false && Array.isArray(v.expect_red_ids) && v.expect_red_ids.length === 0, JSON.stringify(v));
+      check('an unsharded all-legs run records shard null, tier_leg all and head_start equal to head',
+        !!v && v.shard === null && v.tier_leg === 'all' && v.head_start === wantHead && v.head_start === v.head, JSON.stringify(v));
+      rmSync(vf, { force: true });
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_SHARD: '1/4' } });
+      v = readV();
+      check('a sharded run records the shard spec', !!v && v.shard === '1/4', JSON.stringify(v));
+      rmSync(vf, { force: true });
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_TIER: 'skip' } });
+      v = readV();
+      check('a tier-leg skip run records tier_leg skip', !!v && v.tier_leg === 'skip', JSON.stringify(v));
       rmSync(vf, { force: true });
       spawnSync(process.execPath, [childFile, 'pass', 'GATE-X']);
       v = readV();
@@ -3323,6 +3333,10 @@ function installVerdictWriter(root, ctx) {
     const por = execSync('git status --porcelain', { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString();
     treeClean = por.split('\n').filter((l) => l.trim() && !/\.tmp\/?$|preflight-verdict\.json/.test(l.trim())).length === 0;
   } catch { /* unmeasurable */ }
+  // PREFLIGHT-VERDICT-READER-1-RESUME-1: HEAD at preflight start (null = unmeasurable), so a
+  // commit made mid-run shows as head_start !== head.
+  let headStart = null;
+  try { headStart = execSync('git rev-parse HEAD', { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* no head */ }
   process.on('exit', (code) => {
     try {
       let head = null;
@@ -3331,6 +3345,9 @@ function installVerdictWriter(root, ctx) {
       try { rs = ctx.results() || []; } catch { /* ledger not yet initialised */ }
       writeVerdictFile(root, {
         head,
+        head_start: headStart,
+        shard: ctx.shard || null,
+        tier_leg: ctx.tierLeg || 'all',
         exit: code,
         started: ctx.started,
         ended: new Date().toISOString(),
@@ -3351,6 +3368,8 @@ if (!PUSH_SAFETY) {
     started: new Date().toISOString(),
     mode: AFFECTED ? 'affected' : (changedRef ? 'changed' : 'full'),
     leg: DSELF_LEG,
+    shard: SHARD_SPEC || null,
+    tierLeg: TIER_LEG,
     expectRed: EXPECT_RED,
     results: () => results,
   });
