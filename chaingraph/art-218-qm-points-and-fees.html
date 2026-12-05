@@ -513,11 +513,62 @@ function buildTierRows(loan, t, activeIdx) {
   });
 }
 
+// Same test the kernel uses: a finite number, or a non-empty numeric string.
+function isNumericInput(v) {
+  if (typeof v === 'number') return isFinite(v);
+  return typeof v === 'string' && v.trim() !== '' && isFinite(Number(v));
+}
+
+// Refusal path, mirroring the kernel: a missing answer or a year outside the pinned table
+// is refused with the kernel's own error strings, never scored from a default or from 2026.
+function showQMRefusal(op, flags, plain) {
+  _lastResult = { pp: { loan_amount: document.getElementById('loanAmount').value, total_points_and_fees: document.getElementById('totalFees').value, table_year: document.getElementById('tableYear').value }, output_payload: op, compliance_flags: flags };
+  document.getElementById('statRow').innerHTML =
+    '<div class="stat"><span class="stat-val" style="color:var(--red)">REFUSED</span><span class="stat-key">QM Result</span></div>';
+  document.getElementById('flagRow').innerHTML = '<span class="badge fail">' + flags[0] + '</span>';
+  document.getElementById('kvDiv').innerHTML = '<div class="kv"><span class="kv-k">Why no result</span><span class="kv-v">' + plain + '</span></div>' +
+    '<div class="kv"><span class="kv-k">Reason code</span><span class="kv-v">' + op.error + '</span></div>';
+  document.getElementById('yearLabel').textContent = '';
+  document.getElementById('tierBody').innerHTML = '';
+  document.getElementById('resultsPanel').classList.add('show');
+  document.getElementById('execHashBox').textContent = 'computing...';
+  document.getElementById('verifyResult').textContent = '';
+  document.getElementById('anchorBtn').style.display = 'none';
+  computeExecHash(_lastResult.pp, op).then(function(h) {
+    document.getElementById('execHashBox').textContent = h;
+    var aBtn = document.getElementById('anchorBtn');
+    aBtn.href = ANCHOR_BASE + '/?hash=' + encodeURIComponent(h);
+    aBtn.style.display = 'inline-block';
+  });
+}
+
 function runQMFees() {
-  var loan = Math.max(1, safe(document.getElementById('loanAmount').value, 450000));
-  var fees = Math.max(0, safe(document.getElementById('totalFees').value, 12000));
-  var year = parseInt(document.getElementById('tableYear').value) || 2026;
-  var t = QM_TABLES[year] || QM_TABLES[2026];
+  var loanRaw = document.getElementById('loanAmount').value;
+  var feesRaw = document.getElementById('totalFees').value;
+  var missing = [];
+  if (!isNumericInput(loanRaw)) missing.push('loan_amount');
+  if (!isNumericInput(feesRaw)) missing.push('points_and_fees');
+  if (missing.length > 0) {
+    showQMRefusal({
+      pass: false, error: 'missing_required_input', missing: missing,
+      note: 'loan_amount and points_and_fees must each be a finite number; a missing answer is never treated as zero.'
+    }, ['QM_REQUIRED_INPUT_MISSING'], 'Enter a number for ' + missing.map(function(m){ return m === 'loan_amount' ? 'the loan amount' : 'the total points and fees'; }).join(' and ') + '. A blank answer is not counted as zero.');
+    return;
+  }
+  var yearRaw = document.getElementById('tableYear').value;
+  var yearNum = isNumericInput(yearRaw) ? Math.round(Number(yearRaw)) : null;
+  if (yearNum === null || !QM_TABLES[yearNum]) {
+    var avail = Object.keys(QM_TABLES).map(Number).sort(function(a, b){ return a - b; });
+    showQMRefusal({
+      pass: false, error: 'year_not_in_table', year: yearNum, available_years: avail,
+      note: 'Only years ' + avail[0] + '-' + avail[avail.length - 1] + ' are in this version-pinned table.'
+    }, ['LOOKUP_YEAR_UNAVAILABLE'], 'No threshold table is published for that year. Pick a table year from ' + avail[0] + ' to ' + avail[avail.length - 1] + '.');
+    return;
+  }
+  var loan = Math.max(1, safe(loanRaw, 450000));
+  var fees = Math.max(0, safe(feesRaw, 12000));
+  var year = yearNum;
+  var t = QM_TABLES[year];
 
   var found = getTier(loan, t);
   var tierNum = found ? found.index : -1;
