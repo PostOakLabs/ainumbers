@@ -8,6 +8,8 @@ Calculate Delta Economic Value of Equity (EVE) under the 6 BCBS d368 / EBA stand
 
 ## Inputs
 
+- currency (string, required)
+- declared_shock_sizes_bps (any, required): Amount in basis points; type not evidenced by kernel source
 - repricing_gaps (any, optional): type not evidenced by kernel source
 
 ## Outputs
@@ -23,6 +25,7 @@ Calculate Delta Economic Value of Equity (EVE) under the 6 BCBS d368 / EBA stand
 
 ```json
 {
+  "currency": "USD",
   "repricing_gaps": {
     "on_1m": 500,
     "m1_y1": 800,

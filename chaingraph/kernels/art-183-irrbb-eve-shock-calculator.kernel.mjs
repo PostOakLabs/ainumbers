@@ -43,7 +43,15 @@ const BUCKETS = [
 ];
 
 // SRP31.91: short scalar e^(-t/x); long scalar 1 - short scalar.
-function shortScalar(midpoint) { return Math.exp(-midpoint / X); }
+// e^(-t/x) is computed as 1 / e^(t/x) with a Taylor series in +, *, / only, so the value is
+// bit-identical on every engine (no libm transcendental). t/x <= 3.75 here; 60 terms is far
+// past double precision (3.75^60 / 60! ~ 1e-40).
+function shortScalar(midpoint) {
+  const y = midpoint / X;
+  let term = 1, sum = 1;
+  for (let n = 1; n <= 60; n++) { term = term * y / n; sum += term; }
+  return 1 / sum;
+}
 
 function shockBps(scenario, midpoint, sz) {
   const a = shortScalar(midpoint);

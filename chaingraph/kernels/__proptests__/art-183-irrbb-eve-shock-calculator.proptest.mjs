@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: PENDING-REPROVE (art-183 shock-shape cure)
+// kernel_digest_at_authoring: sha256:1034fa6e9f4c70c2c877001bed596482b32e9970fe067c9b33c6481b156224ff
 //
 // FV-PROPFLOOR-SHARD-B5-1 — property-test floor for art-183-irrbb-eve-shock-calculator.
 // Class B (bounded standardised-shock calculator). float-sensitive: yes -- delta_eve is a
