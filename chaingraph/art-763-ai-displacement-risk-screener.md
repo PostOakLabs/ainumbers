@@ -38,7 +38,7 @@ AI-driven job-displacement risk screener ported from ApexLogics Apex #104 (AL-11
 
 ```json
 {
-  "soc_code": "15-1132",
+  "soc_code": "15-1252",
   "rc": 15,
   "rm": 4,
   "nra": 60,
