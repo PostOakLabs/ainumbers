@@ -866,6 +866,55 @@ function runSelfTest() {
     `${unavailableAdvisories.length} recorded`);
   unavailableAdvisories.length = 0; // self-test only — never leaks into a real run
 
+  // PREFLIGHT-VERDICT-FILE-1: drive the REAL verdict writer (extracted between its markers)
+  // in a child process: pass -> exit 0, fail -> exit 1, SIGTERM kill -> nothing written.
+  console.log('\nPREFLIGHT-VERDICT-FILE-1 — verdict file written at exit, never on a kill:');
+  {
+    const vRoot = mkdtempSync(join(tmpdir(), 'pf-verdict-'));
+    try {
+      const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
+      // markers are built by concatenation so this line never matches itself
+      const vBegin = src.indexOf('// VERDICT' + '-BEGIN\n');
+      const block = src.slice(vBegin, src.indexOf('// VERDICT' + '-END\n', vBegin));
+      const gitEnvUrl = new URL('./_git-env-lib.mjs', import.meta.url).href;
+      const repoDir = join(vRoot, 'repo');
+      mkdirSync(repoDir);
+      const g = (a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repoDir, env: gitEnv() });
+      g(['init', '-q']);
+      g(['commit', '-q', '--allow-empty', '-m', 'x']);
+      const wantHead = g(['rev-parse', 'HEAD']).stdout.toString().trim();
+      const childFile = join(vRoot, 'child.mjs');
+      writeFileSync(childFile, [
+        `import { execSync } from 'node:child_process';`,
+        `import { mkdirSync, writeFileSync } from 'node:fs';`,
+        `import { join } from 'node:path';`,
+        `import { gitEnv } from '${gitEnvUrl}';`,
+        block,
+        `installVerdictWriter(${JSON.stringify(repoDir)}, { started: 'S', mode: 'affected', leg: 'all', results: () => [{ state: 'PASS' }, { state: 'PASS' }, { state: 'FAIL' }] });`,
+        `const m = process.argv[2];`,
+        `if (m === 'kill') process.kill(process.pid, 'SIGTERM'); else process.exitCode = m === 'fail' ? 1 : 0;`,
+        `setTimeout(() => {}, 5000);`,
+        `if (m !== 'kill') process.exit(process.exitCode);`,
+        ''].join('\n'));
+      const vf = join(repoDir, '.tmp', 'preflight-verdict.json');
+      const readV = () => (existsSync(vf) ? JSON.parse(readFileSync(vf, 'utf8')) : null);
+      spawnSync(process.execPath, [childFile, 'pass']);
+      let v = readV();
+      check('a passing run writes exit 0 with the head, mode, leg and gate counts',
+        !!v && v.exit === 0 && v.head === wantHead && v.mode === 'affected' && v.leg === 'all' && v.gates_passed === 2 && v.gates_failed === 1 && !!v.ended && v.started === 'S',
+        JSON.stringify(v));
+      rmSync(vf, { force: true });
+      spawnSync(process.execPath, [childFile, 'fail']);
+      v = readV();
+      check('a failing run writes exit 1', !!v && v.exit === 1, JSON.stringify(v));
+      rmSync(vf, { force: true });
+      spawnSync(process.execPath, [childFile, 'kill']);
+      check('a SIGTERM kill before exit writes nothing', readV() === null, existsSync(vf) ? 'file exists' : 'no file');
+    } finally {
+      rmSync(vRoot, { recursive: true, force: true });
+    }
+  }
+
   console.log('');
   if (failures.length) {
     console.error(`❌ preflight --self-test FAILED: ${failures.length} control(s) red:`);
@@ -3242,6 +3291,47 @@ const TIER_ONLY_SCOPE = TIER_LEG === 'only' || DSELF_ONLY_SCOPE; // read by the 
 // runtime — a gate added to GATES raises this by itself, and nothing anywhere
 // hardcodes how many gates preflight runs.
 const RUN_LIST_SIZE = RUN_GATES.length + (TIER_ONLY_SCOPE || !SHARD_OWNS_POSTLOOP ? 0 : 1);
+
+// PREFLIGHT-VERDICT-FILE-1: at a real run's exit (pass or fail, --keep-going included)
+// write <repo>/.tmp/preflight-verdict.json so a resume can skip a preflight that already
+// passed at this head. A SIGTERM/SIGKILL does not fire the 'exit' event, so a killed run
+// writes nothing: a missing or older file means "no verdict". .tmp/ is gitignored.
+// Informational only; it changes no gate and no exit code. (The self-test extracts this
+// block between its markers to drive the real code in a child process.)
+// VERDICT-BEGIN
+function writeVerdictFile(root, v) {
+  mkdirSync(join(root, '.tmp'), { recursive: true });
+  writeFileSync(join(root, '.tmp', 'preflight-verdict.json'), JSON.stringify(v, null, 2) + '\n');
+}
+function installVerdictWriter(root, ctx) {
+  process.on('exit', (code) => {
+    try {
+      let head = null;
+      try { head = execSync('git rev-parse HEAD', { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* no head */ }
+      let rs = [];
+      try { rs = ctx.results() || []; } catch { /* ledger not yet initialised */ }
+      writeVerdictFile(root, {
+        head,
+        exit: code,
+        started: ctx.started,
+        ended: new Date().toISOString(),
+        mode: ctx.mode,
+        leg: ctx.leg,
+        gates_passed: rs.filter((r) => r.state === 'PASS').length,
+        gates_failed: rs.filter((r) => r.state === 'FAIL').length,
+      });
+    } catch { /* best effort: never change the exit path */ }
+  });
+}
+// VERDICT-END
+if (!PUSH_SAFETY) {
+  installVerdictWriter(REPO, {
+    started: new Date().toISOString(),
+    mode: AFFECTED ? 'affected' : (changedRef ? 'changed' : 'full'),
+    leg: DSELF_LEG,
+    results: () => results,
+  });
+}
 
 // PREFLIGHT-KEEPGOING-1: an --expect-red id that matches no gate would waive
 // nothing while reading as diligence, so it is a hard error before any gate runs.
