@@ -259,7 +259,7 @@ export function compute(pp) {
     provision_path = 'INDETERMINATE_AT_WINDOW_BOUNDARY';
   } else {
     provision_path = 'RUN_OFF_BEFORE_COMMENCEMENT';
-    caveats.push('An application can still be made before the full commencement day; that would fall under the transitional path, not the saving path.');
+    caveats.push('An application can still be made outside the window but before the full commencement day; it would fall under the transitional path, not the saving path, only where it has not been determined, or has been refused or withdrawn.');
   }
 
   const registration_notes = registrations.map((r) => ({
