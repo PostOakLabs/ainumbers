@@ -863,8 +863,23 @@ jobs:
       # preflight run exactly as it presents a shard leg (merge_group + DERIVED_ROOT).
       # pull_request skips it, as the shard job does: no DERIVED_ROOT, real event name,
       # so the selftest keeps its scoped pull_request command.
+      # merge_group only. Reuse the PR run's green verdict of
+      # THIS job when the derived-inputs hash of the queue tree equals the hash that run recorded
+      # (scripts/ci/derived-selftest-seed.mjs). Fail closed: any other outcome (hash differs,
+      # PR verdict red/skipped/missing, record missing or not bound to that run and head, API
+      # error) leaves seeded=false and the two steps below run the FULL selftest as before. The
+      # job still concludes success either way, so scripts-verify-required is unchanged.
+      - name: Seed selftest verdict from the PR's green run (merge_group)
+        id: seed
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          QUEUE_REF: ${{ github.ref }}
+        run: node scripts/ci/derived-selftest-seed.mjs seed
+
       - name: Ephemeral derived tree (merge_group, dispatch)
-        if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
+        if: (github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch') && steps.seed.outputs.seeded != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -875,10 +890,30 @@ jobs:
           echo "${SCRATCH}" > "${RUNNER_TEMP}/derived-root.txt"
 
       - name: Derived-set live regen selftest (the only gate this job runs)
+        if: steps.seed.outputs.seeded != 'true'
         env:
           PREFLIGHT_DERIVED_SELFTEST_LEG: only
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci/run-gate.mjs preflight
+
+      # pull_request: after a GREEN selftest (default step condition: success), record the
+      # derived-inputs hash as an artifact of this run; the merge_group seed step reads it by
+      # run id. Never a file the PR commits.
+      - name: Record derived-inputs hash (pull_request)
+        if: github.event_name == 'pull_request'
+        env:
+          RECORD_DIR: ${{ runner.temp }}/derived-inputs-record
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci/derived-selftest-seed.mjs record
+
+      - name: Upload derived-inputs hash record (pull_request; read by the merge_group run)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: derived-inputs-hash
+          path: ${{ runner.temp }}/derived-inputs-record
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Assert clean tree (nothing derived was committed)
         shell: bash

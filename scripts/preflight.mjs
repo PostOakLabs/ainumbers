@@ -1353,6 +1353,10 @@ const GATES = [
   // never for a deterministic gate red.
   ['Regen deadman retry decision fixture proof (gate red skips the retry)',
     'node --test scripts/ci/regen-retry-decide.test.mjs'],
+  // MQ-DERIVED-SELFTEST-VERDICT-SEED-1: merge_group reuses the PR run's green derived selftest
+  // verdict only on an equal derived-inputs hash; every other shape runs the full selftest.
+  ['Derived selftest verdict seed fixture proof (equal hash seeds; differs/red/missing/tampered run full)',
+    'node scripts/ci/derived-selftest-seed.test.mjs'],
   // PREPUSH-NARROW-1: red/green controls for the hook's full-suite trigger
   // (which diff paths owe the FULL leg; docs-only scripts/ edits no longer do).
   ['Pre-push full-suite trigger controls (RED/GREEN path classes, PREPUSH-NARROW-1)',
