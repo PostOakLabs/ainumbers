@@ -113,6 +113,7 @@ const QBI_DEDUCTION_RATE = 0.20;
  * The phase-in band is $75,000 single / $150,000 joint in both years (the Rev. Procs. print the upper
  * ends as 276,750 / 553,500 for 2026 and 283,300 / 566,600 for 2027, which are threshold plus band).
  * Same years as SS_WAGE_BASE_TABLE: an unlisted year is refused before this table is read. */
+/** @type {Array<[string, number, number]>} */
 const QBI_THRESHOLD_TABLE = [['2026', 201750, 403500], ['2027', 208300, 416600]];
 const QBI_BAND_SINGLE      = 75000;  // section 199A(b)(3)(B) phase-in band
 const QBI_BAND_MFJ         = 150000;
