@@ -7,10 +7,11 @@
 //   D2 RED: a sweep with dead hrefs or a skipped page must fail.
 //   D3 RED: a build code planted in a live node description that the
 //          re-derived sitemap.html carries must fail, naming sitemap.html.
-import { rmSync, readFileSync, readdirSync, rmSync as rm } from 'node:fs';
+import { rmSync, readFileSync, readdirSync, rmSync as rm, mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSweptTree, runHallmarks, sweepProblems } from './check-swept-hub-hallmarks.mjs';
+import { buildSweptTree, runHallmarks, sweepProblems, copyScriptsTree } from './check-swept-hub-hallmarks.mjs';
 import { resolveNodeHubs } from './_hub-categories.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -81,5 +82,27 @@ try {
   controls++;
 } finally { rmSync(d3.tmp, { recursive: true, force: true }); }
 
+// D4: a dot-dir under scripts/ (the parity test's old scratch dir) is never copied, so a dir that
+// is created and deleted mid-copy cannot ENOENT the copy; real files and lib/ still copy.
+const d4 = mkdtempSync(join(tmpdir(), 'copy-race-'));
+try {
+  const src = join(d4, 'scripts');
+  mkdirSync(join(src, '.parity-selftest-fixtures', 'run-x'), { recursive: true });
+  mkdirSync(join(src, 'lib'), { recursive: true });
+  writeFileSync(join(src, 'a.mjs'), 'x');
+  writeFileSync(join(src, 'lib', 'b.mjs'), 'y');
+  writeFileSync(join(src, '.parity-selftest-fixtures', 'run-x', 'f.mjs'), 'z');
+  const dest = join(d4, 'out');
+  copyScriptsTree(src, dest);
+  if (existsSync(join(dest, '.parity-selftest-fixtures'))) fail('D4 control: dot-dir was copied');
+  if (!existsSync(join(dest, 'a.mjs')) || !existsSync(join(dest, 'lib', 'b.mjs'))) fail('D4 control: regular files/lib not copied');
+  // vanishing dot-dir: remove it between the listing and the copy (simulated by deleting it before the copy)
+  rmSync(join(src, '.parity-selftest-fixtures'), { recursive: true, force: true });
+  copyScriptsTree(src, join(d4, 'out2'));
+  if (!existsSync(join(d4, 'out2', 'lib', 'b.mjs'))) fail('D4 control: copy after dot-dir vanished lost files');
+  console.log('✓ selftest D4: scripts/ copy skips dot-dirs and survives a vanished scratch dir');
+  controls++;
+} finally { rmSync(d4, { recursive: true, force: true }); }
+
 if (readFileSync(probe, 'utf8').length !== before) fail('tracked hub page changed');
-console.log(`✓ check-swept-hub-hallmarks selftest passed: ${controls} controls (GREEN, em-dash RED, D1, D2, D3), tracked tree untouched`);
+console.log(`✓ check-swept-hub-hallmarks selftest passed: ${controls} controls (GREEN, em-dash RED, D1, D2, D3, D4), tracked tree untouched`);
