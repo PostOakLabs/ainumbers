@@ -6,7 +6,7 @@
 // treatment) and Tim's three ADD/MODIFY items (2026 wage-base cap logic, QBI
 // section 199A trade-off at the adjudicated 19.8% effective rate with
 // threshold/SSTB caveats, admin-cost ~$1,500–3,000/yr guidance band).
-// kernel_digest_at_authoring: sha256:1bb9d5ca33af735aa4f78452b9d65830fbda1cbfa378ea90dcc3ccea6a270b8f
+// kernel_digest_at_authoring: sha256:c9b8ee7960345b507099084744bdb1477a3cb1848d672c2172d06e2181a15a1c
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
 // float_sensitive: PARTIAL — the kernel is float arithmetic rounded to cents
