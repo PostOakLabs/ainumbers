@@ -27,9 +27,10 @@ function fakeGh({ conclusion = 'success', runs = [{ id: 111, created_at: '2026-1
     throw new Error(`unrouted ${args.join(' ')}`);
   };
 }
-const rec = (o = {}) => JSON.stringify({ schema: 1, hash: H, runId: '111', headSha: HEAD, ...o });
+const REQUIRED = ['e1', 'e2', 'e3'];
+const rec = (o = {}) => JSON.stringify({ schema: 2, hash: H, entries: ['e1', 'e2', 'e3'], runId: '111', headSha: HEAD, ...o });
 const dl = (body) => (id, dir) => { if (body !== null) writeFileSync(join(dir, RECORD_FILE), body); };
-const run = (o) => decideSeed({ ours, gh: fakeGh(), repo: 'o/r', queueRef: QUEUE, download: dl(rec()), log: () => {}, ...o });
+const run = (o) => decideSeed({ ours, gh: fakeGh(), repo: 'o/r', queueRef: QUEUE, download: dl(rec()), required: REQUIRED, log: () => {}, ...o });
 
 await test('queue ref parses', () => {
   assert(prNumberFromQueueRef(QUEUE) === 3550, 'pr number');
@@ -76,7 +77,8 @@ await test('tampered record (wrong run id / head / malformed / not JSON) -> full
   assert(!run({ download: dl(rec({ runId: '999' })) }).seeded, 'run id');
   assert(!run({ download: dl(rec({ headSha: 'e'.repeat(40) })) }).seeded, 'head');
   assert(!run({ download: dl(rec({ hash: 'zz' })) }).seeded, 'hash shape');
-  assert(!run({ download: dl(rec({ schema: 2 })) }).seeded, 'schema');
+  assert(!run({ download: dl(rec({ schema: 1 })) }).seeded, 'old schema');
+  assert(!run({ download: dl(rec({ entries: undefined })) }).seeded, 'no entries');
   assert(!run({ download: dl('{not json') }).seeded, 'not json');
 });
 await test('download or API error -> full run', () => {
@@ -86,6 +88,34 @@ await test('download or API error -> full run', () => {
 await test('no local hash / not a queue ref -> full run', () => {
   assert(!run({ ours: null }).seeded, 'no hash');
   assert(!run({ queueRef: 'refs/heads/main' }).seeded, 'not queue');
+});
+
+// PR-3565-CURE-1 (b): the PR run is entry-scoped; a recorded set that misses an entry merge_group selects
+await test('(b) entry-scoped PR run missing an entry merge_group selects -> full run', () => {
+  const r = run({ download: dl(rec({ entries: ['e1'] })) });
+  assert(!r.seeded && /^coverage-gap: 2 of 3/.test(r.reason), JSON.stringify(r));
+  assert(!run({ download: dl(rec({ entries: [] })) }).seeded, 'empty set');
+  assert(!run({ required: [] }).seeded && !run({ required: undefined }).seeded, 'no required set');
+});
+// (c) full coverage (superset ok) + equal hash + green -> reuse
+await test('(c) full coverage + equal hash + green -> reuse', () => {
+  const r = run({ download: dl(rec({ entries: ['e3', 'e2', 'e1', 'extra'] })) });
+  assert(r.seeded === true && r.reason === 'hash-equal-full-coverage', JSON.stringify(r));
+});
+// (a) data-only change: a generator input file changes with no script change
+await test('(a) data-only change under a data root changes the hash; a new data file is caught', async () => {
+  const { DATA_INPUT_ROOTS, inputPaths } = await import('./derived-selftest-seed.mjs');
+  const root = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const paths = await inputPaths(root);
+  for (const d of ['data', 'registry', 'mcp', 'manifests', 'guides', 'chaingraph', '.well-known']) {
+    assert(DATA_INPUT_ROOTS.includes(d) && paths.includes(d), `root ${d} must be a hashed input`);
+  }
+  const ls = `100644 blob ${'1'.repeat(40)}\tscripts/a.mjs\n100644 blob ${'2'.repeat(40)}\tdata/vintages.json`;
+  const base = hashInputs(['scripts/a.mjs', 'data'], ls);
+  assert(base !== hashInputs(['scripts/a.mjs', 'data'], ls.replace('2'.repeat(40), '8'.repeat(40))), 'edited data file must differ');
+  assert(base !== hashInputs(['scripts/a.mjs', 'data'], `${ls}\n100644 blob ${'4'.repeat(40)}\tdata/new.json`), 'new data file must differ');
+  assert(base !== hashInputs(['scripts/a.mjs', 'data'], ls.split('\n')[0]), 'deleted data file must differ');
+  assert(hashInputs(['scripts/a.mjs'], ls) === hashInputs(['scripts/a.mjs'], ls.replace('2'.repeat(40), '8'.repeat(40))), 'control: without the root a data edit is invisible (the old bug)');
 });
 
 console.log(`derived-selftest-seed: ${passed} passed, ${failed} failed`);

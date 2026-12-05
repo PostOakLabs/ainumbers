@@ -10,7 +10,10 @@
 // (directories expand to their tracked files), the declaration scripts/derived-artifacts.mjs,
 // the gate's own script and test, and this helper. Each path contributes its git blob ids at
 // HEAD; a path with no tracked file contributes a MISSING marker. An undeterminable closure
-// yields no hash, which can never equal a recorded one.
+// yields no hash, which can never equal a recorded one. PR-3565-CURE-1 adds the generators' data
+// roots (DATA_INPUT_ROOTS) and a COVERAGE rule: the record (schema 2) lists the entry ids the PR
+// run executed (the PR run is --changed-scoped); merge_group reuses it only if every regen entry
+// it would run is in that list, else it runs the full selftest.
 //
 // MODES
 //   record  (pull_request, after the selftest step succeeded): writes derived-inputs.json into
@@ -40,6 +43,24 @@ const EXTRA_INPUTS = [
   'scripts/check-derived-regen-live.mjs',
   'scripts/check-derived-regen-live.test.mjs',
   'scripts/ci/derived-selftest-seed.mjs',
+];
+// PR-3565-CURE-1 (data files): the generators read inputs beyond their import closure. Traced from
+// the closure's own read calls (readFileSync/readdirSync/existsSync), e.g.
+//   scripts/derived-artifacts.mjs:132 data/bank-fact-freshness.json; scripts/counts.mjs:294-360
+//   readdir of guides/ tools/ manifests/, :408 manifests/*, :449-451 chaingraph/graph/nodes/*, :526
+//   mcp/showcase-prompts.json, :542 data/vintages.json; scripts/gen-wellknown-catalogs.mjs:49-66
+//   .well-known/*, data/suite-map.json; scripts/lib/infra-map.mjs:250 data/infra-registry.json;
+//   scripts/gen-trust-signals.mjs:250 registry/lineage/*; scripts/append-absence-lineage-record.mjs:243
+//   registry/absence/tree.json; chaingraph/_page-chrome.mjs:13,1123 chaingraph.json, agent-kit/kit.json;
+//   scripts/gen-webmcp-registrations.mjs:2149,2463 chaingraph/*.html, chaingraph/runners/*;
+//   scripts/gen-prompts-page.mjs:92 mcp.html; scripts/gen-sitemap-html.mjs:103 tools.html;
+//   scripts/gen-llms-full.mjs:55-86 guides/*, manifests/*.
+// Static tracing cannot prove completeness, so these are whole ROOTS (directory prefixes hashed by
+// git blob id): a new, edited or deleted data file under a root changes the hash (a new file adds
+// a line to the sorted list), never needing a per-file entry.
+export const DATA_INPUT_ROOTS = [
+  'data', 'registry', 'mcp', 'agent-kit', '.well-known', 'chaingraph', 'manifests', 'guides', 'tools',
+  'tools.html', 'mcp.html',
 ];
 
 export function prNumberFromQueueRef(ref) {
@@ -79,9 +100,30 @@ export async function inputPaths(repoRoot) {
   const readFile = (p) => { try { return readFileSync(p, 'utf8'); } catch { return ''; } };
   const u = gate.coveredDiffKeyUnion({ covered, repoPath: repoRoot, readFile });
   if (!u.ok) return null;
-  const paths = new Set([...u.keys, ...EXTRA_INPUTS]);
+  const paths = new Set([...u.keys, ...EXTRA_INPUTS, ...DATA_INPUT_ROOTS]);
   for (const c of COVERED) for (const a of c.artifacts || []) paths.add(String(a).replace(/\/+$/, ''));
   return [...paths];
+}
+
+/** Ids of every regen-bearing covered entry: what the merge_group full selftest executes. */
+export async function requiredEntryIds() {
+  const { COVERED } = await import('../derived-artifacts.mjs');
+  return COVERED.filter((c) => c.regen).map((c) => c.id);
+}
+
+/**
+ * Ids the PR run's selftest executed, from the SAME function and base ref the gate used
+ * (selectCoveredByDiff against origin/<base>, as preflight's derivedRegenLiveChangedRef builds it
+ * on pull_request; DERIVED_REGEN_LIVE_FULL=1 means every entry). Returns null when undeterminable.
+ */
+export async function executedEntryIds(repoRoot, env = process.env) {
+  const gate = await import('../check-derived-regen-live.mjs');
+  const { COVERED } = await import('../derived-artifacts.mjs');
+  if (env.DERIVED_REGEN_LIVE_FULL === '1') return COVERED.filter((c) => c.regen).map((c) => c.id);
+  const base = (env.GITHUB_BASE_REF || '').trim() || 'main';
+  if (!/^[A-Za-z0-9._/-]+$/.test(base) || base.startsWith('-')) return null;
+  const sel = gate.selectCoveredByDiff({ repoPath: repoRoot, baseRef: `origin/${base}`, covered: COVERED });
+  return sel.selected.map((e) => e.id);
 }
 
 export async function derivedInputsHash(repoRoot) {
@@ -95,8 +137,9 @@ export async function derivedInputsHash(repoRoot) {
  * Decide the seed. `ours` is the recomputed hash (or null). Returns { seeded, runId?, reason }.
  * `download(runId, dir)` places the artifact's files in dir.
  */
-export function decideSeed({ ours, gh, repo, queueRef, download, log = console.log }) {
+export function decideSeed({ ours, gh, repo, queueRef, download, required, log = console.log }) {
   if (!ours) return { seeded: false, reason: 'no-local-hash' };
+  if (!Array.isArray(required) || !required.length) return { seeded: false, reason: 'no-required-set' };
   const pr = prNumberFromQueueRef(queueRef);
   if (!pr) return { seeded: false, reason: 'not-queue-ref' };
   try {
@@ -114,10 +157,15 @@ export function decideSeed({ ours, gh, repo, queueRef, download, log = console.l
     const file = path.join(dir, RECORD_FILE);
     if (!existsSync(file)) return { seeded: false, reason: 'no-record', runId: run.id };
     const rec = JSON.parse(readFileSync(file, 'utf8'));
-    if (!rec || rec.schema !== 1 || !/^[0-9a-f]{64}$/.test(String(rec.hash))) return { seeded: false, reason: 'malformed-record', runId: run.id };
+    if (!rec || rec.schema !== 2 || !/^[0-9a-f]{64}$/.test(String(rec.hash)) || !Array.isArray(rec.entries)) return { seeded: false, reason: 'malformed-record', runId: run.id };
     if (String(rec.runId) !== String(run.id) || rec.headSha !== headSha) return { seeded: false, reason: 'record-not-bound-to-run', runId: run.id };
     if (rec.hash !== ours.hash) return { seeded: false, reason: 'hash-differs', runId: run.id };
-    return { seeded: true, runId: run.id, reason: 'hash-equal' };
+    // Coverage: the PR run is entry-scoped (--changed), merge_group runs every regen entry. Reuse
+    // only when each entry merge_group would select is in the set the PR run executed.
+    const have = new Set(rec.entries);
+    const missing = required.filter((id) => !have.has(id));
+    if (missing.length) return { seeded: false, reason: `coverage-gap: ${missing.length} of ${required.length} entries not executed by the PR run (${missing.slice(0, 5).join(', ')})`, runId: run.id };
+    return { seeded: true, runId: run.id, reason: 'hash-equal-full-coverage' };
   } catch (e) {
     return { seeded: false, reason: `error: ${String(e && e.message ? e.message : e).split('\n')[0]}` };
   }
@@ -134,18 +182,22 @@ if (IS_MAIN) {
   let ours = null;
   try { ours = await derivedInputsHash(repoRoot); } catch (e) { console.log(`derived-selftest-seed: hash undeterminable (${String(e.message).split('\n')[0]})`); }
   if (mode === 'record') {
-    if (!ours) { console.log('derived-selftest-seed: no hash, no record written'); process.exit(0); }
+    let entries = null;
+    try { entries = await executedEntryIds(repoRoot); } catch (e) { console.log(`derived-selftest-seed: executed set undeterminable (${String(e.message).split('\n')[0]})`); }
+    if (!ours || !entries) { console.log('derived-selftest-seed: no hash or no executed set, no record written'); process.exit(0); }
     const dir = process.env.RECORD_DIR;
     mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, RECORD_FILE), JSON.stringify({ schema: 1, hash: ours.hash, inputs: ours.count, runId: process.env.GITHUB_RUN_ID, headSha: process.env.PR_HEAD_SHA }) + '\n');
-    console.log(`derived-selftest-seed: recorded derived-inputs-sha256 ${ours.hash} (${ours.count} input paths)`);
+    writeFileSync(path.join(dir, RECORD_FILE), JSON.stringify({ schema: 2, hash: ours.hash, inputs: ours.count, entries, runId: process.env.GITHUB_RUN_ID, headSha: process.env.PR_HEAD_SHA }) + '\n');
+    console.log(`derived-selftest-seed: recorded derived-inputs-sha256 ${ours.hash} (${ours.count} input paths, ${entries.length} executed entries)`);
   } else if (mode === 'seed') {
     const repo = process.env.REPO;
+    let required = null;
+    try { required = await requiredEntryIds(); } catch { /* null => no-required-set => full run */ }
     const r = decideSeed({
-      ours, gh: defaultGh, repo, queueRef: process.env.QUEUE_REF,
+      ours, gh: defaultGh, repo, queueRef: process.env.QUEUE_REF, required,
       download: (id, dir) => defaultGh(['run', 'download', String(id), '--repo', repo, '--name', ARTIFACT_NAME, '--dir', dir]),
     });
-    if (r.seeded) console.log(`seeded from PR run ${r.runId} (derived-inputs hash equal)`);
+    if (r.seeded) console.log(`seeded from PR run ${r.runId} (derived-inputs hash equal, every merge_group entry executed by the PR run)`);
     else console.log(`derived-selftest-seed: not seeded (${r.reason}); running the full selftest`);
     setOutput('seeded', r.seeded ? 'true' : 'false');
   } else {
