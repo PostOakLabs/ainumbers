@@ -30,10 +30,9 @@ export const meta = {
 
 // Spread thresholds table (version-pinned, rule-of-law values, not index-adjusted)
 // The first-lien loan-size cutoff changes by year, so it is keyed by year. One row only:
-// 2026 = 137958 (90 FR 57890, 12 CFR 1026.43(e)(3) first tier). Any other year is refused
+// 2026 = 137958 (90 FR 57890, first tier of the loan-size cutoff). Any other year is refused
 // with `year_not_in_table` (same shape as art-220) until a published row is added.
 const LOAN_SIZE_CUTOFF_BY_YEAR = { 2026: 137958 };
-const DEFAULT_YEAR = 2026;
 
 const SPREAD_THRESHOLDS = {
   first_lien_standard: {
@@ -64,7 +63,7 @@ export function compute(pp) {
   const lien_type = pp.lien_type === 'subordinate' ? 'subordinate' : 'first';
   const is_manufactured = Boolean(pp.is_manufactured_housing);
   const loan_amount = safeNum(pp.loan_amount, 0);
-  const year = Math.round(safeNum(pp.year, DEFAULT_YEAR));
+  const year = Math.round(safeNum(pp.year, 2026));
 
   // Fail closed: no cutoff row for this year means no verdict (never the 2026 cutoff by default).
   if (!Object.prototype.hasOwnProperty.call(LOAN_SIZE_CUTOFF_BY_YEAR, year)) {
