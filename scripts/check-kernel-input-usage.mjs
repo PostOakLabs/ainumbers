@@ -16,7 +16,9 @@
 // identifier recurs at least once AFTER its declaration line. A read not bound to a const is used by
 // construction. Known, accepted limits of the regex rule (documented, deliberate): a multi-const
 // line can mis-bind the local (`const a = pp.x, b = pp.y` binds y to `a`); a key read only through
-// a computed `pp[var]` is invisible. Neither can invent a finding class the AST would remove —
+// a computed `pp[var]` is invisible (SCANNER-DEFAULTS-COMPUTED-1 narrowed both: destructuring with
+// defaults / nested / multi-line patterns is read, and `pp[q]` reads exactly the keys of the string-literal
+// list q iterates; any other computed access still counts nothing). Neither can invent a finding class the AST would remove —
 // they can only shift individual rows, and the ratchet makes shifting expensive.
 //
 // Findings, three codes:
@@ -114,7 +116,164 @@ function readKeysOf(src) {
       }
     }
   });
-  return { lines, reads };
+  // Whole-source shapes (they span lines). Destructured keys are plain reads (inline: never a
+  // READ-NOT-USED, since the multi-line forms bind no single declaration line); computed-list keys
+  // are returned apart because they may only CLEAR a DECLARED-NOT-READ, never add a finding.
+  const starts = [0];
+  for (let i = 0; i < src.length; i++) if (src[i] === '\n') starts.push(i + 1);
+  const lineOf = (off) => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= off) lo = mid; else hi = mid - 1; } return lo; };
+  for (const r of destructureReads(src, lineOf)) mark(r.key, null, r.line);
+  const computed = new Set(computedReadKeys(src, lineOf).map((r) => r.key));
+  return { lines, reads, computed };
+}
+
+// ---- KERNEL-INPUT-USAGE-SCANNER-DEFAULTS-COMPUTED-1 (2026-12-05): two read shapes the line regexes
+// cannot see. Both are small string scans, no AST, and both are CONSERVATIVE.
+
+// Index of the delimiter matching the opener at `start` (`{`/`[`/`(`), string/comment aware, or -1.
+const CLOSER = { '{': '}', '[': ']', '(': ')' };
+function matchingClose(src, start) {
+  const open = src[start], close = CLOSER[open];
+  let depth = 0;
+  for (let i = start; i < src.length; i++) {
+    const c = src[i];
+    if (c === '"' || c === "'" || c === '`') {
+      for (i++; i < src.length && src[i] !== c; i++) if (src[i] === '\\') i++;
+    } else if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; }
+    else if (c === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i + 2); if (i < 0) return -1; i++; }
+    else if (c === open) depth++;
+    else if (c === close && --depth === 0) return i;
+  }
+  return -1;
+}
+
+// Top-level comma split of a pattern/list body (nesting and strings respected).
+function splitTopLevel(body) {
+  const parts = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c === '"' || c === "'" || c === '`') { for (i++; i < body.length && body[i] !== c; i++) if (body[i] === '\\') i++; }
+    else if (c === '{' || c === '[' || c === '(') depth++;
+    else if (c === '}' || c === ']' || c === ')') depth--;
+    else if (c === ',' && depth === 0) { parts.push(body.slice(from, i)); from = i + 1; }
+  }
+  parts.push(body.slice(from));
+  return parts;
+}
+
+const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
+
+// (a) `const { a, b = 1, c: d, e = {}, ...rest } = pp` in any layout: nested `{}`/`[]` defaults and
+// multi-line patterns included. Returns [{ key, line }] with the 0-based line of the `= pp`.
+// The bound key is the property name (`c: d` counts `c`); a rest element `...x` counts nothing.
+const DESTR_EQ_RE = new RegExp(`(?<![=!<>])=(?!=)\\s*${PPOBJ}(?![\\w$.\\[(])`, 'g');
+function destructureReads(src, lineOf) {
+  const out = [];
+  let m;
+  DESTR_EQ_RE.lastIndex = 0;
+  while ((m = DESTR_EQ_RE.exec(src))) {
+    let j = m.index - 1;
+    while (j >= 0 && /\s/.test(src[j])) j--;
+    if (src[j] !== '}') continue;
+    let depth = 0, open = -1; // walk back to the matching `{` (naive on strings: patterns rarely hold braces in strings)
+    for (let i = j; i >= 0; i--) {
+      if (src[i] === '}') depth++;
+      else if (src[i] === '{' && --depth === 0) { open = i; break; }
+    }
+    if (open < 0) continue;
+    const body = stripComments(src.slice(open + 1, j));
+    for (const part of splitTopLevel(body)) {
+      const p = part.trim();
+      if (!p || p.startsWith('...')) continue;
+      const km = new RegExp(`^(?:(${ID})|(['"])(${ID})\\2)\\s*(?::|=|$)`).exec(p);
+      if (km) out.push({ key: km[1] || km[3], line: lineOf(m.index) });
+    }
+  }
+  return out;
+}
+
+// (b) computed reads `pp[q]`. `q` counts as reading key k ONLY when q is bound in this same kernel by
+// iterating a list of string literals that contains k: `for (const q of ['a','b'])`,
+// `const QS = ['a','b']; QS.forEach((q) => pp[q])`, `.map(q => pp[q])`, `.reduce((acc, q) => ...)`,
+// or a property list `dim.questions.reduce((acc, q) => pp[q])` over every `questions: ['a','b']` in the
+// file. ANYTHING ELSE counts NOTHING: never "all inputs read". A blanket rule (any computed access
+// reads every declared input) would hide real DECLARED-NOT-READ findings, which is the gate's job.
+const STRING_LIT_RE = /^(['"`])([^'"`\\$]*)\1$/;
+function stringArrayAt(src, at) { // src[at] === '[' ; Set of the literals, or null if any entry is not a plain string literal
+  const end = matchingClose(src, at);
+  if (end < 0) return null;
+  const keys = new Set();
+  for (const part of splitTopLevel(stripComments(src.slice(at + 1, end)))) {
+    const p = part.trim();
+    if (!p) continue;
+    const sm = STRING_LIT_RE.exec(p);
+    if (!sm) return null;
+    keys.add(sm[2]);
+  }
+  return keys;
+}
+// Keys of the list a receiver path names (`NAME` -> `const NAME = [..]`; `x.NAME` -> every `NAME: [..]`).
+function listByName(src, name) {
+  const n = name.replace(/\$/g, '\\$');
+  const union = new Set();
+  let found = false, m;
+  const decl = new RegExp(`\\b(?:const|let|var)\\s+${n}\\s*=\\s*\\[`, 'g');
+  const prop = new RegExp(`(?<![\\w$.])${n}\\s*:\\s*\\[`, 'g');
+  for (const re of [decl, prop]) {
+    while ((m = re.exec(src))) {
+      const set = stringArrayAt(src, m.index + m[0].length - 1);
+      if (set === null) return null; // one non-literal list under that name: do not guess
+      for (const k of set) union.add(k);
+      found = true;
+    }
+  }
+  return found ? union : null;
+}
+const ELEM_PARAM_INDEX = { forEach: 0, map: 0, filter: 0, some: 0, every: 0, flatMap: 0, find: 0, reduce: 1 };
+function computedReadKeys(src, lineOf) {
+  const out = [];
+  const idents = new Set();
+  const useRe = new RegExp(`\\b${PPOBJ}\\[\\s*(${ID})\\s*\\]`, 'g');
+  let m;
+  while ((m = useRe.exec(src))) idents.add(m[1]);
+  for (const q of idents) {
+    const qe = q.replace(/\$/g, '\\$');
+    const lists = []; // one entry per binding found; null = unresolvable
+    const resolve = (at, recvStart) => { // at = index just after the receiver expression
+      const text = src.slice(recvStart, at).trim();
+      if (text.startsWith('[')) return stringArrayAt(src, src.indexOf('[', recvStart));
+      const path = /^[\w$.]+$/.test(text) ? text.split('.').pop() : null;
+      return path ? listByName(src, path) : null;
+    };
+    // for (const q of <recv>)
+    const forRe = new RegExp(`\\bfor\\s*\\(\\s*(?:const|let|var)\\s+${qe}\\s+of\\s+`, 'g');
+    while ((m = forRe.exec(src))) {
+      const s = m.index + m[0].length;
+      const e = src[s] === '[' ? matchingClose(src, s) + 1 : s + (/^[\w$.]*/.exec(src.slice(s))[0].length);
+      lists.push(e > s ? resolve(e, s) : null);
+    }
+    // <recv>.method(callback with q in the element position)
+    const cbRe = new RegExp(`\\.(${Object.keys(ELEM_PARAM_INDEX).join('|')})\\(\\s*(?:async\\s*)?(?:function\\s*\\w*\\s*)?(?:\\(([^)]*)\\)|(${ID}))\\s*(?:=>|\\{)`, 'g');
+    while ((m = cbRe.exec(src))) {
+      const params = (m[2] !== undefined ? m[2] : m[3]).split(',').map((p) => p.trim().replace(/\s*=.*$/, ''));
+      if (params[ELEM_PARAM_INDEX[m[1]]] !== q) continue;
+      // receiver: the `[...]` literal or the identifier path directly before `.method(`
+      let e = m.index, s;
+      if (src[e - 1] === ']') {
+        let depth = 0; s = -1;
+        for (let i = e - 1; i >= 0; i--) { if (src[i] === ']') depth++; else if (src[i] === '[' && --depth === 0) { s = i; break; } }
+      } else {
+        s = e; while (s > 0 && /[\w$.]/.test(src[s - 1])) s--;
+      }
+      lists.push(s >= 0 && s < e ? resolve(e, s) : null);
+    }
+    if (!lists.length || lists.some((l) => l === null)) continue; // unbound or unresolvable: counts nothing
+    useRe.lastIndex = 0;
+    let u;
+    while ((u = useRe.exec(src))) if (u[1] === q) for (const l of lists) for (const k of l) out.push({ key: k, line: lineOf(u.index) });
+  }
+  return out;
 }
 
 function localUsedAfter(lines, declLine, local) {
@@ -179,16 +338,17 @@ function witnessReadKeys(src) {
 // Pure kernel half of the scan (exported for the self-test): given one kernel's source and its
 // manifest's declared input keys, return { read: Set, unusedBound: Set, neverRead: Set, notDeclared: Set }.
 export function classifyKernel(src, declared) {
-  const { lines, reads } = readKeysOf(src);
+  const { lines, reads, computed } = readKeysOf(src);
   const neverRead = [], unusedBound = [], notDeclared = [];
   for (const [key, e] of reads) {
     if (!declared.includes(key)) { notDeclared.push(key); continue; }
     if (e.bound !== null && !localUsedAfter(lines, e.declLine, e.bound)) unusedBound.push(key);
   }
   const witness = isPrivateProfileKernel(src) ? witnessReadKeys(src) : new Set();
-  for (const d of declared) if (!reads.has(d) && !witness.has(d)) neverRead.push(d);
+  for (const d of declared) if (!reads.has(d) && !witness.has(d) && !computed.has(d)) neverRead.push(d);
   const read = new Set(reads.keys());
   for (const k of witness) if (declared.includes(k)) read.add(k);
+  for (const k of computed) if (declared.includes(k)) read.add(k);
   return { read, unusedBound, neverRead, notDeclared };
 }
 
