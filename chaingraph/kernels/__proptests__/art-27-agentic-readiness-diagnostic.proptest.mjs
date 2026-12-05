@@ -10,11 +10,11 @@
 // spec §3, not the row's enumeration line — flagged in check-off, not re-litigated
 // here.
 //
-// kernel_digest_at_authoring: sha256:722288a354cc971531c98d20232fd303c991b6adf4cae35f974a30d1e3a3e33a
+// kernel_digest_at_authoring: sha256:bf77bffa709ca2e94304187969abe3017a5da0c56662e9f6895fc4002ea3e34b
 // human_sign_off: PENDING — manifest-style signing per FV-PBT-FLOOR-BUILD-SPEC.md §4 (revised);
 // this shard does not sign (see manifest at research/FV-PROPFLOOR-SHARD-A-TERNARY-2-MANIFEST.md).
 
-import { compute } from '../art-27-agentic-readiness-diagnostic.kernel.mjs';
+import { compute, buildArtifact } from '../art-27-agentic-readiness-diagnostic.kernel.mjs';
 import { mulberry32, randomAnswers, allOf, findShapeViolations, runFixtureOracle, summarize } from './_pbt-common.mjs';
 
 const KERNEL_ID = 'art-27-agentic-readiness-diagnostic';
@@ -136,8 +136,54 @@ function checkForcedBoundaries() {
   return { name: 'P7_forced_boundary_cases', checked, violations };
 }
 
+// P8 — one missing / null / invalid answer is INDETERMINATE naming exactly that question, never grade A.
+function checkP8_missingAnswerIndeterminate() {
+  let checked = 0, violations = 0;
+  const base = () => allOf(QUESTION_KEYS, 'yes');
+  if (compute(base()).output_payload.verdict !== 'A') violations++;
+  for (const q of QUESTION_KEYS) {
+    const del = base(); delete del[q];
+    for (const pp of [del, { ...base(), [q]: null }, { ...base(), [q]: true }, { ...base(), [q]: 'maybe' }]) {
+      const r = compute(pp);
+      checked++;
+      if (r.output_payload.verdict !== 'INDETERMINATE' || r.output_payload.score_pct !== null) violations++;
+      if (JSON.stringify(r.output_payload.missing_answers) !== JSON.stringify([q])) violations++;
+      if (r.compliance_flags.includes('AGENT_PAYMENTS_READY')) violations++;
+    }
+  }
+  for (const nonObj of [null, undefined, 5, 'x', []]) {
+    checked++;
+    if (compute(nonObj).output_payload.verdict !== 'INDETERMINATE') violations++;
+  }
+  return { name: 'P8_one_missing_answer_is_indeterminate_never_grade_a', checked, violations };
+}
+
+// P9 (D6) — buildArtifact never throws: an unhashable input mints execution_hash null plus hash_refusal.
+async function checkP9_buildArtifactNeverThrows() {
+  let checked = 0, violations = 0;
+  const allYes = allOf(QUESTION_KEYS, 'yes');
+  /** @type {any} */
+  let deep = 1; for (let i = 0; i < 600; i++) deep = [deep];
+  const wide = new Array(1000001).fill(0);
+  for (const delta of [{ zzz: 1e300 }, { zzz: NaN }, { zzz: -Infinity }, { zzz: deep }, { zzz: wide }]) {
+    checked++;
+    try {
+      const art = await buildArtifact({ ...allYes, ...delta });
+      if (art.execution_hash !== null || !art.hash_refusal || !/^REFUSED_INPUT_(UNSAFE_NUMBER|HASH_LIMIT)$/.test(art.hash_refusal.reason)) violations++;
+    } catch { violations++; }
+  }
+  for (const pp of [allYes, {}, null]) {
+    checked++;
+    try {
+      const art = await buildArtifact(pp);
+      if (!/^[0-9a-f]{64}$/.test(art.execution_hash) || art.hash_refusal !== undefined) violations++;
+    } catch { violations++; }
+  }
+  return { name: 'buildArtifact_never_throws', checked, violations };
+}
+
 const oracleResult = runFixtureOracle(KERNEL_ID, compute);
 const ok = summarize(KERNEL_ID, oracleResult, [
-  checkP1_shape(), checkP2_bounded(), checkP3_enumClosure(), checkP4_gradeConsistency(), checkP5_determinism(), checkP6_readyGapsConsistency(), checkForcedBoundaries(),
+  checkP1_shape(), checkP2_bounded(), checkP3_enumClosure(), checkP4_gradeConsistency(), checkP5_determinism(), checkP6_readyGapsConsistency(), checkForcedBoundaries(), checkP8_missingAnswerIndeterminate(), await checkP9_buildArtifactNeverThrows(),
 ]);
 if (!ok) process.exit(1);
