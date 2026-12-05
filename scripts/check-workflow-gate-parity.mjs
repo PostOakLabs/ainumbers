@@ -413,6 +413,8 @@ const SELF_TEST =
   "check-gate-selftest-pairing.mjs. Preflight-only is a deliberate CI-minutes trade, not an oversight.";
 
 const PREFLIGHT_ONLY = new Map([
+  // ── ORA-INDEX-CONTACTPOINT-GEN-1 (2026-12-04) ──────────────────────────────
+  ["regen-catalog-contactpoint.test.mjs", SELF_TEST],
   // ── WEBMCP-SPEC-ALIGN-1 (2026-11-19) ───────────────────────────────────────
   ["check-webmcp-spec.mjs",
     "WebMCP registration conformance gate (13 Nov 2026 draft shape) plus its RED/GREEN " +
