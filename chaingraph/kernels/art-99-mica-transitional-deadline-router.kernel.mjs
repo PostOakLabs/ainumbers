@@ -57,7 +57,7 @@ export function compute(pp) {
   } else {
     const diffMs = new Date(TRANSITIONAL_END).getTime() - new Date(asOf).getTime();
     if (diffMs < 0) {
-      // Art 143(3): continuation is allowed "until 1 July 2026" at the latest, so any
+      // The transitional rule allows continuation "until 1 July 2026" at the latest, so any
       // as_of after that date is past the transitional regime. There is no remaining
       // window (never a negative or "-0" month count) and no "file" verdict: a provider
       // without a MiCA authorisation can no longer rely on the transitional regime.

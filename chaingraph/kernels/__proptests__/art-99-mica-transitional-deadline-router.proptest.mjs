@@ -164,11 +164,11 @@ function checkP4_forcedCategoricalBoundaries() {
   // both registration values: 'transitional-expired', window 0 (not negative, not -0).
   for (const asOf of ['2026-07-02', '2026-09-12', '2026-12-03']) {
     for (const reg of REGISTRATION_VALUES) {
-      r = compute({ inputs: { existing_registration: reg, as_of: asOf } });
+      const full = compute({ inputs: { existing_registration: reg, as_of: asOf } });
       checked++;
-      if (r.output_payload.decision !== 'transitional-expired') violations++;
-      if (!Object.is(r.output_payload.window_months, 0)) violations++;
-      if (!r.compliance_flags.includes('TRANSITIONAL_PERIOD_EXPIRED')) violations++;
+      if (full.output_payload.decision !== 'transitional-expired') violations++;
+      if (!Object.is(full.output_payload.window_months, 0)) violations++;
+      if (!full.compliance_flags.includes('TRANSITIONAL_PERIOD_EXPIRED')) violations++;
     }
   }
 
