@@ -452,17 +452,21 @@ function runHoepa() {
   var isSmall = document.getElementById('isSmallDwelling').checked;
   var loan = safeNum(document.getElementById('loanAmount').value, 0);
   var pf = safeNum(document.getElementById('pointsFees').value, 0);
-  var year = parseInt(document.getElementById('year').value) || 2026;
+  // Mirrors the kernel: blank/omitted -> 2026; anything else must be a finite number that is a table year.
+  var yearRawStr = document.getElementById('year').value;
+  var yearBlank = yearRawStr === undefined || yearRawStr === null || yearRawStr === '';
+  var yearNum = yearBlank ? 2026 : Number(yearRawStr);
+  var year = Number.isFinite(yearNum) ? Math.round(yearNum) : null;
   var hasPp = document.getElementById('hasPpPenalty').checked;
   var ppMonths = safeNum(document.getElementById('ppMonths').value, 0);
   var ppPct = safeNum(document.getElementById('ppPct').value, 0);
 
   // Fail closed: a year outside the pinned table is refused, never answered from 2026 figures.
-  if (!HOEPA_PF[year]) {
+  if (year === null || !HOEPA_PF[year]) {
     var yrs = Object.keys(HOEPA_PF).sort().join(' and ');
     var refBox = document.getElementById('verdictBox');
     refBox.style.color = 'var(--red)'; refBox.style.background = 'rgba(239,68,68,.08)'; refBox.style.border = '1px solid var(--red)';
-    refBox.textContent = 'YEAR NOT IN TABLE: ' + year + ' (this build carries ' + yrs + ' only). No verdict returned.';
+    refBox.textContent = 'YEAR NOT IN TABLE: ' + (year === null ? yearRawStr : year) + ' (this build carries ' + yrs + ' only). No verdict returned.';
     document.getElementById('statRow').innerHTML = '';
     document.getElementById('flagRow').innerHTML = '<span class="badge fail">LOOKUP_YEAR_UNAVAILABLE</span>';
     document.getElementById('triggerGrid').innerHTML = '';
