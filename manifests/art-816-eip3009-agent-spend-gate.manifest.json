@@ -1,0 +1,523 @@
+{
+  "tool_id": "art-816-eip3009-agent-spend-gate",
+  "version": "1.0.0",
+  "title": "EIP-3009 Agent Spend Gate",
+  "description": "Pre-sign gate for one EIP-3009 (ERC-3009, Draft) transferWithAuthorization or receiveWithAuthorization intent, decided against a caller-declared spend policy and a caller-pasted authorization ledger. Returns exactly one decision: SPEND (within the declared policy), DENY (outside the declared policy: structural authorization defects, signer mismatch, disallowed domain, zero or replayed nonce, invalid or expired validity window, denied or unlisted payee, missing receive-variant contract), OVER_LIMIT (per-transaction cap, window cap or velocity count exceeded, or a same-economics duplicate inside the declared duplicate window), or INDETERMINATE (the policy does not declare enough to decide, for example no per-transaction cap or no window caps, or a domain without verifying_contract or chain_id so the nonce-replay rule cannot run). SPEND requires the nonce-replay rule to have been evaluated. DENY outranks OVER_LIMIT, every failing rule is listed, and the first failing rule in the fixed thirteen-rule order is primary. Rules that cannot run because their policy input is absent are reported as not evaluated rather than guessed. Arithmetic is pure decimal-string uint256 with fixed scan bounds. Counting follows the ruled classes: settled entries count toward window totals from their signed_at, signed-unexpired entries count regardless of age, canceled entries never count in sums but still match the nonce-replay check. Zero network calls, no signature recovery, no digest recomputation, no chain reads: the nonce check runs against the pasted ledger only, and on-chain nonce uniqueness is enforced by the token contract at settlement time. SPEND means within the declared policy; it is not an authorization to move funds and is not proof that funds moved.",
+  "category": "x402-crypto-core-verification",
+  "tags": [
+    "TODO_TAGS_REVIEW",
+    "TODO_AP2_EXPORT_REVIEW"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "now_unix": {
+        "type": "number"
+      },
+      "authorization": {
+        "type": "object"
+      },
+      "domain": {
+        "type": "object"
+      },
+      "policy": {
+        "type": "object"
+      },
+      "ledger": {
+        "type": "array"
+      }
+    }
+  },
+  "mcp_tool_definition": {
+    "name": "decide_eip3009_agent_spend",
+    "description": "Pre-sign gate for one EIP-3009 (ERC-3009, Draft) transferWithAuthorization or receiveWithAuthorization intent, decided against a caller-declared spend policy and a caller-pasted authorization ledger. Returns exactly one decision: SPEND (within the declared policy), DENY (outside the declared policy: structural authorization defects, signer mismatch, disallowed domain, zero or replayed nonce, invalid or expired validity window, denied or unlisted payee, missing receive-variant contract), OVER_LIMIT (per-transaction cap, window cap or velocity count exceeded, or a same-economics duplicate inside the declared duplicate window), or INDETERMINATE (the policy does not declare enough to decide, for example no per-transaction cap or no window caps, or a domain without verifying_contract or chain_id so the nonce-replay rule cannot run). SPEND requires the nonce-replay rule to have been evaluated. DENY outranks OVER_LIMIT, every failing rule is listed, and the first failing rule in the fixed thirteen-rule order is primary. Rules that cannot run because their policy input is absent are reported as not evaluated rather than guessed. Arithmetic is pure decimal-string uint256 with fixed scan bounds. Counting follows the ruled classes: settled entries count toward window totals from their signed_at, signed-unexpired entries count regardless of age, canceled entries never count in sums but still match the nonce-replay check. Zero network calls, no signature recovery, no digest recomputation, no chain reads: the nonce check runs against the pasted ledger only, and on-chain nonce uniqueness is enforced by the token contract at settlement time. SPEND means within the declared policy; it is not an authorization to move funds and is not proof that funds moved.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "now_unix": {
+          "type": "number"
+        },
+        "authorization": {
+          "type": "object"
+        },
+        "domain": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "ledger": {
+          "type": "array"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/art-816-eip3009-agent-spend-gate.html",
+    "function_name": "TODO_FUNCTION_NAME_REVIEW",
+    "timeout_ms": 5000
+  },
+  "ap2_export": false,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "authorization_echo": {
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "authorization_meta": {
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "decision": {
+        "type": "string",
+        "enum": [
+          "DENY",
+          "INDETERMINATE",
+          "OVER_LIMIT",
+          "SPEND"
+        ]
+      },
+      "exposure": {
+        "type": "object",
+        "properties": {
+          "outstanding_signed_unexpired": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settled_in_window": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "outstanding_signed_unexpired",
+          "settled_in_window"
+        ],
+        "additionalProperties": false
+      },
+      "headroom": {
+        "type": "object",
+        "properties": {
+          "per_tx": {
+            "type": "object",
+            "properties": {
+              "cap": {
+                "type": "string"
+              },
+              "evaluated": {
+                "type": "boolean",
+                "enum": [
+                  false,
+                  true
+                ]
+              },
+              "remaining": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "value": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "evaluated"
+            ],
+            "additionalProperties": false
+          },
+          "velocity": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                },
+                "window_seconds": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "count",
+                "max",
+                "window_seconds"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "window_caps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cap": {
+                  "type": "string"
+                },
+                "remaining": {
+                  "type": "string"
+                },
+                "used": {
+                  "type": "string"
+                },
+                "window_seconds": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "cap",
+                "remaining",
+                "used",
+                "window_seconds"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "per_tx",
+          "velocity",
+          "window_caps"
+        ],
+        "additionalProperties": false
+      },
+      "not_evaluated": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "because": {
+              "type": "string"
+            },
+            "code": {
+              "type": "string"
+            },
+            "rule": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "because",
+            "code",
+            "rule"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "primary_reason": {
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "reasons": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "clause": {
+              "type": "string"
+            },
+            "code": {
+              "type": "string"
+            },
+            "observed": {
+              "type": "string"
+            },
+            "policy_value": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "rule": {
+              "type": "number"
+            },
+            "sub_code": {
+              "type": [
+                "null",
+                "string"
+              ],
+              "enum": [
+                "NONCE_REUSED_FIELDS_DIFFER",
+                "NONCE_REUSED_IDENTICAL",
+                null
+              ]
+            }
+          },
+          "required": [
+            "clause",
+            "code",
+            "observed",
+            "policy_value",
+            "rule",
+            "sub_code"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "receipt": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "DENY",
+              "INDETERMINATE",
+              "OVER_LIMIT",
+              "SPEND"
+            ]
+          },
+          "gate": {
+            "type": "string"
+          },
+          "now_unix": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "primary_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rules_evaluated": {
+            "type": "number"
+          },
+          "rules_not_evaluated": {
+            "type": "number"
+          },
+          "scope_note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "gate",
+          "now_unix",
+          "primary_code",
+          "rules_evaluated",
+          "rules_not_evaluated",
+          "scope_note"
+        ],
+        "additionalProperties": false
+      },
+      "refusals": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "BAD_AMOUNT",
+                "BAD_CHAIN_ID",
+                "BAD_STATUS"
+              ]
+            },
+            "detail": {
+              "type": "string"
+            },
+            "field": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "detail",
+            "field"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "warn_count": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "authorization_echo",
+      "authorization_meta",
+      "decision",
+      "exposure",
+      "headroom",
+      "not_evaluated",
+      "primary_reason",
+      "reasons",
+      "receipt",
+      "refusals",
+      "warn_count"
+    ],
+    "additionalProperties": false
+  },
+  "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); tags, execution.function_name, ap2_export are TODO markers, no source found; category sourced from hub-categories.json cluster; output_schema derived from every fixture output_payload (union typing incl. null, MANIFEST-OUTPUTSCHEMA-ALL-FIXTURES-1) — review before treating as authoritative",
+  "author": "PostOakLabs",
+  "license": "CC-BY-4.0",
+  "input_example": {
+    "authorization": {
+      "variant": "transfer",
+      "from": "0x1111111111111111111111111111111111111111",
+      "to": "0x2222222222222222222222222222222222222222",
+      "value": "12x4",
+      "validAfter": "1700000000",
+      "validBefore": "1700003600",
+      "nonce": "0xabababababababababababababababababababababababababababababababab"
+    },
+    "domain": {
+      "name": "USD Coin",
+      "version": "2",
+      "chain_id": "84532",
+      "verifying_contract": "0x31c8eacbff8e47cfbefd98d63ab04cbaff51c9cc"
+    },
+    "policy": {
+      "agent_address": "0x1111111111111111111111111111111111111111",
+      "allowed_chain_ids": [
+        "84532"
+      ],
+      "allowed_tokens": [
+        "0x31c8eacbff8e47cfbefd98d63ab04cbaff51c9cc"
+      ],
+      "payee_allowlist": [
+        "0x2222222222222222222222222222222222222222"
+      ],
+      "payee_denylist": [
+        "0x4444444444444444444444444444444444444444"
+      ],
+      "per_tx_cap": "1000",
+      "window_caps": [
+        {
+          "window_seconds": 3600,
+          "cap": "2000"
+        }
+      ],
+      "velocity": [
+        {
+          "window_seconds": 600,
+          "max_count": 3
+        }
+      ],
+      "max_validity_seconds": 7200,
+      "max_future_start_seconds": 300,
+      "duplicate_window_seconds": 1800,
+      "require_receive_for": []
+    },
+    "ledger": [],
+    "now_unix": 1700000100
+  },
+  "output_example": {
+    "decision": "DENY",
+    "primary_reason": {
+      "code": "AUTH_FORMAT",
+      "rule": 1,
+      "sub_code": null,
+      "observed": "value is absent or not a uint256 decimal string",
+      "policy_value": null,
+      "clause": "zero address line 544 of the draft text; payload field shapes per the x402 exact scheme and v2 spec; field formats are policy-only"
+    },
+    "reasons": [
+      {
+        "code": "AUTH_FORMAT",
+        "rule": 1,
+        "sub_code": null,
+        "observed": "value is absent or not a uint256 decimal string",
+        "policy_value": null,
+        "clause": "zero address line 544 of the draft text; payload field shapes per the x402 exact scheme and v2 spec; field formats are policy-only"
+      }
+    ],
+    "not_evaluated": [
+      {
+        "rule": 10,
+        "code": "OVER_PER_TX_CAP",
+        "because": "value is malformed (rule 1 lists it)"
+      },
+      {
+        "rule": 11,
+        "code": "OVER_WINDOW_CAP",
+        "because": "value is malformed (rule 1 lists it)"
+      },
+      {
+        "rule": 13,
+        "code": "DUPLICATE_INTENT",
+        "because": "authorization to, value or nonce is malformed (rule 1 or 4 lists it)"
+      }
+    ],
+    "headroom": {
+      "per_tx": {
+        "evaluated": true,
+        "cap": "1000",
+        "value": null,
+        "remaining": null
+      },
+      "window_caps": [
+        {
+          "window_seconds": 3600,
+          "used": "0",
+          "cap": "2000",
+          "remaining": "2000"
+        }
+      ],
+      "velocity": [
+        {
+          "window_seconds": 600,
+          "count": 0,
+          "max": 3
+        }
+      ]
+    },
+    "exposure": {
+      "outstanding_signed_unexpired": "0",
+      "settled_in_window": "0"
+    },
+    "authorization_echo": {
+      "name": "USD Coin",
+      "version": "2",
+      "chainId": "84532",
+      "verifyingContract": "0x31c8eacbff8e47cfbefd98d63ab04cbaff51c9cc",
+      "from": "0x1111111111111111111111111111111111111111",
+      "to": "0x2222222222222222222222222222222222222222",
+      "value": null,
+      "validAfter": "1700000000",
+      "validBefore": "1700003600",
+      "nonce": "0xabababababababababababababababababababababababababababababababab"
+    },
+    "authorization_meta": {
+      "variant": "transfer",
+      "authorization_intent_ref": null
+    },
+    "receipt": {
+      "gate": "art-816-eip3009-agent-spend-gate",
+      "decision": "DENY",
+      "primary_code": "AUTH_FORMAT",
+      "rules_evaluated": 10,
+      "rules_not_evaluated": 3,
+      "now_unix": 1700000100,
+      "scope_note": "Decides SPEND, DENY, OVER_LIMIT or INDETERMINATE for one EIP-3009 authorization against a declared spend policy and a pasted authorization ledger, from declared inputs only. SPEND means within the declared policy, not an authorization to move funds and not proof funds moved; the nonce check runs against the pasted ledger only, and only the token contract enforces nonce uniqueness on chain. ERC-3009 is a Draft. No digest recomputation, no signature recovery, no chain reads, no network calls."
+    },
+    "refusals": [],
+    "warn_count": 1
+  },
+  "example_execution_hash": "92635c49c5fbc848597ba3bb50078332568e6545e85200cc5feb138f9b9c6bc0"
+}
