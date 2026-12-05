@@ -890,7 +890,7 @@ function runSelfTest() {
         `import { join } from 'node:path';`,
         `import { gitEnv } from '${gitEnvUrl}';`,
         block,
-        `installVerdictWriter(${JSON.stringify(repoDir)}, { started: 'S', mode: 'affected', leg: 'all', results: () => [{ state: 'PASS' }, { state: 'PASS' }, { state: 'FAIL' }] });`,
+        `installVerdictWriter(${JSON.stringify(repoDir)}, { started: 'S', mode: 'affected', leg: 'all', expectRed: process.argv[3] ? [process.argv[3]] : [], results: () => [{ state: 'PASS' }, { state: 'PASS' }, { state: 'FAIL' }] });`,
         `const m = process.argv[2];`,
         `if (m === 'kill') process.kill(process.pid, 'SIGTERM'); else process.exitCode = m === 'fail' ? 1 : 0;`,
         `setTimeout(() => {}, 5000);`,
@@ -903,6 +903,18 @@ function runSelfTest() {
       check('a passing run writes exit 0 with the head, mode, leg and gate counts',
         !!v && v.exit === 0 && v.head === wantHead && v.mode === 'affected' && v.leg === 'all' && v.gates_passed === 2 && v.gates_failed === 1 && !!v.ended && v.started === 'S',
         JSON.stringify(v));
+      check('a clean tree at start records tree_clean true and expect_red false',
+        !!v && v.tree_clean === true && v.expect_red === false && Array.isArray(v.expect_red_ids) && v.expect_red_ids.length === 0, JSON.stringify(v));
+      rmSync(vf, { force: true });
+      spawnSync(process.execPath, [childFile, 'pass', 'GATE-X']);
+      v = readV();
+      check('an --expect-red run records expect_red true with the waived id', !!v && v.expect_red === true && v.expect_red_ids[0] === 'GATE-X', JSON.stringify(v));
+      rmSync(vf, { force: true });
+      writeFileSync(join(repoDir, 'dirty.txt'), 'x');
+      spawnSync(process.execPath, [childFile, 'pass']);
+      v = readV();
+      check('a dirty tree at start records tree_clean false', !!v && v.tree_clean === false, JSON.stringify(v));
+      rmSync(join(repoDir, 'dirty.txt'), { force: true });
       rmSync(vf, { force: true });
       spawnSync(process.execPath, [childFile, 'fail']);
       v = readV();
@@ -3304,6 +3316,13 @@ function writeVerdictFile(root, v) {
   writeFileSync(join(root, '.tmp', 'preflight-verdict.json'), JSON.stringify(v, null, 2) + '\n');
 }
 function installVerdictWriter(root, ctx) {
+  // PREFLIGHT-VERDICT-READER-1: tree cleanliness is measured NOW (preflight start), not at exit.
+  // null = could not be measured (the reader treats it as not clean).
+  let treeClean = null;
+  try {
+    const por = execSync('git status --porcelain', { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+    treeClean = por.split('\n').filter((l) => l.trim() && !/\.tmp\/?$|preflight-verdict\.json/.test(l.trim())).length === 0;
+  } catch { /* unmeasurable */ }
   process.on('exit', (code) => {
     try {
       let head = null;
@@ -3317,6 +3336,9 @@ function installVerdictWriter(root, ctx) {
         ended: new Date().toISOString(),
         mode: ctx.mode,
         leg: ctx.leg,
+        tree_clean: treeClean,
+        expect_red: (ctx.expectRed || []).length > 0,
+        expect_red_ids: ctx.expectRed || [],
         gates_passed: rs.filter((r) => r.state === 'PASS').length,
         gates_failed: rs.filter((r) => r.state === 'FAIL').length,
       });
@@ -3329,6 +3351,7 @@ if (!PUSH_SAFETY) {
     started: new Date().toISOString(),
     mode: AFFECTED ? 'affected' : (changedRef ? 'changed' : 'full'),
     leg: DSELF_LEG,
+    expectRed: EXPECT_RED,
     results: () => results,
   });
 }
