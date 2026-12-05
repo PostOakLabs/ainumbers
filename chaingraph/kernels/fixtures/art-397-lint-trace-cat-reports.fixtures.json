@@ -1,10 +1,10 @@
 {
   "tool_id": "art-397-lint-trace-cat-reports",
-  "note": "golden_hash filled by golden-parity.test.mjs --update. Vector 1: TRACE report inside the 15-minute window mid trading day, one structurally valid equity CAT event. Vector 2: same execution, report 25 minutes later -- late. Vector 3: Friday-afternoon execution ahead of a declared Monday holiday, deadline correctly skips Sat/Sun/holiday to the following Tuesday's open. Vector 4: two structurally invalid CAT events (missing field, negative quantity, negative strike). Vector 5: zero-input edge (unparseable timestamps, empty calendar -- finite gate, no throw, no NaN).",
+  "note": "golden_hash filled by golden-parity.test.mjs --update. TRACE bands are Eastern Time per FINRA Rule 6730(a)(1) (https://www.finra.org/rules-guidance/rulebooks/finra-rules/6730); every expected deadline is derived by hand from the rule text in the vector description, never from kernel output. Vector 3 and the et_* vectors cover the cases the former UTC-day logic got wrong: pre-open same-day, afternoon execution that is after-hours in UTC, an evening execution that is already the next UTC day, a Friday-night weekend boundary, a holiday, and EST. Vector 1/2/4 run mid-morning ET. zero_input_edge: unparseable timestamps, empty calendar -- finite gate, no throw, no NaN.",
   "vectors": [
     {
       "name": "timely_default",
-      "description": "Execution at 14:00 UTC, report at 14:05 UTC -- within the 15-minute FINRA Rule 6730 window. One structurally valid equity CAT NEW_ORDER event.",
+      "description": "Execution 10:00 ET (14:00 UTC), report 10:05 ET -- within the 15-minute FINRA Rule 6730(a)(1)(B) window. One structurally valid equity CAT NEW_ORDER event.",
       "policy_parameters": {
         "execution_timestamp": "2026-07-20T14:00:00.000Z",
         "report_timestamp": "2026-07-20T14:05:00.000Z",
@@ -17,8 +17,8 @@
           "calendar_version": "finra-2026-standard"
         },
         "trading_hours": {
-          "start_minutes_utc": 480,
-          "end_minutes_utc": 1110
+          "start_minutes_et": 480,
+          "end_minutes_et": 1110
         },
         "report_window_minutes": 15,
         "cat_events": [
@@ -50,17 +50,17 @@
         "cat_violations": [],
         "rules_version": "trace-6730-cat-lint-2026.1",
         "regulatory_basis": "FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).",
-        "note": "TRACE deadline computed against the caller-declared trading calendar and hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
+        "note": "TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
       },
       "compliance_flags": [
         "TRACE_REPORT_TIMELY",
         "CAT_ALL_EVENTS_STRUCTURALLY_VALID"
       ],
-      "golden_hash": "76d0864b1898b8a94c6647d7bac783cc87ee7ca055712d4b90fa877a34d2f7e7"
+      "golden_hash": "8b9e492b487f64b262a2bad8453c22ecbfac7baf933a3476ad62c96dd0a61fc3"
     },
     {
       "name": "late_default",
-      "description": "Same execution time, report 25 minutes later -- 10 minutes past the 15-minute deadline. One structurally valid option CAT ORDER_EXECUTION event.",
+      "description": "Same execution 10:00 ET, report 25 minutes later -- 10 minutes past the 15-minute deadline (Rule 6730(a)(1)(B)). One structurally valid option CAT ORDER_EXECUTION event.",
       "policy_parameters": {
         "execution_timestamp": "2026-07-20T14:00:00.000Z",
         "report_timestamp": "2026-07-20T14:25:00.000Z",
@@ -73,8 +73,8 @@
           "calendar_version": "finra-2026-standard"
         },
         "trading_hours": {
-          "start_minutes_utc": 480,
-          "end_minutes_utc": 1110
+          "start_minutes_et": 480,
+          "end_minutes_et": 1110
         },
         "report_window_minutes": 15,
         "cat_events": [
@@ -109,20 +109,20 @@
         "cat_violations": [],
         "rules_version": "trace-6730-cat-lint-2026.1",
         "regulatory_basis": "FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).",
-        "note": "TRACE deadline computed against the caller-declared trading calendar and hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
+        "note": "TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
       },
       "compliance_flags": [
         "TRACE_REPORT_LATE",
         "CAT_ALL_EVENTS_STRUCTURALLY_VALID"
       ],
-      "golden_hash": "2293f6042a1fb8ff19597ca894e33e7fc97fc0e33dd82fd6ee01e1175170b68c"
+      "golden_hash": "09f86f81ee6d4c435c2f1dc86187426445b010a4b22c534bb74d4540fcd857b9"
     },
     {
       "name": "weekend_holiday_window_edge",
-      "description": "Execution Friday 18:25 UTC, 5 minutes before the 18:30 UTC trading-hours close, with a declared Monday holiday. The 15-minute window would spill past the close, so the deadline correctly rolls to 15 minutes after the next actual trading day's open -- skipping Saturday, Sunday, and the Monday holiday to land on Tuesday.",
+      "description": "Execution Friday 2026-07-17 18:25 ET (22:25 UTC), 5 minutes before the 6:30 p.m. ET close, so Rule 6730(a)(1)(C) moves the deadline to 15 minutes after the TRACE system opens the next business day. Saturday and Sunday are non-business days (Rule 6730(a)(1)(D)); Monday 2026-07-20 is a caller-declared holiday; next business day is Tuesday 2026-07-21, opening 8:00 a.m. EDT = 12:00 UTC, deadline 08:15 ET = 12:15 UTC. Source: https://www.finra.org/rules-guidance/rulebooks/finra-rules/6730",
       "policy_parameters": {
-        "execution_timestamp": "2026-07-17T18:25:00.000Z",
-        "report_timestamp": "2026-07-21T08:10:00.000Z",
+        "execution_timestamp": "2026-07-17T22:25:00.000Z",
+        "report_timestamp": "2026-07-21T12:10:00.000Z",
         "calendar": {
           "weekend_days": [
             0,
@@ -134,8 +134,8 @@
           "calendar_version": "finra-2026-standard"
         },
         "trading_hours": {
-          "start_minutes_utc": 480,
-          "end_minutes_utc": 1110
+          "start_minutes_et": 480,
+          "end_minutes_et": 1110
         },
         "report_window_minutes": 15,
         "cat_events": []
@@ -143,9 +143,9 @@
       "output_payload": {
         "trace_result": {
           "valid_timestamps": true,
-          "execution_timestamp": "2026-07-17T18:25:00.000Z",
-          "report_timestamp": "2026-07-21T08:10:00.000Z",
-          "deadline_utc": "2026-07-21T08:15:00.000Z",
+          "execution_timestamp": "2026-07-17T22:25:00.000Z",
+          "report_timestamp": "2026-07-21T12:10:00.000Z",
+          "deadline_utc": "2026-07-21T12:15:00.000Z",
           "timely": true,
           "late_by_minutes": 0,
           "calendar_version": "finra-2026-standard",
@@ -156,13 +156,13 @@
         "cat_violations": [],
         "rules_version": "trace-6730-cat-lint-2026.1",
         "regulatory_basis": "FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).",
-        "note": "TRACE deadline computed against the caller-declared trading calendar and hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
+        "note": "TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
       },
       "compliance_flags": [
         "TRACE_REPORT_TIMELY",
         "CAT_NO_EVENTS_SUPPLIED"
       ],
-      "golden_hash": "3a99f7133b5530db5d49206d0f12d66e80725e7339a1992bb140ecc5bd743573"
+      "golden_hash": "d77506eaf585426a30c95054d297d845619c26b554086bab87a5d7f4362da638"
     },
     {
       "name": "cat_structural_violations",
@@ -179,8 +179,8 @@
           "calendar_version": "finra-2026-standard"
         },
         "trading_hours": {
-          "start_minutes_utc": 480,
-          "end_minutes_utc": 1110
+          "start_minutes_et": 480,
+          "end_minutes_et": 1110
         },
         "report_window_minutes": 15,
         "cat_events": [
@@ -245,13 +245,330 @@
         ],
         "rules_version": "trace-6730-cat-lint-2026.1",
         "regulatory_basis": "FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).",
-        "note": "TRACE deadline computed against the caller-declared trading calendar and hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
+        "note": "TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
       },
       "compliance_flags": [
         "TRACE_REPORT_TIMELY",
         "CAT_STRUCTURAL_VIOLATIONS_FOUND"
       ],
-      "golden_hash": "f4d07ccc6ec4c305aabe728c420e7c399c9e069787af3953f9680d46df73baac"
+      "golden_hash": "2ebb024c993b81e3f30591c8eb5de59c092564eddd2cca2adecb2a388df7c659"
+    },
+    {
+      "name": "et_preopen_same_day",
+      "description": "Execution Tuesday 2026-07-21 03:00 ET (07:00 UTC) on a business day, before the system opens: Rule 6730(a)(1)(A) requires the report the same day within 15 minutes after the system opens, i.e. 08:15 ET = 12:15 UTC the same day (the UTC-day logic rolled it to the following day). Source: https://www.finra.org/rules-guidance/rulebooks/finra-rules/6730",
+      "policy_parameters": {
+        "execution_timestamp": "2026-07-21T07:00:00.000Z",
+        "report_timestamp": "2026-07-21T12:10:00.000Z",
+        "calendar": {
+          "weekend_days": [
+            0,
+            6
+          ],
+          "holidays": [],
+          "calendar_version": "finra-2026-standard"
+        },
+        "trading_hours": {
+          "start_minutes_et": 480,
+          "end_minutes_et": 1110
+        },
+        "report_window_minutes": 15,
+        "cat_events": []
+      },
+      "output_payload": {
+        "trace_result": {
+          "valid_timestamps": true,
+          "execution_timestamp": "2026-07-21T07:00:00.000Z",
+          "report_timestamp": "2026-07-21T12:10:00.000Z",
+          "deadline_utc": "2026-07-21T12:15:00.000Z",
+          "timely": true,
+          "late_by_minutes": 0,
+          "calendar_version": "finra-2026-standard",
+          "report_window_minutes": 15
+        },
+        "cat_events_checked": 0,
+        "cat_events_valid": 0,
+        "cat_violations": [],
+        "rules_version": "trace-6730-cat-lint-2026.1",
+        "regulatory_basis": "FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).",
+        "note": "TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
+      },
+      "compliance_flags": [
+        "TRACE_REPORT_TIMELY",
+        "CAT_NO_EVENTS_SUPPLIED"
+      ],
+      "golden_hash": "9f6dc2b8fc4a49bcf0ca9693a69786b273ba6d0bbc5020ca36cca8c55ad283c5"
+    },
+    {
+      "name": "et_afternoon_in_hours_utc_after_hours",
+      "description": "Execution Wednesday 2026-07-15 17:00 ET (21:00 UTC): inside TRACE System Hours (8:00:00 a.m. to 6:29:59 p.m. ET), so Rule 6730(a)(1)(B) gives 15 minutes from execution, deadline 17:15 ET = 21:15 UTC (the UTC-hours logic treated 21:00 UTC as after hours). Report at 21:20 UTC is 5 minutes late. Source: https://www.finra.org/rules-guidance/rulebooks/finra-rules/6730",
+      "policy_parameters": {
+        "execution_timestamp": "2026-07-15T21:00:00.000Z",
+        "report_timestamp": "2026-07-15T21:20:00.000Z",
+        "calendar": {
+          "weekend_days": [
+            0,
+            6
+          ],
+          "holidays": [],
+          "calendar_version": "finra-2026-standard"
+        },
+        "trading_hours": {
+          "start_minutes_et": 480,
+          "end_minutes_et": 1110
+        },
+        "report_window_minutes": 15,
+        "cat_events": []
+      },
+      "output_payload": {
+        "trace_result": {
+          "valid_timestamps": true,
+          "execution_timestamp": "2026-07-15T21:00:00.000Z",
+          "report_timestamp": "2026-07-15T21:20:00.000Z",
+          "deadline_utc": "2026-07-15T21:15:00.000Z",
+          "timely": false,
+          "late_by_minutes": 5,
+          "calendar_version": "finra-2026-standard",
+          "report_window_minutes": 15
+        },
+        "cat_events_checked": 0,
+        "cat_events_valid": 0,
+        "cat_violations": [],
+        "rules_version": "trace-6730-cat-lint-2026.1",
+        "regulatory_basis": "FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).",
+        "note": "TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
+      },
+      "compliance_flags": [
+        "TRACE_REPORT_LATE",
+        "CAT_NO_EVENTS_SUPPLIED"
+      ],
+      "golden_hash": "167e5f16d7208e57bb894f502066271f61503c19de191ebe49e20a6eac2440fe"
+    },
+    {
+      "name": "et_after_close_next_utc_day",
+      "description": "Execution Wednesday 2026-07-15 20:30 ET (2026-07-16 00:30 UTC, already Thursday in UTC): at or after 6:30:00 p.m. ET so Rule 6730(a)(1)(D) moves the deadline to 15 minutes after the system opens the next business day, Thursday 2026-07-16 08:15 ET = 12:15 UTC. Source: https://www.finra.org/rules-guidance/rulebooks/finra-rules/6730",
+      "policy_parameters": {
+        "execution_timestamp": "2026-07-16T00:30:00.000Z",
+        "report_timestamp": "2026-07-16T12:15:00.000Z",
+        "calendar": {
+          "weekend_days": [
+            0,
+            6
+          ],
+          "holidays": [],
+          "calendar_version": "finra-2026-standard"
+        },
+        "trading_hours": {
+          "start_minutes_et": 480,
+          "end_minutes_et": 1110
+        },
+        "report_window_minutes": 15,
+        "cat_events": []
+      },
+      "output_payload": {
+        "trace_result": {
+          "valid_timestamps": true,
+          "execution_timestamp": "2026-07-16T00:30:00.000Z",
+          "report_timestamp": "2026-07-16T12:15:00.000Z",
+          "deadline_utc": "2026-07-16T12:15:00.000Z",
+          "timely": true,
+          "late_by_minutes": 0,
+          "calendar_version": "finra-2026-standard",
+          "report_window_minutes": 15
+        },
+        "cat_events_checked": 0,
+        "cat_events_valid": 0,
+        "cat_violations": [],
+        "rules_version": "trace-6730-cat-lint-2026.1",
+        "regulatory_basis": "FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).",
+        "note": "TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
+      },
+      "compliance_flags": [
+        "TRACE_REPORT_TIMELY",
+        "CAT_NO_EVENTS_SUPPLIED"
+      ],
+      "golden_hash": "f6f8a598bb8625a29124f577ce402039e60711eb5646dfb67bbc29995f7be8a9"
+    },
+    {
+      "name": "et_weekend_boundary_friday_night",
+      "description": "Execution Friday 2026-07-17 21:00 ET (Saturday 2026-07-18 01:00 UTC): Friday is a business day in Eastern Time, after 6:30:00 p.m., so Rule 6730(a)(1)(D) gives T+1; Saturday and Sunday are non-business days, so the next business day is Monday 2026-07-20, deadline 08:15 ET = 12:15 UTC. Report 12:20 UTC is 5 minutes late. Source: https://www.finra.org/rules-guidance/rulebooks/finra-rules/6730",
+      "policy_parameters": {
+        "execution_timestamp": "2026-07-18T01:00:00.000Z",
+        "report_timestamp": "2026-07-20T12:20:00.000Z",
+        "calendar": {
+          "weekend_days": [
+            0,
+            6
+          ],
+          "holidays": [],
+          "calendar_version": "finra-2026-standard"
+        },
+        "trading_hours": {
+          "start_minutes_et": 480,
+          "end_minutes_et": 1110
+        },
+        "report_window_minutes": 15,
+        "cat_events": []
+      },
+      "output_payload": {
+        "trace_result": {
+          "valid_timestamps": true,
+          "execution_timestamp": "2026-07-18T01:00:00.000Z",
+          "report_timestamp": "2026-07-20T12:20:00.000Z",
+          "deadline_utc": "2026-07-20T12:15:00.000Z",
+          "timely": false,
+          "late_by_minutes": 5,
+          "calendar_version": "finra-2026-standard",
+          "report_window_minutes": 15
+        },
+        "cat_events_checked": 0,
+        "cat_events_valid": 0,
+        "cat_violations": [],
+        "rules_version": "trace-6730-cat-lint-2026.1",
+        "regulatory_basis": "FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).",
+        "note": "TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
+      },
+      "compliance_flags": [
+        "TRACE_REPORT_LATE",
+        "CAT_NO_EVENTS_SUPPLIED"
+      ],
+      "golden_hash": "b77526b13c703bd1fdafe9dcb616e12b5d156c33ed7595e9c3e91b7b37304a47"
+    },
+    {
+      "name": "et_holiday_thursday_night_utc_holiday",
+      "description": "Execution Thursday 2026-07-02 20:00 ET (2026-07-03 00:00 UTC, which is the declared holiday date in UTC but not in Eastern Time): after 6:30:00 p.m. ET so Rule 6730(a)(1)(D) gives T+1. Friday 2026-07-03 is a caller-declared holiday, Saturday and Sunday are non-business days, next business day Monday 2026-07-06, deadline 08:15 ET = 12:15 UTC. Source: https://www.finra.org/rules-guidance/rulebooks/finra-rules/6730",
+      "policy_parameters": {
+        "execution_timestamp": "2026-07-03T00:00:00.000Z",
+        "report_timestamp": "2026-07-06T12:10:00.000Z",
+        "calendar": {
+          "weekend_days": [
+            0,
+            6
+          ],
+          "holidays": [
+            "2026-07-03"
+          ],
+          "calendar_version": "finra-2026-standard"
+        },
+        "trading_hours": {
+          "start_minutes_et": 480,
+          "end_minutes_et": 1110
+        },
+        "report_window_minutes": 15,
+        "cat_events": []
+      },
+      "output_payload": {
+        "trace_result": {
+          "valid_timestamps": true,
+          "execution_timestamp": "2026-07-03T00:00:00.000Z",
+          "report_timestamp": "2026-07-06T12:10:00.000Z",
+          "deadline_utc": "2026-07-06T12:15:00.000Z",
+          "timely": true,
+          "late_by_minutes": 0,
+          "calendar_version": "finra-2026-standard",
+          "report_window_minutes": 15
+        },
+        "cat_events_checked": 0,
+        "cat_events_valid": 0,
+        "cat_violations": [],
+        "rules_version": "trace-6730-cat-lint-2026.1",
+        "regulatory_basis": "FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).",
+        "note": "TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
+      },
+      "compliance_flags": [
+        "TRACE_REPORT_TIMELY",
+        "CAT_NO_EVENTS_SUPPLIED"
+      ],
+      "golden_hash": "e0399ed2ece912d577dade5948ee76030301a8f6b532300781d88aa256f000dd"
+    },
+    {
+      "name": "et_winter_est_in_hours",
+      "description": "Execution Wednesday 2026-01-14 17:00 ET = 22:00 UTC (EST, UTC-5): inside TRACE System Hours, Rule 6730(a)(1)(B), deadline 17:15 ET = 22:15 UTC. Source: https://www.finra.org/rules-guidance/rulebooks/finra-rules/6730",
+      "policy_parameters": {
+        "execution_timestamp": "2026-01-14T22:00:00.000Z",
+        "report_timestamp": "2026-01-14T22:10:00.000Z",
+        "calendar": {
+          "weekend_days": [
+            0,
+            6
+          ],
+          "holidays": [],
+          "calendar_version": "finra-2026-standard"
+        },
+        "trading_hours": {
+          "start_minutes_et": 480,
+          "end_minutes_et": 1110
+        },
+        "report_window_minutes": 15,
+        "cat_events": []
+      },
+      "output_payload": {
+        "trace_result": {
+          "valid_timestamps": true,
+          "execution_timestamp": "2026-01-14T22:00:00.000Z",
+          "report_timestamp": "2026-01-14T22:10:00.000Z",
+          "deadline_utc": "2026-01-14T22:15:00.000Z",
+          "timely": true,
+          "late_by_minutes": 0,
+          "calendar_version": "finra-2026-standard",
+          "report_window_minutes": 15
+        },
+        "cat_events_checked": 0,
+        "cat_events_valid": 0,
+        "cat_violations": [],
+        "rules_version": "trace-6730-cat-lint-2026.1",
+        "regulatory_basis": "FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).",
+        "note": "TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
+      },
+      "compliance_flags": [
+        "TRACE_REPORT_TIMELY",
+        "CAT_NO_EVENTS_SUPPLIED"
+      ],
+      "golden_hash": "daeccdae4c3c2fddd0d0ed55be0712306f881f67e65380c6f773ed5d9f69f47f"
+    },
+    {
+      "name": "et_winter_est_after_close",
+      "description": "Execution Wednesday 2026-01-14 18:45 ET = 23:45 UTC (EST): after 6:30:00 p.m. ET so Rule 6730(a)(1)(D) gives T+1, Thursday 2026-01-15 opens 8:00 a.m. EST = 13:00 UTC, deadline 08:15 ET = 13:15 UTC. Source: https://www.finra.org/rules-guidance/rulebooks/finra-rules/6730",
+      "policy_parameters": {
+        "execution_timestamp": "2026-01-14T23:45:00.000Z",
+        "report_timestamp": "2026-01-15T13:15:00.000Z",
+        "calendar": {
+          "weekend_days": [
+            0,
+            6
+          ],
+          "holidays": [],
+          "calendar_version": "finra-2026-standard"
+        },
+        "trading_hours": {
+          "start_minutes_et": 480,
+          "end_minutes_et": 1110
+        },
+        "report_window_minutes": 15,
+        "cat_events": []
+      },
+      "output_payload": {
+        "trace_result": {
+          "valid_timestamps": true,
+          "execution_timestamp": "2026-01-14T23:45:00.000Z",
+          "report_timestamp": "2026-01-15T13:15:00.000Z",
+          "deadline_utc": "2026-01-15T13:15:00.000Z",
+          "timely": true,
+          "late_by_minutes": 0,
+          "calendar_version": "finra-2026-standard",
+          "report_window_minutes": 15
+        },
+        "cat_events_checked": 0,
+        "cat_events_valid": 0,
+        "cat_violations": [],
+        "rules_version": "trace-6730-cat-lint-2026.1",
+        "regulatory_basis": "FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).",
+        "note": "TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
+      },
+      "compliance_flags": [
+        "TRACE_REPORT_TIMELY",
+        "CAT_NO_EVENTS_SUPPLIED"
+      ],
+      "golden_hash": "b0aa4cefa587fb674fa4a7d1bb6eaa3feab3fc9b9736269012dd2f9662ccd48a"
     },
     {
       "name": "zero_input_edge",
@@ -280,13 +597,13 @@
         "cat_violations": [],
         "rules_version": "trace-6730-cat-lint-2026.1",
         "regulatory_basis": "FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).",
-        "note": "TRACE deadline computed against the caller-declared trading calendar and hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
+        "note": "TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check."
       },
       "compliance_flags": [
         "TRACE_TIMESTAMPS_UNPARSEABLE",
         "CAT_NO_EVENTS_SUPPLIED"
       ],
-      "golden_hash": "43f38146035cb8a77fd70c7603e0221ae09740607c2c937c457a499ccf2f0e41"
+      "golden_hash": "d27bad890dabb256336898d9e910d11fab7e5af9a9682ebd46915f267e1a02c8"
     }
   ]
 }

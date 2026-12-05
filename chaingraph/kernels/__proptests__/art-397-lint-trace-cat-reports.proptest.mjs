@@ -1,5 +1,5 @@
 // art-397-lint-trace-cat-reports.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C18-1).
-// kernel_digest_at_authoring: sha256:aa77f951451f7ca0f0491377f11ca36e72a6fbe9856e4575cfe2bba60e060379
+// kernel_digest_at_authoring: sha256:23acb8084d255185c416fcccad53d5a9c43aadfd87204c88ef3286c4843352bc
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -126,14 +126,18 @@ function checkP3_boundedness_and_finite_gate() {
 function checkP4_forced_categorical_boundaries() {
   let violations = 0, checked = 0;
   const cal = { weekend_days: [0, 6], holidays: [] };
-  const hours = { start_minutes_utc: 480, end_minutes_utc: 1110 }; // 08:00-18:30 UTC
+  const hours = { start_minutes_et: 480, end_minutes_et: 1110 }; // 08:00-18:30 US Eastern (Rule 6730(a)(1))
   const cases = [
-    // report exactly ON the deadline (window = 15min default) — must be timely
-    { pp: { execution_timestamp: '2026-06-15T10:00:00Z', report_timestamp: '2026-06-15T10:15:00Z', calendar: cal, trading_hours: hours }, check: (r) => r.timely === true },
+    // report exactly ON the deadline (window = 15min default) — must be timely (10:00 EDT = 14:00Z)
+    { pp: { execution_timestamp: '2026-06-15T14:00:00Z', report_timestamp: '2026-06-15T14:15:00Z', calendar: cal, trading_hours: hours }, check: (r) => r.timely === true },
     // report one second past the deadline — must be late
-    { pp: { execution_timestamp: '2026-06-15T10:00:00Z', report_timestamp: '2026-06-15T10:15:01Z', calendar: cal, trading_hours: hours }, check: (r) => r.timely === false },
-    // execution on a weekend (Saturday 2026-06-13) rolls to next trading day
-    { pp: { execution_timestamp: '2026-06-13T10:00:00Z', report_timestamp: '2026-06-15T08:10:00Z', calendar: cal, trading_hours: hours }, check: (r) => r.timely === true },
+    { pp: { execution_timestamp: '2026-06-15T14:00:00Z', report_timestamp: '2026-06-15T14:15:01Z', calendar: cal, trading_hours: hours }, check: (r) => r.timely === false },
+    // execution on a weekend (Saturday 2026-06-13 10:00 EDT) rolls to Monday 08:15 EDT = 12:15Z
+    { pp: { execution_timestamp: '2026-06-13T14:00:00Z', report_timestamp: '2026-06-15T12:10:00Z', calendar: cal, trading_hours: hours }, check: (r) => r.timely === true && r.deadline_utc === '2026-06-15T12:15:00.000Z' },
+    // Friday 21:00 EDT is Saturday in UTC but a business day in ET: next business day Monday 12:15Z
+    { pp: { execution_timestamp: '2026-06-13T01:00:00Z', report_timestamp: '2026-06-15T12:16:00Z', calendar: cal, trading_hours: hours }, check: (r) => r.timely === false && r.deadline_utc === '2026-06-15T12:15:00.000Z' },
+    // execution exactly at 6:30:00 p.m. ET (22:30Z EDT) is after hours (D): next day open + 15
+    { pp: { execution_timestamp: '2026-06-15T22:30:00Z', report_timestamp: '2026-06-16T12:15:00Z', calendar: cal, trading_hours: hours }, check: (r) => r.timely === true && r.deadline_utc === '2026-06-16T12:15:00.000Z' },
     // missing required equity field -> structurally invalid with the field named
     { pp: { execution_timestamp: '2026-06-15T10:00:00Z', report_timestamp: '2026-06-15T10:05:00Z', cat_events: [{ event_category: 'equity' }] }, check: null, checkCat: (o) => o.cat_violations.length === 1 && o.cat_violations[0].missing_fields.length > 0 },
     // missing required option-only field (strike_price) on an option event
