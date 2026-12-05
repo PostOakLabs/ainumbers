@@ -12,7 +12,7 @@ export const meta = {
 };
 
 // Annex IV permanent minimums (EUR), Regulation (EU) 2023/1114 Annex IV, "Minimum capital
-// requirements under Article 67(1), point (a)":
+// requirements for crypto-asset service providers":
 //   Class 1 (execution of orders, placing, transfer services, reception and transmission of
 //           orders, advice, portfolio management)                         EUR 50 000
 //   Class 2 (class 1 services and custody and administration, exchange of crypto-assets for
@@ -27,18 +27,19 @@ const PERMANENT_MINIMUMS = {
 };
 
 export function compute(pp) {
-  const {
-    service_class = 'advisory',
-    fixed_overheads_annual = 0,
-    own_funds_held = 0,
-    own_funds_form = 'cet1',
-  } = pp.inputs ?? pp;
+  const src = pp.inputs ?? pp;
+  // An absent input and an explicit null give the same answer (the documented defaults).
+  const service_class = src.service_class ?? 'advisory';
+  const fixed_overheads_annual = src.fixed_overheads_annual ?? 0;
+  const own_funds_held = src.own_funds_held ?? 0;
+  const own_funds_form = src.own_funds_form ?? 'cet1';
 
   // An unrecognised service class is INDETERMINATE: no amount is invented for it.
   if (!Object.prototype.hasOwnProperty.call(PERMANENT_MINIMUMS, service_class)) {
     return {
       output_payload: {
         status: 'INDETERMINATE',
+        warnings: ['SERVICE_CLASS_UNKNOWN'],
         reason: 'service_class is not one of advisory, custody-exchange, trading-platform (Annex IV classes 1, 2, 3); no minimum capital amount is applied',
         required_own_funds: null,
         permanent_minimum: null,
@@ -65,6 +66,7 @@ export function compute(pp) {
   if (binding_basis === 'fixed-overheads-quarter') compliance_flags.push('FIXED_OVERHEADS_BINDING');
 
   const output_payload = {
+    warnings: [...compliance_flags],
     required_own_funds: required,
     permanent_minimum,
     fixed_overheads_quarter: foh_quarter,

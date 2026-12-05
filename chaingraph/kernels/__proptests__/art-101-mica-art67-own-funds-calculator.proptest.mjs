@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:a2b383520cb2cadade6ef3c36ec9d9a3ec4f08d3a476253722cd9ac5d39bc2d9
+// kernel_digest_at_authoring: sha256:60227811ebbdd36842062ea10dad4b449daabb4496810619190dc44f828840d3
 //
 // FV-PROPFLOOR-SHARD-B2-1 — property-test floor for art-101-mica-art67-own-funds-calculator.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (fixed_overheads_annual/4 division, own_funds
@@ -107,7 +107,7 @@ function checkP3_bindingBasisAgreement() {
 // ---------- P5: an unrecognised service_class is INDETERMINATE, never a default amount ----------
 function checkP5_unknownClassIndeterminate() {
   let violations = 0, checked = 0;
-  const unknowns = ['custody', 'exchange', 'trading_platform', 'Advisory', '', 'toString', '__proto__', 'constructor', 'class-2', null, 7];
+  const unknowns = ['custody', 'exchange', 'trading_platform', 'Advisory', '', 'toString', '__proto__', 'constructor', 'class-2', 7];
   for (const service_class of unknowns) {
     for (let i = 0; i < 50; i++) {
       const r = compute({ inputs: { service_class, fixed_overheads_annual: randRange(rand, 0, 2_000_000), own_funds_held: randRange(rand, 0, 500_000), own_funds_form: 'cet1' } });
@@ -118,6 +118,22 @@ function checkP5_unknownClassIndeterminate() {
     }
   }
   return { name: 'P5_unknown_service_class_indeterminate_no_default_amount', trials: checked, violations };
+}
+
+// ---------- P6: an explicit null input gives the same answer as an absent one ----------
+function checkP6_nullEqualsAbsent() {
+  let violations = 0, checked = 0;
+  const keys = ['service_class', 'fixed_overheads_annual', 'own_funds_held', 'own_funds_form'];
+  for (let i = 0; i < 500; i++) {
+    const full = { service_class: pick(rand, SERVICE_CLASSES), fixed_overheads_annual: randRange(rand, 0, 2_000_000), own_funds_held: randRange(rand, 0, 500_000), own_funds_form: pick(rand, ['cet1', 'insurance']) };
+    for (const k of keys) {
+      const absent = { ...full }; delete absent[k];
+      const nulled = { ...full, [k]: null };
+      checked++;
+      if (JSON.stringify(compute({ inputs: absent })) !== JSON.stringify(compute({ inputs: nulled }))) violations++;
+    }
+  }
+  return { name: 'P6_null_input_equals_absent_input', trials: checked, violations };
 }
 
 // ---------- P4 (mandatory): ULP-boundary forcing ----------
@@ -157,6 +173,7 @@ results.properties.push(checkP1_monotoneOwnFundsHeld());
 results.properties.push(checkP2_boundedness());
 results.properties.push(checkP3_bindingBasisAgreement());
 results.properties.push(checkP5_unknownClassIndeterminate());
+results.properties.push(checkP6_nullEqualsAbsent());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
