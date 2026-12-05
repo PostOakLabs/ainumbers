@@ -105,7 +105,68 @@ def derive_name(tool_id):
     n = re.sub(r'[^a-z0-9]+', '_', tool_id.lower()).strip('_')
     return n or 'tool'
 
+# ── ORA-INDEX-CONTACTPOINT-GEN-1 ──────────────────────────────────────────────
+# index.html is main-only (derived), so the homepage Organization JSON-LD
+# contactPoint is written here, not by hand in a PR. Idempotent: the author
+# line is rewritten to carry exactly CONTACTPOINT_JSON before "sameAs", whether
+# or not it already has a contactPoint. Every other byte of the line is kept.
+CONTACTPOINT_JSON = ('"contactPoint":{"@type":"ContactPoint","contactType":"customer support",'
+                     '"email":"contact@ainumbers.co","url":"https://ainumbers.co/contact.html"}')
+AUTHOR_ANCHOR_RE = re.compile(
+    r'^(?P<head>[ \t]*"author": \{"@type":"Organization","name":"Post Oak Labs"[^\n]*?)'
+    r'(?:,"contactPoint":\{[^{}\n]*\})?'
+    r'(?P<tail>,"sameAs":[^\n]*)$', re.M)
+AUTHOR_LINE_RE = re.compile(
+    r'^[ \t]*"author": \{"@type":"Organization","name":"Post Oak Labs"', re.M)
+
+
+def apply_contactpoint(html):
+    """Return html with the author contactPoint set. ValueError on 0 or >1 anchors."""
+    n_lines = len(AUTHOR_LINE_RE.findall(html))
+    matches = list(AUTHOR_ANCHOR_RE.finditer(html))
+    if n_lines != 1 or len(matches) != 1:
+        raise ValueError(f"contactPoint anchor: expected exactly 1 author line, "
+                         f"found {n_lines} author / {len(matches)} sameAs-anchored")
+    return AUTHOR_ANCHOR_RE.sub(
+        lambda m: f"{m.group('head')},{CONTACTPOINT_JSON}{m.group('tail')}", html, count=1)
+
+
+def self_test_contactpoint():
+    base = ('<script type="application/ld+json">\n{\n  "author": {"@type":"Organization",'
+            '"name":"Post Oak Labs","url":"https://postoaklabs.com","email":"contact@postoaklabs.com"%s'
+            ',"sameAs":["https://x.com/postoaklabs"]},\n  "x": 1\n}\n</script>\n')
+    plain = base % ''
+    has_cp = base % (',' + CONTACTPOINT_JSON)
+    stale_cp = base % ',"contactPoint":{"@type":"ContactPoint","email":"old@example.com"}'
+    once = apply_contactpoint(plain)
+    assert apply_contactpoint(once) == once, "not idempotent"
+    assert apply_contactpoint(has_cp) == once, "existing contactPoint did not converge"
+    assert apply_contactpoint(stale_cp) == once, "stale contactPoint did not converge"
+    assert once == has_cp, "output differs from expected bytes"
+    assert '"email":"contact@postoaklabs.com"' in once, "author email changed"
+    assert once.index('"contactPoint"') < once.index('"sameAs"'), "contactPoint not before sameAs"
+    for bad, label in ((plain.replace('"author"', '"authorX"'), 'missing'), (plain + plain, 'duplicated')):
+        try:
+            apply_contactpoint(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"{label} anchor did not refuse")
+    print("regen_catalog contactPoint self-test PASS")
+    return 0
+
+
 def main():
+    if '--self-test-contactpoint' in sys.argv:
+        return self_test_contactpoint()
+    check_only = '--check-contactpoint' in sys.argv
+    if check_only:
+        with open('index.html', encoding='utf-8', newline='') as _f:
+            _cur = _f.read()
+        if apply_contactpoint(_cur) == _cur:
+            print("contactPoint: index.html already carries it")
+        else:
+            print("contactPoint: WOULD write the author contactPoint into index.html")
+        return 0
     man_files = sorted(
         [f for f in glob.glob('manifests/*.manifest.json') if 'DELETE' not in f],
         key=lambda f: natkey(os.path.basename(f)[:-len('.manifest.json')])
@@ -371,6 +432,8 @@ def main():
         ihtml = _f.read()
     ihtml = _re.sub(r'Browse all (?:<!--COUNT:tools\.browser-->\d+<!--/COUNT-->|\d+) tools →',
                     f'Browse all <!--COUNT:tools.browser-->{n_tools}<!--/COUNT--> tools →', ihtml)
+    # ORA-INDEX-CONTACTPOINT-GEN-1: author contactPoint (exits non-zero on 0 or >1 anchors)
+    ihtml = apply_contactpoint(ihtml)
     write_stable('index.html', ihtml)
 
     # ── report ──
