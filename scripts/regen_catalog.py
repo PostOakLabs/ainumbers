@@ -155,9 +155,66 @@ def self_test_contactpoint():
     return 0
 
 
+# ── ABOUT-INDEX-WORDING-GEN-1 ─────────────────────────────────────────────────
+# index.html is main-only (derived), so the three catalog wording lines are
+# rewritten here, not by hand in a PR. Each old string occurs 0 or 1 times
+# (already-new input converges); more than once refuses. Other bytes are kept.
+WORDING_REPLACEMENTS = (
+    ("The full server-side catalog is callable over MCP", "The full catalog is callable over MCP"),
+    ("the full server-side catalog becomes callable", "the full catalog becomes callable"),
+    ("every server-side compute tool registered as", "every compute tool registered as"),
+)
+
+
+def apply_wording(html):
+    """Return html with the catalog wording applied. ValueError on >1 occurrence."""
+    for old, new in WORDING_REPLACEMENTS:
+        n = html.count(old)
+        if n > 1:
+            raise ValueError(f"wording anchor {old!r}: expected 0 or 1 occurrence, found {n}")
+        html = html.replace(old, new)
+    return html
+
+
+def self_test_wording():
+    old = ('<p>The full server-side catalog is callable over MCP.</p>\n'
+           '<li>the full server-side catalog becomes callable</li>\n'
+           '<li>every server-side compute tool registered as x</li>\n')
+    new = ('<p>The full catalog is callable over MCP.</p>\n'
+           '<li>the full catalog becomes callable</li>\n'
+           '<li>every compute tool registered as x</li>\n')
+    once = apply_wording(old)
+    assert once == new, "output differs from expected bytes"
+    assert apply_wording(once) == once, "not idempotent"
+    assert apply_wording(new) == new, "already-new input did not converge"
+    mixed = old.replace('The full server-side catalog is callable over MCP', 'The full catalog is callable over MCP')
+    assert apply_wording(mixed) == new, "partially-new input did not converge"
+    assert 'server-side' not in once, "server-side left behind"
+    for old_s, _ in WORDING_REPLACEMENTS:
+        try:
+            apply_wording(old + old_s)
+        except ValueError:
+            continue
+        raise AssertionError(f"duplicate anchor {old_s!r} did not refuse")
+    print("regen_catalog wording self-test PASS")
+    return 0
+
+
 def main():
     if '--self-test-contactpoint' in sys.argv:
         return self_test_contactpoint()
+    if '--self-test-wording' in sys.argv:
+        return self_test_wording()
+    if '--check-wording' in sys.argv:
+        with open('index.html', encoding='utf-8', newline='') as _f:
+            _cur = _f.read()
+        _new = apply_wording(_cur)
+        if _new == _cur:
+            print("wording: index.html already carries it")
+        else:
+            _n = sum(_cur.count(o) for o, _ in WORDING_REPLACEMENTS)
+            print(f"wording: WOULD rewrite {_n} line(s) in index.html")
+        return 0
     check_only = '--check-contactpoint' in sys.argv
     if check_only:
         with open('index.html', encoding='utf-8', newline='') as _f:
@@ -434,6 +491,8 @@ def main():
                     f'Browse all <!--COUNT:tools.browser-->{n_tools}<!--/COUNT--> tools →', ihtml)
     # ORA-INDEX-CONTACTPOINT-GEN-1: author contactPoint (exits non-zero on 0 or >1 anchors)
     ihtml = apply_contactpoint(ihtml)
+    # ABOUT-INDEX-WORDING-GEN-1: catalog wording (exits non-zero on >1 occurrence)
+    ihtml = apply_wording(ihtml)
     write_stable('index.html', ihtml)
 
     # ── report ──
