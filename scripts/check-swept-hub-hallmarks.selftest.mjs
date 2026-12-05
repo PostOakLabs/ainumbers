@@ -7,9 +7,10 @@
 //   D2 RED: a sweep with dead hrefs or a skipped page must fail.
 //   D3 RED: a build code planted in a live node description that the
 //          re-derived sitemap.html carries must fail, naming sitemap.html.
-import { rmSync, readFileSync, readdirSync, rmSync as rm } from 'node:fs';
+import { rmSync, readFileSync, readdirSync, existsSync, rmSync as rm } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { resolve, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildSweptTree, runHallmarks, sweepProblems } from './check-swept-hub-hallmarks.mjs';
 import { resolveNodeHubs } from './_hub-categories.mjs';
 
@@ -82,4 +83,22 @@ try {
 } finally { rmSync(d3.tmp, { recursive: true, force: true }); }
 
 if (readFileSync(probe, 'utf8').length !== before) fail('tracked hub page changed');
-console.log(`✓ check-swept-hub-hallmarks selftest passed: ${controls} controls (GREEN, em-dash RED, D1, D2, D3), tracked tree untouched`);
+
+// TEMP-DIR-LEAK-CLEANUP-1: no scratch dir survives (a) a normal build+dispose, (b) a build that throws
+// mid-way, (c) a process that calls process.exit() while the dir is still tracked (the gate's red path).
+const scratchDirs = [g.tmp, red.tmp, empty.tmp, skip.tmp, d3.tmp];
+if (scratchDirs.some((d) => existsSync(d))) fail(`LEAK (a): a scratch dir survived the normal build+cleanup: ${scratchDirs.filter((d) => existsSync(d)).join(', ')}`);
+let thrown = null;
+try { await buildSweptTree(REPO, { withSitemap: false, beforeSweep: (tmp) => { thrown = tmp; throw new Error('selftest boom'); } }); } catch (e) { if (e.message !== 'selftest boom') throw e; }
+if (!thrown) fail('LEAK (b) control: the throwing hook never ran');
+if (existsSync(thrown)) fail(`LEAK (b): a build that threw left ${thrown} behind`);
+const childCode = `import { mkdtempSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
+import { trackScratch } from ${JSON.stringify(pathToFileURL(join(REPO, 'scripts', 'check-swept-hub-hallmarks.mjs')).href)};
+const d = trackScratch(mkdtempSync(join(tmpdir(), 'swept-hubs-selftest-'))); writeFileSync(join(d, 'x'), '1'); console.log(d); process.exit(1);`;
+const child = spawnSync(process.execPath, ['--input-type=module', '-e', childCode], { encoding: 'utf8' });
+const exitDir = (child.stdout || '').trim();
+if (child.status !== 1 || !exitDir) fail(`LEAK (c) control: child did not exit 1 with a dir: status=${child.status} ${child.stderr}`);
+if (existsSync(exitDir)) { rmSync(exitDir, { recursive: true, force: true }); fail(`LEAK (c): process.exit() left ${exitDir} behind`); }
+controls += 3;
+console.log('✓ selftest LEAK: no scratch dir left after a normal run, a thrown build, or process.exit()');
+console.log(`✓ check-swept-hub-hallmarks selftest passed: ${controls} controls (GREEN, em-dash RED, D1, D2, D3, 3 leak), tracked tree untouched`);
