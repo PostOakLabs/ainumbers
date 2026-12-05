@@ -148,12 +148,13 @@ export function compute(pp) {
     };
   }
 
-  const loan_amount = safeNum(pp.loan_amount, 0);
-  const points_and_fees = safeNum(pp.points_and_fees, 0);
+  // Both amounts were validated above, so Number() cannot yield NaN here.
+  const loan_amount = Number(pp.loan_amount);
+  const points_and_fees = Number(pp.points_and_fees);
   // The default year (absent or null) is 2026. A year that is given must be in the
   // table: no fallback to another year's tiers (art-220 year_not_in_table shape).
-  const yearGiven = pp.year !== undefined && pp.year !== null;
-  const year = yearGiven ? (isNumeric(pp.year) ? Math.round(Number(pp.year)) : null) : 2026;
+  const yearRaw = pp.year ?? 2026;
+  const year = isNumeric(yearRaw) ? Math.round(Number(yearRaw)) : null;
 
   const yearData = year === null ? null : QM_TIERS_BY_YEAR[year];
   if (!yearData) {
