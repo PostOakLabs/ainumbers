@@ -88,7 +88,7 @@ export function compute(pp) {
   const has_prepayment_penalty = Boolean(pp.has_prepayment_penalty);
   const pp_period_months = safeNum(pp.prepayment_penalty_period_months, 0);
   const pp_pct = safeNum(pp.prepayment_penalty_pct, 0);
-  // Year omitted -> default 2026 (unchanged). Year supplied -> must be a table year.
+  // Year omitted -> default 2026, as before. Year supplied -> must be a table year.
   const yearSupplied = pp.year !== undefined && pp.year !== null && pp.year !== '';
   const yearRaw = yearSupplied ? Number(pp.year) : 2026;
   const year = Number.isFinite(yearRaw) ? Math.round(yearRaw) : null;

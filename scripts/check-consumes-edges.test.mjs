@@ -68,8 +68,8 @@ const real = classify(probeArt234(art234, art220), supplier);
 const real2026 = real.entries.find((e) => e.year === 2026);
 check('GREEN control: real art-234, year 2026 entries measure equal to art-220',
   real2026 && !real2026.differs);
-check('GREEN control: real art-234 edge is MISMATCH only via the declared 2021-2024 fallback years + the known 2025 divergence (art-234 stale 1345 pin, pending fix row)',
-  real.verdict === VERDICT.MISMATCH && real.entries.every((e) => !e.differs || (e.year >= 2021 && e.year <= 2025)));
+check('GREEN control: real art-234 edge is SUBSET-BY-YEAR (2025 + 2026 pinned, every overlap equal, years outside the table refused)',
+  real.verdict === VERDICT.SUBSET_BY_YEAR && real.diffs === 0 && real.entries.every((e) => !e.differs));
 
 const pert = classify(perturbed, supplier);
 const p2026 = pert.entries.find((e) => e.year === 2026);
