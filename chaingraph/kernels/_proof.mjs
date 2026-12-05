@@ -3217,6 +3217,8 @@ function mldsaProofOptions({ verificationMethod, created, id, previousProof, cry
  * Uint8Array (see mldsaKeygen / mldsaSecretKeyToJwk below) — never a did:key (§PQC-1 build note 4:
  * did:key ML-DSA multicodec entries are still draft). created is caller-supplied ISO-8601
  * (determinism — NEVER Date.now() here, matching addProof).
+ * @param {any} artifact
+ * @param {{ verificationMethod?: any, created?: any, secretKey?: any, id?: any, previousProof?: any, cryptosuite?: any }} opts
  */
 export async function addMldsaProof(artifact, { verificationMethod, created, secretKey, id, previousProof, cryptosuite }) {
   if (!verificationMethod || !created || !secretKey) throw new Error('addMldsaProof requires { verificationMethod, created, secretKey, cryptosuite }');
@@ -3941,7 +3943,10 @@ function slhdsaProofOptions({ verificationMethod, created, id, previousProof, cr
  * alongside addMldsaProof's ML-DSA-65 secondary (PQC-REANCHOR-BUILD-1, Path A). Same single-lineage
  * pipeline as addMldsaProof: no second canonicalization, no second hash path. secretKey is a raw
  * slh_dsa_sha2_128f secret key Uint8Array (see slhdsaKeygen / slhdsaSecretKeyToJwk below). created is
- * caller-supplied ISO-8601 (determinism — never Date.now() here). */
+ * caller-supplied ISO-8601 (determinism — never Date.now() here).
+ * @param {any} artifact
+ * @param {{ verificationMethod?: any, created?: any, secretKey?: any, id?: any, previousProof?: any, cryptosuite?: any }} opts
+ */
 export async function addSlhdsaProof(artifact, { verificationMethod, created, secretKey, id, previousProof, cryptosuite }) {
   if (!verificationMethod || !created || !secretKey) throw new Error('addSlhdsaProof requires { verificationMethod, created, secretKey, cryptosuite }');
   if (typeof cryptosuite !== 'string' || !cryptosuite) throw new Error('addSlhdsaProof requires a caller-supplied cryptosuite id (no default is emitted)');
