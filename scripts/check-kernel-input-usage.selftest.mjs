@@ -116,6 +116,54 @@ try {
   const extra = classifyKernel(privSrc(['  const z = r.not_in_schema; return z;']), privDeclared);
   check('SCOPE: undeclared witness key adds no READ-NOT-DECLARED', extra.notDeclared.length === 0, JSON.stringify(extra.notDeclared));
 
+  // ---------------------------------------------------------------- layer 1c: defaults + computed reads
+  // KERNEL-INPUT-USAGE-SCANNER-DEFAULTS-COMPUTED-1. Inline sources through the SHIPPED classifyKernel().
+  console.log('layer 1c — destructure-with-defaults and literal-list computed reads (red-proofs)');
+  const nr = (src, declared) => JSON.stringify(classifyKernel(src, declared).neverRead);
+  // (i) destructure with defaults: multi-line, nested {} / [] defaults, rename, rest.
+  const dsSrc = [
+    'export function compute(pp) {',
+    '  const {',
+    '    card = {}, ids = [], max_age_s = 3600,',
+    '    // comment, with a comma',
+    '    renamed_key: local = { a: 1, b: [2, 3] }, ...others',
+    '  } = pp;',
+    '  return { card, ids, max_age_s, local, others };',
+    '}',
+  ].join('\n');
+  check('(i) GREEN: destructure with defaults (nested, multi-line, rename) clears DECLARED-NOT-READ',
+    nr(dsSrc, ['card', 'ids', 'max_age_s', 'renamed_key']) === '[]', nr(dsSrc, ['card', 'ids', 'max_age_s', 'renamed_key']));
+  check('(i) single-line `const { card = {}, d = [] } = pp` clears',
+    nr('const { card = {}, d = [] } = pp;\nuse(card, d);', ['card', 'd']) === '[]');
+  // (iii) RED: a declared key not in the destructure still fires; rest elements and the local name of a rename count nothing.
+  check('(iii) RED: declared key absent from the destructure still DECLARED-NOT-READ',
+    nr(dsSrc, ['card', 'missing_key']) === '["missing_key"]', nr(dsSrc, ['card', 'missing_key']));
+  check('(iii) RED: rename counts the property key, not the local name; rest `...others` counts nothing',
+    nr(dsSrc, ['local', 'others']) === '["local","others"]', nr(dsSrc, ['local', 'others']));
+  check('(iii) RED: `{ a = 1 } = other` (not pp) reads nothing',
+    nr('const { a = 1 } = other;\nuse(a);', ['a']) === '["a"]');
+  // (ii) computed read over a literal list.
+  const forSrc = "export function compute(pp) {\n  let n = 0;\n  for (const q of ['q1', 'q2']) n += pp[q] ? 1 : 0;\n  return n;\n}\n";
+  check('(ii) GREEN: for (const q of [literal list]) { pp[q] } clears the listed keys', nr(forSrc, ['q1', 'q2']) === '[]', nr(forSrc, ['q1', 'q2']));
+  const constSrc = "const QS = ['q1', 'q2'];\nexport function compute(pp) {\n  return QS.map((q) => pp[q]).length + QS.forEach(q => pp[q]);\n}\n";
+  check('(ii) GREEN: const QS = [..]; QS.map((q) => pp[q]) / QS.forEach(q => pp[q]) clears', nr(constSrc, ['q1', 'q2']) === '[]', nr(constSrc, ['q1', 'q2']));
+  const dimSrc = "const DIMS = [{ questions: ['q1', 'q2'] }, { questions: ['q3'] }];\nexport function compute(pp) {\n  return DIMS.map(d => d.questions.reduce(\n    (acc, q) => acc + (pp[q] ?? 0),\n    0));\n}\n";
+  check('(ii) GREEN: dim.questions.reduce((acc, q) => pp[q]) over every `questions: [..]` list clears', nr(dimSrc, ['q1', 'q2', 'q3']) === '[]', nr(dimSrc, ['q1', 'q2', 'q3']));
+  // (iii) RED: declared key not in the literal list still fires.
+  check('(iii) RED: declared key NOT in the literal list still DECLARED-NOT-READ',
+    nr(forSrc, ['q1', 'q2', 'q9']) === '["q9"]' && nr(constSrc, ['q1', 'q3']) === '["q3"]' && nr(dimSrc, ['q1', 'q4']) === '["q4"]');
+  // (iv) RED: unbound / non-literal / wrong-position computed access counts NOTHING (never "all inputs read").
+  check('(iv) RED: pp[someVar] with no binding fires for every declared key',
+    nr('export function compute(pp, k) { return pp[k]; }', ['q1', 'q2']) === '["q1","q2"]');
+  check('(iv) RED: q iterated from a non-literal source (function result / param) fires for every declared key',
+    nr('export function compute(pp, list) { return list.map((q) => pp[q]) + getKeys().map((q) => pp[q]); }', ['q1', 'q2']) === '["q1","q2"]');
+  check('(iv) RED: list with a non-string entry is not guessed',
+    nr("const QS = ['q1', someVar];\nexport function compute(pp) { return QS.map((q) => pp[q]); }", ['q1']) === '["q1"]');
+  check('(iv) RED: q bound as the ACC of reduce (not the element) counts nothing',
+    nr("const QS = ['q1'];\nexport function compute(pp) { return QS.reduce((q, x) => pp[q], 0); }", ['q1']) === '["q1"]');
+  check('(iv) RED: computed keys never invent READ-NOT-DECLARED (listed key outside the schema adds nothing)',
+    classifyKernel(forSrc, ['q1']).notDeclared.length === 0);
+
   // ---------------------------------------------------------------- layer 2: ratchet mechanics
   console.log('layer 2 — ratchet mechanics (accept, shield, fail-new, prune, json, missing-baseline)');
 
