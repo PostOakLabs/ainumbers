@@ -23,6 +23,9 @@ export const meta = {
 //     OR total PP can exceed 2% of the prepaid amount
 //
 // All threshold values pinned to 2026 (FR 2025-22773, effective 2026-01-01).
+// YEAR RULE: year omitted means 2026. A year not in the points-and-fees table (2025, 2026)
+// is refused with error year_not_in_table and LOOKUP_YEAR_UNAVAILABLE; it is never answered
+// from another year's figures.
 // CONSUMES: art-220 (lookup_reg_z_thresholds) for threshold table --
 //   declare consume; do not duplicate thresholds independently.
 // This node tests HOEPA high-cost status only. For HPML escrow: art-235.
@@ -85,9 +88,30 @@ export function compute(pp) {
   const has_prepayment_penalty = Boolean(pp.has_prepayment_penalty);
   const pp_period_months = safeNum(pp.prepayment_penalty_period_months, 0);
   const pp_pct = safeNum(pp.prepayment_penalty_pct, 0);
-  const year = Math.round(safeNum(pp.year, 2026));
+  // Year omitted -> default 2026 (unchanged). Year supplied -> must be a table year.
+  const yearSupplied = pp.year !== undefined && pp.year !== null && pp.year !== '';
+  const yearRaw = yearSupplied ? Number(pp.year) : 2026;
+  const year = Number.isFinite(yearRaw) ? Math.round(yearRaw) : null;
 
-  const pf_data = HOEPA_PF[year] || HOEPA_PF[2026];
+  // Fail closed: the points-and-fees figures are re-set every year, so a year outside
+  // the pinned table is refused, never answered from another vintage's figures.
+  const available_years = Object.keys(HOEPA_PF).map(Number).sort((a, b) => a - b);
+  if (year === null || !available_years.includes(year)) {
+    return {
+      output_payload: {
+        error: 'year_not_in_table',
+        is_high_cost: null,
+        triggers_fired: null,
+        year,
+        available_years,
+        table_version: 'HOEPA-REGZ-2026-01-01',
+        regulatory_basis: '12 CFR §1026.32(a)(1) HOEPA high-cost mortgage trigger test.',
+        note: 'Only years ' + available_years.join(' and ') + ' are in this version-pinned table. No verdict is returned for any other year: the points-and-fees figures are CPI-adjusted annually, so answering from the wrong vintage would be silently wrong.',
+      },
+      compliance_flags: ['LOOKUP_YEAR_UNAVAILABLE'],
+    };
+  }
+  const pf_data = HOEPA_PF[year];
 
   // (i) APR trigger
   const apr_spread = r4(apr_pct - apor_pct);

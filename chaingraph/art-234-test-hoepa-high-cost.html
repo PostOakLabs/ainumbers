@@ -12,7 +12,7 @@
      transcription of chaingraph/kernels/art-234-test-hoepa-high-cost.kernel.mjs; this records the kernel
      digest the page was built against. scripts/check-page-kernel-digest.mjs recomputes that digest
      from the kernel source and fails on a mismatch. Do not hand-edit; re-stamp when the kernel moves. -->
-<meta name="kernel-digest" content="sha256:55ffa3354198aee2a6c610962a6463ee8c8b54ae0f605f4f5f67b3501780d1d4">
+<meta name="kernel-digest" content="sha256:64096e12b69a703f6052644a433fe04e97dac73f5fc70b67cb34a8daed926dcf">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -457,7 +457,23 @@ function runHoepa() {
   var ppMonths = safeNum(document.getElementById('ppMonths').value, 0);
   var ppPct = safeNum(document.getElementById('ppPct').value, 0);
 
-  var pfData = HOEPA_PF[year] || HOEPA_PF[2026];
+  // Fail closed: a year outside the pinned table is refused, never answered from 2026 figures.
+  if (!HOEPA_PF[year]) {
+    var yrs = Object.keys(HOEPA_PF).sort().join(' and ');
+    var refBox = document.getElementById('verdictBox');
+    refBox.style.color = 'var(--red)'; refBox.style.background = 'rgba(239,68,68,.08)'; refBox.style.border = '1px solid var(--red)';
+    refBox.textContent = 'YEAR NOT IN TABLE: ' + year + ' (this build carries ' + yrs + ' only). No verdict returned.';
+    document.getElementById('statRow').innerHTML = '';
+    document.getElementById('flagRow').innerHTML = '<span class="badge fail">LOOKUP_YEAR_UNAVAILABLE</span>';
+    document.getElementById('triggerGrid').innerHTML = '';
+    document.getElementById('kvDiv').innerHTML = '';
+    document.getElementById('resultsPanel').classList.add('show');
+    document.getElementById('execHashBox').textContent = '';
+    document.getElementById('anchorBtn').style.display = 'none';
+    _lastResult = null;
+    return;
+  }
+  var pfData = HOEPA_PF[year];
 
   // (i) APR trigger
   var spread = r4(apr - apor);

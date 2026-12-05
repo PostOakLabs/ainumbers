@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:55ffa3354198aee2a6c610962a6463ee8c8b54ae0f605f4f5f67b3501780d1d4
+// kernel_digest_at_authoring: sha256:64096e12b69a703f6052644a433fe04e97dac73f5fc70b67cb34a8daed926dcf
 //
 // FV-PROPFLOOR-SHARD-B7-1 — property-test floor for art-234-test-hoepa-high-cost.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (apr_spread subtraction through r4 rounding,
