@@ -118,5 +118,31 @@ await test('(a) data-only change under a data root changes the hash; a new data 
   assert(hashInputs(['scripts/a.mjs'], ls) === hashInputs(['scripts/a.mjs'], ls.replace('2'.repeat(40), '8'.repeat(40))), 'control: without the root a data edit is invisible (the old bug)');
 });
 
+// (D1/D2) gate scripts reached only by dynamic import() or spawn sit outside the static closure,
+// so each is a named hashed input: membership, and a change to only that script changes the hash.
+const DYNAMIC_GATE_SCRIPTS = [
+  'scripts/check-chain-edge-contracts.mjs',
+  'scripts/check-chain-l2-contracts.mjs',
+  'scripts/check-kernel-determinism.mjs',
+];
+for (const script of DYNAMIC_GATE_SCRIPTS) {
+  await test(`(D1/D2) ${script} is in inputPaths()`, async () => {
+    const { inputPaths } = await import('./derived-selftest-seed.mjs');
+    const root = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+    const paths = await inputPaths(root);
+    assert(paths.includes(script), `${script} must be a hashed input`);
+  });
+  await test(`(D1/D2) changing only ${script} changes the hash`, async () => {
+    const { inputPaths } = await import('./derived-selftest-seed.mjs');
+    const root = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+    const paths = await inputPaths(root);
+    const ls = paths.map((p, i) => `100644 blob ${String(i % 10).repeat(40)}\t${p}`).join('\n');
+    const base = hashInputs(paths, ls);
+    const mutated = ls.split('\n').map((l) => (l.endsWith(`\t${script}`) ? l.replace(/blob \d+/, `blob ${'e'.repeat(40)}`) : l)).join('\n');
+    assert(mutated !== ls, 'mutation applied');
+    assert(base !== hashInputs(paths, mutated), `edit of ${script} must change the hash`);
+  });
+}
+
 console.log(`derived-selftest-seed: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

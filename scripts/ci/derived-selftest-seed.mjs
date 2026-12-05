@@ -43,6 +43,12 @@ const EXTRA_INPUTS = [
   'scripts/check-derived-regen-live.mjs',
   'scripts/check-derived-regen-live.test.mjs',
   'scripts/ci/derived-selftest-seed.mjs',
+  // Reached by dynamic import() or spawn, which the static closure does not follow:
+  // counts.mjs:462-463 and check-zk-trust-page.mjs:190 import the two chain-contract checkers;
+  // gen-trust-signals.mjs:232 spawns the determinism lint and exits 1 when it is red.
+  'scripts/check-chain-edge-contracts.mjs',
+  'scripts/check-chain-l2-contracts.mjs',
+  'scripts/check-kernel-determinism.mjs',
 ];
 // PR-3565-CURE-1 (data files): the generators read inputs beyond their import closure. Traced from
 // the closure's own read calls (readFileSync/readdirSync/existsSync), e.g.
