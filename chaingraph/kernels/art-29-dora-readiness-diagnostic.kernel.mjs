@@ -116,7 +116,7 @@ export function compute(pp) {
     immediate_action_required:   scorePct < 40,
     incident_route_recommended:  incidentDomainPct < 67,
     regulatory_framework:        'DORA (EU) 2022/2554 · EBA/ESMA/EIOPA RTS on ICT risk management · JC 2023 83',
-    applicable_deadline_note:    'DORA in force January 2025 — ~22,000 in-scope entities across the EU',
+    applicable_deadline_note:    'DORA applies from 17 January 2025 (Art 64); approximately 22,000 Union financial entities (DORA recital 3)',
   };
 
   const compliance_flags = scorePct < 40
