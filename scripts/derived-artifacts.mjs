@@ -2092,6 +2092,7 @@ export const DERIVED_ROOT_GATES = new Set([
   // chaingraphJsonReadPath().
   'node scripts/check-copy-hallmarks.mjs',                   // reader-facing copy (#descriptions leg is DERIVED_ROOT-aware)
   'node scripts/check-shipped-prose.mjs',                    // shipped prose jargon/slugs (reads the monolith)
+  'node scripts/check-structural-carrier.mjs --mode advisory', // structural carrier (advisory reads the monolith via derivedResolve; block mode reads the tree's own)
   // S18-FRESHNESS-MERGEGROUP-DERIVED-ROOT-1 (2026-10-31): the two §18 digest-freshness commands
   // read the monolith (the .test.mjs also the calibration) through derivedResolve — the coverage
   // gate's shape — so they must SEE the merge_group scratch tree. Stripped, they fell back to the
