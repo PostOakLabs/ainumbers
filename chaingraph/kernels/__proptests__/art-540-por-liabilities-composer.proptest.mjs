@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:563cc673f35c6b1c66e152e11a07460a4cfa55b51028b1dcea2c42733e1b10c5
+// kernel_digest_at_authoring: sha256:2f155ddcfaf876ce25ccca338448ea0f737de117f93505610c094719fb2260f3
 //
 // FV-PROPFLOOR-SHARD-B26-1 — property-test floor for art-540-por-liabilities-composer.
 // Class B (bounded-numeric), FLOAT:YES per the WU row — reserve_to_liability_ratio is a genuine
