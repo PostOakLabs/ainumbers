@@ -1,6 +1,6 @@
 // art-786-qr-interop-uat-pack — class-K property-test floor.
 // kernel_digest_at_authoring: sha256:214ed42f771cf08bdae5294a0c025ee1e754dc19969423cac6de4acc4fb21b70
-// spec: board/queued/QR-UAT-PACK-1.md contract · FV-PBT-FLOOR-BUILD-SPEC.md
+// spec: QR-UAT-PACK-1 row contract · FV-PBT-FLOOR-BUILD-SPEC.md
 // human_sign_off: builder-authored per row QR-UAT-PACK-1 (2026-10-29); rebuilt per QR-UAT-PACK-REFRESH-1-RESUME-2 (2026-11-29)
 //
 // Properties:
