@@ -135,6 +135,15 @@ const cStem = cov({ tool_id: 'art-9004-named', mcp_name: 'x_named' });
 check('stem-named manifest is covered, not reported as legacy', cStem.covered && cStem.legacyFile === null);
 const cNone = cov({ tool_id: 'art-9005-none', mcp_name: 'none_tool', url: 'https://ainumbers.co/chaingraph/art-9005-none.html' });
 check('truly manifest-less node stays in scope', !cNone.covered && cNone.legacyFile === null);
+wm('903-tools-twin.manifest.json', { tool_id: 'zz-twin-1', mcp_tool_definition: { name: 'twin_tool' }, execution: { entry: 'tools/903-tools-twin.html' } });
+const idx2 = indexManifests(d3);
+const cov2 = (n) => manifestCoverage(n, idx2);
+const cTwin = cov2({ tool_id: 'art-9006-twin', mcp_name: 'twin_tool', url: 'https://ainumbers.co/chaingraph/art-9006-twin.html' });
+check('tools/ page manifest sharing the mcp_name does NOT cover the node (stays in scope)',
+  !cTwin.covered && cTwin.legacyFile === null && cTwin.twinFile === '903-tools-twin.manifest.json');
+wm('904-tools-twin-slash.manifest.json', { tool_id: 'zz-twin-2', mcp_tool_definition: { name: 'twin_tool_2' }, execution: { entry: '/tools/904.html' } });
+check('leading-slash tools/ entry is also a twin',
+  !cov2({ tool_id: 'art-9007-twin', mcp_name: 'twin_tool_2' }).covered);
 rmSync(d3, { recursive: true, force: true });
 
 rmSync(d, { recursive: true, force: true });

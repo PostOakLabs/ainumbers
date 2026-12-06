@@ -356,31 +356,51 @@ export function indexManifests(manifestsDir = MANIFESTS_DIR) {
   const byTool = new Map();
   const byMcp = new Map();
   const byEntry = new Map();
+  const entryOf = new Map();
   for (const f of readdirSync(manifestsDir).filter((x) => x.endsWith('.manifest.json'))) {
     stems.add(f.replace(/\.manifest\.json$/, ''));
     let m;
     try { m = JSON.parse(readFileSync(resolve(manifestsDir, f), 'utf8')); } catch { continue; }
-    if (m?.tool_id && !byTool.has(m.tool_id)) byTool.set(m.tool_id, f);
+    const entry = typeof m?.execution?.entry === 'string' ? m.execution.entry : null;
+    entryOf.set(f, entry);
+    const push = (map, k) => { if (!map.has(k)) map.set(k, []); map.get(k).push(f); };
+    if (m?.tool_id) push(byTool, m.tool_id);
     const mcp = m?.mcp_tool_definition?.name;
-    if (mcp && !byMcp.has(mcp)) byMcp.set(mcp, f);
-    const entry = m?.execution?.entry;
+    if (mcp) push(byMcp, mcp);
     if (entry && !byEntry.has(entry)) byEntry.set(entry, f);
   }
-  return { stems, byTool, byMcp, byEntry };
+  return { stems, byTool, byMcp, byEntry, entryOf };
+}
+// A manifest whose execution.entry is a tools/ page belongs to that tool page (class T).
+function isToolsPageEntry(entry) {
+  return !!entry && /^\/?tools\//.test(entry);
 }
 function nodePagePath(node) {
   if (!node.url) return null;
   return String(node.url).replace(/^https?:\/\/[^/]+\//, '').replace(/^\/+/, '');
 }
-/** Returns { covered, legacyFile } — legacyFile set when covered only by a differently-named file. */
+/**
+ * Returns { covered, legacyFile, twinFile } — legacyFile set when covered only by a
+ * differently-named file. A file found by tool_id / mcp_name / entry whose
+ * execution.entry is a tools/ page does NOT cover the node (unless that entry equals
+ * the node's own page); it is reported as twinFile and the node stays in scope.
+ */
 export function manifestCoverage(node, idx) {
-  if (idx.stems.has(node.tool_id)) return { covered: true, legacyFile: null };
+  if (idx.stems.has(node.tool_id)) return { covered: true, legacyFile: null, twinFile: null };
   const page = nodePagePath(node);
-  const legacyFile = idx.byTool.get(node.tool_id)
-    || (node.mcp_name ? idx.byMcp.get(node.mcp_name) : null)
-    || (page ? idx.byEntry.get(page) : null)
-    || null;
-  return { covered: !!legacyFile, legacyFile };
+  const cands = [
+    ...(idx.byTool.get(node.tool_id) || []),
+    ...(node.mcp_name ? idx.byMcp.get(node.mcp_name) || [] : []),
+    ...(page && idx.byEntry.has(page) ? [idx.byEntry.get(page)] : []),
+  ];
+  let twinFile = null;
+  for (const f of cands) {
+    const entry = idx.entryOf.get(f);
+    const own = entry && page && String(entry).replace(/^\/+/, '') === page;
+    if (!isToolsPageEntry(entry) || own) return { covered: true, legacyFile: f, twinFile: null };
+    if (!twinFile) twinFile = f;
+  }
+  return { covered: false, legacyFile: null, twinFile };
 }
 
 function main() {
@@ -390,9 +410,10 @@ const liveNodes = chaingraph.nodes.filter((n) => n.mcp_name);
 const manifestIdx = indexManifests();
 const inScope = [];
 const legacyCovered = [];
+const twinNodes = [];
 for (const n of liveNodes) {
   const c = manifestCoverage(n, manifestIdx);
-  if (!c.covered) inScope.push(n);
+  if (!c.covered) { inScope.push(n); if (c.twinFile) twinNodes.push({ tool_id: n.tool_id, file: c.twinFile }); }
   else if (c.legacyFile) legacyCovered.push({ tool_id: n.tool_id, file: c.legacyFile });
 }
 const stemOnlyInScope = liveNodes.filter((n) => !manifestIdx.stems.has(n.tool_id)).length;
@@ -420,6 +441,8 @@ if (flag('--all') && flag('--check')) {
   console.log(`live nodes with mcp_name: ${liveNodes.length}`);
   console.log(`in-scope (no manifest yet): ${inScope.length} (stem-only rule would have said ${stemOnlyInScope})`);
   for (const l of legacyCovered) console.log(`  ${l.tool_id}: covered by legacy file ${l.file}`);
+  for (const t of twinNodes) console.log(`  ${t.tool_id}: not covered: tools/ page manifest ${t.file} shares the name`);
+  console.log(`tools/ page twins kept in scope: ${twinNodes.length}`);
   console.log(`tiers — 1 (fixture): ${tierCounts[1]} · 2 (proof-output): ${tierCounts[2]} · 3 (no proof): ${tierCounts[3]}`);
   console.log('TODO marker counts (fields with no source, drafted as explicit markers):');
   for (const [k, v] of Object.entries(todoTotals)) console.log(`  ${k}: ${v}`);
