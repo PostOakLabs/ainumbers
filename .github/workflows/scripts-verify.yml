@@ -374,6 +374,24 @@ jobs:
       # entirely and are UNCHANGED (PR-advisory, stale-by-construction
       # inputs). workflow_dispatch is report-only by declaration, so mounting
       # the scratch tree there only makes the on-demand proof possible.
+      # Structural carrier gate: the `--out` assembly below runs NO classifier, so a
+      # shard edit the assembler REFUSES (chain-structural-edit, chain/node removed, composer url
+      # unmappable) would be folded in silently and only main's regen would catch it, after merge.
+      # This step runs the same classifier over (committed chaingraph.json, tree's shards): HARD on
+      # merge_group (a land carrier changes chaingraph.json in the same tree, so it passes),
+      # ADVISORY on pull_request (summary line only). It never passes the human-only land flag.
+      - name: Structural carrier gate (merge_group HARD, pull_request advisory)
+        if: matrix.shard == 0 && (github.event_name == 'merge_group' || github.event_name == 'pull_request')
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-structural-carrier.selftest.mjs
+          if [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; then
+            node scripts/check-structural-carrier.mjs --mode block
+          else
+            node scripts/check-structural-carrier.mjs --mode advisory
+          fi
+
       - name: Ephemeral derived tree (merge_group, push:main non-regen, dispatch)
         id: derived
         if: >-
