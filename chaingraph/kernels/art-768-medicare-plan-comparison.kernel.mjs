@@ -190,7 +190,7 @@ const PART_D_BASE_BENEFICIARY_PREMIUM_2026_USD = 35.09;
 //     CMS labels Table 3 rows D/E "CY 2026" while the values are CY 2027; row F only is read.
 //   This kernel's MOOP plausibility flag uses the MANDATORY in-network limit.
 //   part_d_base_beneficiary_premium and the other MOOP limits are reference-only (not in any
-//   arithmetic); they are reported in plan_year_reference when plan_year is supplied.
+//   arithmetic); they are reported in constants_used.plan_year_reference when plan_year is supplied.
 export const DEFAULT_PLAN_YEAR = 2026;
 export const PLAN_YEAR_PARAMS = {
   2026: {
@@ -237,8 +237,14 @@ const REGULATORY_BASIS_2027 = [
 ];
 
 // Reference-only figures for a declared plan year (not used in any arithmetic).
+// Guarded year lookup: an own key of PLAN_YEAR_PARAMS or the 2026 row (callers only reach it
+// with a year resolvePlanYear already validated, or null on a refused year).
+function paramsFor(year) {
+  return Object.hasOwn(PLAN_YEAR_PARAMS, year) ? PLAN_YEAR_PARAMS[year] : PLAN_YEAR_PARAMS[2026];
+}
+
 function planYearReference(year) {
-  const Y = PLAN_YEAR_PARAMS[year];
+  const Y = paramsFor(year);
   const ref = {
     plan_year: year,
     part_d_base_beneficiary_premium_usd: Y.part_d_base_beneficiary_premium_usd,
@@ -575,7 +581,7 @@ function validate(pp, C) {
 function resolveConstants(pp) {
   // An undeclared plan_year is refused by validate(); the 2026 row here only keeps the
   // lookup total so the refusal can be reported alongside any other error.
-  const Y = PLAN_YEAR_PARAMS[resolvePlanYear(pp).year ?? DEFAULT_PLAN_YEAR];
+  const Y = paramsFor(resolvePlanYear(pp).year ?? DEFAULT_PLAN_YEAR);
   const yearLabel = resolvePlanYear(pp).year ?? DEFAULT_PLAN_YEAR;
   const C = {
     part_b_premium_by_irmaa_tier_usd: Y.part_b_premium_by_irmaa_tier_usd.slice(),
@@ -646,7 +652,10 @@ export function compute(pp) {
   const { C, overrides, errors: constantErrors } = resolveConstants(pp);
   const py = resolvePlanYear(pp);
   const YR = py.year ?? DEFAULT_PLAN_YEAR;
-  const Y = PLAN_YEAR_PARAMS[YR];
+  const Y = paramsFor(YR);
+  // Reference-only figures ride inside constants_used (an open object in the output schema) and
+  // only when plan_year was supplied, so an omitted plan_year leaves every output byte-identical.
+  if (py.explicit && py.year !== null) C.plan_year_reference = planYearReference(YR);
   const errors = shapeErrors.concat(constantErrors, validate(pp, C));
   const valid_input = errors.length === 0;
 
@@ -750,7 +759,6 @@ export function compute(pp) {
 
   const output_payload = {
     data_vintage: String(YR),
-    ...(py.explicit && py.year !== null ? { plan_year_reference: planYearReference(YR) } : {}),
     valid_input: valid_input,
     domain_errors: errors,
     medigap_plan_type: MEDIGAP_PLAN_TYPES.includes(pp.medigap_plan_type) ? pp.medigap_plan_type : null,

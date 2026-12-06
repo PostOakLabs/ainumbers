@@ -11,7 +11,7 @@
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-768-medicare-plan-comparison.md">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-768-medicare-plan-comparison.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:799623353cce32004d60f6c7e7e370a3dee221700f0251e0c1a5802157595981">
+<meta name="kernel-digest" content="sha256:12f57d9aced7dcd4f7f2e2ee3c36d72ba34e1920bafaba3e153be5aca9dbfc01">
 <style>
 :root{--bg:#080E1A;--bg-2:#0D1627;--bg-3:#111E35;--border:#1E2F4A;--border-2:#263855;--muted:#3A5270;--body:#6888A8;--text:#A8C4DE;--bright:#D4E8F8;--white:#EEF6FD;--teal:#14B8A6;--teal-lt:#2DD4BF;--gold:#D4A847;--green:#22C55E;--red:#EF4444;--warn:#F59E0B;--radius:6px;--radius-lg:10px}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -627,7 +627,7 @@ const PART_D_BASE_BENEFICIARY_PREMIUM_2026_USD = 35.09;
 //     CMS labels Table 3 rows D/E "CY 2026" while the values are CY 2027; row F only is read.
 //   This kernel's MOOP plausibility flag uses the MANDATORY in-network limit.
 //   part_d_base_beneficiary_premium and the other MOOP limits are reference-only (not in any
-//   arithmetic); they are reported in plan_year_reference when plan_year is supplied.
+//   arithmetic); they are reported in constants_used.plan_year_reference when plan_year is supplied.
 const DEFAULT_PLAN_YEAR = 2026;
 const PLAN_YEAR_PARAMS = {
   2026: {
@@ -674,8 +674,14 @@ const REGULATORY_BASIS_2027 = [
 ];
 
 // Reference-only figures for a declared plan year (not used in any arithmetic).
+// Guarded year lookup: an own key of PLAN_YEAR_PARAMS or the 2026 row (callers only reach it
+// with a year resolvePlanYear already validated, or null on a refused year).
+function paramsFor(year) {
+  return Object.hasOwn(PLAN_YEAR_PARAMS, year) ? PLAN_YEAR_PARAMS[year] : PLAN_YEAR_PARAMS[2026];
+}
+
 function planYearReference(year) {
-  const Y = PLAN_YEAR_PARAMS[year];
+  const Y = paramsFor(year);
   const ref = {
     plan_year: year,
     part_d_base_beneficiary_premium_usd: Y.part_d_base_beneficiary_premium_usd,
@@ -1012,7 +1018,7 @@ function validate(pp, C) {
 function resolveConstants(pp) {
   // An undeclared plan_year is refused by validate(); the 2026 row here only keeps the
   // lookup total so the refusal can be reported alongside any other error.
-  const Y = PLAN_YEAR_PARAMS[resolvePlanYear(pp).year ?? DEFAULT_PLAN_YEAR];
+  const Y = paramsFor(resolvePlanYear(pp).year ?? DEFAULT_PLAN_YEAR);
   const yearLabel = resolvePlanYear(pp).year ?? DEFAULT_PLAN_YEAR;
   const C = {
     part_b_premium_by_irmaa_tier_usd: Y.part_b_premium_by_irmaa_tier_usd.slice(),
@@ -1083,7 +1089,10 @@ function compute(pp) {
   const { C, overrides, errors: constantErrors } = resolveConstants(pp);
   const py = resolvePlanYear(pp);
   const YR = py.year ?? DEFAULT_PLAN_YEAR;
-  const Y = PLAN_YEAR_PARAMS[YR];
+  const Y = paramsFor(YR);
+  // Reference-only figures ride inside constants_used (an open object in the output schema) and
+  // only when plan_year was supplied, so an omitted plan_year leaves every output byte-identical.
+  if (py.explicit && py.year !== null) C.plan_year_reference = planYearReference(YR);
   const errors = shapeErrors.concat(constantErrors, validate(pp, C));
   const valid_input = errors.length === 0;
 
@@ -1187,7 +1196,6 @@ function compute(pp) {
 
   const output_payload = {
     data_vintage: String(YR),
-    ...(py.explicit && py.year !== null ? { plan_year_reference: planYearReference(YR) } : {}),
     valid_input: valid_input,
     domain_errors: errors,
     medigap_plan_type: MEDIGAP_PLAN_TYPES.includes(pp.medigap_plan_type) ? pp.medigap_plan_type : null,
