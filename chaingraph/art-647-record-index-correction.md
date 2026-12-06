@@ -6,6 +6,28 @@ art-557 already covers constituent-set corrections via the SPEC.md top-level sup
 - Markdown twin: https://ainumbers.co/chaingraph/art-647-record-index-correction.md
 - MCP tool: record_index_correction (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- index_id (string, optional)
+- original_value_ref (object, optional)
+- corrected_value (number, optional)
+- reason_code (string, optional)
+- correction_date (string, optional)
+- affected_period (string, optional)
+
+## Outputs
+
+- affected_period (string, required)
+- corrected_value (number, required)
+- correction_date (string, required)
+- fence (string, required)
+- index_id (string, required)
+- not_proven (array, required)
+- original_value_ref (object, required)
+- reason_code (string,null, required)
+- regulatory_framework (string, required)
+- structural_error (null,string, required)
+
 ## Sample
 
 ```json
