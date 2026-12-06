@@ -8,17 +8,17 @@ Computes a payment system's management-information pack from declared AGGREGATE 
 
 ## Inputs
 
-- profile (string, optional)
-- transactions (object, optional)
-- availability (object, optional)
-- fraud (object, optional)
-- complaints (object, optional)
-- adoption (object, optional)
-- cost (object, optional)
-- transparency (object, optional)
-- failures (array, optional)
-- period (any, optional)
-- prior_period (any, optional)
+- profile (string, required): Closed four-value profile set; anything else is refused.
+- transactions (object, required): Declared aggregate counts and values. count is required (non-negative integer); a string in a numeric member is refused.
+- failures (array,null, optional): Failed-transaction entries; the sum of count drives failure_rate_bps.
+- availability (object,null, optional): Declared availability aggregates.
+- fraud (object,null, optional): Declared fraud aggregates.
+- complaints (object,null, optional): Declared complaint aggregates.
+- adoption (object,null, optional): Declared adoption aggregates.
+- cost (object,null, optional): Declared cost aggregate.
+- transparency (object,null, optional): Declared transparency aggregates.
+- period (object,null, optional): Optional reporting period; an array or non-object is refused.
+- prior_period (object,null, optional): Optional prior period of the same aggregate shape plus start and end dates; yields per-KPI deltas. A non-object is refused.
 
 ## Outputs
 
@@ -29,13 +29,19 @@ Computes a payment system's management-information pack from declared AGGREGATE 
 - evidence (object, required)
 - failures_not_an_array (boolean, optional)
 - identifier_or_free_text_value_in_declared_field (boolean, optional)
+- input_structure_too_deep (boolean, optional)
+- input_too_many_values (boolean, optional)
 - kpis (array, required)
 - malformed_channel_entry (boolean, optional)
 - malformed_failure_entry (boolean, optional)
 - manual_review_required (boolean, required)
-- period (null, optional)
+- non_finite_number_in_declared_field (boolean, optional)
+- period (object,null, optional)
 - period_date_not_a_real_calendar_date (boolean, optional)
+- period_member_wrong_type (boolean, optional)
 - period_wrong_type (boolean, optional)
+- prior_period_date_not_a_real_calendar_date (boolean, optional)
+- prior_period_member_wrong_type (boolean, optional)
 - prior_period_wrong_type (boolean, optional)
 - profile (string, optional)
 - profile_not_in_closed_set (boolean, optional)
@@ -43,6 +49,8 @@ Computes a payment system's management-information pack from declared AGGREGATE 
 - refused_because (string, optional)
 - refused_field (string, optional)
 - transactions_count_missing_or_not_nonnegative_integer (boolean, optional)
+- unsafe_integer_in_declared_field (boolean, optional)
+- unsupported_value_type_in_declared_field (boolean, optional)
 - verdict (string, required)
 
 ## Sample

@@ -12,35 +12,445 @@
     "type": "object",
     "properties": {
       "profile": {
-        "type": "string"
+        "type": "string",
+        "enum": [
+          "generic",
+          "g20_retail",
+          "fast_payment_scheme",
+          "gov_payments"
+        ],
+        "description": "Closed four-value profile set; anything else is refused."
       },
       "transactions": {
-        "type": "object"
-      },
-      "availability": {
-        "type": "object"
-      },
-      "fraud": {
-        "type": "object"
-      },
-      "complaints": {
-        "type": "object"
-      },
-      "adoption": {
-        "type": "object"
-      },
-      "cost": {
-        "type": "object"
-      },
-      "transparency": {
-        "type": "object"
+        "type": "object",
+        "description": "Declared aggregate counts and values. count is required (non-negative integer); a string in a numeric member is refused.",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total transaction count; the denominator of every count-based rate."
+          },
+          "value": {
+            "type": "number",
+            "description": "Total transaction value in declared units; the denominator of cost and fraud-value rates."
+          },
+          "by_channel": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Optional channel split; counts and values are reconciled against the declared totals.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "channel": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "value": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "count"
+              ]
+            }
+          },
+          "credited_within_1h_count": {
+            "type": "number",
+            "description": "Count credited within one hour; above count raises a data-quality flag."
+          },
+          "credited_within_1bd_count": {
+            "type": "number",
+            "description": "Count credited within one business day; above count raises a data-quality flag."
+          }
+        },
+        "required": [
+          "count"
+        ]
       },
       "failures": {
-        "type": "array"
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "Failed-transaction entries; the sum of count drives failure_rate_bps.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "reason_class": {
+              "type": "string"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "value": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "count"
+          ]
+        }
       },
-      "period": {},
-      "prior_period": {}
-    }
+      "availability": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Declared availability aggregates.",
+        "properties": {
+          "scheduled_minutes": {
+            "type": "number",
+            "description": "Scheduled operating minutes; must be an integer, and downtime above it is flagged IMPOSSIBLE_INPUT."
+          },
+          "unplanned_downtime_minutes": {
+            "type": "number",
+            "description": "Unplanned downtime minutes; must be an integer."
+          },
+          "incidents": {
+            "type": "number",
+            "description": "Incident count (declared, not used in a KPI)."
+          }
+        }
+      },
+      "fraud": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Declared fraud aggregates.",
+        "properties": {
+          "count": {
+            "type": "number",
+            "description": "Fraud transaction count."
+          },
+          "value": {
+            "type": "number",
+            "description": "Fraud value in declared units."
+          }
+        }
+      },
+      "complaints": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Declared complaint aggregates.",
+        "properties": {
+          "received": {
+            "type": "number",
+            "description": "Complaints received."
+          },
+          "resolved_within_sla": {
+            "type": "number",
+            "description": "Complaints resolved within SLA; above received is flagged IMPOSSIBLE_INPUT."
+          }
+        }
+      },
+      "adoption": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Declared adoption aggregates.",
+        "properties": {
+          "active_users": {
+            "type": "number",
+            "description": "Active users; above eligible_population is flagged IMPOSSIBLE_INPUT."
+          },
+          "eligible_population": {
+            "type": "number",
+            "description": "Eligible population."
+          },
+          "accepting_merchants_or_agencies": {
+            "type": "number",
+            "description": "Accepting locations count."
+          }
+        }
+      },
+      "cost": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Declared cost aggregate.",
+        "properties": {
+          "fee_value": {
+            "type": "number",
+            "description": "Total fee value in declared units."
+          }
+        }
+      },
+      "transparency": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Declared transparency aggregates.",
+        "properties": {
+          "services_disclosing_cost_and_speed": {
+            "type": "number",
+            "description": "Services disclosing cost and speed; above services_total is flagged IMPOSSIBLE_INPUT."
+          },
+          "services_total": {
+            "type": "number",
+            "description": "Total services."
+          }
+        }
+      },
+      "period": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Optional reporting period; an array or non-object is refused.",
+        "properties": {
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Real calendar date YYYY-MM-DD (month 1-12, day within the month, leap-year aware); an impossible date is refused."
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Real calendar date YYYY-MM-DD (month 1-12, day within the month, leap-year aware); an impossible date is refused."
+          }
+        }
+      },
+      "prior_period": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Optional prior period of the same aggregate shape plus start and end dates; yields per-KPI deltas. A non-object is refused.",
+        "properties": {
+          "transactions": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Total transaction count; the denominator of every count-based rate."
+              },
+              "value": {
+                "type": "number",
+                "description": "Total transaction value in declared units; the denominator of cost and fraud-value rates."
+              },
+              "by_channel": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "description": "Optional channel split; counts and values are reconciled against the declared totals.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "channel": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "value": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "count"
+                  ]
+                }
+              },
+              "credited_within_1h_count": {
+                "type": "number",
+                "description": "Count credited within one hour; above count raises a data-quality flag."
+              },
+              "credited_within_1bd_count": {
+                "type": "number",
+                "description": "Count credited within one business day; above count raises a data-quality flag."
+              }
+            },
+            "required": [
+              "count"
+            ]
+          },
+          "failures": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Failed-transaction entries; the sum of count drives failure_rate_bps.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "reason_class": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "value": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "count"
+              ]
+            }
+          },
+          "availability": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Declared availability aggregates.",
+            "properties": {
+              "scheduled_minutes": {
+                "type": "number",
+                "description": "Scheduled operating minutes; must be an integer, and downtime above it is flagged IMPOSSIBLE_INPUT."
+              },
+              "unplanned_downtime_minutes": {
+                "type": "number",
+                "description": "Unplanned downtime minutes; must be an integer."
+              },
+              "incidents": {
+                "type": "number",
+                "description": "Incident count (declared, not used in a KPI)."
+              }
+            }
+          },
+          "fraud": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Declared fraud aggregates.",
+            "properties": {
+              "count": {
+                "type": "number",
+                "description": "Fraud transaction count."
+              },
+              "value": {
+                "type": "number",
+                "description": "Fraud value in declared units."
+              }
+            }
+          },
+          "complaints": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Declared complaint aggregates.",
+            "properties": {
+              "received": {
+                "type": "number",
+                "description": "Complaints received."
+              },
+              "resolved_within_sla": {
+                "type": "number",
+                "description": "Complaints resolved within SLA; above received is flagged IMPOSSIBLE_INPUT."
+              }
+            }
+          },
+          "adoption": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Declared adoption aggregates.",
+            "properties": {
+              "active_users": {
+                "type": "number",
+                "description": "Active users; above eligible_population is flagged IMPOSSIBLE_INPUT."
+              },
+              "eligible_population": {
+                "type": "number",
+                "description": "Eligible population."
+              },
+              "accepting_merchants_or_agencies": {
+                "type": "number",
+                "description": "Accepting locations count."
+              }
+            }
+          },
+          "cost": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Declared cost aggregate.",
+            "properties": {
+              "fee_value": {
+                "type": "number",
+                "description": "Total fee value in declared units."
+              }
+            }
+          },
+          "transparency": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Declared transparency aggregates.",
+            "properties": {
+              "services_disclosing_cost_and_speed": {
+                "type": "number",
+                "description": "Services disclosing cost and speed; above services_total is flagged IMPOSSIBLE_INPUT."
+              },
+              "services_total": {
+                "type": "number",
+                "description": "Total services."
+              }
+            }
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Real calendar date YYYY-MM-DD (month 1-12, day within the month, leap-year aware); an impossible date is refused."
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Real calendar date YYYY-MM-DD (month 1-12, day within the month, leap-year aware); an impossible date is refused."
+          }
+        }
+      }
+    },
+    "required": [
+      "profile",
+      "transactions"
+    ]
   },
   "mcp_tool_definition": {
     "name": "compute_payment_system_mi_pack",
@@ -49,35 +459,445 @@
       "type": "object",
       "properties": {
         "profile": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "generic",
+            "g20_retail",
+            "fast_payment_scheme",
+            "gov_payments"
+          ],
+          "description": "Closed four-value profile set; anything else is refused."
         },
         "transactions": {
-          "type": "object"
-        },
-        "availability": {
-          "type": "object"
-        },
-        "fraud": {
-          "type": "object"
-        },
-        "complaints": {
-          "type": "object"
-        },
-        "adoption": {
-          "type": "object"
-        },
-        "cost": {
-          "type": "object"
-        },
-        "transparency": {
-          "type": "object"
+          "type": "object",
+          "description": "Declared aggregate counts and values. count is required (non-negative integer); a string in a numeric member is refused.",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Total transaction count; the denominator of every count-based rate."
+            },
+            "value": {
+              "type": "number",
+              "description": "Total transaction value in declared units; the denominator of cost and fraud-value rates."
+            },
+            "by_channel": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "description": "Optional channel split; counts and values are reconciled against the declared totals.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "count"
+                ]
+              }
+            },
+            "credited_within_1h_count": {
+              "type": "number",
+              "description": "Count credited within one hour; above count raises a data-quality flag."
+            },
+            "credited_within_1bd_count": {
+              "type": "number",
+              "description": "Count credited within one business day; above count raises a data-quality flag."
+            }
+          },
+          "required": [
+            "count"
+          ]
         },
         "failures": {
-          "type": "array"
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Failed-transaction entries; the sum of count drives failure_rate_bps.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "reason_class": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "count"
+            ]
+          }
         },
-        "period": {},
-        "prior_period": {}
-      }
+        "availability": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Declared availability aggregates.",
+          "properties": {
+            "scheduled_minutes": {
+              "type": "number",
+              "description": "Scheduled operating minutes; must be an integer, and downtime above it is flagged IMPOSSIBLE_INPUT."
+            },
+            "unplanned_downtime_minutes": {
+              "type": "number",
+              "description": "Unplanned downtime minutes; must be an integer."
+            },
+            "incidents": {
+              "type": "number",
+              "description": "Incident count (declared, not used in a KPI)."
+            }
+          }
+        },
+        "fraud": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Declared fraud aggregates.",
+          "properties": {
+            "count": {
+              "type": "number",
+              "description": "Fraud transaction count."
+            },
+            "value": {
+              "type": "number",
+              "description": "Fraud value in declared units."
+            }
+          }
+        },
+        "complaints": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Declared complaint aggregates.",
+          "properties": {
+            "received": {
+              "type": "number",
+              "description": "Complaints received."
+            },
+            "resolved_within_sla": {
+              "type": "number",
+              "description": "Complaints resolved within SLA; above received is flagged IMPOSSIBLE_INPUT."
+            }
+          }
+        },
+        "adoption": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Declared adoption aggregates.",
+          "properties": {
+            "active_users": {
+              "type": "number",
+              "description": "Active users; above eligible_population is flagged IMPOSSIBLE_INPUT."
+            },
+            "eligible_population": {
+              "type": "number",
+              "description": "Eligible population."
+            },
+            "accepting_merchants_or_agencies": {
+              "type": "number",
+              "description": "Accepting locations count."
+            }
+          }
+        },
+        "cost": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Declared cost aggregate.",
+          "properties": {
+            "fee_value": {
+              "type": "number",
+              "description": "Total fee value in declared units."
+            }
+          }
+        },
+        "transparency": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Declared transparency aggregates.",
+          "properties": {
+            "services_disclosing_cost_and_speed": {
+              "type": "number",
+              "description": "Services disclosing cost and speed; above services_total is flagged IMPOSSIBLE_INPUT."
+            },
+            "services_total": {
+              "type": "number",
+              "description": "Total services."
+            }
+          }
+        },
+        "period": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Optional reporting period; an array or non-object is refused.",
+          "properties": {
+            "start": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "description": "Real calendar date YYYY-MM-DD (month 1-12, day within the month, leap-year aware); an impossible date is refused."
+            },
+            "end": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "description": "Real calendar date YYYY-MM-DD (month 1-12, day within the month, leap-year aware); an impossible date is refused."
+            }
+          }
+        },
+        "prior_period": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Optional prior period of the same aggregate shape plus start and end dates; yields per-KPI deltas. A non-object is refused.",
+          "properties": {
+            "transactions": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Total transaction count; the denominator of every count-based rate."
+                },
+                "value": {
+                  "type": "number",
+                  "description": "Total transaction value in declared units; the denominator of cost and fraud-value rates."
+                },
+                "by_channel": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "description": "Optional channel split; counts and values are reconciled against the declared totals.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "value": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "count"
+                    ]
+                  }
+                },
+                "credited_within_1h_count": {
+                  "type": "number",
+                  "description": "Count credited within one hour; above count raises a data-quality flag."
+                },
+                "credited_within_1bd_count": {
+                  "type": "number",
+                  "description": "Count credited within one business day; above count raises a data-quality flag."
+                }
+              },
+              "required": [
+                "count"
+              ]
+            },
+            "failures": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "description": "Failed-transaction entries; the sum of count drives failure_rate_bps.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "reason_class": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "count"
+                ]
+              }
+            },
+            "availability": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Declared availability aggregates.",
+              "properties": {
+                "scheduled_minutes": {
+                  "type": "number",
+                  "description": "Scheduled operating minutes; must be an integer, and downtime above it is flagged IMPOSSIBLE_INPUT."
+                },
+                "unplanned_downtime_minutes": {
+                  "type": "number",
+                  "description": "Unplanned downtime minutes; must be an integer."
+                },
+                "incidents": {
+                  "type": "number",
+                  "description": "Incident count (declared, not used in a KPI)."
+                }
+              }
+            },
+            "fraud": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Declared fraud aggregates.",
+              "properties": {
+                "count": {
+                  "type": "number",
+                  "description": "Fraud transaction count."
+                },
+                "value": {
+                  "type": "number",
+                  "description": "Fraud value in declared units."
+                }
+              }
+            },
+            "complaints": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Declared complaint aggregates.",
+              "properties": {
+                "received": {
+                  "type": "number",
+                  "description": "Complaints received."
+                },
+                "resolved_within_sla": {
+                  "type": "number",
+                  "description": "Complaints resolved within SLA; above received is flagged IMPOSSIBLE_INPUT."
+                }
+              }
+            },
+            "adoption": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Declared adoption aggregates.",
+              "properties": {
+                "active_users": {
+                  "type": "number",
+                  "description": "Active users; above eligible_population is flagged IMPOSSIBLE_INPUT."
+                },
+                "eligible_population": {
+                  "type": "number",
+                  "description": "Eligible population."
+                },
+                "accepting_merchants_or_agencies": {
+                  "type": "number",
+                  "description": "Accepting locations count."
+                }
+              }
+            },
+            "cost": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Declared cost aggregate.",
+              "properties": {
+                "fee_value": {
+                  "type": "number",
+                  "description": "Total fee value in declared units."
+                }
+              }
+            },
+            "transparency": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Declared transparency aggregates.",
+              "properties": {
+                "services_disclosing_cost_and_speed": {
+                  "type": "number",
+                  "description": "Services disclosing cost and speed; above services_total is flagged IMPOSSIBLE_INPUT."
+                },
+                "services_total": {
+                  "type": "number",
+                  "description": "Total services."
+                }
+              }
+            },
+            "start": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "description": "Real calendar date YYYY-MM-DD (month 1-12, day within the month, leap-year aware); an impossible date is refused."
+            },
+            "end": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "description": "Real calendar date YYYY-MM-DD (month 1-12, day within the month, leap-year aware); an impossible date is refused."
+            }
+          }
+        }
+      },
+      "required": [
+        "profile",
+        "transactions"
+      ]
     },
     "annotations": {
       "readOnlyHint": true,
@@ -89,7 +909,7 @@
   "execution": {
     "type": "browser-javascript",
     "entry": "chaingraph/796-payment-system-mi-pack.html",
-    "function_name": "TODO_FUNCTION_NAME_REVIEW",
+    "function_name": "runCompute",
     "timeout_ms": 5000
   },
   "ap2_export": false,
@@ -148,13 +968,38 @@
                 },
                 "unplanned_downtime_minutes": {
                   "type": "number"
+                },
+                "credited_within_1h_count": {
+                  "type": "number"
+                },
+                "credited_within_1bd_count": {
+                  "type": "number"
+                },
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "required": [],
               "additionalProperties": false
             },
             "flag": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "ADOPTION_ACTIVE_USERS_ABOVE_ELIGIBLE",
+                "CHANNEL_COUNT_TOTALS_MISMATCH",
+                "CHANNEL_VALUE_TOTALS_MISMATCH",
+                "COMPLAINTS_RESOLVED_ABOVE_RECEIVED",
+                "CREDITED_WITHIN_1BD_ABOVE_TOTAL",
+                "CREDITED_WITHIN_1H_ABOVE_TOTAL",
+                "DOWNTIME_ABOVE_SCHEDULED_MINUTES",
+                "FRACTIONAL_DECLARED_COUNT",
+                "NEGATIVE_DECLARED_VALUE",
+                "PRIOR_PERIOD_NOT_COMPUTABLE",
+                "TRANSPARENCY_DISCLOSING_ABOVE_TOTAL"
+              ]
             }
           },
           "required": [
@@ -179,7 +1024,10 @@
               "type": "string"
             },
             "pct_delta": {
-              "type": "number"
+              "type": [
+                "number",
+                "null"
+              ]
             },
             "prior": {
               "type": "number"
@@ -244,6 +1092,12 @@
       "identifier_or_free_text_value_in_declared_field": {
         "type": "boolean"
       },
+      "input_structure_too_deep": {
+        "type": "boolean"
+      },
+      "input_too_many_values": {
+        "type": "boolean"
+      },
       "kpis": {
         "type": "array",
         "items": {
@@ -256,17 +1110,24 @@
               "type": "string"
             },
             "meets_target": {
-              "type": "boolean",
+              "type": [
+                "boolean",
+                "null"
+              ],
               "enum": [
                 false,
-                true
+                true,
+                null
               ]
             },
             "reason_code": {
               "type": "string",
               "enum": [
                 "IMPOSSIBLE_INPUT",
-                "NOT_DECLARED"
+                "MISSING_DENOMINATOR",
+                "NEGATIVE_INPUT",
+                "NOT_DECLARED",
+                "ZERO_DENOMINATOR"
               ]
             },
             "target": {
@@ -311,13 +1172,47 @@
           true
         ]
       },
+      "non_finite_number_in_declared_field": {
+        "type": "boolean"
+      },
       "period": {
-        "type": "null"
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "end",
+          "start"
+        ],
+        "additionalProperties": false
       },
       "period_date_not_a_real_calendar_date": {
         "type": "boolean"
       },
+      "period_member_wrong_type": {
+        "type": "boolean"
+      },
       "period_wrong_type": {
+        "type": "boolean"
+      },
+      "prior_period_date_not_a_real_calendar_date": {
+        "type": "boolean"
+      },
+      "prior_period_member_wrong_type": {
         "type": "boolean"
       },
       "prior_period_wrong_type": {
@@ -342,12 +1237,38 @@
         }
       },
       "refused_because": {
-        "type": "string"
+        "type": "string",
+        "enum": [
+          "by_channel_not_an_array",
+          "failures_not_an_array",
+          "identifier_or_free_text_value_in_declared_field",
+          "input_structure_too_deep",
+          "input_too_many_values",
+          "malformed_channel_entry",
+          "malformed_failure_entry",
+          "non_finite_number_in_declared_field",
+          "period_date_not_a_real_calendar_date",
+          "period_member_wrong_type",
+          "period_wrong_type",
+          "prior_period_date_not_a_real_calendar_date",
+          "prior_period_member_wrong_type",
+          "prior_period_wrong_type",
+          "profile_not_in_closed_set",
+          "transactions_count_missing_or_not_nonnegative_integer",
+          "unsafe_integer_in_declared_field",
+          "unsupported_value_type_in_declared_field"
+        ]
       },
       "refused_field": {
         "type": "string"
       },
       "transactions_count_missing_or_not_nonnegative_integer": {
+        "type": "boolean"
+      },
+      "unsafe_integer_in_declared_field": {
+        "type": "boolean"
+      },
+      "unsupported_value_type_in_declared_field": {
         "type": "boolean"
       },
       "verdict": {
