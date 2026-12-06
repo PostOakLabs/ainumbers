@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Sora:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-865-stripe-payout-gl-recon.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:dbf8081eb58872d8d4482d303bc2beaf9b543d944a3a0d749881028d477e0c3c">
+<meta name="kernel-digest" content="sha256:5fa973b39dc35115057a0a746586c8297d45fce704c31715df3a0cce1ea49852">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#070B14;--bg2:#0d1321;--bg3:#111827;--border:#1e2d45;--body:#c8d0e0;--dim:#7a8499;--accent:#60a5fa;--teal:#2dd4bf;--gold:#e8a838;--green:#22c55e;--red:#ef4444;--amber:#E8A838;--mono:'JetBrains Mono',ui-monospace,monospace}
@@ -152,9 +152,9 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
   <div class="info-box">
     <div class="ib-title">How the tie-out works</div>
-    Rows are grouped by <code>automatic_payout_id</code>, the way Stripe's payout reconciliation report says to match rows to payouts. A row whose reporting category is <code>payout</code> is the payout's own balance transaction: it is kept out of the batch and checked on its own. Five identities are tested for each payout: net equals amount minus fee on every row (Stripe's stated formula for a balance transaction's net); the batch's summed net equals the payout amount; the payout's own row, when present, mirrors the payout amount; the bank deposit equals the payout; the GL clearing credit equals the payout. Each difference is shown as computed minus declared.
+    Rows are grouped by <code>automatic_payout_id</code>, the way Stripe's payout reconciliation report says to match rows to payouts. A row whose reporting category is <code>payout</code> is the payout's own balance transaction: it is kept out of the batch and checked on its own. Five identities are tested for each payout: net equals amount minus fee on every row (Stripe's stated formula for a balance transaction's net); the batch's summed net equals the payout amount; the payout's own row, when present, mirrors the payout amount; the bank deposit equals the payout; the GL clearing credit equals the payout. Each difference is shown in minor units with one rule per identity: row net, batch net and payout row are computed minus the amount they are tested against, while bank deposit and GL clearing are the payout amount minus your declared total, so a bank or GL total that falls short of the payout reads positive.
     <br><br>
-    RECONCILED means every identity was tested and holds, every row has a published reporting category and no row points at a payout you did not declare. VARIANCE means at least one identity broke; it is shown even when other parts are missing. INDETERMINATE means something needed for a full tie-out is absent: a payout with no rows, a bank or GL total left blank, a reporting category outside Stripe's published list, a failed payout (a <code>payout_reversal</code> row), or rows for an undeclared payout. A refund or dispute that lands after a payout appears in the next payout's batch as a negative amount; a reserve hold is negative in one batch and its release positive in a later one.
+    RECONCILED means every identity that was tested holds (the payout row identity is tested only when the payout's own row is in the export), every row has a published reporting category and no row points at a payout you did not declare. VARIANCE means at least one identity broke; it is shown even when other parts are missing. INDETERMINATE means something needed for a full tie-out is absent: a payout with no rows, a bank or GL total left blank, a reporting category outside Stripe's published list, a payout you mark failed or canceled in the optional payout_status column (that forces INDETERMINATE whatever the sums say; a <code>payout_reversal</code> row also makes a payout INDETERMINATE, but only when no identity breaks), or rows for an undeclared payout. Without a payout_status a failed payout that is missing from the export cannot be seen, so mark it. A refund or dispute that lands after a payout appears in the next payout's batch as a negative amount; a reserve hold is negative in one batch and its release positive in a later one.
     <br><br>
     Field meanings follow Stripe's published Balance Transaction object, its reporting-category list and the payout reconciliation report columns (docs.stripe.com, read 2026-12-04). Stripe publishes the data, not a reconciliation method: the grouping, the five identities and the status order above are this page's own design choices.
   </div>
@@ -162,9 +162,9 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <div class="card" style="margin-top:1rem">
     <div class="section-head">Run</div>
     <div class="field-grid">
-      <div class="field"><label for="currency">Currency (3 lowercase letters)</label><input id="currency" value="usd" maxlength="3" aria-description="One currency per run, lowercase as on the Stripe object. A row in another currency is refused."></div>
+      <div class="field"><label for="currency">Currency (3 lowercase letters)</label><input id="currency" value="usd" maxlength="3" aria-description="One currency per run, lowercase as on the Stripe object. A row that declares another currency is refused; a row with no currency column is not checked."></div>
       <div class="field"><label for="units">Amounts in</label><select id="units" aria-description="The report CSV gives gross, fee and net in major units such as dollars. The API object gives integer minor units such as cents."><option value="major">Major units (report CSV, for example 12.34)</option><option value="minor">Minor units (API, for example 1234)</option></select></div>
-      <div class="field"><label for="exponent">Minor-unit exponent (0 to 4)</label><input id="exponent" value="2" inputmode="numeric" aria-description="Decimal places of the minor unit you declare for the currency: 2 for USD, 0 for JPY. Used only to convert major units exactly; extra decimals are refused, never rounded."></div>
+      <div class="field"><label for="exponent">Minor-unit exponent (0 to 4)</label><input id="exponent" value="2" inputmode="numeric" aria-description="Decimal places of the minor unit for the currency: 2 for USD, 0 for JPY. A value outside 0 to 4, or one that disagrees with a zero-decimal or three-decimal currency, is refused. Used only to convert major units exactly; extra decimals are refused, never rounded."></div>
       <div class="field"><label for="run_label">Run label (optional)</label><input id="run_label" value="synth-2026-11" maxlength="64" aria-description="Optional label, echoed in the receipt. Letters, digits, underscore, dot or hyphen."></div>
     </div>
   </div>
@@ -179,13 +179,14 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <div class="card">
     <div class="section-head">Declared payout totals (CSV with a header row)</div>
     <div class="field-grid">
-      <div class="field" style="grid-column:1/-1"><label for="pocsv">Columns: payout_id, payout_amount, bank_deposit_total, gl_clearing_total. Leave a bank or GL cell blank if you have not got that figure yet; the payout will read INDETERMINATE, never RECONCILED.</label><textarea id="pocsv" spellcheck="false" aria-description="One row per payout, up to 500. Same units as the transactions."></textarea></div>
+      <div class="field" style="grid-column:1/-1"><label for="pocsv">Columns: payout_id, payout_amount, bank_deposit_total, gl_clearing_total; optional payout_status (paid, pending, in_transit, failed, canceled; failed or canceled reads INDETERMINATE). Leave a bank or GL cell blank if you have not got that figure yet; the payout will read INDETERMINATE, never RECONCILED.</label><textarea id="pocsv" spellcheck="false" aria-description="One row per payout, up to 500. Same units as the transactions."></textarea></div>
     </div>
     <div style="margin-top:.7rem;display:flex;gap:.6rem;flex-wrap:wrap">
       <button class="btn-2" type="button" onclick="loadExample('reconciled')">Example: one payout, reconciled</button>
       <button class="btn-2" type="button" onclick="loadExample('multi')">Example: refund, dispute and reserve across two payouts</button>
       <button class="btn-2" type="button" onclick="loadExample('variance')">Example: GL clearing variance</button>
       <button class="btn-2" type="button" onclick="loadExample('indeterminate')">Example: bank total missing</button>
+      <button class="btn-2" type="button" onclick="loadExample('failed')">Example: failed payout</button>
     </div>
   </div>
 
@@ -210,7 +211,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <div class="muted-txt" id="ignoredLine" style="font-family:var(--mono)"></div>
       <div class="section-head" style="margin-top:1rem">Per payout (minor units)</div>
       <div style="overflow-x:auto"><table class="tbl" id="poTbl"></table></div>
-      <div class="section-head" style="margin-top:1rem">Variances (computed minus declared, minor units)</div>
+      <div class="section-head" style="margin-top:1rem">Variances (delta per identity, minor units)</div>
       <div style="overflow-x:auto"><table class="tbl" id="varTbl"></table></div>
       <div class="section-head" style="margin-top:1rem">Batch breakdown (gross amounts, minor units)</div>
       <div style="overflow-x:auto"><table class="tbl" id="bkTbl"></table></div>
@@ -228,7 +229,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
   <div class="info-box">
     <div class="ib-title">What it does not prove</div>
-    The export is yours: its completeness and authenticity are not proven. Bank and GL totals are your declarations, compared and never fetched. Manual and instant payouts (rows with no automatic payout id), currency conversion and Connect platform splits are not handled. No GL account mapping or journal entry is produced.
+    The export is yours: its completeness and authenticity are not proven. Bank and GL totals are your declarations, compared and never fetched. Manual and instant payouts (rows with no automatic payout id), and currency conversion are not handled. Connect transfer rows are summed into the batch net like any other row, and Connect platform splits are not modelled: leave out transfers that do not belong to the payout. No GL account mapping or journal entry is produced.
   </div>
 </div>
 
@@ -238,7 +239,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-865-stripe-payout-gl-recon.kernel.mjs">art-865-stripe-payout-gl-recon.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:dbf8081eb58872d8d4482d303bc2beaf9b543d944a3a0d749881028d477e0c3c</li>
+  <li>Kernel digest: sha256:5fa973b39dc35115057a0a746586c8297d45fce704c31715df3a0cce1ea49852</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-865-stripe-payout-gl-recon.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-865-stripe-payout-gl-recon.proptest.mjs">proptest</a></li>
   <li>zk receipt: proof deferred</li>
@@ -248,7 +249,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
   <li>On-chain registry record: not published</li>
-  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=efc14adaf99c9327d19738bbd1779db044ab34ea80749ffefb6a28f49cf27dc6">record this example execution hash</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=c2ca5407c6572f3b15f43df15131b9c18244ce43337b9ec36e6559ee22015146">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
 </details>
@@ -371,7 +372,7 @@ Open the tool with the sample prefilled: https://ainumbers.co/chaingraph/art-865
 </footer>
 
 <script>
-const MANIFEST={"tool_id":"art-865-stripe-payout-gl-recon","version":"1.0.0","title":"Stripe Payout to GL and Bank Tie-Out","category":"Reporting Reconciliation and Source Data Quality","tags":["stripe","payout-reconciliation","gl-clearing","bank-reconciliation","tie-out","integer-minor-units"],"execution":{"function_name":"compute","timeout_ms":5000},"mcp_tool_definition":{"name":"reconcile_stripe_payout_gl","description":"Tie each automatic Stripe payout to its balance transactions, then to the bank deposit and GL clearing credit you declare, in exact integer minor units. Checks five identities per payout (row net = amount - fee, batch net = payout, payout row, bank, GL) and returns RECONCILED, VARIANCE with each delta, INDETERMINATE when rows, totals or a published reporting category are missing, or REFUSED. Never calls Stripe, takes no keys, moves no money. An internal tie-out aid, not audit evidence or advice.","inputSchema":{"type":"object","additionalProperties":false,"required":["currency","transactions","payouts"],"properties":{"currency":{"description":"Three lowercase letters, the one currency of the run (as on the Stripe object).","x_null_distinct":true,"type":"string","pattern":"^[a-z]{3}$"},"run_label":{"description":"Optional label, echoed. A present null is refused.","x_null_distinct":true,"type":"string","pattern":"^[A-Za-z0-9_.-]{1,64}$"},"transactions":{"description":"1 to 5,000 balance transaction rows. Ids and amounts only.","x_null_distinct":true,"type":"array","minItems":1,"maxItems":5000,"items":{"type":"object","additionalProperties":false,"required":["balance_transaction_id","automatic_payout_id","reporting_category","amount","fee","net"],"properties":{"balance_transaction_id":{"type":"string","pattern":"^[A-Za-z0-9_]{1,64}$","description":"Unique per row."},"automatic_payout_id":{"type":"string","pattern":"^[A-Za-z0-9_]{1,64}$","description":"The automatic payout this row settles in."},"reporting_category":{"type":"string","pattern":"^[a-z_]{1,64}$","description":"Stripe reporting category. One outside the published list makes the payout INDETERMINATE."},"type":{"type":"string","pattern":"^[a-z_]{1,64}$","description":"Optional Stripe type, echoed only."},"amount":{"type":"integer","description":"Gross amount, signed, integer minor units."},"fee":{"type":"integer","description":"Fee, integer minor units."},"net":{"type":"integer","description":"Net, integer minor units. Checked against amount - fee."},"currency":{"type":"string","description":"Optional; must equal the run currency."},"available_on":{"type":"string","description":"Optional YYYY-MM-DD, calendar-checked, echoed only."}}}},"payouts":{"description":"1 to 500 declared payouts.","x_null_distinct":true,"type":"array","minItems":1,"maxItems":500,"items":{"type":"object","additionalProperties":false,"required":["payout_id","payout_amount"],"properties":{"payout_id":{"type":"string","pattern":"^[A-Za-z0-9_]{1,64}$"},"payout_amount":{"type":"integer","minimum":0,"description":"Amount Stripe sent to the bank, minor units."},"bank_deposit_total":{"type":"integer","minimum":0,"description":"From your bank statement. Omit if unknown: the payout reads INDETERMINATE."},"gl_clearing_total":{"type":"integer","description":"Your Stripe clearing-account credit for this payout. Omit if unknown."}}}}}}},"ap2_export":false,"chaingraph":true};
+const MANIFEST={"tool_id":"art-865-stripe-payout-gl-recon","version":"1.0.0","title":"Stripe Payout to GL and Bank Tie-Out","category":"Reporting Reconciliation and Source Data Quality","tags":["stripe","payout-reconciliation","gl-clearing","bank-reconciliation","tie-out","integer-minor-units"],"execution":{"function_name":"compute","timeout_ms":5000},"mcp_tool_definition":{"name":"reconcile_stripe_payout_gl","description":"Tie each automatic Stripe payout to its balance transactions, then to the bank deposit and GL clearing credit you declare, in exact integer minor units. Checks five identities per payout (row net = amount - fee, batch net = payout, payout row, bank, GL) and returns RECONCILED, VARIANCE with each delta, INDETERMINATE when rows, totals or a published reporting category are missing or you declare the payout failed or canceled, or REFUSED. Never calls Stripe, takes no keys, moves no money. An internal tie-out aid, not audit evidence or advice.","inputSchema":{"type":"object","additionalProperties":false,"required":["currency","transactions","payouts"],"properties":{"currency":{"description":"Three lowercase letters, the one currency of the run (as on the Stripe object).","x_null_distinct":true,"type":"string","pattern":"^[a-z]{3}$"},"run_label":{"description":"Optional label, echoed. A present null is refused.","x_null_distinct":true,"type":"string","pattern":"^[A-Za-z0-9_.-]{1,64}$"},"transactions":{"description":"1 to 5,000 balance transaction rows. Ids and amounts only.","x_null_distinct":true,"type":"array","minItems":1,"maxItems":5000,"items":{"type":"object","additionalProperties":false,"required":["balance_transaction_id","automatic_payout_id","reporting_category","amount","fee","net"],"properties":{"balance_transaction_id":{"type":"string","pattern":"^[A-Za-z0-9_]{1,64}$","description":"Unique per row."},"automatic_payout_id":{"type":"string","pattern":"^[A-Za-z0-9_]{1,64}$","description":"The automatic payout this row settles in."},"reporting_category":{"type":"string","pattern":"^[a-z_]{1,64}$","description":"Stripe reporting category. One outside the published list makes the payout INDETERMINATE."},"type":{"type":"string","pattern":"^[a-z_]{1,64}$","description":"Optional Stripe type. Validated, then dropped: it does not appear in the output."},"amount":{"type":"integer","description":"Gross amount, signed, integer minor units."},"fee":{"type":"integer","description":"Fee, integer minor units."},"net":{"type":"integer","description":"Net, integer minor units. Checked against amount - fee."},"currency":{"type":"string","description":"Optional; must equal the run currency."},"available_on":{"type":"string","description":"Optional YYYY-MM-DD, calendar-checked. Validated, then dropped: it does not appear in the output."}}}},"payouts":{"description":"1 to 500 declared payouts.","x_null_distinct":true,"type":"array","minItems":1,"maxItems":500,"items":{"type":"object","additionalProperties":false,"required":["payout_id","payout_amount"],"properties":{"payout_id":{"type":"string","pattern":"^[A-Za-z0-9_]{1,64}$"},"payout_amount":{"type":"integer","minimum":0,"description":"Amount Stripe sent to the bank, minor units."},"bank_deposit_total":{"type":"integer","minimum":0,"description":"From your bank statement. Omit if unknown: the payout reads INDETERMINATE."},"gl_clearing_total":{"type":"integer","minimum":0,"description":"Your Stripe clearing-account credit for this payout, minor units, zero or more. Omit if unknown."},"payout_status":{"type":"string","enum":["paid","pending","in_transit","failed","canceled"],"description":"Optional status of this payout as you read it in Stripe. failed or canceled forces INDETERMINATE whatever the sums say. Omit if unknown: behaviour is unchanged."}}}}}}},"ap2_export":false,"chaingraph":true};
 
 /* INLINE PORT of art-865-stripe-payout-gl-recon.kernel.mjs, copied verbatim by build step (import and export keywords removed, buildArtifact replaced by the browser artifact below). */
 
@@ -402,7 +403,10 @@ const CODE_RE = /^[a-z_]{1,64}$/;
 
 const TOP_KEYS = ['currency', 'run_label', 'transactions', 'payouts'];
 const ROW_KEYS = ['balance_transaction_id', 'automatic_payout_id', 'reporting_category', 'type', 'amount', 'fee', 'net', 'currency', 'available_on'];
-const PAYOUT_KEYS = ['payout_id', 'payout_amount', 'bank_deposit_total', 'gl_clearing_total'];
+const PAYOUT_KEYS = ['payout_id', 'payout_amount', 'bank_deposit_total', 'gl_clearing_total', 'payout_status'];
+// Optional declared state of the payout. failed and canceled force INDETERMINATE: the itemized
+// rows of a payout that did not complete cannot be tied out to a bank deposit.
+const PAYOUT_STATUSES = ['paid', 'pending', 'in_transit', 'failed', 'canceled'];
 const PII_RE = /(name|email|address|phone|card_|customer|shipping|description|statement_descriptor|metadata)/;
 const SCOPE_RE = /(key|secret|token|password|create_payout|create_transfer|send_payout|move_funds)/;
 
@@ -438,7 +442,7 @@ const NOT_PROVEN = [
   'Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.',
   'Rows without an automatic payout id (manual or instant payouts) are not handled.',
   'Currency conversion is not handled: one currency per run.',
-  'Connect platform and connected-account splits are not modelled.',
+  'Connect transfer rows are summed into the batch net like any other row; platform and connected-account splits are not modelled, so exclude Connect transfers from the export if they do not belong to the payout.',
   'The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.',
   'GL account mapping and journal entries are not produced.',
 ];
@@ -537,8 +541,13 @@ function reconcile(pp) {
     if (p.payout_amount === undefined) throw new Refuse('INPUT_MISSING', at + '.payout_amount');
     const payout_amount = readInt(p.payout_amount, at + '.payout_amount', 0);
     const bank = p.bank_deposit_total === undefined ? null : readInt(p.bank_deposit_total, at + '.bank_deposit_total', 0);
-    const gl = p.gl_clearing_total === undefined ? null : readInt(p.gl_clearing_total, at + '.gl_clearing_total', null);
-    declared.set(payout_id, { payout_id, payout_amount, bank, gl, rows: [] });
+    const gl = p.gl_clearing_total === undefined ? null : readInt(p.gl_clearing_total, at + '.gl_clearing_total', 0);
+    let pstatus = null;
+    if (p.payout_status !== undefined) {
+      if (typeof p.payout_status !== 'string' || !PAYOUT_STATUSES.includes(p.payout_status)) throw new Refuse('INPUT_TYPE', at + '.payout_status: one of ' + PAYOUT_STATUSES.join(', ') + ' required');
+      pstatus = p.payout_status;
+    }
+    declared.set(payout_id, { payout_id, payout_amount, bank, gl, pstatus, rows: [] });
     order.push(payout_id);
   }
 
@@ -621,22 +630,27 @@ function reconcile(pp) {
     else { ident.GL_CLEARING = 'BROKEN'; variances.push({ identity: 'GL_CLEARING', delta: safeBig(pa - BigInt(d.gl), at + '.GL_CLEARING') }); }
     if (unknownSeen) { reasons.push('UNKNOWN_REPORTING_CATEGORY'); flags.add('SPGR_UNKNOWN_CATEGORY'); }
     if (reversed) reasons.push('PAYOUT_REVERSED');
+    if (d.pstatus === 'failed') reasons.push('PAYOUT_FAILED');
+    if (d.pstatus === 'canceled') reasons.push('PAYOUT_CANCELED');
+    const notCompleted = d.pstatus === 'failed' || d.pstatus === 'canceled';
     for (let q = 0; q < IDENTITIES.length; q++) if (ident[IDENTITIES[q]] === 'BROKEN') flags.add(BREAK_FLAG[IDENTITIES[q]]);
 
-    const status = variances.length > 0 ? 'VARIANCE' : (reasons.length > 0 ? 'INDETERMINATE' : 'RECONCILED');
+    const status = notCompleted ? 'INDETERMINATE' : variances.length > 0 ? 'VARIANCE' : (reasons.length > 0 ? 'INDETERMINATE' : 'RECONCILED');
     if (status === 'VARIANCE') anyVariance = true;
     if (status === 'INDETERMINATE') anyIndet = true;
     const breakdown = {};
     for (let q = 0; q < BUCKET_NAMES.length; q++) breakdown[BUCKET_NAMES[q]] = safeBig(sums.get(BUCKET_NAMES[q]), at + '.breakdown');
     breakdown.fees_total = safeBig(feeTot, at + '.fees_total');
-    payouts.push({
+    const entry = {
       payout_id: d.payout_id, status, row_count: batchRows,
       batch_net: safeBig(batchNet, at + '.batch_net'),
       payout_amount: d.payout_amount,
       bank_deposit_total: d.bank, gl_clearing_total: d.gl,
       payout_row_net: payoutRows > 0 ? safeBig(payoutRowNet, at + '.payout_row_net') : null,
       breakdown, identities: ident, variances, indeterminate_reasons: reasons,
-    });
+    };
+    if (d.pstatus !== null) entry.payout_status = d.pstatus;
+    payouts.push(entry);
     totPay += pa; totNet += batchNet;
     if (d.bank !== null) totBank += BigInt(d.bank);
     if (d.gl !== null) totGl += BigInt(d.gl);
@@ -763,6 +777,11 @@ const EXAMPLES = {
     'txn_A2,po_A,charge,payment,50.00,1.75,48.25,usd,2026-11-03',
     'txn_A3,po_A,fee,stripe_fee,-15.00,0.00,-15.00,usd,2026-11-03'],
     po: ['po_A,130.05,130.05,135.05'] },
+  failed: { poHead: PO_HEAD + ',payout_status', tx: [
+    'txn_F1,po_F,charge,charge,10.00,0.59,9.41,usd,2026-11-03',
+    'txn_F2,po_F,payout,payout,-9.41,0.00,-9.41,usd,2026-11-04',
+    'txn_F3,po_F,payout_reversal,payout_failure,9.41,0.00,9.41,usd,2026-11-04'],
+    po: ['po_F,9.41,9.41,9.41,failed'] },
   indeterminate: { tx: [
     'txn_A1,po_A,charge,charge,100.00,3.20,96.80,usd,2026-11-03',
     'txn_A2,po_A,charge,payment,50.00,1.75,48.25,usd,2026-11-03',
@@ -773,7 +792,7 @@ function loadExample(k) {
   const x = EXAMPLES[k];
   el('units').value = 'major'; el('exponent').value = '2'; el('currency').value = 'usd';
   el('txcsv').value = [TX_HEAD].concat(x.tx).join('\n');
-  el('pocsv').value = [PO_HEAD].concat(x.po).join('\n');
+  el('pocsv').value = [x.poHead || PO_HEAD].concat(x.po).join('\n');
 }
 
 /* Minimal RFC 4180 reader: quoted fields, doubled quotes, CRLF or LF. Bounded by the row caps below. */
@@ -850,6 +869,7 @@ function assemblePP() {
       const v = r[j] === undefined ? '' : r[j];
       if (h === 'payout_id') o.payout_id = v;
       else if (h === 'payout_amount' || h === 'bank_deposit_total' || h === 'gl_clearing_total') { if (v !== '') o[h] = toMinor(v, units, exp); }
+      else if (h === 'payout_status') { if (v !== '') o.payout_status = v; }
       else Object.defineProperty(o, h, { value: v, enumerable: true, writable: true, configurable: true }); /* unknown payout columns reach the kernel and are refused by name */
     });
     return o;
@@ -952,7 +972,31 @@ function runWith(pp) {
   });
 }
 
-function run() { runWith(assemblePP()); }
+const ZERO_DECIMAL = ['bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg', 'rwf', 'vnd', 'vuv', 'xaf', 'xof', 'xpf'];
+const THREE_DECIMAL = ['bhd', 'jod', 'kwd', 'omr', 'tnd'];
+
+/* The exponent only matters when amounts are entered in major units. A value outside 0 to 4, or one that
+   contradicts a zero-decimal or three-decimal currency, is refused here instead of being defaulted. */
+function exponentRefusal() {
+  if (el('units').value !== 'major') return null;
+  const expRaw = el('exponent').value.trim();
+  if (!/^[0-4]$/.test(expRaw)) return 'exponent must be a whole number from 0 to 4; got "' + expRaw.slice(0, 12) + '"';
+  const cur = el('currency').value.trim();
+  const e = Number(expRaw);
+  if (ZERO_DECIMAL.indexOf(cur) >= 0 && e !== 0) return cur + ' has no minor unit: set the exponent to 0';
+  if (THREE_DECIMAL.indexOf(cur) >= 0 && e !== 3) return cur + ' uses three decimal places: set the exponent to 3';
+  return null;
+}
+
+function run() {
+  const bad = exponentRefusal();
+  if (bad !== null) {
+    el('resultsPanel').style.display = 'block';
+    el('verdictDiv').replaceChildren(node('div', 'verdict fail', 'REFUSED · MINOR_UNIT_EXPONENT · ' + bad));
+    return;
+  }
+  runWith(assemblePP());
+}
 
 function runJson() {
   _ignored = [];
@@ -992,9 +1036,9 @@ function row(tbl, cells, tag) {
 }
 
 const VERDICT_TEXT = {
-  RECONCILED: ['pass', 'RECONCILED · every identity tested and holding for every payout'],
+  RECONCILED: ['pass', 'RECONCILED · every identity that was tested holds for every payout'],
   VARIANCE: ['fail', 'VARIANCE · at least one identity broke; see the variance table'],
-  INDETERMINATE: ['warn', 'INDETERMINATE · no break found, but something needed for a full tie-out is missing'],
+  INDETERMINATE: ['warn', 'INDETERMINATE · a full tie-out is not possible: something needed is missing, or a payout is marked failed or canceled'],
 };
 
 function render(op, artifact, flags) {

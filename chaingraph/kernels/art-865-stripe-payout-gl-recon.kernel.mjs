@@ -27,7 +27,10 @@ const CODE_RE = /^[a-z_]{1,64}$/;
 
 const TOP_KEYS = ['currency', 'run_label', 'transactions', 'payouts'];
 const ROW_KEYS = ['balance_transaction_id', 'automatic_payout_id', 'reporting_category', 'type', 'amount', 'fee', 'net', 'currency', 'available_on'];
-const PAYOUT_KEYS = ['payout_id', 'payout_amount', 'bank_deposit_total', 'gl_clearing_total'];
+const PAYOUT_KEYS = ['payout_id', 'payout_amount', 'bank_deposit_total', 'gl_clearing_total', 'payout_status'];
+// Optional declared state of the payout. failed and canceled force INDETERMINATE: the itemized
+// rows of a payout that did not complete cannot be tied out to a bank deposit.
+const PAYOUT_STATUSES = ['paid', 'pending', 'in_transit', 'failed', 'canceled'];
 const PII_RE = /(name|email|address|phone|card_|customer|shipping|description|statement_descriptor|metadata)/;
 const SCOPE_RE = /(key|secret|token|password|create_payout|create_transfer|send_payout|move_funds)/;
 
@@ -63,7 +66,7 @@ const NOT_PROVEN = [
   'Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.',
   'Rows without an automatic payout id (manual or instant payouts) are not handled.',
   'Currency conversion is not handled: one currency per run.',
-  'Connect platform and connected-account splits are not modelled.',
+  'Connect transfer rows are summed into the batch net like any other row; platform and connected-account splits are not modelled, so exclude Connect transfers from the export if they do not belong to the payout.',
   'The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.',
   'GL account mapping and journal entries are not produced.',
 ];
@@ -162,8 +165,13 @@ function reconcile(pp) {
     if (p.payout_amount === undefined) throw new Refuse('INPUT_MISSING', at + '.payout_amount');
     const payout_amount = readInt(p.payout_amount, at + '.payout_amount', 0);
     const bank = p.bank_deposit_total === undefined ? null : readInt(p.bank_deposit_total, at + '.bank_deposit_total', 0);
-    const gl = p.gl_clearing_total === undefined ? null : readInt(p.gl_clearing_total, at + '.gl_clearing_total', null);
-    declared.set(payout_id, { payout_id, payout_amount, bank, gl, rows: [] });
+    const gl = p.gl_clearing_total === undefined ? null : readInt(p.gl_clearing_total, at + '.gl_clearing_total', 0);
+    let pstatus = null;
+    if (p.payout_status !== undefined) {
+      if (typeof p.payout_status !== 'string' || !PAYOUT_STATUSES.includes(p.payout_status)) throw new Refuse('INPUT_TYPE', at + '.payout_status: one of ' + PAYOUT_STATUSES.join(', ') + ' required');
+      pstatus = p.payout_status;
+    }
+    declared.set(payout_id, { payout_id, payout_amount, bank, gl, pstatus, rows: [] });
     order.push(payout_id);
   }
 
@@ -246,22 +254,27 @@ function reconcile(pp) {
     else { ident.GL_CLEARING = 'BROKEN'; variances.push({ identity: 'GL_CLEARING', delta: safeBig(pa - BigInt(d.gl), at + '.GL_CLEARING') }); }
     if (unknownSeen) { reasons.push('UNKNOWN_REPORTING_CATEGORY'); flags.add('SPGR_UNKNOWN_CATEGORY'); }
     if (reversed) reasons.push('PAYOUT_REVERSED');
+    if (d.pstatus === 'failed') reasons.push('PAYOUT_FAILED');
+    if (d.pstatus === 'canceled') reasons.push('PAYOUT_CANCELED');
+    const notCompleted = d.pstatus === 'failed' || d.pstatus === 'canceled';
     for (let q = 0; q < IDENTITIES.length; q++) if (ident[IDENTITIES[q]] === 'BROKEN') flags.add(BREAK_FLAG[IDENTITIES[q]]);
 
-    const status = variances.length > 0 ? 'VARIANCE' : (reasons.length > 0 ? 'INDETERMINATE' : 'RECONCILED');
+    const status = notCompleted ? 'INDETERMINATE' : variances.length > 0 ? 'VARIANCE' : (reasons.length > 0 ? 'INDETERMINATE' : 'RECONCILED');
     if (status === 'VARIANCE') anyVariance = true;
     if (status === 'INDETERMINATE') anyIndet = true;
     const breakdown = {};
     for (let q = 0; q < BUCKET_NAMES.length; q++) breakdown[BUCKET_NAMES[q]] = safeBig(sums.get(BUCKET_NAMES[q]), at + '.breakdown');
     breakdown.fees_total = safeBig(feeTot, at + '.fees_total');
-    payouts.push({
+    const entry = {
       payout_id: d.payout_id, status, row_count: batchRows,
       batch_net: safeBig(batchNet, at + '.batch_net'),
       payout_amount: d.payout_amount,
       bank_deposit_total: d.bank, gl_clearing_total: d.gl,
       payout_row_net: payoutRows > 0 ? safeBig(payoutRowNet, at + '.payout_row_net') : null,
       breakdown, identities: ident, variances, indeterminate_reasons: reasons,
-    });
+    };
+    if (d.pstatus !== null) entry.payout_status = d.pstatus;
+    payouts.push(entry);
     totPay += pa; totNet += batchNet;
     if (d.bank !== null) totBank += BigInt(d.bank);
     if (d.gl !== null) totGl += BigInt(d.gl);

@@ -1,5 +1,5 @@
 // art-865-stripe-payout-gl-recon: class-K property-test FLOOR.
-// kernel_digest_at_authoring: sha256:dbf8081eb58872d8d4482d303bc2beaf9b543d944a3a0d749881028d477e0c3c
+// kernel_digest_at_authoring: sha256:5fa973b39dc35115057a0a746586c8297d45fce704c31715df3a0cce1ea49852
 // spec: STRIPE-PAYOUT-GL-RECON-SPEC-1
 // human_sign_off: PENDING
 //
@@ -16,6 +16,8 @@
 //   P8 compute and buildArtifact agree on the safe-integer domain.
 //   P9 prototype-name keys and ids refuse, never crash or vanish.
 //   P10 warnings mirror the conditional flags exactly.
+//   P11 a declared failed or canceled payout is always INDETERMINATE whatever the sums say; paid, pending,
+//       in_transit or absent never changes the verdict; an unknown status or a negative GL total refuses.
 //
 // ZERO external dependencies: Node built-ins plus the in-repo _pbt-common.mjs helpers only.
 // Run: node chaingraph/kernels/__proptests__/art-865-stripe-payout-gl-recon.proptest.mjs
@@ -225,6 +227,47 @@ function checkP10Mirror() {
   return { name: 'P10 warnings mirror the conditional flags', checked, violations };
 }
 
+function checkP11PayoutStatus() {
+  let checked = 0, violations = 0;
+  const rng = mulberry32(11865);
+  for (let t = 0; t < 200; t++) {
+    const pp = randomExport(rng, 2, 3);
+    const base = compute(pp).output_payload;
+    const st = pick(rng, ['failed', 'canceled']);
+    const perturb = rng() < 0.5;
+    if (perturb) pp.payouts[0].bank_deposit_total += 1 + Math.floor(rng() * 99);
+    pp.payouts[0].payout_status = st;
+    checked++;
+    const o = compute(pp).output_payload;
+    const p0 = o.payouts[0];
+    const want = st === 'failed' ? 'PAYOUT_FAILED' : 'PAYOUT_CANCELED';
+    if (p0.status !== 'INDETERMINATE' || p0.indeterminate_reasons.indexOf(want) < 0 || p0.payout_status !== st) { violations++; console.log('P11 forced status ' + p0.status); }
+    if (perturb && p0.variances.length === 0) { violations++; console.log('P11 variance hidden'); }
+    if (o.status !== 'INDETERMINATE') { violations++; console.log('P11 run status ' + o.status); }
+    for (const ok of ['paid', 'pending', 'in_transit']) {
+      checked++;
+      const q = randomExport(mulberry32(5 + t), 2, 3);
+      q.payouts[0].payout_status = ok;
+      const b = compute(q).output_payload;
+      if (b.status !== 'RECONCILED' || b.payouts[0].payout_status !== ok) { violations++; console.log('P11 benign status ' + ok); }
+    }
+    if (base.status !== 'RECONCILED') { violations++; console.log('P11 base'); }
+  }
+  for (const bad of ['FAILED', 'unknown', '', 7, null]) {
+    checked++;
+    const pp = basePP();
+    pp.payouts[0].payout_status = bad;
+    const r = compute(pp).output_payload.refusal;
+    if (r === null || r.code !== 'INPUT_TYPE') { violations++; console.log('P11 bad status accepted ' + String(bad)); }
+  }
+  checked++;
+  const neg = basePP();
+  neg.payouts[0].gl_clearing_total = -1;
+  const rn = compute(neg).output_payload.refusal;
+  if (rn === null || rn.code !== 'INPUT_TYPE') { violations++; console.log('P11 negative GL accepted'); }
+  return { name: 'P11 declared failed or canceled payout forces INDETERMINATE; bad status and negative GL refuse', checked, violations };
+}
+
 // ---------- run ----------
 let oracle;
 try {
@@ -241,6 +284,7 @@ const properties = [
   await checkP8SafeDomain(),
   checkP9ProtoKeys(),
   checkP10Mirror(),
+  checkP11PayoutStatus(),
 ];
 console.log(`[${KERNEL_ID}] class-K floor property test`);
 const ok = summarize(KERNEL_ID, oracle, properties);
