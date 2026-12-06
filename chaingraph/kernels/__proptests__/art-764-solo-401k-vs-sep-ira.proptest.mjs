@@ -3,7 +3,7 @@
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV
 // 2026-10-18T01:23Z, Builder-verifies-at-land 30/30: every payload fixture vector
 // re-executed through compute() matching the stored outputs, APEX-PORT-112-LAND-1).
-// kernel_digest_at_authoring: sha256:2832967e017299fa4023575d5b141110985215f4da2bb9d6e4a10be38ffb8186
+// kernel_digest_at_authoring: sha256:cdca3a6f16ab9588403d37fc6a65722bead77e903043d72f0f6363fa568ed29c
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
@@ -83,12 +83,18 @@ function checkP1WinnerRestated() {
 // unbound input (high net income, zero deferrals) where ceilings are the limits.
 function checkP2BandsAndLimits() {
   let checked = 0, violations = 0;
-  const cases = [[49, 0, 0], [50, 800_000, 400_000], [59, 800_000, 400_000], [60, 1_125_000, 525_000], [63, 1_125_000, 525_000], [64, 800_000, 400_000], [120, 800_000, 400_000]];
-  for (const [age, soloCu, simpleCu] of cases) {
-    const out = compute({ ...basePP(), net_income_usd_cents: 20_000_000_000, age }).output_payload;
+  // Published limits restated per tax year (2026 as pinned in the kernel; 2027: IRS Notice 2026-66):
+  // [tax_year, simple base, 50+ solo catch-up, 60-63 solo catch-up, 50+ SIMPLE, 60-63 SIMPLE].
+  const years = [[2026, 1_700_000, 800_000, 1_125_000, 400_000, 525_000], [2027, 1_750_000, 850_000, 1_175_000, 400_000, 525_000]];
+  const cases = [];
+  for (const [ty, base, c50, c60, s50, s60] of years) {
+    cases.push([ty, base, 49, 0, 0], [ty, base, 50, c50, s50], [ty, base, 59, c50, s50], [ty, base, 60, c60, s60], [ty, base, 63, c60, s60], [ty, base, 64, c50, s50], [ty, base, 120, c50, s50]);
+  }
+  for (const [ty, simpleBase, age, soloCu, simpleCu] of cases) {
+    const out = compute({ ...basePP(), tax_year: ty, net_income_usd_cents: 20_000_000_000, age }).output_payload;
     checked += 3;
-    if (out.solo_401k.catchup_usd_cents !== soloCu) { violations++; console.log(`P2 violation: age ${age} solo catchup ${out.solo_401k.catchup_usd_cents} != ${soloCu}`); }
-    if (out.simple_ira.employee_usd_cents !== 1_700_000 + simpleCu) { violations++; console.log(`P2 violation: age ${age} simple employee ${out.simple_ira.employee_usd_cents} != base+catchup`); }
+    if (out.solo_401k.catchup_usd_cents !== soloCu) { violations++; console.log(`P2 violation: ${ty} age ${age} solo catchup ${out.solo_401k.catchup_usd_cents} != ${soloCu}`); }
+    if (out.simple_ira.employee_usd_cents !== simpleBase + simpleCu) { violations++; console.log(`P2 violation: ${ty} age ${age} simple employee ${out.simple_ira.employee_usd_cents} != base+catchup`); }
     if (out.catchup_eligible !== (age >= 50) || out.super_catchup_band !== (age >= 60 && age <= 63)) { violations++; console.log(`P2 violation: age ${age} band flags wrong`); }
   }
   return { name: 'P2 band edges 49/50/59/60/63/64/120 + limit restatement', checked, violations };
@@ -123,7 +129,7 @@ function checkP4DomainRefusal() {
     ['REFUSED_BAD_INPUT', []],
     ['REFUSED_BAD_TAX_YEAR', { ...basePP(), tax_year: 20259 }],
     ['REFUSED_BAD_TAX_YEAR', { ...basePP(), tax_year: 20.5 }],
-    ['NO_LIMITS_FOR_TAX_YEAR', { ...basePP(), tax_year: 2027 }],
+    ['NO_LIMITS_FOR_TAX_YEAR', { ...basePP(), tax_year: 2028 }],
     ['NO_LIMITS_FOR_TAX_YEAR', { ...basePP(), tax_year: 2025 }],
     ['REFUSED_BAD_NET_INCOME', { ...basePP(), net_income_usd_cents: 0 }],
     ['REFUSED_BAD_NET_INCOME', { ...basePP(), net_income_usd_cents: -1 }],
