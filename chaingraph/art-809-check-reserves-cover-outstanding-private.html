@@ -281,7 +281,7 @@ ul.plain,ol.plain{margin:6px 0 6px 20px;font-size:.78rem;color:var(--body);line-
     <button type="button" aria-label="Copy the ask-your-agent paragraph" onclick="(function(b){var t=document.getElementById('ask-agent-copy').textContent;function d(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);}if(navigator.clipboard&amp;&amp;navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(d,function(){});}else{var r=document.createRange();r.selectNodeContents(document.getElementById('ask-agent-copy'));var s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();d();}})(this)" style="margin-left:auto;background:none;border:1px solid var(--border-2);border-radius:6px;color:var(--body);font-family:'JetBrains Mono',monospace;font-size:.62rem;padding:.3rem .8rem;cursor:pointer">Copy</button>
   </div>
   <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
-  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `check_reserves_cover_private`. Task: PRIVATE INPUTS: reserve amounts, outstanding amount and both salts stay with the caller, computed locally in the caller's own browser runtime, never transmitted, logged or stored.
+  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `check_reserves_cover_private`. Task: Do the 16 committed reserve slots (GENIUS Act 4(a)(1)(A) categories) cover the committed payment stablecoins outstanding? Private inputs: amounts and salts are computed locally in the caller's own browser runtime, never transmitted, logged or stored.
 Call it with arguments: {"policy_parameters":{"reserves":[{"category":"01","amount_minor":"00000000000000500000"},{"category":"02","amount_minor":"00000000000000300000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"},{"category":"00","amount_minor":"00000000000000000000"}],"outstanding":{"outstanding_minor":"00000000000000750000"},"reserves_salt":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","outstanding_salt":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","unit":"USD_cents","as_of":"2026-10-31"}}
 Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string, or re-run the in-page WebMCP tool `check_reserves_cover_private`.
 Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
@@ -589,22 +589,30 @@ async function computeReservesCover(pp) {
   const policy_parameters = { reserves_commitment: reserves_commitment, outstanding_commitment: outstanding_commitment, unit: unit, as_of: as_of, citation: CITATION };
   const op = { reserves_cover_outstanding: verdict, unit: unit, as_of: as_of, basis: BASIS, privacy_note: PRIVACY_NOTE, not_legal_advice: NOT_ADVICE };
   const hash = await executionHash(policy_parameters, op);
+  // Returns the full artifact envelope (the same one the form path stores), so the
+  // direct WebMCP path returns, stores and paints an artifact, never a bare result.
+  const generatedAt = new Date().toISOString();
   return {
-    policy_parameters: policy_parameters,
-    output_payload: op,
-    execution_hash: hash,
+    '@context': 'https://ainumbers.co/chaingraph/context/v0.3/context.jsonld',
+    chaingraph_version: '0.4.0', mandate_type: 'compliance_control',
+    tool_id: TOOL_ID, tool_version: TOOL_VERSION,
+    generated_at: generatedAt, execution_hash: hash,
+    chain: { parent_hashes: [], parent_tool_ids: [], chain_depth: 0 },
+    policy_parameters: policy_parameters, output_payload: op,
     private_inputs: [
       { pointer: '/reserves_commitment', commitment: reserves_commitment, commitment_scheme: 'sha256-salted@1' },
       { pointer: '/outstanding_commitment', commitment: outstanding_commitment, commitment_scheme: 'sha256-salted@1' },
     ],
     compliance_flags: verdict ? ['RESERVES_COVER_OUTSTANDING'] : ['RESERVES_BELOW_OUTSTANDING'],
+    compute_mode: 'client',
+    audit_signature: { payloadType: 'application/vnd.openchain.graph+json;version=0.4', payload: '', signatures: [] },
   };
 }
 
 async function runCompute() {
   const err = document.getElementById('inputError');
   err.textContent = '';
-  let witness, result;
+  let witness, art;
   try {
     const reserves = [];
     for (let i = 0; i < RESERVE_SLOTS; i++) {
@@ -612,25 +620,11 @@ async function runCompute() {
     }
     const outstanding = { outstanding_minor: pad20(document.getElementById('outstanding').value, 'Outstanding') };
     witness = { reserves: reserves, outstanding: outstanding, reserves_salt: document.getElementById('saltR').value, outstanding_salt: document.getElementById('saltO').value, unit: document.getElementById('unit').value.trim(), as_of: document.getElementById('asOf').value.trim() };
-    result = await computeReservesCover(witness);
+    art = await computeReservesCover(witness);
   } catch (e) {
     err.textContent = 'Refused: ' + (e && e.message ? e.message : e);
     return;
   }
-  const pp = result.policy_parameters;
-  const op = result.output_payload;
-  const hash = result.execution_hash;
-  const generatedAt = new Date().toISOString();
-  const art = {
-    '@context': 'https://ainumbers.co/chaingraph/context/v0.3/context.jsonld',
-    chaingraph_version: '0.4.0', mandate_type: 'compliance_control',
-    tool_id: TOOL_ID, tool_version: TOOL_VERSION,
-    generated_at: generatedAt, execution_hash: hash,
-    chain: { parent_hashes: [], parent_tool_ids: [], chain_depth: 0 },
-    policy_parameters: pp, output_payload: op, private_inputs: result.private_inputs,
-    compliance_flags: result.compliance_flags, compute_mode: 'client',
-    audit_signature: { payloadType: 'application/vnd.openchain.graph+json;version=0.4', payload: '', signatures: [] },
-  };
   _lastArtifact = art;
   _lastWitness = witness;
   renderResults();
@@ -713,7 +707,7 @@ const mc = document.modelContext;
 if (mc) {
   Promise.resolve(mc.registerTool({
     name: 'check_reserves_cover_private',
-    description: 'PRIVATE INPUTS: reserve amounts, outstanding amount and both salts stay with the caller, computed locally in the caller\'s own browser runtime, never transmitted, logged or stored. The result carries only two sha256-salted@1 commitments, the yes/no verdict and public fields. Do the 16 committed reserve slots (GENIUS Act 4(a)(1)(A) categories) cover the committed payment stablecoins outstanding? Integer only, no haircut. Not proof reserves exist. Proof deferred; a preview, not a receipt.',
+    description: 'Do the 16 committed reserve slots (GENIUS Act 4(a)(1)(A) categories) cover the committed payment stablecoins outstanding? Private inputs: amounts and salts are computed locally in the caller\'s own browser runtime, never transmitted, logged or stored. Result: two commitments, a yes/no verdict, public fields. Integer only, no haircut. Not proof reserves exist, are unencumbered, approved, or free of 4(a)(2) rehypothecation. Proof deferred; a preview.',
     title: 'Private-Input Reserves Cover Outstanding Check',
     inputSchema: {
       "type": "object",
@@ -863,7 +857,10 @@ if (mc) {
         if (panel && panel.parentNode) panel.parentNode.insertBefore(echo, panel);
         else document.body.insertBefore(echo, document.body.firstChild);
       }
-      echo.textContent = 'Inputs used by the agent: ' + JSON.stringify(params, null, 2);
+      var __witnessFields = ["reserves","outstanding","reserves_salt","outstanding_salt"];
+      var __shown = {};
+      Object.keys(params).forEach(function(k) { __shown[k] = __witnessFields.indexOf(k) >= 0 ? '[redacted: private witness]' : params[k]; });
+      echo.textContent = 'Inputs used by the agent: ' + JSON.stringify(__shown, null, 2);
       var __normalizeNullMembers = function __normalizeNullMembers(value, schema) {
         if (Array.isArray(value)) {
           var changed = false;
