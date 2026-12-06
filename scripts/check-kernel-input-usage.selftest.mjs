@@ -81,8 +81,184 @@ try {
   check('shape 4 read ({ <key> } = pp)', clean.read.has('channel'));
   check('clean kernel has zero unused-bound reads', clean.unusedBound.length === 0, JSON.stringify(clean.unusedBound));
 
+  // ---------------------------------------------------------------- layer 1b: section 25 private profile
+  // KERNEL-INPUT-USAGE-PRIVATE-PROFILE-1. Inline sources through the SHIPPED classifyKernel().
+  console.log('layer 1b — section 25 private-profile kernels count buildArtifact witness reads');
+  const privSrc = (readLines, profile = true) => [
+    'export const meta = {',
+    "  tool_id: 'art-9100-private-fixture',",
+    profile ? "  private_input_profile: 'ocg-private-input@1'," : '',
+    '};',
+    'export function compute(pp) { return { unit: pp.unit ?? null }; }',
+    'export async function buildArtifact(raw, { now } = {}) {',
+    '  const r = raw || {};',
+    ...readLines,
+    '  return { r, now };',
+    '}',
+    '',
+  ].join('\n');
+  const privDeclared = ['unit', 'reserves', 'outstanding', 'salt_a'];
+  // GREEN control: art-809 shape (witness keys read only in buildArtifact via the alias and the param).
+  const green = classifyKernel(privSrc(['  const a = r.reserves; const b = r.outstanding;', "  const s = raw['salt_a'];", '  return [a, b, s];']), privDeclared);
+  check('GREEN: private-profile kernel, witness keys read only in buildArtifact -> no DECLARED-NOT-READ',
+    green.neverRead.length === 0, JSON.stringify(green.neverRead));
+  // RED control: a key read in neither compute() nor buildArtifact still reports.
+  const red = classifyKernel(privSrc(['  const a = r.reserves; const b = r.outstanding;', '  return [a, b];']), privDeclared);
+  check('RED: private-profile kernel, salt_a read nowhere -> still DECLARED-NOT-READ salt_a',
+    JSON.stringify(red.neverRead) === JSON.stringify(['salt_a']), JSON.stringify(red.neverRead));
+  // Scope control: the SAME buildArtifact reads in a kernel WITHOUT the profile change nothing.
+  const plain = classifyKernel(privSrc(['  const a = r.reserves; const b = r.outstanding;', "  const s = raw['salt_a'];", '  return [a, b, s];'], false), privDeclared);
+  check('SCOPE: no private_input_profile -> witness reads NOT counted (reserves, outstanding, salt_a stay DECLARED-NOT-READ)',
+    JSON.stringify(plain.neverRead) === JSON.stringify(['reserves', 'outstanding', 'salt_a']), JSON.stringify(plain.neverRead));
+  // Reads outside buildArtifact do not count, and undeclared witness keys add no finding.
+  const outside = classifyKernel(privSrc(['  return 1;']) + 'function helper(r) { return r.salt_a; }\n', privDeclared);
+  check('SCOPE: a read outside buildArtifact does not count', outside.neverRead.includes('salt_a'), JSON.stringify(outside.neverRead));
+  const extra = classifyKernel(privSrc(['  const z = r.not_in_schema; return z;']), privDeclared);
+  check('SCOPE: undeclared witness key adds no READ-NOT-DECLARED', extra.notDeclared.length === 0, JSON.stringify(extra.notDeclared));
+
+  // ---------------------------------------------------------------- layer 1c: defaults + computed reads
+  // KERNEL-INPUT-USAGE-SCANNER-DEFAULTS-COMPUTED-1. Inline sources through the SHIPPED classifyKernel().
+  console.log('layer 1c — destructure-with-defaults and literal-list computed reads (red-proofs)');
+  const nr = (src, declared) => JSON.stringify(classifyKernel(src, declared).neverRead);
+  // (i) destructure with defaults: multi-line, nested {} / [] defaults, rename, rest.
+  const dsSrc = [
+    'export function compute(pp) {',
+    '  const {',
+    '    card = {}, ids = [], max_age_s = 3600,',
+    '    // comment, with a comma',
+    '    renamed_key: local = { a: 1, b: [2, 3] }, ...others',
+    '  } = pp;',
+    '  return { card, ids, max_age_s, local, others };',
+    '}',
+  ].join('\n');
+  check('(i) GREEN: destructure with defaults (nested, multi-line, rename) clears DECLARED-NOT-READ',
+    nr(dsSrc, ['card', 'ids', 'max_age_s', 'renamed_key']) === '[]', nr(dsSrc, ['card', 'ids', 'max_age_s', 'renamed_key']));
+  check('(i) single-line `const { card = {}, d = [] } = pp` clears',
+    nr('const { card = {}, d = [] } = pp;\nuse(card, d);', ['card', 'd']) === '[]');
+  // (iii) RED: a declared key not in the destructure still fires; rest elements and the local name of a rename count nothing.
+  check('(iii) RED: declared key absent from the destructure still DECLARED-NOT-READ',
+    nr(dsSrc, ['card', 'missing_key']) === '["missing_key"]', nr(dsSrc, ['card', 'missing_key']));
+  check('(iii) RED: rename counts the property key, not the local name; rest `...others` counts nothing',
+    nr(dsSrc, ['local', 'others']) === '["local","others"]', nr(dsSrc, ['local', 'others']));
+  check('(iii) RED: `{ a = 1 } = other` (not pp) reads nothing',
+    nr('const { a = 1 } = other;\nuse(a);', ['a']) === '["a"]');
+  // (ii) computed read over a literal list.
+  const forSrc = "export function compute(pp) {\n  let n = 0;\n  for (const q of ['q1', 'q2']) n += pp[q] ? 1 : 0;\n  return n;\n}\n";
+  check('(ii) GREEN: for (const q of [literal list]) { pp[q] } clears the listed keys', nr(forSrc, ['q1', 'q2']) === '[]', nr(forSrc, ['q1', 'q2']));
+  const constSrc = "const QS = ['q1', 'q2'];\nexport function compute(pp) {\n  return QS.map((q) => pp[q]).length + QS.forEach(q => pp[q]);\n}\n";
+  check('(ii) GREEN: const QS = [..]; QS.map((q) => pp[q]) / QS.forEach(q => pp[q]) clears', nr(constSrc, ['q1', 'q2']) === '[]', nr(constSrc, ['q1', 'q2']));
+  const dimSrc = "const DIMS = [{ questions: ['q1', 'q2'] }, { questions: ['q3'] }];\nexport function compute(pp) {\n  return DIMS.map(d => d.questions.reduce(\n    (acc, q) => acc + (pp[q] ?? 0),\n    0));\n}\n";
+  check('(ii) GREEN: dim.questions.reduce((acc, q) => pp[q]) over every `questions: [..]` list clears', nr(dimSrc, ['q1', 'q2', 'q3']) === '[]', nr(dimSrc, ['q1', 'q2', 'q3']));
+  // (iii) RED: declared key not in the literal list still fires.
+  check('(iii) RED: declared key NOT in the literal list still DECLARED-NOT-READ',
+    nr(forSrc, ['q1', 'q2', 'q9']) === '["q9"]' && nr(constSrc, ['q1', 'q3']) === '["q3"]' && nr(dimSrc, ['q1', 'q4']) === '["q4"]');
+  // (iv) RED: unbound / non-literal / wrong-position computed access counts NOTHING (never "all inputs read").
+  check('(iv) RED: pp[someVar] with no binding fires for every declared key',
+    nr('export function compute(pp, k) { return pp[k]; }', ['q1', 'q2']) === '["q1","q2"]');
+  check('(iv) RED: q iterated from a non-literal source (function result / param) fires for every declared key',
+    nr('export function compute(pp, list) { return list.map((q) => pp[q]) + getKeys().map((q) => pp[q]); }', ['q1', 'q2']) === '["q1","q2"]');
+  check('(iv) RED: list with a non-string entry is not guessed',
+    nr("const QS = ['q1', someVar];\nexport function compute(pp) { return QS.map((q) => pp[q]); }", ['q1']) === '["q1"]');
+  check('(iv) RED: q bound as the ACC of reduce (not the element) counts nothing',
+    nr("const QS = ['q1'];\nexport function compute(pp) { return QS.reduce((q, x) => pp[q], 0); }", ['q1']) === '["q1"]');
+  check('(iv) RED: computed keys never invent READ-NOT-DECLARED (listed key outside the schema adds nothing)',
+    classifyKernel(forSrc, ['q1']).notDeclared.length === 0);
+
+  // ---------------------------------------------------------------- layer 1d: scanner false-clear holes
+  // KERNEL-INPUT-USAGE-SCANNER-HOLES-1: each hole gets a negative (still fires) and a green control.
+  console.log('layer 1d — comments/strings, optional chain, loop scope, writes (red-proofs)');
+  // D1: comments and string literals are not reads.
+  check('(D1) RED: block-commented multi-line destructure reads nothing',
+    nr('/* const {\n  a,\n  b\n} = pp; */\nexport function compute(pp) { return 1; }\n', ['a', 'b']) === '["a","b"]');
+  check('(D1) RED: line-commented single-line destructure reads nothing',
+    nr('// const { a } = pp;\nexport function compute(pp) { return 1; }\n', ['a']) === '["a"]');
+  check('(D1) RED: `// pp[q]` comment beside a literal-list loop that never reads pp[q] reads nothing',
+    nr("const QS = ['q1'];\n// pp[q]\nexport function compute(pp) { for (const q of QS) { log(q); } }\n", ['q1']) === '["q1"]');
+  check('(D1) RED: `/* pp[q] */` and a "pp[q]" string read nothing',
+    nr("const QS = ['q1'];\nexport function compute(pp) { /* pp[q] */ const s = \"pp[q]\"; for (const q of QS) { log(q, s); } }\n", ['q1']) === '["q1"]');
+  check('(D1) GREEN: a template `${pp[q]}` interpolation is code and still reads',
+    nr("export function compute(pp) { for (const q of ['q1']) { log(`v=${pp[q]}`); } }\n", ['q1']) === '[]');
+  check('(D1) GREEN: a real `pp[\'key\']` read next to a comment is still a read',
+    nr("export function compute(pp) { // note\n  return pp['k1']; }\n", ['k1']) === '[]');
+  check('(D1) GREEN: a regex literal holding a quote does not derail the mask; reads after it still count',
+    nr("export function compute(pp) { const s = /[\",]/.test(x) ? `\"${y.replace(/\"/g, '')}\"` : ''; return [pp.k1, pp.k2, s]; }\n", ['k1', 'k2']) === '[]');
+  // D2: optional-chain destructure is a read of pp.inputs, never of pp.<key>.
+  check('(D2) RED: `const { a } = pp?.inputs` reads nothing',
+    nr('export function compute(pp) { const { a } = pp?.inputs; return a; }\n', ['a']) === '["a"]');
+  check('(D2) RED: `const { a } = policy_parameters?.inputs` reads nothing',
+    nr('export function compute(policy_parameters) { const { a } = policy_parameters?.inputs; return a; }\n', ['a']) === '["a"]');
+  check('(D2) RED: multi-line `= pp?.inputs` reads nothing',
+    nr('export function compute(pp) {\n  const {\n    a,\n    b = 1,\n  } = pp?.inputs;\n  return [a, b];\n}\n', ['a', 'b']) === '["a","b"]');
+  check('(D2) GREEN: `const { a } = pp ?? {}` and plain `= pp` still read',
+    nr('const { a } = pp ?? {};\nuse(a);\n', ['a']) === '[]' && nr('const { a } = pp;\nuse(a);\n', ['a']) === '[]');
+  // D4: a computed binding counts only inside its own loop / callback.
+  const d4Src = "const QS = ['q1'];\nexport function compute(pp) {\n  QS.forEach((q) => log(q));\n  return helper(pp);\n}\nfunction helper(pp, q) { return pp[q]; }\n";
+  check('(D4) RED: loop binds q but pp[q] is read in another function (q unbound there)', nr(d4Src, ['q1']) === '["q1"]', nr(d4Src, ['q1']));
+  const d4Two = "const A = ['a1'];\nconst B = ['b1'];\nexport function f1(pp) { return A.map((q) => pp[q]); }\nexport function f2(pp, q) { B.forEach((q) => log(q)); return pp[q]; }\n";
+  check('(D4) RED: two bindings of q over different lists; only the list whose own scope holds pp[q] counts', nr(d4Two, ['a1', 'b1']) === '["b1"]', nr(d4Two, ['a1', 'b1']));
+  const d4Stmt = "export function compute(pp) {\n  for (const q of ['q1'])\n    log(q);\n  return pp[q];\n}\n";
+  check('(D4) RED: single-statement for-of body ends at its `;`; pp[q] after it is out of scope', nr(d4Stmt, ['q1']) === '["q1"]', nr(d4Stmt, ['q1']));
+  const d4Both = "const A = ['a1'];\nconst B = ['b1'];\nexport function f1(pp) { return A.map((q) => pp[q]); }\nexport function f2(pp) { for (const q of B) { use(pp[q]); } }\n";
+  check('(D4) GREEN: each function reading pp[q] inside its own loop clears its own list', nr(d4Both, ['a1', 'b1']) === '[]', nr(d4Both, ['a1', 'b1']));
+  // D6: writes, updates and deletes are not reads.
+  check('(D6) RED: write-only `pp[q] = 1` over a literal list reads nothing',
+    nr("export function compute(pp) { for (const q of ['q1']) { pp[q] = 1; } }\n", ['q1']) === '["q1"]');
+  check('(D6) RED: `pp[q]++`, `--pp[q]` and `delete pp[q]` read nothing',
+    nr("export function compute(pp) { for (const q of ['q1']) { pp[q]++; } }\n", ['q1']) === '["q1"]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { --pp[q]; } }\n", ['q1']) === '["q1"]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { delete pp[q]; } }\n", ['q1']) === '["q1"]');
+  check('(D6) GREEN: comparison `pp[q] === 1`, `x = pp[q]` and `pp[q] += 1` (reads the old value) still read',
+    nr("export function compute(pp) { for (const q of ['q1']) { if (pp[q] === 1) go(); } }\n", ['q1']) === '[]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { const x = pp[q]; use(x); } }\n", ['q1']) === '[]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { pp[q] += 1; } }\n", ['q1']) === '[]');
+
+  // HOLES-2 (U2-U6): five more false-clear shapes, each a negative that must still fire.
+  console.log('layer 1e — HOLES-2: spaced ?., ASI bodies, destructuring writes, spaced writes, statement regex');
+  check('(U2) RED: comment between pp and ?. is still an optional chain, not a destructure of pp',
+    nr('export function compute(pp) { const { b } = pp /* c */ ?.a; return b; }\n', ['b']) === '["b"]');
+  check('(U2) RED: newline-split `pp\\n  ?.inputs` is still an optional chain',
+    nr('export function compute(pp) {\n  const {\n    a,\n  } = pp\n  ?.inputs;\n  return a;\n}\n', ['a']) === '["a"]');
+  check('(U2) GREEN: `pp ?? {}` and a spaced plain `= pp` still read',
+    nr('const { a } = pp   ?? {};\nuse(a);\n', ['a']) === '[]' && nr('const { a } = pp /* c */;\nuse(a);\n', ['a']) === '[]');
+  check('(U3) RED: ASI braceless for body (no `;`) ends at its line; pp[q] after it is out of scope',
+    nr("export function compute(pp) {\n  for (const q of ['q1'])\n    log(q)\n  return pp[q];\n}\n", ['q1']) === '["q1"]');
+  check('(U3) RED: braceless body ending in an if-block `}` does not swallow the following statement',
+    nr("export function compute(pp) {\n  for (const q of ['q1'])\n    if (ready) { log(q); }\n  return pp[q];\n}\n", ['q1']) === '["q1"]');
+  check('(U3) RED: same shape where the in-loop use is a write',
+    nr("export function compute(pp) {\n  for (const q of ['q1'])\n    if (ready) { pp[q] = 1; }\n  return pp[q];\n}\n", ['q1']) === '["q1"]');
+  check('(U3) GREEN: braceless body that really reads pp[q] (with and without `;`) still counts',
+    nr("export function compute(pp) {\n  for (const q of ['q1'])\n    use(pp[q])\n  return 1;\n}\n", ['q1']) === '[]'
+    && nr("export function compute(pp) {\n  for (const q of ['q1'])\n    use(pp[q]);\n  return 1;\n}\n", ['q1']) === '[]');
+  check('(U4) RED: array-destructuring target `[pp[q]] = arr` is a write',
+    nr("export function compute(pp) { for (const q of ['q1']) { [pp[q]] = arr; } }\n", ['q1']) === '["q1"]');
+  check('(U4) RED: object-destructuring target `({a: pp[q]} = o)` is a write',
+    nr("export function compute(pp) { for (const q of ['q1']) { ({a: pp[q]} = o); } }\n", ['q1']) === '["q1"]');
+  check('(U4) RED: nested `for (pp[q] of xs)` target inside a bound loop is a write',
+    nr("export function compute(pp) { for (const q of ['q1']) { for (pp[q] of xs) { log(1); } } }\n", ['q1']) === '["q1"]');
+  check('(U4) GREEN: `[pp[q], x] = arr` is still a write but `[pp[q]]` as an array literal value reads',
+    nr("export function compute(pp) { for (const q of ['q1']) { use([pp[q]]); } }\n", ['q1']) === '[]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { const z = [pp[q]]; use(z); } }\n", ['q1']) === '[]');
+  check('(U5) RED: `pp[q]    = 1` (4 spaces) is a write',
+    nr("export function compute(pp) { for (const q of ['q1']) { pp[q]    = 1; } }\n", ['q1']) === '["q1"]');
+  check('(U5) RED: `pp[q]   ++`, `++   pp[q]` and `pp[q] /* c */ = v` are writes',
+    nr("export function compute(pp) { for (const q of ['q1']) { pp[q]   ++; } }\n", ['q1']) === '["q1"]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { ++      pp[q]; } }\n", ['q1']) === '["q1"]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { pp[q] /* c */ = v; } }\n", ['q1']) === '["q1"]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { delete      pp[q]; } }\n", ['q1']) === '["q1"]');
+  check('(U5) GREEN: widely spaced `pp[q]      === 1` and `pp[q]      += 1` still read',
+    nr("export function compute(pp) { for (const q of ['q1']) { if (pp[q]      === 1) go(); } }\n", ['q1']) === '[]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { pp[q]      += 1; } }\n", ['q1']) === '[]');
+  check('(U6) RED: statement-position regex after `)` is not code: `if (x) /pp.k1/.test(s);`',
+    nr('export function compute(pp) { if (x) /pp.k1/.test(s); return 1; }\n', ['k1']) === '["k1"]');
+  check('(U6) RED: same family `while (x) /pp.k1/.test(s);` and `for (;;) /pp[\'k1\']/.test(s);`',
+    nr('export function compute(pp) { while (x) /pp.k1/.test(s); return 1; }\n', ['k1']) === '["k1"]'
+    && nr("export function compute(pp) { for (;;) /pp['k1']/.test(s); return 1; }\n", ['k1']) === '["k1"]');
+  check('(U6) GREEN: real division after `)` still leaves code visible: `(a) / pp.k1`, `f(x) / pp.k1 / 2`',
+    nr('export function compute(pp) { return (a) / pp.k1; }\n', ['k1']) === '[]'
+    && nr('export function compute(pp) { return f(x) / pp.k1 / 2; }\n', ['k1']) === '[]');
+
   // ---------------------------------------------------------------- layer 2: ratchet mechanics
-  console.log('layer 2 — ratchet mechanics (accept, shield, fail-new, prune, json, missing-baseline)');
+  console.log('layer 2— ratchet mechanics (accept, shield, fail-new, prune, json, missing-baseline)');
 
   const fullAccepted = FINDING_KEYS.slice();
   const d0 = diffBaseline(scan.findings, fullAccepted);

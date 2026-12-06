@@ -440,7 +440,7 @@ test('LEGACY COUNT (RISC0-310-R4-DUAL-VERIFIER-1) — counted by imageId, never 
   assert(JSON.stringify(legacyReceipts(cg)) === JSON.stringify(['old_a']), `live legacy only; got ${JSON.stringify(legacyReceipts(cg))}`);
   assert(classifyNode(cg.nodes[0]).state === 'proven', 'a legacy receipt is counted, not downgraded to missing (same-bytes revert stays green)');
   assert(evaluateCoverage(cg, () => null).legacy.length === 1, 'evaluateCoverage reports the legacy list');
-  assert(LEGACY_CEILING === 730, `ceiling pinned at 730, got ${LEGACY_CEILING}`);
+  assert(LEGACY_CEILING === 27, `ceiling pinned at 27, got ${LEGACY_CEILING}`);
   assert(legacyBreach(['a', 'b'], 2).over === false, 'at the ceiling is clean');
   assert(legacyBreach(['a', 'b', 'c'], 2).over === true, 'above the ceiling must fail');
   let threw = false; try { legacyBreach([], undefined); legacyBreach([], NaN); } catch { threw = true; }
