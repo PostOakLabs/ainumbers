@@ -162,8 +162,9 @@ const MA_IN_NETWORK_MOOP_MAX_2026_USD = 9250;
 const PART_D_BASE_BENEFICIARY_PREMIUM_2026_USD = 35.09;
 
 // ── PLAN-YEAR TABLE (ART768-PLAN-YEAR-2027-1) ──────────────────────────────
-// `plan_year` is an optional input; omitted means DEFAULT_PLAN_YEAR (2026) so every
-// existing output is unchanged. A year not in this table is refused, never defaulted.
+// `plan_year` is an optional input; omitted means DEFAULT_PLAN_YEAR (2026) and the
+// 62 pre-2027 vectors replay byte-identical (re-verified 2026-12-06 against the shipped
+// fixtures). A year not in this table is refused, never defaulted.
 // The 2026 row below is the literals above, untouched. The 2027 row carries only
 // figures opened in official cms.gov captures (sha256-pinned by the coordinator,
 // 2026-12-04 and 2026-12-06); no 2026 value is carried into 2027:
