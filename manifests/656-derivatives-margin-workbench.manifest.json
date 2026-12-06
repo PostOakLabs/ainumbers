@@ -2,7 +2,7 @@
   "tool_id": "656-derivatives-margin-workbench",
   "version": "1.0.0",
   "title": "Derivatives Margin Workbench",
-  "description": "Computes event-market linear PnL (settlement vs strike, scalar payoff), margin health (unrealized PnL, buffer, liquidation price, leverage) against a caller-declared venue margin model (regulated-DCM or offshore-perp class, with its own initial/maintenance margin rates rather than an internal per-venue lookup table), and, when a second position is supplied, two-position correlation-VaR cross-margin efficiency (siloed vs shared capital requirement). Closed-form pedagogical approximations of the same computations live risk engines run, not a stress-grid or SPAN-style margin system, and not financial advice.",
+  "description": "Computes event-market linear PnL (settlement vs strike, scalar payoff), margin health (unrealized PnL, buffer, liquidation price, leverage) against a caller-declared venue margin model (regulated-DCM or offshore-perp class, with its own initial/maintenance margin rates rather than an internal per-venue lookup table), and, when a second position is supplied, two-position correlation-VaR cross-margin efficiency (siloed vs shared capital requirement). Closed-form pedagogical approximations of the same computations live risk engines run, not a stress-grid or SPAN-style margin system, and not financial advice. Inputs are strict: sides, margin mode and venue class are exact lowercase enums, imr and mmr must be fractions in (0, 1] with mmr not above imr, and prices and notionals must be finite numbers in domain; a bad or missing field refuses the whole computation (input_valid false, input_issues listing each field and reason) instead of being coerced or clamped.",
   "category": "derivatives",
   "tags": [
     "margin health",
@@ -27,15 +27,15 @@
     "properties": {
       "event_market": {
         "type": "object",
-        "description": "side, strike, settlement_value, unit_value, n_contracts, min_price, max_price for the linear/scalar event-market payoff."
+        "description": "side (long or short), strike and settlement_value (required), unit_value (> 0, default 1 when absent), n_contracts (>= 0, default 1 when absent), min_price and max_price (optional, min <= max) for the linear/scalar event-market payoff."
       },
       "margin": {
         "type": "object",
-        "description": "side, entry_price, mark_price, notional, margin_posted, margin_mode (isolated or cross), and venue_margin_model {class, label, imr, mmr} declared by the caller, never looked up by venue name."
+        "description": "side (long or short), entry_price and mark_price (> 0), notional and margin_posted (>= 0), margin_mode (isolated or cross), and venue_margin_model {class (regulated_dcm or offshore_perp), label (optional), imr, mmr as fractions in (0, 1], mmr <= imr} declared by the caller, never looked up by venue name. All required."
       },
       "cross_margin": {
         "type": "object",
-        "description": "Optional second position: position_b_notional, position_b_imr, correlation, weight_a, weight_b. Enables the cross-margin efficiency block."
+        "description": "Optional second position: position_b_notional (>= 0) and correlation ([-1, 1]) required; position_b_imr (fraction in (0, 1], default the position A imr), weight_a and weight_b ([0, 1], defaults derived from notionals) optional. Enables the cross-margin efficiency block."
       }
     }
   },
@@ -60,6 +60,13 @@
       "warnings": {
         "type": "array",
         "description": "Reader-facing mirror of the raised compliance_flags, one message per flag."
+      },
+      "input_valid": {
+        "type": "boolean"
+      },
+      "input_issues": {
+        "type": "array",
+        "description": "Each refused input as { field, reason }; empty when input_valid is true. When refused, event_market, margin and cross_margin are null."
       }
     }
   },

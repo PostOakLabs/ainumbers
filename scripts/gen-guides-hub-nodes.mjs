@@ -73,6 +73,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveNodeHubs } from './_hub-categories.mjs';
 import { isNonLive, nodePagePath } from './_node-status.mjs';
 import { assertMarkerRegion } from './_marker-region-lib.mjs';
+import { derivedResolve } from './_derived-resolve-lib.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const GUIDES = resolve(REPO, 'guides');
@@ -167,7 +168,12 @@ let CACHE_REPO = null;
 function inputsFor(repo) {
   if (CACHE_REPO !== repo) { CACHE = null; CACHE_REPO = repo; }
   if (!CACHE) {
-    const graph = JSON.parse(readFileSync(resolve(repo, 'chaingraph', 'chaingraph.json'), 'utf8'));
+    // HUB-COPY-HALLMARKS-PR-PARITY-1: the monolith read overlays DERIVED_ROOT (leaf
+    // resolver, no estate imports) so check-swept-hub-hallmarks.mjs can sweep a
+    // PR's shards from a scratch assembly. Fixture roots never overlay; with
+    // DERIVED_ROOT unset this is the in-tree file, byte-for-byte as before.
+    const graphPath = repo === REPO ? derivedResolve('chaingraph', 'chaingraph.json') : resolve(repo, 'chaingraph', 'chaingraph.json');
+    const graph = JSON.parse(readFileSync(graphPath, 'utf8'));
     const nodes = new Map();
     for (const n of Array.isArray(graph?.nodes) ? graph.nodes : []) {
       if (n && typeof n.tool_id === 'string') nodes.set(n.tool_id, n);

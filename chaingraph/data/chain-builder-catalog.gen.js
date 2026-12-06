@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (782 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (783 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -617,12 +617,13 @@ window.CHAINBUILDER_CATALOG = [
   },
   {
     "tool_id": "art-09-dora-incident-classifier",
-    "display_name": "DORA Major-Incident Reporting Threshold Classifier",
+    "display_name": "DORA Major-Incident Classifier (2024/1772 Art. 8(1) Gateway)",
     "mandate_type": "infrastructure_mandate",
     "url": "https://ainumbers.co/chaingraph/art-09-dora-incident-classifier.html",
-    "description": "DORA Article 19/20 reporting determination and reporting-clock start. Clients affected, transaction value, downtime, geographic spread, cros",
+    "description": "Classifies an ICT-related incident as major or not-major under Commission Delegated Regulation (EU) 2024/1772 Art. 8(1): critical services (",
     "consumes": [
-      "art-29-dora-readiness-diagnostic"
+      "art-29-dora-readiness-diagnostic",
+      "art-467-dora-incident-classifier"
     ],
     "feeds": [
       "pnr-01-dora-ict-cascade-simulator",
@@ -1302,7 +1303,7 @@ window.CHAINBUILDER_CATALOG = [
   },
   {
     "tool_id": "art-146-nis2-governance-readiness-checker",
-    "display_name": "NIS2 Governance Readiness Checker (Art. 20 — Management Body Accountability)",
+    "display_name": "NIS2 Governance Readiness Checker (Art. 20: Management Body Accountability)",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-146-nis2-governance-readiness-checker.html",
     "description": "Assess NIS2 Art. 20 management-body accountability: board approval of Art. 21 measures, quarterly status updates, CISO designation, cybersec",
@@ -5159,12 +5160,14 @@ window.CHAINBUILDER_CATALOG = [
   },
   {
     "tool_id": "art-467-dora-incident-classifier",
-    "display_name": "DORA ICT Incident Classifier & Reporting Clock",
+    "display_name": "DORA Major-Incident Reporting Clock (2025/301 Art. 5 Stage Deadlines)",
     "mandate_type": "attestation_mandate",
     "url": "https://ainumbers.co/chaingraph/art-467-dora-incident-classifier.html",
-    "description": "Classifies an ICT-related incident as major or non-major under DORA (EU 2022/2554) Art. 18, applying the published RTS (EU 2024/1772) numeri",
+    "description": "Computes the DORA 2025/301 Art. 5 report-stage deadline schedule from caller-declared timestamps: initial = min(classification + 4h, awarene",
     "consumes": [],
-    "feeds": [],
+    "feeds": [
+      "art-09-dora-incident-classifier"
+    ],
     "status": "live"
   },
   {
@@ -5318,7 +5321,7 @@ window.CHAINBUILDER_CATALOG = [
   },
   {
     "tool_id": "art-482-emir-recon-adjudicator",
-    "display_name": "EMIR Trade-Repository Reconciliation Adjudicator",
+    "display_name": "EMIR Trade-Repository Reconciliation Check",
     "mandate_type": "attestation_mandate",
     "url": "https://ainumbers.co/chaingraph/art-482-emir-recon-adjudicator.html",
     "description": "Under EMIR Refit the trade repository (TR) runs the inter-TR reconciliation and returns a daily ISO 20022 response naming matched/unreconcil",
@@ -8681,6 +8684,16 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "attestation_mandate",
     "url": "https://ainumbers.co/chaingraph/art-862-recompute-book-mtm.html",
     "description": "Trading-book market value and unrealised P&L recomputed from marks the caller declares. For a declared book (currency, minor-unit exponent, ",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "art-864-uk-crypto-application-clock",
+    "display_name": "UK Crypto Application Clock",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/art-864-uk-crypto-application-clock.html",
+    "description": "Where a firm's own declared dates sit against the UK cryptoasset application window, and which saving or transitional path follows. Given a ",
     "consumes": [],
     "feeds": [],
     "status": "live"

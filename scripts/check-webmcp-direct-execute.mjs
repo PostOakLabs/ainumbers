@@ -454,6 +454,82 @@ const RUN_PATH_ADAPTERS = {
       // through the page's own controls.
     },
   },
+  // WEBMCP-FN-SHAPE-LEG-7H-1: the two eligible pages of leg 7H. Each drives its
+  // own run() from the form's default controls (fixture 0 carries {}).
+  'art-85-pqc-timeline-fit-diagnostic': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-86-tls-pki-migration-planner': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  // WEBMCP-FN-SHAPE-LEG-7I-1: the ten eligible pages of leg 7I. Each drives its
+  // own run() from the form's default controls (fixture 0 carries {}).
+  'art-87-iso20022-pqc-readiness-checker': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-88-fido-pqc-conformance-checker': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-89-blockchain-quantum-risk-classifier': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-90-sanctions-screening-fit-diagnostic': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-92-screening-list-coverage-checker': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-94-eccn-dual-use-classifier': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-95-circumvention-diligence-assessor': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-96-no-russia-clause-pack-builder': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-97-sanctions-screening-quality-scorer': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-98-mica-casp-fit-diagnostic': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
   'art-62-ap2-payment-receipt-verifier': {
     run: 'run',
     prefill(sandbox) {

@@ -321,6 +321,12 @@ const CI_ONLY = new Map([
     "run and downloads its verdict artifact through the GitHub API with the job's GITHUB_TOKEN, so " +
     "there is nothing to run pre-push. It is fail-open to running (any error leaves the verdict " +
     "directory empty) and has its own selftest, scripts/ci/mutation-verdict-from-pr.test.mjs."],
+  ["derived-selftest-seed.mjs",
+    "merge_group seeding step (and pull_request record step) in scripts-verify.yml's derived-selftest " +
+    "job: it reads the PR head's green run and downloads its hash-record artifact through the GitHub " +
+    "API with the job's GITHUB_TOKEN, so there is nothing to run pre-push. It fails closed to the full " +
+    "selftest (any mismatch or error leaves seeded=false) and has its own selftest, " +
+    "scripts/ci/derived-selftest-seed.test.mjs, registered in preflight.mjs."],
   ["check-node-surface-parity.mjs",
     "runs in unwired-gates.yml in REPORT MODE ONLY (continue-on-error + summary artifact): " +
     "it is red on main today (171/624 compared page<->kernel pairs divergent), so adding it " +
@@ -413,6 +419,10 @@ const SELF_TEST =
   "check-gate-selftest-pairing.mjs. Preflight-only is a deliberate CI-minutes trade, not an oversight.";
 
 const PREFLIGHT_ONLY = new Map([
+  // ── MQ-DERIVED-SELFTEST-VERDICT-SEED-1 (2026-12-05) ────────────────────────
+  ["derived-selftest-seed.test.mjs", SELF_TEST],
+  // ── ORA-INDEX-CONTACTPOINT-GEN-1 (2026-12-04) ──────────────────────────────
+  ["regen-catalog-contactpoint.test.mjs", SELF_TEST],
   // ── WEBMCP-SPEC-ALIGN-1 (2026-11-19) ───────────────────────────────────────
   ["check-webmcp-spec.mjs",
     "WebMCP registration conformance gate (13 Nov 2026 draft shape) plus its RED/GREEN " +
@@ -1352,6 +1362,7 @@ const PREFLIGHT_ONLY = new Map([
   ["check-kernel-asof-staleness.test.mjs", SELF_TEST],
   ["check-hub-chrome.test.mjs", SELF_TEST],
   ["check-hub-autosweep.selftest.mjs", SELF_TEST],
+  ["check-swept-hub-hallmarks.selftest.mjs", SELF_TEST],
   ["codec-roundtrip.test.mjs", SELF_TEST],
   ["verify-fragment-parity.test.mjs", SELF_TEST],
   ["gate-replay-tamper.test.mjs", SELF_TEST],
@@ -1498,6 +1509,7 @@ const PREFLIGHT_ONLY = new Map([
   ["gen-wayfinder.mjs", VIA_PREFLIGHT],
   ["check-hub-chrome.mjs", VIA_PREFLIGHT],
   ["check-hub-autosweep.mjs", VIA_PREFLIGHT],
+  ["check-swept-hub-hallmarks.mjs", VIA_PREFLIGHT],
   ["inject-fv-pilot-badges.mjs", VIA_PREFLIGHT],
   ["check-fv-pilot-badge.mjs", VIA_PREFLIGHT],
   ["check-no-copyright-year.mjs", VIA_PREFLIGHT],

@@ -101,7 +101,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 .related-topics{max-width:900px;margin:0 auto}
 
 </style>
-<meta name="kernel-digest" content="sha256:6bbd5af5d5a8f8a001a6b5e62fde257a5a22943d218e038ce6c4ae78bb142c8e">
+<meta name="kernel-digest" content="sha256:6f5bc263adbee20aed06ee695f06ca5b2cd0590c13964315d6c5c68803d210e9">
 <meta name="ai-tool" content="compute_cyber_incident_notification_clock">
 </head>
 <body>
@@ -136,7 +136,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     </div>
   </div>
 </nav>
-<div class="wrap" role="main" aria-description="Starts three parallel regulatory notification-deadline clocks from one hash-anchored cyber-incident determination timestamp: the 36-hour interagency banking-regulator rule (12 CFR 53/225/304), the 4-business-day SEC Form 8-K Item 1.05 notification (weekends-only business-day arithmetic; no federal holiday calendar is applied, a documented scope limit), and the 72-hour NYDFS 23 NYCRR 500.17(a) notice. Each obligation carries its own decision-tree attestation slot (applicable, deadline, completion state, a §22.11-shaped optional exception for an at-risk or missed deadline) and a stable obligation_id ready to be cited by a future Human-Accountability (BANK-SPEC-HA-1) approval record, without embedding a mutable reference inside its own hashed output. A pending SEC Item 1.05 rescission petition (flagged Apr 2026) is carried as an annotation only; it does not alter the computed deadline. Complementary to tools/incident-response-runbook-builder.html. This tool computes deadlines and attestation slots only; it does not itself transmit, file, or submit any regulatory notification, and it is not legal advice.">
+<div class="wrap" role="main" aria-description="Starts three parallel regulatory notification-deadline clocks from one hash-anchored cyber-incident determination timestamp: the 36-hour interagency banking-regulator rule (12 CFR 53/225/304), the 4-business-day SEC Form 8-K Item 1.05 notification (business days counted in US Eastern time, skipping weekends and US federal holidays; unscheduled SEC closures are not modelled, a documented scope limit), and the 72-hour NYDFS 23 NYCRR 500.17(a) notice. Each obligation carries its own decision-tree attestation slot (applicable, deadline, completion state, a §22.11-shaped optional exception for an at-risk or missed deadline) and a stable obligation_id ready to be cited by a future Human-Accountability (BANK-SPEC-HA-1) approval record, without embedding a mutable reference inside its own hashed output. A pending SEC Item 1.05 rescission petition (flagged Apr 2026) is carried as an annotation only; it does not alter the computed deadline. Complementary to tools/incident-response-runbook-builder.html. This tool computes deadlines and attestation slots only; it does not itself transmit, file, or submit any regulatory notification, and it is not legal advice.">
   <div class="eyebrow">ART-428 · U.S. Banking Cyber-Incident Reporting</div>
   <h1>Cyber Incident Notification Clock</h1>
   <p class="sub">One hash-anchored incident determination timestamp starts three parallel regulatory notification clocks: the 36-hour interagency banking-regulator rule, the 4-business-day SEC Form 8-K Item 1.05 notification, and the 72-hour NYDFS notice. Emits a hash-anchored OpenChainGraph v0.4 artifact with a decision-tree attestation slot per obligation.</p>
@@ -150,7 +150,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <!-- FACT-STAMP:END -->
 
   <div class="limits">
-    Scope limits, read before use: the SEC 8-K leg's "4 business days" is computed weekends-only, no U.S. federal or SEC-closure holiday calendar is applied. A real SEC-closed weekday that is not a weekend makes this clock's deadline one business day earlier than the true deadline, a conservative direction, not a permissive one. A joint-trades petition to rescind Item 1.05 remains pending before the SEC (re-checked against the SEC's public petition docket and industry trackers, still pending as of 2026-07-25) and is carried as an annotation only, it does not change the computed deadline under the rule as currently in force. This tool computes deadlines only, it does not transmit, file, or submit any notification on your behalf.
+    Scope limits, read before use: the SEC 8-K leg's "4 business days" is counted in US Eastern time, skipping Saturdays, Sundays and U.S. federal holidays (5 U.S.C. 6103). An unscheduled SEC closure (for example a national day of mourning) is not modelled and would move the true deadline later. Rule 0-3(a) defines no cut-off time; this node counts business days in US Eastern time and keeps the determination's Eastern wall-clock time, a design choice. A joint-trades petition to rescind Item 1.05 remains pending before the SEC (re-checked against the SEC's public petition docket and industry trackers, still pending as of 2026-07-25) and is carried as an annotation only, it does not change the computed deadline under the rule as currently in force. This tool computes deadlines only, it does not transmit, file, or submit any notification on your behalf.
   </div>
 
   <div class="card"><div class="grid" id="form">
@@ -195,8 +195,27 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
 <script>
 const HOUR_MS=3600*1000, DAY_MS=24*HOUR_MS;
-function isWeekendUtc(ms){const dow=new Date(ms).getUTCDay();return dow===0||dow===6;}
-function addBusinessDaysUtc(ms,n){let t=ms,added=0;while(added<n){t+=DAY_MS;if(!isWeekendUtc(t))added+=1;}return t;}
+const HOLIDAY_TOD_NOTE='Time of day is the determination\'s Eastern wall-clock time carried to the deadline day (Rule 0-3 states no cut-off time for this count).';
+function dowOfEpochDay(day){return (((day+4)%7)+7)%7;}
+function epochDay(y,m0,d){return Math.round(Date.UTC(y,m0,d)/DAY_MS);}
+function nthWeekdayOfMonth(y,m0,dow,n){const first=epochDay(y,m0,1);return first+((dow-dowOfEpochDay(first)+7)%7)+7*(n-1);}
+function lastWeekdayOfMonth(y,m0,dow){const last=epochDay(y,m0+1,0);return last-((dowOfEpochDay(last)-dow+7)%7);}
+function observed(day){const dow=dowOfEpochDay(day);if(dow===6)return day-1;if(dow===0)return day+1;return day;}
+function federalHolidaysNominalIn(y){
+  const out=[observed(epochDay(y,0,1)),nthWeekdayOfMonth(y,0,1,3),nthWeekdayOfMonth(y,1,1,3),lastWeekdayOfMonth(y,4,1),observed(epochDay(y,5,19)),observed(epochDay(y,6,4)),nthWeekdayOfMonth(y,8,1,1),nthWeekdayOfMonth(y,9,1,2),observed(epochDay(y,10,11)),nthWeekdayOfMonth(y,10,4,4),observed(epochDay(y,11,25))];
+  if(y<2021)out.splice(4,1);
+  if(y%4===1){const inaug=epochDay(y,0,20);out.push(dowOfEpochDay(inaug)===0?inaug+1:inaug);}
+  return out;
+}
+function isFederalHoliday(day){const y=new Date(day*DAY_MS).getUTCFullYear();return federalHolidaysNominalIn(y).includes(day)||federalHolidaysNominalIn(y+1).includes(day);}
+function isBusinessDayEpoch(day){const dow=dowOfEpochDay(day);return dow!==0&&dow!==6&&!isFederalHoliday(day);}
+function easternOffsetHoursAtUtc(ms){const y=new Date(ms).getUTCFullYear();const s=nthWeekdayOfMonth(y,2,0,2)*DAY_MS+7*HOUR_MS,e=nthWeekdayOfMonth(y,10,0,1)*DAY_MS+6*HOUR_MS;return ms>=s&&ms<e?-4:-5;}
+function easternOffsetHoursAtWall(w){const y=new Date(w).getUTCFullYear();const s=nthWeekdayOfMonth(y,2,0,2)*DAY_MS+2*HOUR_MS,e=nthWeekdayOfMonth(y,10,0,1)*DAY_MS+2*HOUR_MS;return w>=s&&w<e?-4:-5;}
+function addBusinessDaysEastern(ms,n){
+  const wall=ms+easternOffsetHoursAtUtc(ms)*HOUR_MS;let day=Math.floor(wall/DAY_MS);const tod=wall-day*DAY_MS;let added=0;
+  while(added<n){day+=1;if(isBusinessDayEpoch(day))added+=1;}
+  const dw=day*DAY_MS+tod;return dw-easternOffsetHoursAtWall(dw)*HOUR_MS;
+}
 function isoOrNull(ms){return ms==null?null:new Date(ms).toISOString();}
 function parseIsoOrNull(s){if(s==null||s==='')return null;const t=Date.parse(s);return Number.isFinite(t)?t:null;}
 function isWellFormedHash(s){return typeof s==='string'&&/^sha256:[0-9a-f]{64}$/.test(s);}
@@ -229,11 +248,11 @@ function compute(pp){
   const sec_applicable=!!sec_reporting_company;
   const nydfs_applicable=!!nydfs_covered_entity;
   const banking_deadline_ms=detMs!=null&&banking_applicable?detMs+36*HOUR_MS:null;
-  const sec_deadline_ms=detMs!=null&&sec_applicable?addBusinessDaysUtc(detMs,4):null;
+  const sec_deadline_ms=detMs!=null&&sec_applicable?addBusinessDaysEastern(detMs,4):null;
   const nydfs_deadline_ms=detMs!=null&&nydfs_applicable?detMs+72*HOUR_MS:null;
   const determinations=[
     buildDetermination({obligation_id:'banking_regulator_36hr',regulator:'OCC (national banks) / FRB (bank holding companies, state member banks) / FDIC (insured state non-member banks): harmonized interagency rule',statute_citation:'12 CFR pt. 53 (OCC) / 12 CFR pt. 225 (FRB, Regulation Y) / 12 CFR pt. 304 (FDIC) — Interagency Computer-Security Incident Notification Requirements',applicable:banking_applicable,deadlineMs:banking_deadline_ms,completedAtMs:parseIsoOrNull(banking_notification_completed_at),evaluatedAtMs:evalMs,extraNote:'Calendar-hour deadline (36 hours from determination); the rule carries no business-day exception.'}),
-    buildDetermination({obligation_id:'sec_8k_item_1_05',regulator:'U.S. Securities and Exchange Commission',statute_citation:'17 CFR 249.308 (Form 8-K), Item 1.05 (Material Cybersecurity Incidents); "business day" per Exchange Act Rule 0-3(a)',applicable:sec_applicable,deadlineMs:sec_deadline_ms,completedAtMs:parseIsoOrNull(sec_8k_filed_at),evaluatedAtMs:evalMs,extraNote:sec_rescission_petition_pending?'A rescission petition against Item 1.05 was pending as of April 2026. That status does NOT suspend the four-business-day filing clock under the rule as currently in force; this note flags the legal-status context without altering the computed deadline.':'Four-business-day deadline; weekends-only business-day arithmetic (see kernel scope-limit note); no SEC-closure holiday calendar is consulted.'}),
+    buildDetermination({obligation_id:'sec_8k_item_1_05',regulator:'U.S. Securities and Exchange Commission',statute_citation:'17 CFR 249.308 (Form 8-K), Item 1.05 (Material Cybersecurity Incidents); "business day" per Exchange Act Rule 0-3(a)',applicable:sec_applicable,deadlineMs:sec_deadline_ms,completedAtMs:parseIsoOrNull(sec_8k_filed_at),evaluatedAtMs:evalMs,extraNote:sec_rescission_petition_pending?'A rescission petition against Item 1.05 was pending as of April 2026. That status does NOT suspend the four-business-day filing clock under the rule as currently in force; this note flags the legal-status context without altering the computed deadline.':`Four-business-day deadline counted in US Eastern time, skipping Saturdays, Sundays and US federal holidays (5 U.S.C. 6103). ${HOLIDAY_TOD_NOTE}`}),
     buildDetermination({obligation_id:'nydfs_72hr_500',regulator:'New York State Department of Financial Services',statute_citation:'23 NYCRR 500.17(a): Notice of Cybersecurity Incident',applicable:nydfs_applicable,deadlineMs:nydfs_deadline_ms,completedAtMs:parseIsoOrNull(nydfs_notification_completed_at),evaluatedAtMs:evalMs,extraNote:'Calendar-hour deadline (72 hours from determination).'}),
   ];
   const compliance_flags=[];
@@ -255,7 +274,7 @@ function compute(pp){
     determination_evidence_hash_well_formed,
     evaluated_at:evalMs!=null?new Date(evalMs).toISOString():null,
     determinations,
-    note:'Deterministic notification-deadline clock over a caller-declared incident determination timestamp. Business-day arithmetic (SEC 8-K leg) is weekends-only; no federal/SEC holiday calendar is applied (see kernel header). This tool computes deadlines and attestation slots; it does not itself transmit, file, or submit any regulatory notification, and it is not legal advice.',
+    note:'Deterministic notification-deadline clock over a caller-declared incident determination timestamp. Business-day arithmetic (SEC 8-K leg) is counted in US Eastern time and skips weekends and US federal holidays; unscheduled SEC closures are not modelled (see kernel header). This tool computes deadlines and attestation slots; it does not itself transmit, file, or submit any regulatory notification, and it is not legal advice.',
   };
   return {output_payload,compliance_flags};
 }
@@ -312,7 +331,7 @@ async function run(){
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-428-cyber-incident-clock.kernel.mjs">art-428-cyber-incident-clock.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:6bbd5af5d5a8f8a001a6b5e62fde257a5a22943d218e038ce6c4ae78bb142c8e</li>
+  <li>Kernel digest: sha256:6f5bc263adbee20aed06ee695f06ca5b2cd0590c13964315d6c5c68803d210e9</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-428-cyber-incident-clock.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-428-cyber-incident-clock.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-428-cyber-incident-clock.json">art-428-cyber-incident-clock.json</a></li>
@@ -322,8 +341,8 @@ async function run(){
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/6bbd5af5d5a8f8a001a6b5e62fde257a5a22943d218e038ce6c4ae78bb142c8e.json">6bbd5af5d5a8f8a001a6b5e62fde257a5a22943d218e038ce6c4ae78bb142c8e</a></li>
-  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=81d073e5c7a1b55760a2a6dbc4d058d2ab1367416288b3763e21988230e2b90c">record this example execution hash</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/6f5bc263adbee20aed06ee695f06ca5b2cd0590c13964315d6c5c68803d210e9.json">6f5bc263adbee20aed06ee695f06ca5b2cd0590c13964315d6c5c68803d210e9</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=ccf5ef7209e7ad4d24925b3c2df427b60332b54b754b76c2faf7aac2b9c0dffc">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
 </details>
@@ -336,7 +355,7 @@ async function run(){
     <button type="button" aria-label="Copy the ask-your-agent paragraph" onclick="(function(b){var t=document.getElementById('ask-agent-copy').textContent;function d(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);}if(navigator.clipboard&amp;&amp;navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(d,function(){});}else{var r=document.createRange();r.selectNodeContents(document.getElementById('ask-agent-copy'));var s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();d();}})(this)" style="margin-left:auto;background:none;border:1px solid var(--border-2);border-radius:6px;color:var(--body);font-family:'JetBrains Mono',monospace;font-size:.62rem;padding:.3rem .8rem;cursor:pointer">Copy</button>
   </div>
   <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
-  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `compute_cyber_incident_notification_clock`. Task: Start three parallel regulatory notification-deadline clocks from one hash-anchored cyber-incident determination timestamp: the 36-hour interagency banking-regulator rule (12 CFR 53/225/304), the 4-business-day SEC Form 8-K Item 1.05 notification (weekends-only business-day arithmetic; no federal holiday calendar is applied, a documented scope limit), and the 72-hour NYDFS 23 NYCRR 500.17(a) notice.
+  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `compute_cyber_incident_notification_clock`. Task: Start three parallel regulatory notification-deadline clocks from one hash-anchored cyber-incident determination timestamp: the 36-hour interagency banking-regulator rule (12 CFR 53/225/304), the 4-business-day SEC Form 8-K Item 1.05 notification (business days counted in US Eastern time, skipping weekends and US federal holidays; unscheduled SEC closures are not modelled, a documented scope limit), and the 72-hour NYDFS 23 NYCRR 500.17(a) notice.
 Call it with arguments: {"policy_parameters":{}}
 Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string, or re-run the in-page WebMCP tool `compute_cyber_incident_notification_clock`.
 Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
@@ -610,7 +629,7 @@ const mc = document.modelContext;
 if (mc) {
   Promise.resolve(mc.registerTool({
     name: 'compute_cyber_incident_notification_clock',
-    description: 'Starts three parallel regulatory notification-deadline clocks from one hash-anchored cyber-incident determination timestamp: the 36-hour interagency banking-regulator rule (12 CFR 53/225/304), the 4-business-day SEC Form 8-K Item 1.05 notification (weekends-only business-day arithmetic; no federal holiday calendar is applied, a documented scope limit), and the 72-hour NYDFS 23 NYCRR 500.17(a) notice. Each obligation carries its own decision-tree attestation slot (applicable, deadline, completion state, a §22.11-shaped optional exception for an at-risk or missed deadline) and a stable obligation_id ready to be cited by a future Human-Accountability (BANK-SPEC-HA-1) approval record, without embedding a mutable reference inside its own hashed output. A pending SEC Item 1.05 rescission petition (flagged Apr 2026) is carried as an annotation only; it does not alter the computed deadline. Complementary to tools/incident-response-runbook-builder.html. This tool computes deadlines and attestation slots only; it does not itself transmit, file, or submit any regulatory notification, and it is not legal advice.',
+    description: 'Starts three parallel regulatory notification-deadline clocks from one hash-anchored cyber-incident determination timestamp: the 36-hour interagency banking-regulator rule (12 CFR 53/225/304), the 4-business-day SEC Form 8-K Item 1.05 notification (business days counted in US Eastern time, skipping weekends and US federal holidays; unscheduled SEC closures are not modelled, a documented scope limit), and the 72-hour NYDFS 23 NYCRR 500.17(a) notice. Each obligation carries its own decision-tree attestation slot (applicable, deadline, completion state, a §22.11-shaped optional exception for an at-risk or missed deadline) and a stable obligation_id ready to be cited by a future Human-Accountability (BANK-SPEC-HA-1) approval record, without embedding a mutable reference inside its own hashed output. A pending SEC Item 1.05 rescission petition (flagged Apr 2026) is carried as an annotation only; it does not alter the computed deadline. Complementary to tools/incident-response-runbook-builder.html. This tool computes deadlines and attestation slots only; it does not itself transmit, file, or submit any regulatory notification, and it is not legal advice.',
     title: 'Cyber Incident Notification Clock',
     inputSchema: {
       "type": "object",

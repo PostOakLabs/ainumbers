@@ -936,7 +936,7 @@ export const COVERED = [
     // declarations passed; the openapi-url fix makes real writes visible, so the
     // full write-set is declared here and in the api-catalog/jwks entries —
     // the three paths are legitimately shared across the three entries.
-    artifacts: ['.well-known/ai-catalog.json', '.well-known/api-catalog', '.well-known/jwks.json'],
+    artifacts: ['.well-known/ai-catalog.json', '.well-known/ard.json', '.well-known/api-catalog', '.well-known/jwks.json'],
     // prAbsentOk: the artifact BY DESIGN does not exist on a PR checkout (SO #35
     // single-writer; derived-artifacts-regen.yml writes it on main after merge and
     // a PR is forbidden to commit it). --check-paths skips it in a PR context only;
@@ -946,16 +946,16 @@ export const COVERED = [
     // Explicit `writes` (counts precedent): the generator has ONE shared regen
     // command for both artifacts, so static resolution attributes BOTH paths to
     // EACH entry — declare the single path each entry owns.
-    writes: ['.well-known/ai-catalog.json'],
+    writes: ['.well-known/ai-catalog.json', '.well-known/ard.json'],
     share: 'n/a (new 2026-09-05, AI-CATALOG-1)',
   },
   {
     id: 'api-catalog',
     regen: 'node scripts/gen-wellknown-catalogs.mjs',
     gate: 'node scripts/gen-wellknown-catalogs.mjs --check',
-    artifacts: ['.well-known/api-catalog', '.well-known/ai-catalog.json', '.well-known/jwks.json'],
+    artifacts: ['.well-known/api-catalog', '.well-known/ai-catalog.json', '.well-known/ard.json', '.well-known/jwks.json'],
     prAbsentOk: true, // see the ai-catalog entry above
-    writes: ['.well-known/api-catalog', '.well-known/ai-catalog.json', '.well-known/jwks.json'],
+    writes: ['.well-known/api-catalog', '.well-known/ai-catalog.json', '.well-known/ard.json', '.well-known/jwks.json'],
     share: 'n/a (new 2026-09-05, AI-CATALOG-1)',
   },
   {
@@ -969,9 +969,9 @@ export const COVERED = [
     id: 'jwks',
     regen: 'node scripts/gen-wellknown-catalogs.mjs',
     gate: 'node scripts/gen-wellknown-catalogs.mjs --check',
-    artifacts: ['.well-known/jwks.json', '.well-known/ai-catalog.json', '.well-known/api-catalog'],
+    artifacts: ['.well-known/jwks.json', '.well-known/ai-catalog.json', '.well-known/ard.json', '.well-known/api-catalog'],
     prAbsentOk: true, // see the ai-catalog entry above
-    writes: ['.well-known/jwks.json', '.well-known/ai-catalog.json', '.well-known/api-catalog'],
+    writes: ['.well-known/jwks.json', '.well-known/ai-catalog.json', '.well-known/ard.json', '.well-known/api-catalog'],
     share: 'n/a (new 2026-09-05, A2A-CARD-SIGN-1)',
   },
   {
@@ -2078,6 +2078,10 @@ export const DERIVED_ROOT_GATES = new Set([
   // and the queue judges the assembled quarantine.
   'node scripts/check-reseal-batch.mjs',                     // re-seal batch acceptance (reads the quarantine)
   'node scripts/check-hub-autosweep.mjs',                    // hub autosweep (HUB-AUTOSWEEP-GATE-1; reads the monolith via derivedResolve)
+  // HUB-COPY-HALLMARKS-PR-PARITY-1: self-contained. It assembles the monolith from the shards into its
+  // OWN scratch dir (ignoring any inherited DERIVED_ROOT), sweeps the hubs there and judges them, so
+  // it never reads the stale committed monolith and never writes the checkout; the queue runs it as is.
+  'node scripts/check-swept-hub-hallmarks.mjs',              // post-sweep hub copy-hallmarks (assembles its own scratch tree)
   // REGEN-VALIDATORS-IN-QUEUE-1 (mechanism A): the two post-regen copy
   // validators (derived-artifacts-regen.yml "Validate the regenerated
   // reader-facing copy") are DERIVED_ROOT-aware — under the merge_group
@@ -2088,6 +2092,7 @@ export const DERIVED_ROOT_GATES = new Set([
   // chaingraphJsonReadPath().
   'node scripts/check-copy-hallmarks.mjs',                   // reader-facing copy (#descriptions leg is DERIVED_ROOT-aware)
   'node scripts/check-shipped-prose.mjs',                    // shipped prose jargon/slugs (reads the monolith)
+  'node scripts/check-structural-carrier.mjs --mode advisory', // structural carrier (advisory reads the monolith via derivedResolve; block mode reads the tree's own)
   // S18-FRESHNESS-MERGEGROUP-DERIVED-ROOT-1 (2026-10-31): the two §18 digest-freshness commands
   // read the monolith (the .test.mjs also the calibration) through derivedResolve — the coverage
   // gate's shape — so they must SEE the merge_group scratch tree. Stripped, they fell back to the
