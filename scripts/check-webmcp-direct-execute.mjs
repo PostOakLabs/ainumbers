@@ -2349,6 +2349,12 @@ const RUN_PATH_ADAPTERS = {
       }
     },
   },
+  'art-780-solana-pda-ata-audit': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      setVal(sandbox, 'ppJson', JSON.stringify(fx.policy_parameters, null, 2));
+    },
+  },
   'art-612-erc2612-permit-binding-verifier': {
     run: 'runCheck',
     prefill(sandbox, fx) {
