@@ -103,7 +103,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 </style>
 <style>.generated-at{font-family:'JetBrains Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.06em;text-align:center;margin-bottom:10px}</style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-456-globe-safe-harbour-tests.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:9dd9ae74b1d4edde67ba59bd862dc96cd7a0623011b3e59070bf5fd6ccbf3669">
+<meta name="kernel-digest" content="sha256:2d7300267f089c14c11cbabf256fef178fa8364d7d7cf5d0ea1fe5ee8fe6174d">
 </head>
 <body>
 <nav>
@@ -174,6 +174,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
           <option value="2024" selected>2024 (15%)</option>
           <option value="2025">2025 (16%)</option>
           <option value="2026">2026 (17%)</option>
+          <option value="2027">2027 (17%)</option>
         </select>
       </div>
       <div class="q">
@@ -181,6 +182,17 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
         <input type="number" id="sbieAmount" step="1000" value="0">
       </div>
     </div>
+    <div class="grid2">
+      <div class="q">
+        <span class="q-label">Fiscal year start (YYYY-MM-DD, optional)</span>
+        <input type="text" id="fiscalYearStart" value="2024-01-01">
+      </div>
+      <div class="q">
+        <span class="q-label">Fiscal year end (YYYY-MM-DD, required)</span>
+        <input type="text" id="fiscalYearEnd" value="2024-12-31">
+      </div>
+    </div>
+    <div class="q-label" style="margin-top:6px">The safe harbour covers Fiscal Years beginning on or before 31 December 2027 that do not end after 30 June 2029. Outside that period, or without a year-end date, no test runs and the result is not applicable or refused, never met.</div>
     <div class="section-head">Policy Thresholds (versioned)</div>
     <div class="grid2">
       <div class="q">
@@ -229,7 +241,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-456-globe-safe-harbour-tests.kernel.mjs">art-456-globe-safe-harbour-tests.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:9dd9ae74b1d4edde67ba59bd862dc96cd7a0623011b3e59070bf5fd6ccbf3669</li>
+  <li>Kernel digest: sha256:2d7300267f089c14c11cbabf256fef178fa8364d7d7cf5d0ea1fe5ee8fe6174d</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-456-globe-safe-harbour-tests.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-456-globe-safe-harbour-tests.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-456-globe-safe-harbour-tests.json">art-456-globe-safe-harbour-tests.json</a></li>
@@ -379,7 +391,8 @@ var MANIFEST = {
       type: 'object',
       properties: {
         revenue_eur: { type: 'number' }, profit_before_tax_eur: { type: 'number' },
-        simplified_covered_taxes: { type: 'number' }, fiscal_year: { type: 'number', enum: [2023, 2024, 2025, 2026] },
+        simplified_covered_taxes: { type: 'number' }, fiscal_year: { type: 'number', enum: [2023, 2024, 2025, 2026, 2027] },
+        fiscal_year_start: { type: 'string' }, fiscal_year_end: { type: 'string' },
         sbie_amount: { type: 'number' },
         de_minimis_revenue_threshold_eur: { type: 'number' }, de_minimis_profit_threshold_eur: { type: 'number' },
         simplified_etr_rate_table: { type: 'object' }
@@ -401,14 +414,54 @@ async function computeExecHash(pp, op) {
 
 function safe(v, d) { var n = Number(v); return Number.isFinite(n) ? n : d; }
 
-var DEFAULT_SIMPLIFIED_ETR_RATES = { 2023: 0.15, 2024: 0.15, 2025: 0.16, 2026: 0.17 };
+var DEFAULT_SIMPLIFIED_ETR_RATES = { 2023: 0.15, 2024: 0.15, 2025: 0.16, 2026: 0.17, 2027: 0.17 };
+
+// Strict YYYY-MM-DD calendar date, or null.
+function isoDate(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  var y = Number(v.slice(0, 4)), m = Number(v.slice(5, 7)), d = Number(v.slice(8, 10));
+  var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  var dim = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+  return m >= 1 && m <= 12 && d >= 1 && d <= dim ? v : null;
+}
+
+// Transition Period gate (OECD Side-by-Side Package, Ch. 3, pp. 68-69): FYs beginning on or before
+// 31 Dec 2027 and not ending after 30 Jun 2029. Outside it, or when it cannot be decided, no test runs.
+function showGated(status, code, why, pp) {
+  var vBox = document.getElementById('verdictBox');
+  vBox.style.color = 'var(--red)';
+  vBox.style.background = 'rgba(239,68,68,.08)';
+  vBox.style.border = '1px solid var(--red)';
+  vBox.textContent = (status === 'REFUSED' ? 'REFUSED: ' : 'NOT APPLICABLE: ') + why;
+  document.getElementById('statRow').innerHTML = '';
+  document.getElementById('testsDiv').innerHTML = '';
+  document.getElementById('flagRow').innerHTML = '<span class="badge fail">' + code + '</span>';
+  document.getElementById('execHashBox').textContent = '';
+  document.getElementById('verifyResult').textContent = '';
+  document.getElementById('anchorBtn').style.display = 'none';
+  document.getElementById('resultsPanel').classList.add('show');
+  _lastResult = null;
+}
 
 function runSafeHarbourTests() {
   var revenue_eur = safe(document.getElementById('revenueEur').value, 0);
   var profit_before_tax_eur = safe(document.getElementById('profitBeforeTaxEur').value, 0);
   var simplified_covered_taxes = safe(document.getElementById('simplifiedCoveredTaxes').value, 0);
-  var fiscal_year = Math.round(safe(document.getElementById('fiscalYear').value, 2024));
+  var fiscal_year = Math.round(safe(document.getElementById('fiscalYear').value, NaN));
+  var fyStartRaw = document.getElementById('fiscalYearStart').value.trim();
+  var fyEndRaw = document.getElementById('fiscalYearEnd').value.trim();
+  var fiscal_year_start = fyStartRaw === '' ? null : isoDate(fyStartRaw);
+  var fiscal_year_end = fyEndRaw === '' ? null : isoDate(fyEndRaw);
   var sbie_amount = safe(document.getElementById('sbieAmount').value, 0);
+  if (!Number.isInteger(fiscal_year)) { showGated('REFUSED', 'TCSH_FISCAL_YEAR_MISSING', 'fiscal_year is missing; no year is assumed.'); return; }
+  if ((fyStartRaw !== '' && fiscal_year_start === null) || (fyEndRaw !== '' && fiscal_year_end === null) ||
+      (fiscal_year_start !== null && Number(fiscal_year_start.slice(0, 4)) !== fiscal_year) ||
+      (fiscal_year_start !== null && fiscal_year_end !== null && fiscal_year_end < fiscal_year_start)) {
+    showGated('REFUSED', 'TCSH_FY_DATES_INCONSISTENT', 'the dates are not valid YYYY-MM-DD, the start is not in the fiscal year, or the end precedes the start.'); return;
+  }
+  if (fiscal_year > 2027) { showGated('NOT_APPLICABLE', 'TCSH_OUTSIDE_TRANSITION_PERIOD', 'a Fiscal Year beginning in ' + fiscal_year + ' begins after 31 December 2027.'); return; }
+  if (fiscal_year_end === null) { showGated('REFUSED', 'TCSH_FY_END_DATE_REQUIRED', 'the fiscal year end date is required to decide the 30 June 2029 exclusion.'); return; }
+  if (fiscal_year_end > '2029-06-30') { showGated('NOT_APPLICABLE', 'TCSH_OUTSIDE_TRANSITION_PERIOD', 'a Fiscal Year ending ' + fiscal_year_end + ' ends after 30 June 2029.'); return; }
   var de_minimis_revenue_threshold_eur = safe(document.getElementById('deMinimisRevenueThreshold').value, 10000000);
   var de_minimis_profit_threshold_eur = safe(document.getElementById('deMinimisProfitThreshold').value, 1000000);
   var simplified_etr_rate_table = DEFAULT_SIMPLIFIED_ETR_RATES;
@@ -473,8 +526,8 @@ function runSafeHarbourTests() {
   compliance_flags.push('SAFE_HARBOUR_TESTS_EVALUATED');
   compliance_flags.push(safe_harbour_met ? 'SAFE_HARBOUR_MET' : 'SAFE_HARBOUR_NOT_MET');
 
-  var pp = { revenue_eur: revenue_eur, profit_before_tax_eur: profit_before_tax_eur, simplified_covered_taxes: simplified_covered_taxes, fiscal_year: fiscal_year, sbie_amount: sbie_amount, de_minimis_revenue_threshold_eur: de_minimis_revenue_threshold_eur, de_minimis_profit_threshold_eur: de_minimis_profit_threshold_eur, simplified_etr_rate_table: simplified_etr_rate_table };
-  var op = { fiscal_year: fiscal_year, tests: tests, safe_harbour_met: safe_harbour_met, deemed_zero_topup: deemed_zero_topup, passing_test_ids: tests.filter(function(t){return t.pass;}).map(function(t){return t.test_id;}) };
+  var pp = { revenue_eur: revenue_eur, profit_before_tax_eur: profit_before_tax_eur, simplified_covered_taxes: simplified_covered_taxes, fiscal_year: fiscal_year, fiscal_year_start: fiscal_year_start, fiscal_year_end: fiscal_year_end, sbie_amount: sbie_amount, de_minimis_revenue_threshold_eur: de_minimis_revenue_threshold_eur, de_minimis_profit_threshold_eur: de_minimis_profit_threshold_eur, simplified_etr_rate_table: simplified_etr_rate_table };
+  var op = { fiscal_year: fiscal_year, safe_harbour_status: safe_harbour_met ? 'MET' : 'NOT_MET', transition_period: { fiscal_year_start: fiscal_year_start, fiscal_year_end: fiscal_year_end, begins_on_or_before: '2027-12-31', must_not_end_after: '2029-06-30', in_period: true, refusal_code: null, reasoning: 'Fiscal Year is inside the Transition Period.' }, tests: tests, safe_harbour_met: safe_harbour_met, deemed_zero_topup: deemed_zero_topup, passing_test_ids: tests.filter(function(t){return t.pass;}).map(function(t){return t.test_id;}) };
 
   _lastResult = { pp: pp, output_payload: op, compliance_flags: compliance_flags };
 
