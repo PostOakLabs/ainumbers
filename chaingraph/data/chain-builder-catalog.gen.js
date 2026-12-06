@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (782 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (783 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -8684,6 +8684,16 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "attestation_mandate",
     "url": "https://ainumbers.co/chaingraph/art-862-recompute-book-mtm.html",
     "description": "Trading-book market value and unrealised P&L recomputed from marks the caller declares. For a declared book (currency, minor-unit exponent, ",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "art-864-uk-crypto-application-clock",
+    "display_name": "UK Crypto Application Clock",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/art-864-uk-crypto-application-clock.html",
+    "description": "Where a firm's own declared dates sit against the UK cryptoasset application window, and which saving or transitional path follows. Given a ",
     "consumes": [],
     "feeds": [],
     "status": "live"

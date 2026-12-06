@@ -93,6 +93,16 @@ check('conditional flag raised when subject absent', absent.compliance_flags, ['
 check('no flag when subject present', k.compute({ subject: 'x' }).compliance_flags, []);
 check('mirror truthy exactly when flagged', [absent.output_payload.warnings.length > 0, k.compute({ subject: 'x' }).output_payload.warnings.length > 0], [true, false]);
 
+// 4b. shared input check (KERNEL-SCAFFOLD-INPUT-STUB-1): refuse, never coerce or default
+check('input: undefined policy_parameters refused', k.compute(undefined).output_payload.refusal_code, 'REFUSED_INPUT_MISSING');
+check('input: null policy_parameters refused', k.compute(null).output_payload.refusal_code, 'REFUSED_INPUT_NULL');
+check('input: array policy_parameters refused', k.compute([]).output_payload.refusal_code, 'REFUSED_INPUT_WRONG_TYPE');
+check('input: non-object policy_parameters refused', k.compute('x').output_payload.refusal_code, 'REFUSED_INPUT_WRONG_TYPE');
+check('input: wrong-type subject refused, not String()-coerced', k.compute({ subject: 5 }).output_payload.refusal_code, 'REFUSED_INPUT_WRONG_TYPE');
+check('input: unsafe integer under an unknown key refused by I-JSON', k.compute({ extra: 2 ** 60 }).output_payload.refusal_code, 'REFUSED_IJSON_UNSAFE_INTEGER');
+check('input: refusal carries the code as its only flag', k.compute(null).compliance_flags, ['REFUSED_INPUT_NULL']);
+check('input: template carries the _input sentinel and no import of it', [kernelSrc.includes('/* ===== inlined _input (RISC0 guest provides only _hash; bundle import is unavailable in-guest) ===== */'), /from '\.\/_input\.mjs'/.test(kernelSrc), /pp = pp \|\| \{\}/.test(kernelSrc)], [true, false, false]);
+
 // 5. the REAL flag-mirror gate: GREEN on the scaffold, RED once the mirror member is removed
 check('flag-mirror gate GREEN on fresh scaffold', await quiet(() => runFlagMirror({ repo: root, argv: [] })), 0);
 // A second scaffold, mutated before the gate first imports it (node caches a module by URL, so
