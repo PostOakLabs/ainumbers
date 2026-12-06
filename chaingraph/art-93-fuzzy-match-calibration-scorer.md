@@ -6,22 +6,6 @@ Given a config (algorithm, threshold) and a synthetic labelled name-pair set, co
 - Markdown twin: https://ainumbers.co/chaingraph/art-93-fuzzy-match-calibration-scorer.md
 - MCP tool: score_fuzzy_match_calibration (endpoint https://mcp.ainumbers.co/mcp)
 
-## Inputs
-
-- engine (any, optional): type not evidenced by kernel source
-- synthetic_pairs (any, optional): type not evidenced by kernel source
-
-## Outputs
-
-- calibration_grade (string, required)
-- f1 (null, required)
-- fpr (null, required)
-- note (string, required)
-- pairs_evaluated (number, required)
-- recall (null, required)
-- reference_version (string, required)
-- threshold_recommendation (number, required)
-
 ## Sample
 
 ```json

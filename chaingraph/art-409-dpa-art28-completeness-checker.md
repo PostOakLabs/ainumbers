@@ -6,25 +6,6 @@ Checks a data processing agreement against GDPR Article 28(3)'s 12 mandatory pro
 - Markdown twin: https://ainumbers.co/chaingraph/art-409-dpa-art28-completeness-checker.md
 - MCP tool: check_dpa_gdpr_art28 (endpoint https://mcp.ainumbers.co/mcp)
 
-## Inputs
-
-- clause_status (object, optional)
-
-## Outputs
-
-- art28_complete (boolean, required)
-- clauses (array, required)
-- coverage_pct (number, required)
-- disclosure (string, required)
-- missing_clause_ids (array, required)
-- missing_count (number, required)
-- not_legal_advice (boolean, required)
-- present_count (number, required)
-- total_elements (number, required)
-- verdict (string, required)
-- weak_clause_ids (array, required)
-- weak_count (number, required)
-
 ## Sample
 
 ```json

@@ -6,29 +6,6 @@ Scores an agreement's clause coverage against a named clause taxonomy - the oneS
 - Markdown twin: https://ainumbers.co/chaingraph/art-410-clause-coverage-scorer.md
 - MCP tool: score_clause_coverage (endpoint https://mcp.ainumbers.co/mcp)
 
-## Inputs
-
-- taxonomy (string, optional)
-- clauses (array, optional)
-
-## Outputs
-
-- coverage_pct (number, required)
-- declared_count (number, required)
-- disclosure (string, required)
-- extra_clause_ids (array, required)
-- extra_count (number, required)
-- maturity_tier (string, required)
-- missing_clause_ids (array, required)
-- missing_count (number, required)
-- modification_pct (number, required)
-- modified_clause_ids (array, required)
-- modified_count (number, required)
-- not_legal_advice (boolean, required)
-- present_count (number, required)
-- taxonomy (string, required)
-- taxonomy_label (string, required)
-
 ## Sample
 
 ```json

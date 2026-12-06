@@ -6,19 +6,6 @@ Builds or lints a Mastercard Agent Pay Agentic Token scope: agent binding, merch
 - Markdown twin: https://ainumbers.co/chaingraph/art-24-mastercard-agentic-token-builder.md
 - MCP tool: build_mastercard_agentic_token (endpoint https://mcp.ainumbers.co/mcp)
 
-## Inputs
-
-- token_scope (object, optional)
-
-## Outputs
-
-- errors (number, required)
-- findings (array, required)
-- passes (number, required)
-- score (number, required)
-- verdict (string, required)
-- warnings (number, required)
-
 ## Sample
 
 ```json
