@@ -146,35 +146,44 @@ function checkP3_categorical_boundary_forcing() {
   return { name: 'P3_categorical_boundary_forcing_cap_and_risk_tiers', trials: checked, violations };
 }
 
-// ---------- P4: date-honesty + as-of propagation floor (map CBPR-KERNEL-DATE-CONSUMER-MAP-1 section 4) ----------
-// Boundary cases are keyed on the CALLER's as_of_date, never on calendar constants: with no
-// published enforcement date the WARN default holds for every asserted as_of_date value, and
-// the sweep-level as_of_date propagates to records that do not carry their own.
-function checkP4_status_not_date_and_asof_propagation() {
+// ---------- P4: release-date + as-of propagation floor (map CBPR-KERNEL-DATE-CONSUMER-MAP-1 section 4) ----------
+// FRFS FAQ Q1 sets the release day 2027-11-22: before it the WARN default holds, from a valid
+// YYYY-MM-DD as_of_date on/after it unstructured is an ERROR and hybrid is supported; a non-date
+// string never arms it; the sweep-level as_of_date propagates to records that do not carry their own.
+function checkP4_release_date_and_asof_propagation() {
   let violations = 0, checked = 0;
   const unstructured = { address_lines: ['123 Main St'] };
   const hybrid = { town_name: 'Springfield', country: 'US', address_lines: ['PO Box 9'] };
-  for (const asOf of ['', '2026-11-16', '2027-11-30', 'not-a-date']) {
+  // Expectation re-derived here from the as_of_date (FRFS FAQ Q1: release day 2027-11-22), never from the artifact.
+  const ISO_DAY = /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
+  for (const asOf of ['', '2026-11-16', '2027-11-21', '2027-11-22', '2027-11-30', 'not-a-date', 'N/A', '2027-13-45']) {
+    const inForce = ISO_DAY.test(asOf) && asOf >= '2027-11-22';
     const { output_payload, compliance_flags } = compute({ records: [unstructured, hybrid], as_of_date: asOf });
     checked++;
-    if (output_payload.fedwire_chips_deadline !== null) violations++;
+    if (output_payload.fedwire_chips_deadline !== '2027-11-22') violations++;
     if (typeof output_payload.fedwire_chips_deadline_status !== 'string' || output_payload.fedwire_chips_deadline_status.length === 0) violations++;
-    if (output_payload.fedwire_chips_deadline_status.indexOf('November 2027') < 0 || output_payload.fedwire_chips_deadline_status.indexOf('TBA') < 0) violations++;
+    if (output_payload.fedwire_chips_deadline_status.indexOf('22 November 2027') < 0 || output_payload.fedwire_chips_deadline_status.indexOf('TBA') >= 0) violations++;
     const unr = output_payload.rejection_risk_report.worst_offenders.find((r) => r.structure_type === 'UNSTRUCTURED');
     const hyb = output_payload.rejection_risk_report.worst_offenders.find((r) => r.structure_type === 'HYBRID');
-    if (!unr || !hyb) { violations++; continue; }
-    // WARN classes carry zero ERRORs under the default no-enforcement state, whatever the caller asserts
-    if (unr.error_count !== 0 || hyb.error_count !== 0) violations++;
-    if (unr.compliant !== false || hyb.compliant !== false) violations++;
-    if (!compliance_flags.includes('FEDWIRE_SWEEP_HIGH_RISK')) violations++;
+    if (!unr) { violations++; continue; }
+    // Before the release both classes are WARN-only; on/after it unstructured is one ERROR and hybrid is compliant (not an offender)
+    if (unr.error_count !== (inForce ? 1 : 0) || unr.compliant !== false) violations++;
+    if (inForce) { if (hyb) violations++; } else if (!hyb || hyb.error_count !== 0 || hyb.compliant !== false) violations++;
+    if (!compliance_flags.includes('FEDWIRE_SWEEP_HIGH_RISK') && !inForce) violations++;
   }
   // record-level as_of_date must NOT be overwritten by a sweep-level one; a record carrying
-  // its own keeps it (mutant guard on the sweep-level propagation branch)
+  // its own keeps it (mutant guard on the sweep-level propagation branch), in both directions
   const recOwn = { network: 'fedwire', address_lines: ['x'], as_of_date: '2027-06-01' };
   const r2 = compute({ records: [recOwn], as_of_date: '2020-01-01' });
   checked++;
   const rr2 = r2.output_payload.rejection_risk_report;
   if (rr2.worst_offenders.length !== 1 || rr2.worst_offenders[0].structure_type !== 'UNSTRUCTURED') violations++;
+  const own = compute({ records: [{ network: 'fedwire', address_lines: ['x'], as_of_date: '2027-11-22' }], as_of_date: '2020-01-01' }).output_payload.rejection_risk_report;
+  checked++;
+  if (own.worst_offenders[0].error_count !== 1) violations++; // own on-release date kept over an earlier sweep date
+  const own2 = compute({ records: [{ network: 'fedwire', address_lines: ['x'], as_of_date: '2020-01-01' }], as_of_date: '2027-11-22' }).output_payload.rejection_risk_report;
+  checked++;
+  if (own2.worst_offenders[0].error_count !== 0) violations++; // own earlier date kept over an on-release sweep date
   // CSV header detection: with a recognised header the first data row parses (not a parse error);
   // unknown columns are dropped (mutant guard on the header/filter branch)
   const csv = 'network,street_name,town_name,country,ignored_col\nfedwire,Main St,Springfield,US,junk';
@@ -193,8 +202,8 @@ function checkP4_status_not_date_and_asof_propagation() {
   const r5 = compute({ file_content: '' });
   checked++;
   if (r5.output_payload.risk_score !== 0) violations++;
-  if (r5.output_payload.fedwire_chips_deadline !== null) violations++;
-  return { name: 'P4_deadline_null_status_string_asof_propagation_csv_edges', trials: checked, violations };
+  if (r5.output_payload.fedwire_chips_deadline !== '2027-11-22') violations++;
+  return { name: 'P4_release_date_2027_11_22_asof_propagation_csv_edges', trials: checked, violations };
 }
 
 // ---------- P5: aux digest never writes the literal 'sha256:null' ----------
@@ -262,7 +271,7 @@ if (!oracleOk) {
 results.properties.push(checkP1_termination());
 results.properties.push(checkP2_rollup_differential());
 results.properties.push(checkP3_categorical_boundary_forcing());
-results.properties.push(checkP4_status_not_date_and_asof_propagation());
+results.properties.push(checkP4_release_date_and_asof_propagation());
 results.properties.push(await checkP5_aux_digest_null_refusal());
 results.properties.push(await checkP6_buildArtifactNeverThrows());
 

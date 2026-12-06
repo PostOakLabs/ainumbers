@@ -10,10 +10,11 @@
 // re-derivation of error_count/compliant from violations[], forced categorical boundary
 // cases at the four structural thresholds (MAX_ADR_LINE_LEN=70 chars, MAX_ADR_LINES=2,
 // ISO-3166-1 alpha-2 country-code length=2, the silent-fail-duplication length>=3 threshold),
-// and a date-honesty floor (CBPR-KERNEL-DATE-CONSUMER-MAP-1 §4): fedwire_chips_deadline is
-// null, the status string always travels, UNSTRUCTURED_ADDRESS is WARN while no enforcement
-// day is published (caller as_of_date cannot arm the inert ERROR branch), hybrid carries the
-// not-yet-supported note, and the renamed UNSTRUCTURED_ADDRESS_FLAGGED flag mirrors the rule.
+// and a date floor (CBPR-KERNEL-DATE-CONSUMER-MAP-1 §4, FRFS FAQ Q1 release day 2027-11-22):
+// fedwire_chips_deadline is that day, the status string always travels, UNSTRUCTURED_ADDRESS is
+// WARN before it and ERROR from a valid YYYY-MM-DD as_of_date on/after it (non-date strings never
+// arm it), hybrid carries the not-yet-supported note only before it, and the
+// UNSTRUCTURED_ADDRESS_FLAGGED flag mirrors the rule.
 // Zero external dependencies — pure Node built-ins only (mulberry32 PRNG, hand-rolled).
 //
 // Run: node chaingraph/kernels/__proptests__/art-349-fedwire-structured-address-linter.proptest.mjs
@@ -169,25 +170,36 @@ function checkP3_categorical_boundary_forcing() {
   return { name: 'P3_categorical_boundary_forcing_four_thresholds', trials: checked, violations };
 }
 
-// ---------- P4: date-honesty floor (map CBPR-KERNEL-DATE-CONSUMER-MAP-1 §4) ----------
-// Boundary cases are keyed on the CALLER's as_of_date, never on calendar constants: with no
-// published enforcement day the WARN default holds for every asserted as_of_date value.
-function checkP4_status_not_date() {
+// ---------- P4: date floor (FRFS November 2027 Release FAQ Q1: release on 2027-11-22) ----------
+// The expectation is re-derived here from the caller's as_of_date, never read from the artifact
+// under test: enforcement is in force only for a valid YYYY-MM-DD on/after 2027-11-22; every
+// non-date string (which would sort after it as plain text) must leave the WARN default.
+const RELEASE_DAY = '2027-11-22';
+const ISO_DAY = /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
+function checkP4_release_date_boundary() {
   let violations = 0, checked = 0;
+  const asOfs = ['', '2026-11-16', '2027-11-21', '2027-11-22', '2027-11-30', '2028-01-01', 'not-a-date', 'N/A', '2027-13-45', 'zzz', '2027-11-2'];
   for (let i = 0; i < TRIALS; i++) {
     const pp = randomPP(rand);
-    pp.as_of_date = pick(rand, ['', '2026-11-16', '2027-11-30', 'not-a-date']);
+    pp.as_of_date = pick(rand, asOfs);
+    const inForce = ISO_DAY.test(pp.as_of_date) && pp.as_of_date >= RELEASE_DAY;
     const { output_payload, compliance_flags } = compute(pp);
     checked++;
-    if (output_payload.fedwire_chips_deadline !== null) violations++;
+    if (output_payload.fedwire_chips_deadline !== RELEASE_DAY) violations++;
     if (typeof output_payload.fedwire_chips_deadline_status !== 'string' || output_payload.fedwire_chips_deadline_status.length === 0) violations++;
     const unr = output_payload.violations.find((v) => v.code === 'UNSTRUCTURED_ADDRESS');
-    if (unr && unr.severity !== 'WARN') violations++;
+    if (unr && unr.severity !== (inForce ? 'ERROR' : 'WARN')) violations++;
     if (output_payload.violations.some((v) => v.code === 'UNSTRUCTURED_ADDRESS') !== compliance_flags.includes('UNSTRUCTURED_ADDRESS_FLAGGED')) violations++;
-    if (output_payload.structure_type === 'HYBRID' && !output_payload.violations.some((v) => v.code === 'HYBRID_NOT_YET_SUPPORTED')) violations++;
-    if (output_payload.structure_type === 'HYBRID' && output_payload.compliant) violations++;
+    if (output_payload.structure_type === 'HYBRID') {
+      const warned = output_payload.violations.some((v) => v.code === 'HYBRID_NOT_YET_SUPPORTED');
+      if (warned === inForce) violations++; // warning present iff the release has not happened
+      const missing = REQUIRED.filter((f) => !filled(pp[f]));
+      const expectedErrors = output_payload.violations.filter((v) => v.severity === 'ERROR').length;
+      if (!inForce && output_payload.compliant === true) violations++;
+      if (inForce && expectedErrors === 0 && missing.length === 0 && output_payload.compliant !== true) violations++;
+    }
   }
-  return { name: 'P4_deadline_null_status_string_as_of_inert', trials: checked, violations };
+  return { name: 'P4_release_date_2027_11_22_boundary', trials: checked, violations };
 }
 
 // ---------- P6: fail-closed — every positive fixture vector with one required field deleted, nulled, "" or "   " never stays compliant ----------
@@ -247,7 +259,7 @@ if (!oracleOk) {
 results.properties.push(checkP1_termination());
 results.properties.push(checkP2_error_count_differential());
 results.properties.push(checkP3_categorical_boundary_forcing());
-results.properties.push(checkP4_status_not_date());
+results.properties.push(checkP4_release_date_boundary());
 results.properties.push(checkP6_blankFieldsNeverCompliant());
 results.properties.push(await checkP5_buildArtifactNeverThrows());
 
