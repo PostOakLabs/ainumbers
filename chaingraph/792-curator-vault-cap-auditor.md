@@ -11,7 +11,7 @@ Audits a vault curator's point-in-time allocation snapshot against per-market ca
 - profile (string, required): morpho_vault_v2 uses the pinned Morpho curation documentation cap semantics; generic carries caller-declared cap semantics.
 - snapshot (object, required)
 - mandate (object, required)
-- redemptions (object, optional)
+- redemptions (object,null, optional)
 
 ## Outputs
 
