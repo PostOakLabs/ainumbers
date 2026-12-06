@@ -1,0 +1,73 @@
+{
+  "tool_id": "art-418-idv-verification-failure-incident-composer",
+  "kernel_path": "chaingraph/kernels/art-418-idv-verification-failure-incident-composer.kernel.mjs",
+  "kernel_digest": "sha256:90527f7f3f2c9cb095cea22dcaef24642147eb19350d1a0d12bc4eeccc168822",
+  "model_path": "chaingraph/fv/dafny/art-418-idv-verification-failure-incident-composer/model.dfy",
+  "model_digest": "sha256:8e683da4226eb7692cc068870ff12828b8daf001761c46a892e7b62b7d4c784c",
+  "spec_digest": "sha256:8d4643df72d3248acef5f41cdfeeca004f3803bf64ec04d5bde5ae11083209d7",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "11 verified, 0 errors",
+    "z3_seconds": 1.889
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 2
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 25,
+    "executed": 25,
+    "kill_rate": 1,
+    "by_family": {
+      "S1": [
+        16,
+        16
+      ],
+      "S2": [
+        7,
+        7
+      ],
+      "S3": [
+        0,
+        0
+      ],
+      "B": [
+        2,
+        2
+      ]
+    },
+    "excluded_malformed": 12,
+    "excluded_wrapper_or_lemma": 7,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "4/4",
+    "max_divergence": 0,
+    "tolerance": "evidence_count <= 0; invalid_evidence_count <= 0"
+  },
+  "properties": [
+    "The model guarantees `o.receipt_missing == (sessionId == NoStr || receiptHash == NoStr)`. Pins the link-missing condition behind IS2_SESSION_RECEIPT_LINK_MISSING; session_id must be a nonempty string, receipt_hash any string.",
+    "The model guarantees `o.receipt_wf == wf(receiptHash)`. Pins session_receipt.receipt_hash_well_formed; regex /^(sha256:)?[0-9a-f]{16,}$/i.",
+    "The model guarantees `o.failure_coerced == !knownType(declType)`. Pins failure_classification.failure_type_coerced_from_unknown_type.",
+    "The model guarantees `o.failure_type == resolvedType(declType)`. Pins failure_classification.failure_type, coerced to \"other\".",
+    "The model guarantees `o.severity_coerced == !knownSeverity(declSeverity)`. Pins failure_classification.severity_coerced_from_forbidden_class.",
+    "The model guarantees `o.severity == resolvedSeverity(declSeverity)`. Pins failure_classification.severity_class, coerced to \"warning\".",
+    "The model guarantees `o.evidence_count == countValid(evTypes, evDigest)`. Pins output_payload.evidence_count; only otel_span/in_toto_link with a nonempty digest count.",
+    "The model guarantees `o.invalid_count == countInvalid(evTypes, evDigest)`. Pins output_payload.invalid_evidence_count.",
+    "The model guarantees `o.status_coerced == !knownStatus(declStatus)`. Pins remediation.status_coerced_from_forbidden_class; a missing status coerces.",
+    "The model guarantees `o.status == resolvedStatus(declStatus)`. Pins remediation.status, coerced to \"open\".",
+    "The model guarantees `o.esc_wf == wf(escHash)`. Pins escalation_cross_link.escalation_record_hash_well_formed.",
+    "The model guarantees `o.fail_wf == wf(failHash)`. Pins escalation_cross_link.failure_receipt_hash_well_formed.",
+    "The model guarantees `o.cross_linked == (escHash != NoStr || failHash != NoStr)`. Pins output_payload.cross_linked.",
+    "The model guarantees `o.cross_malformed == ((escHash != NoStr && !o.esc_wf) || (failHash != NoStr && !o.fail_wf))`. Pins IS2_ESCALATION_CROSS_LINK_MALFORMED; a null hash is not malformed.",
+    "The model guarantees `o.claim == claimStrength(o.receipt_missing, o.evidence_count)`. Pins output_payload.record_claim_strength: insufficient / declared-only / evidence-backed.",
+    "The model guarantees `o.evidence_count + o.invalid_count == |evTypes|`. From the CountBounds lemma; partitions the evidence rows."
+  ],
+  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 4 golden vectors.",
+  "produced_at": "2026-12-02T01:36:28Z"
+}

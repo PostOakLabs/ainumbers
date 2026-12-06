@@ -43,10 +43,10 @@ function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
-// The analyser resolves script paths against REPO, so fixtures must live inside it.
-// A dot-prefixed dir under scripts/ keeps them out of every glob the estate uses.
-const FIXROOT = join(REPO, 'scripts', '.parity-selftest-fixtures');
-mkdirSync(FIXROOT, { recursive: true });
+// The analyser resolves script paths with resolve(REPO, rel), so a ../ relative path to an
+// os.tmpdir() dir works. Fixtures live OUTSIDE the repo: a scratch dir under scripts/ raced the
+// swept-hub hallmarks gate's copy of scripts/ in the same parallel preflight run.
+const FIXROOT = mkdtempSync(join(tmpdir(), 'parity-selftest-'));
 const workdir = mkdtempSync(join(FIXROOT, 'run-'));
 const cleanup = () => { try { rmSync(FIXROOT, { recursive: true, force: true }); } catch { /* best effort */ } };
 process.on('exit', cleanup);

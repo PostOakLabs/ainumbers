@@ -211,6 +211,7 @@ ${buildNav(breadcrumb)}
   </div>
 </div></div>
 
+<!--PROOF-LINKS--><!--/PROOF-LINKS-->
 ${FOOTER}
 <div class="toast" id="toast"></div>
 

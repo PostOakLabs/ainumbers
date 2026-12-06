@@ -85,6 +85,7 @@ nav{position:sticky;top:0;z-index:100;background:rgba(8,14,26,.92);backdrop-filt
 .nav-cta{background:var(--gold);color:#080E1A;border:none;border-radius:var(--radius);font-size:.65rem;font-family:'JetBrains Mono',monospace;font-weight:600;letter-spacing:.06em;padding:.35rem .85rem;display:inline-block;transition:opacity .15s}
 .nav-cta:hover{opacity:.85}
 @media(max-width:768px){.nav-pill{display:none}}
+@media(max-width:480px){.nav-inner{gap:10px;padding:0 14px}.nav-breadcrumb{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap}.nav-breadcrumb>:not(:last-child){display:none}.nav-breadcrumb>:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 /* Canonical footer — derived from chaingraph-hub.html */
 footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;margin:0;font-family:'Sora',sans-serif;color:var(--text)}
 .footer-inner{max-width:1440px;margin:0 auto;padding:0 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
@@ -107,7 +108,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 </style>
 <style>.generated-at{font-family:'JetBrains Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.06em;text-align:center;margin-bottom:10px}</style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-538-custody-segregation-ratio.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:8791e2f24a2de92cbb8f32606cebc9fae0e42650fa20eecd57129ecd6c2fd8a8">
+<meta name="kernel-digest" content="sha256:6b260d49e8551ee7a721a44e954c6426d4b49da1bd80cb8b3e6275a40f6621e8">
 </head>
 <body>
 <nav>
@@ -205,17 +206,17 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-538-custody-segregation-ratio.kernel.mjs">art-538-custody-segregation-ratio.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:8791e2f24a2de92cbb8f32606cebc9fae0e42650fa20eecd57129ecd6c2fd8a8</li>
+  <li>Kernel digest: sha256:6b260d49e8551ee7a721a44e954c6426d4b49da1bd80cb8b3e6275a40f6621e8</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-538-custody-segregation-ratio.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-538-custody-segregation-ratio.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-538-custody-segregation-ratio.json">art-538-custody-segregation-ratio.json</a></li>
-  <li>Receipt image id: sha256:a1a0bc89b5b1febaeda3519f6dbade0fa5ac16beeb143c4e1b01689573567bc6</li>
+  <li>Receipt image id: sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</li>
   <li>Proof status: verified</li>
   <li>Formal verification tier: not published</li>
-  <li>Formal verification status: <a href="../fv-status/c98fa06dea9858ac26301ea990afb1670da93ae75342598943d966cf8d266395.json">0.8.13</a></li>
+  <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/8791e2f24a2de92cbb8f32606cebc9fae0e42650fa20eecd57129ecd6c2fd8a8.json">8791e2f24a2de92cbb8f32606cebc9fae0e42650fa20eecd57129ecd6c2fd8a8</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/6b260d49e8551ee7a721a44e954c6426d4b49da1bd80cb8b3e6275a40f6621e8.json">6b260d49e8551ee7a721a44e954c6426d4b49da1bd80cb8b3e6275a40f6621e8</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=28dc6ca2a58ed2e19b8337f9d5b34cfb43e4095334017f696291fb488a0191ce">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -511,15 +512,18 @@ function computeSegregation(pp) {
 
   var allClasses = Array.from(new Set(Object.keys(segByClass).concat(Object.keys(claimsByClass)))).sort();
   var line_items = allClasses.map(function(asset_class) {
-    var segregated_custody_assets_musd = r2(segByClass[asset_class] || 0);
-    var customer_claims_musd = r2(claimsByClass[asset_class] || 0);
-    var ratio = lineRatio(segregated_custody_assets_musd, customer_claims_musd);
-    return { asset_class: asset_class, segregated_custody_assets_musd: segregated_custody_assets_musd, customer_claims_musd: customer_claims_musd, segregation_ratio: r4(ratio), status: statusFor(ratio, ceiling) };
+    // Compare on the exact (unrounded) amounts; rounding is display-only.
+    var segExact = segByClass[asset_class] || 0;
+    var claimsExact = claimsByClass[asset_class] || 0;
+    var ratio = lineRatio(segExact, claimsExact);
+    return { asset_class: asset_class, segregated_custody_assets_musd: r2(segExact), customer_claims_musd: r2(claimsExact), segregation_ratio: r4(ratio), status: statusFor(ratio, ceiling) };
   });
 
-  var total_segregated_musd = r2((pp.segregated_assets || []).reduce(function(sum, a) { return sum + Math.max(0, safe(a && a.amount_musd, 0)); }, 0));
-  var total_claims_musd = r2((pp.customer_claims || []).reduce(function(sum, c) { return sum + Math.max(0, safe(c && c.amount_musd, 0)); }, 0));
-  var overall_ratio = lineRatio(total_segregated_musd, total_claims_musd);
+  var totalSegExact = (pp.segregated_assets || []).reduce(function(sum, a) { return sum + Math.max(0, safe(a && a.amount_musd, 0)); }, 0);
+  var totalClaimsExact = (pp.customer_claims || []).reduce(function(sum, c) { return sum + Math.max(0, safe(c && c.amount_musd, 0)); }, 0);
+  var total_segregated_musd = r2(totalSegExact);
+  var total_claims_musd = r2(totalClaimsExact);
+  var overall_ratio = lineRatio(totalSegExact, totalClaimsExact);
   var overall_status = statusFor(overall_ratio, ceiling);
 
   var compliance_flags = ['OVERALL_' + overall_status];

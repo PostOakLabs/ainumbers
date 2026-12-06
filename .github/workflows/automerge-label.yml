@@ -65,11 +65,31 @@ jobs:
     steps:
       # The merge-group-shadow gate below runs the repo's own decision helper,
       # so the checkout is needed (depth 1, read-only — this job never pushes).
+      # The ref is pinned to the default branch (same shape as clear-mq-eject):
+      # on a pull_request run an unpinned checkout puts the PR's own tree on
+      # disk, and the steps below would run its gh-retry.sh and node helpers
+      # with the App or github token.
       - name: Checkout
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
           persist-credentials: false
+
+      # gh with bounded retries (scripts/ci/gh-retry.sh): a transient GitHub
+      # API error (GraphQL "Something went wrong", 5xx, 429) is retried up to
+      # 4 tries with backoff; any other error returns at once, unchanged.
+      - name: Retry transient GitHub API failures
+        run: |
+          set -euo pipefail
+          if [ -f scripts/ci/gh-retry.sh ]; then
+            mkdir -p "$RUNNER_TEMP/gh-retry"
+            install -m 0755 scripts/ci/gh-retry.sh "$RUNNER_TEMP/gh-retry/gh"
+            echo "GH_RETRY_REAL=$(command -v gh)" >> "$GITHUB_ENV"
+            echo "$RUNNER_TEMP/gh-retry" >> "$GITHUB_PATH"
+          else
+            echo "gh-retry.sh not on the default branch yet; using plain gh"
+          fi
 
       # Held-draft shard PRs must never auto-merge (board/STANDING-ORDERS.md
       # -0.7) and a fork PR's head repo differs from the base repo, which the
@@ -293,6 +313,8 @@ jobs:
       #     (the group was rebuilt before checkout; the PR did not fail). Re-queue
       #     once through the step below, capped 1 per PR per hour, counted from
       #     this step's own marker comments.
+      #   cancelled-leg -> a required leg reported `cancelled` and no gate
+      #     failed. Same re-queue path and same 1-per-hour cap as checkout-fatal.
       #   derived-gate -> a DERIVED_ROOT_GATES member failed (a real
       #     stale-after-merge result). Never re-queued: one `[MQ-EJECT] #<n> <gate>
       #     run <id>` warning + job summary line for the coordinator.
@@ -330,10 +352,10 @@ jobs:
           KIND=$(echo "$VERDICT" | jq -r .kind)
           echo "run $RUN classified: $VERDICT"
           # Eject hold: any failed-check ejection that is not the checkout-fatal
-          # class is held at this head: `mq-ejected` label + ONE comment (updated in
+          # or cancelled-leg class (a re-run, no gate failed) is held at this head: `mq-ejected` label + ONE comment (updated in
           # place on a repeat) naming the failing workflow, step, run and head sha.
           # rearm-recovered and merge-lane skip the PR until a new head clears it.
-          if [ "$KIND" != "checkout-fatal" ] && [ "$REASON" = "failed_checks" ]; then
+          if [ "$KIND" != "checkout-fatal" ] && [ "$KIND" != "cancelled-leg" ] && [ "$REASON" = "failed_checks" ]; then
             HEAD_SHA=$(gh pr view "$PR" -R "$REPO" --json headRefOid -q .headRefOid)
             WF_NAME=$(gh run view "$RUN" -R "$REPO" --json workflowName -q .workflowName)
             FAIL_STEP=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" | jq -r '[.jobs[] | select(.conclusion == "failure") | .name as $j | ((.steps // [])[] | select(.conclusion == "failure") | "\($j) / \(.name)")][0] // "unknown"')
@@ -353,11 +375,12 @@ jobs:
             echo "[MQ-EJECT] #$PR $GATES run $RUN" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          [ "$KIND" = "checkout-fatal" ] || exit 0
+          # cancelled-leg shares checkout-fatal's marker, so one re-queue per PR per hour covers both kinds.
+          { [ "$KIND" = "checkout-fatal" ] || [ "$KIND" = "cancelled-leg" ]; } || exit 0
           SINCE=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)
           RECENT=$(gh pr view "$PR" -R "$REPO" --json comments | jq --arg s "$SINCE" '[.comments[] | select(.createdAt >= $s and (.body | startswith("merge-queue: checkout-fatal re-queue")))] | length')
           if [ "$RECENT" -ge 1 ]; then echo "already re-queued for checkout-fatal within the hour; not again"; exit 0; fi
-          gh pr comment "$PR" -R "$REPO" --body "merge-queue: checkout-fatal re-queue (run $RUN: queue ref gone at checkout, group rebuilt). One re-queue per PR per hour."
+          gh pr comment "$PR" -R "$REPO" --body "merge-queue: checkout-fatal re-queue (run $RUN, class $KIND: queue ref gone at checkout or a required leg cancelled with no gate failing). One re-queue per PR per hour."
           echo "proceed=true" >> "$GITHUB_OUTPUT"
 
       # `gh pr merge --auto` silently no-ops on a PR that is ALREADY green
@@ -411,12 +434,15 @@ jobs:
             echo "auto-merge confirmed: merged=$MERGED autoMergeRequest=$AUTO mergeQueueEntry=$QUEUED"
           else
             echo "::notice title=Fallback::native auto-merge left PR #$PR untouched (already green); enqueueing directly via GraphQL enqueuePullRequest"
+            # Not fatal by itself: a call that errors after the server applied
+            # it would otherwise fail a PR that is in fact queued. The state
+            # read below decides.
             gh api graphql -f query='
               mutation($id: ID!) {
                 enqueuePullRequest(input: {pullRequestId: $id}) {
                   mergeQueueEntry { id }
                 }
-              }' -f id="$NODE_ID"
+              }' -f id="$NODE_ID" || echo "::warning title=Enqueue call failed::enqueuePullRequest errored for PR #$PR; reading the PR state to decide"
 
             RESULT=$(check_state)
             MERGED=$(echo "$RESULT" | jq -r '.data.node.merged')
@@ -430,7 +456,11 @@ jobs:
             echo "auto-merge confirmed via fallback: merged=$MERGED autoMergeRequest=$AUTO mergeQueueEntry=$QUEUED"
           fi
 
-          gh pr comment "$PR" -R "$REPO" --body "auto-merge enabled by automerge-label.yml; GitHub merges this PR itself once every required check passes. No further \`gh pr merge\` needed."
+          # The PR is armed or queued by now; the comment only reports it, so a
+          # failed comment call warns and never fails the run (#3285: queued,
+          # then the comment hit a GraphQL error and the run went red).
+          gh pr comment "$PR" -R "$REPO" --body "auto-merge enabled by automerge-label.yml; GitHub merges this PR itself once every required check passes. No further \`gh pr merge\` needed." \
+            || echo "::warning title=Comment not posted::PR #$PR is armed or queued, but the confirmation comment could not be posted"
 
   # Eject hold: a new head commit clears the hold. Removing the label by
   # hand (with a `[MQ-EJECT-OVERRIDE] #n <reason>` channel line) is the only
@@ -453,6 +483,21 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
           persist-credentials: false
+
+      # gh with bounded retries (scripts/ci/gh-retry.sh): a transient GitHub
+      # API error (GraphQL "Something went wrong", 5xx, 429) is retried up to
+      # 4 tries with backoff; any other error returns at once, unchanged.
+      - name: Retry transient GitHub API failures
+        run: |
+          set -euo pipefail
+          if [ -f scripts/ci/gh-retry.sh ]; then
+            mkdir -p "$RUNNER_TEMP/gh-retry"
+            install -m 0755 scripts/ci/gh-retry.sh "$RUNNER_TEMP/gh-retry/gh"
+            echo "GH_RETRY_REAL=$(command -v gh)" >> "$GITHUB_ENV"
+            echo "$RUNNER_TEMP/gh-retry" >> "$GITHUB_PATH"
+          else
+            echo "gh-retry.sh not on the default branch yet; using plain gh"
+          fi
 
       - name: Remove mq-ejected label when the PR's own change moved
         env:
@@ -481,11 +526,27 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout default branch
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
           persist-credentials: false
+
+      # gh with bounded retries (scripts/ci/gh-retry.sh): a transient GitHub
+      # API error (GraphQL "Something went wrong", 5xx, 429) is retried up to
+      # 4 tries with backoff; any other error returns at once, unchanged.
+      - name: Retry transient GitHub API failures
+        run: |
+          set -euo pipefail
+          if [ -f scripts/ci/gh-retry.sh ]; then
+            mkdir -p "$RUNNER_TEMP/gh-retry"
+            install -m 0755 scripts/ci/gh-retry.sh "$RUNNER_TEMP/gh-retry/gh"
+            echo "GH_RETRY_REAL=$(command -v gh)" >> "$GITHUB_ENV"
+            echo "$RUNNER_TEMP/gh-retry" >> "$GITHUB_PATH"
+          else
+            echo "gh-retry.sh not on the default branch yet; using plain gh"
+          fi
 
       - name: Mint PR token
         id: app-token

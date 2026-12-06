@@ -16,8 +16,19 @@
 // identifier recurs at least once AFTER its declaration line. A read not bound to a const is used by
 // construction. Known, accepted limits of the regex rule (documented, deliberate): a multi-const
 // line can mis-bind the local (`const a = pp.x, b = pp.y` binds y to `a`); a key read only through
-// a computed `pp[var]` is invisible. Neither can invent a finding class the AST would remove —
+// a computed `pp[var]` is invisible (SCANNER-DEFAULTS-COMPUTED-1 narrowed both: destructuring with
+// defaults / nested / multi-line patterns is read, and `pp[q]` reads exactly the keys of the string-literal
+// list q iterates; any other computed access still counts nothing). Neither can invent a finding class the AST would remove —
 // they can only shift individual rows, and the ratchet makes shifting expensive.
+//
+// KERNEL-INPUT-USAGE-SCANNER-HOLES-1 (2026-12-05) closed four false-clear holes: D1 comments and string
+// literals no longer count as reads (maskSource), D2 `= pp?.inputs` is not a destructure of pp, D4 a
+// computed `pp[q]` counts only inside its own loop/callback, D6 `pp[q] = v`, `pp[q]++` and
+// `delete pp[q]` are writes, not reads. D3, D5 and D7 stay documented limits.
+// KERNEL-INPUT-USAGE-SCANNER-HOLES-2 (2026-12-05) closed five more: U2 whitespace/comment before `?.`,
+// U3 braceless loop bodies end at their real statement end (ASI, `}`, nested if/else), U4 destructuring-
+// assignment targets are writes, U5 write detection skips any whitespace, U6 a `/` after the `)` of an
+// `if|while|for|with` head opens a regex literal.
 //
 // Findings, three codes:
 //   DECLARED-NOT-READ      key in manifest input_schema.properties, never read in any shape
@@ -83,15 +94,90 @@ const PPOBJ = '(?:pp|policy_parameters)';             // the two parameter-objec
 // `policy_parameters.<key>`; `bracket` the quoted-subscript shape; `destructure` the
 // `{ a, b = 1 } = pp` shape (RHS `pp` only, per spec).
 const MEMBER_RE = new RegExp(`\\b(?:pp|policy_parameters)\\.(${ID})`, 'g');
-const BRACKET_RE = new RegExp(`\\bpp\\[(['\\"])(${ID})\\1\\]`, 'g');
-const DESTRUCTURE_RE = new RegExp(`\\{([^{}]+)\\}\\s*=\\s*${PPOBJ}\\b`, 'g');
+const BRACKET_RE = new RegExp(`\\bpp\\[(['\\"])(\\u0001+)\\1\\]`, 'g'); // run on the MASKED text; see maskSource
+// KERNEL-INPUT-USAGE-SCANNER-HOLES-1 D2: `= pp?.inputs` is a read of pp.inputs, never of pp.<key>, so the
+// RHS `pp` must not be followed by an optional chain (`?.`). `pp ?? {}` and plain `= pp` still read.
+const DESTRUCTURE_RE = new RegExp(`\\{([^{}]+)\\}\\s*=\\s*${PPOBJ}(?![\\w$]|\\s*\\?\\.(?!\\d))`, 'g'); // HOLES-2 U2: whitespace/comment (blanked in the mask) before `?.` is still a chain
 const CONST_BIND_RE = (key) => new RegExp(`\\bconst\\s+(${ID})\\s*=[^;\\n]*\\b(?:pp|policy_parameters)\\.${key}\\b`);
+const FILL = '\u0001'; // placeholder for the contents of a string literal in the masked source
+
+// KERNEL-INPUT-USAGE-SCANNER-HOLES-1 D1: comments and string contents are not code. One pass returns
+// two same-length strings (offsets and line numbers identical to `src`):
+//   clean  : comments blanked to spaces, string literals intact (for reading literal lists/keys)
+//   masked : comments blanked AND the contents of '..', ".." and the literal parts of `..` replaced by
+//            FILL, quotes kept (for locating code shapes: `pp[q]`, `= pp`, loops). The `${ ... }`
+//            interpolations inside a template literal ARE code and are kept in both.
+export function maskSource(src) {
+  const clean = src.split('');
+  const masked = src.split('');
+  const blank = (i) => { if (src[i] !== '\n' && src[i] !== '\r') { clean[i] = ' '; masked[i] = ' '; } };
+  const tmplStack = []; // one brace-depth counter per open `${`
+  const template = (i) => { // src[i-1] is the opener (backtick or `}` closing an interpolation); returns the next index to scan
+    for (; i < src.length; i++) {
+      const c = src[i];
+      if (c === '\\') { masked[i] = FILL; if (i + 1 < src.length) masked[i + 1] = FILL; i++; continue; }
+      if (c === '`') return i + 1;
+      if (c === '$' && src[i + 1] === '{') { tmplStack.push(1); return i + 2; }
+      if (c !== '\n' && c !== '\r') masked[i] = FILL;
+    }
+    return i;
+  };
+  // A `/` opens a regex literal (whose quotes must not start a string) when the last significant code
+  // token cannot end an operand: an operator/opener character, a keyword like `return`, or the start.
+  // HOLES-2 U6: a `/` right after the `)` that closes an `if|while|for|with` head starts a statement, so it
+  // opens a regex literal (`if (x) /re/.test(s)`); after any other `)` it stays division (`(a) / b`).
+  // parens holds one flag per open `(` (was it a statement head?); wordAfterDot keeps `Symbol.for(x) / 2` division.
+  const HEAD_WORDS = new Set(['if', 'while', 'for', 'with']);
+  const parens = [];
+  let closedHead = false, wordAfterDot = false;
+  let prev = '', word = '', gap = false;
+  const REGEX_AFTER_WORD = new Set(['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do', 'yield', 'await']);
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') blank(i++); i--; }
+    else if (c === '/' && src[i + 1] === '*') {
+      let e = src.indexOf('*/', i + 2); e = e < 0 ? src.length : e + 2;
+      for (; i < e; i++) blank(i);
+      i--;
+    } else if (c === '/' && (prev === '' || '(,=:[!&|?{};+-*%<>~^'.includes(prev) || (/[\w$]/.test(prev) && REGEX_AFTER_WORD.has(word)) || (prev === ')' && closedHead))) {
+      let inClass = false, k = i + 1;
+      for (; k < src.length && src[k] !== '\n'; k++) {
+        if (src[k] === '\\') { masked[k] = FILL; k++; if (k < src.length && src[k] !== '\n') masked[k] = FILL; continue; }
+        if (src[k] === '[') inClass = true; else if (src[k] === ']') inClass = false;
+        else if (src[k] === '/' && !inClass) break;
+        masked[k] = FILL;
+      }
+      i = k; prev = '/'; word = '';
+      while (/[a-z]/.test(src[i + 1] || '')) i++; // flags
+      prev = '1';
+    } else if (c === '"' || c === "'") {
+      for (i++; i < src.length && src[i] !== c && src[i] !== '\n'; i++) { if (src[i] === '\\') { masked[i] = FILL; i++; } if (i < src.length && src[i] !== '\n') masked[i] = FILL; }
+      prev = c; word = '';
+    } else if (c === '`') { i = template(i + 1) - 1; prev = c; word = ''; }
+    else if (tmplStack.length && c === '{') { tmplStack[tmplStack.length - 1]++; prev = c; word = ''; }
+    else if (tmplStack.length && c === '}' && --tmplStack[tmplStack.length - 1] === 0) { tmplStack.pop(); i = template(i + 1) - 1; prev = '`'; word = ''; }
+    else if (/\s/.test(c)) gap = true;
+    else {
+      if (c === '(') parens.push(HEAD_WORDS.has(word) && !wordAfterDot);
+      else if (c === ')') closedHead = parens.length ? parens.pop() : false;
+      if (/[\w$]/.test(c)) {
+        if (/[\w$]/.test(prev) && !gap) word += c; else { word = c; wordAfterDot = prev === '.'; }
+      } else word = '';
+      prev = c; gap = false;
+    }
+  }
+  return { clean: clean.join(''), masked: masked.join('') };
+}
 
 // Reads of one kernel, keyed by input key:
 //   { bound: localName | null, declLine: <0-based line of the binding>, inline: bool }
 // The FIRST (lowest-line) const binding wins; a later plain read sets `inline`.
-function readKeysOf(src) {
-  const lines = src.split(/\r?\n/);
+function readKeysOf(rawSrc) {
+  const { clean, masked } = maskSource(rawSrc);
+  const lines = rawSrc.split(/\r?\n/);          // identifier-recurrence (localUsedAfter) keeps the raw text
+  const mlines = masked.split(/\r?\n/);         // every read shape below is located on the masked text
+  const clines = clean.split(/\r?\n/);          // literal contents (bracket keys) come from the comment-free text
+  const src = { clean, masked };
   const reads = new Map();
   const mark = (key, local, line) => {
     if (!KEYRE.test(key)) return;
@@ -100,12 +186,15 @@ function readKeysOf(src) {
     else if (local === null) e.inline = true;
     reads.set(key, e);
   };
-  lines.forEach((l, i) => {
+  mlines.forEach((l, i) => {
     let m;
     MEMBER_RE.lastIndex = 0;
     while ((m = MEMBER_RE.exec(l))) mark(m[1], CONST_BIND_RE(m[1]).test(l) ? CONST_BIND_RE(m[1]).exec(l)[1] : null, i);
     BRACKET_RE.lastIndex = 0;
-    while ((m = BRACKET_RE.exec(l))) mark(m[2], null, i);
+    while ((m = BRACKET_RE.exec(l))) { // the key text lives in the comment-free line; the mask only proves the subscript is code
+      const at = m.index + m[0].indexOf(m[1]) + 1;
+      mark(clines[i].slice(at, at + m[2].length), null, i);
+    }
     DESTRUCTURE_RE.lastIndex = 0;
     while ((m = DESTRUCTURE_RE.exec(l))) {
       for (const part of m[1].split(',')) {
@@ -114,7 +203,280 @@ function readKeysOf(src) {
       }
     }
   });
-  return { lines, reads };
+  // Whole-source shapes (they span lines). Destructured keys are plain reads (inline: never a
+  // READ-NOT-USED, since the multi-line forms bind no single declaration line); computed-list keys
+  // are returned apart because they may only CLEAR a DECLARED-NOT-READ, never add a finding.
+  const starts = [0];
+  for (let i = 0; i < rawSrc.length; i++) if (rawSrc[i] === '\n') starts.push(i + 1);
+  const lineOf = (off) => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= off) lo = mid; else hi = mid - 1; } return lo; };
+  for (const r of destructureReads(src, lineOf)) mark(r.key, null, r.line);
+  const computed = new Set(computedReadKeys(src, lineOf).map((r) => r.key));
+  return { lines, reads, computed };
+}
+
+// ---- KERNEL-INPUT-USAGE-SCANNER-DEFAULTS-COMPUTED-1 (2026-12-05): two read shapes the line regexes
+// cannot see. Both are small string scans, no AST, and both are CONSERVATIVE.
+
+// Index of the delimiter matching the opener at `start` (`{`/`[`/`(`), string/comment aware, or -1.
+const CLOSER = { '{': '}', '[': ']', '(': ')' };
+function matchingClose(src, start) {
+  const open = src[start], close = CLOSER[open];
+  let depth = 0;
+  for (let i = start; i < src.length; i++) {
+    const c = src[i];
+    if (c === '"' || c === "'" || c === '`') {
+      for (i++; i < src.length && src[i] !== c; i++) if (src[i] === '\\') i++;
+    } else if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; }
+    else if (c === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i + 2); if (i < 0) return -1; i++; }
+    else if (c === open) depth++;
+    else if (c === close && --depth === 0) return i;
+  }
+  return -1;
+}
+
+// Top-level comma split of a pattern/list body (nesting and strings respected).
+function splitTopLevel(body) {
+  const parts = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c === '"' || c === "'" || c === '`') { for (i++; i < body.length && body[i] !== c; i++) if (body[i] === '\\') i++; }
+    else if (c === '{' || c === '[' || c === '(') depth++;
+    else if (c === '}' || c === ']' || c === ')') depth--;
+    else if (c === ',' && depth === 0) { parts.push(body.slice(from, i)); from = i + 1; }
+  }
+  parts.push(body.slice(from));
+  return parts;
+}
+
+// (a) `const { a, b = 1, c: d, e = {}, ...rest } = pp` in any layout: nested `{}`/`[]` defaults and
+// multi-line patterns included. Returns [{ key, line }] with the 0-based line of the `= pp`.
+// The bound key is the property name (`c: d` counts `c`); a rest element `...x` counts nothing.
+// HOLES-1 D1/D2: `= pp` is located on the masked text (so a comment or string never counts) and the
+// RHS may not be followed by `?.` (optional chain). The walk-back and the body come from the
+// comment-free text, exactly as before (D3's string-brace walk-back is deliberately untouched).
+const DESTR_EQ_RE = new RegExp(`(?<![=!<>])=(?!=)\\s*${PPOBJ}(?![\\w$.\\[(]|\\s*\\?\\.(?!\\d))`, 'g'); // HOLES-2 U2: `\s*` also spans a newline or a blanked comment
+function destructureReads({ clean: src, masked }, lineOf) {
+  const out = [];
+  let m;
+  DESTR_EQ_RE.lastIndex = 0;
+  while ((m = DESTR_EQ_RE.exec(masked))) {
+    let j = m.index - 1;
+    while (j >= 0 && /\s/.test(src[j])) j--;
+    if (src[j] !== '}') continue;
+    let depth = 0, open = -1; // walk back to the matching `{` (naive on strings: patterns rarely hold braces in strings)
+    for (let i = j; i >= 0; i--) {
+      if (src[i] === '}') depth++;
+      else if (src[i] === '{' && --depth === 0) { open = i; break; }
+    }
+    if (open < 0) continue;
+    const body = src.slice(open + 1, j);
+    for (const part of splitTopLevel(body)) {
+      const p = part.trim();
+      if (!p || p.startsWith('...')) continue;
+      const km = new RegExp(`^(?:(${ID})|(['"])(${ID})\\2)\\s*(?::|=|$)`).exec(p);
+      if (km) out.push({ key: km[1] || km[3], line: lineOf(m.index) });
+    }
+  }
+  return out;
+}
+
+// (b) computed reads `pp[q]`. `q` counts as reading key k ONLY when q is bound in this same kernel by
+// iterating a list of string literals that contains k: `for (const q of ['a','b'])`,
+// `const QS = ['a','b']; QS.forEach((q) => pp[q])`, `.map(q => pp[q])`, `.reduce((acc, q) => ...)`,
+// or a property list `dim.questions.reduce((acc, q) => pp[q])` over every `questions: ['a','b']` in the
+// file. ANYTHING ELSE counts NOTHING: never "all inputs read". A blanket rule (any computed access
+// reads every declared input) would hide real DECLARED-NOT-READ findings, which is the gate's job.
+const STRING_LIT_RE = /^(['"`])([^'"`\\$]*)\1$/;
+function stringArrayAt(src, at) { // src (comment-free text)[at] === '[' ; Set of the literals, or null if any entry is not a plain string literal
+  const end = matchingClose(src, at);
+  if (end < 0) return null;
+  const keys = new Set();
+  for (const part of splitTopLevel(src.slice(at + 1, end))) {
+    const p = part.trim();
+    if (!p) continue;
+    const sm = STRING_LIT_RE.exec(p);
+    if (!sm) return null;
+    keys.add(sm[2]);
+  }
+  return keys;
+}
+// Keys of the list a receiver path names (`NAME` -> `const NAME = [..]`; `x.NAME` -> every `NAME: [..]`).
+function listByName({ clean: src, masked }, name) { // declarations are located on the masked text, literals read from the clean text
+  const n = name.replace(/\$/g, '\\$');
+  const union = new Set();
+  let found = false, m;
+  const decl = new RegExp(`\\b(?:const|let|var)\\s+${n}\\s*=\\s*\\[`, 'g');
+  const prop = new RegExp(`(?<![\\w$.])${n}\\s*:\\s*\\[`, 'g');
+  for (const re of [decl, prop]) {
+    while ((m = re.exec(masked))) {
+      const set = stringArrayAt(src, m.index + m[0].length - 1);
+      if (set === null) return null; // one non-literal list under that name: do not guess
+      for (const k of set) union.add(k);
+      found = true;
+    }
+  }
+  return found ? union : null;
+}
+const ELEM_PARAM_INDEX = { forEach: 0, map: 0, filter: 0, some: 0, every: 0, flatMap: 0, find: 0, reduce: 1 };
+// HOLES-1 D4: a binding of q counts a `pp[q]` only INSIDE that binding's scope (the for-of body, or the
+// whole `.method( ... )` call); a use takes the INNERMOST enclosing binding of its q, and counts nothing
+// when no binding encloses it or the innermost one is unresolvable. HOLES-1 D6: `pp[q] = v`,
+// `pp[q]++`, `--pp[q]` and `delete pp[q]` write, they do not read (compound `+=` etc. read the old
+// value first, so they still count). HOLES-1 D1: every location below is found on the masked text.
+// HOLES-2 U3: statementEnd ends the statement at its `;`, at its own closing `}` of a block body, at an
+// ASI newline (previous token cannot continue, next token cannot continue), and recurses through
+// `if (..) S [else S]`, `for|while|with (..) S` and `do S while (..)` so a nested body that ends in `}`
+// or has no `;` no longer over-runs into the statements after the loop.
+const skipWs = (s, i) => { while (i < s.length && /\s/.test(s[i])) i++; return i; };
+const prevSig = (s, i) => { let j = i - 1; while (j >= 0 && /\s/.test(s[j])) j--; return j; }; // index of the last non-space char before i
+const CONT_PREV = new Set([...',+-*/%&|^<>=?:.!~([{']);
+const CONT_NEXT = new Set([...'.?:,+-*/%&|^<>=)]}([`']);
+function statementEnd(masked, from) { // end (exclusive) of the single statement starting at `from`
+  const s = skipWs(masked, from);
+  const kw = /^(if|for|while|with|do)(?![\w$])/.exec(masked.slice(s, s + 8));
+  if (kw) {
+    const w = kw[1];
+    if (w === 'do') {
+      const b = statementEnd(masked, s + 2);
+      const k = skipWs(masked, b);
+      if (/^while(?![\w$])/.test(masked.slice(k, k + 6))) {
+        const p = masked.indexOf('(', k), c = p < 0 ? -1 : matchingClose(masked, p);
+        if (c >= 0) { const e = skipWs(masked, c + 1); return masked[e] === ';' ? e + 1 : c + 1; }
+      }
+      return b;
+    }
+    let p = skipWs(masked, s + w.length);
+    if (w === 'for' && /^await(?![\w$])/.test(masked.slice(p, p + 6))) p = skipWs(masked, p + 5);
+    const c = masked[p] === '(' ? matchingClose(masked, p) : -1;
+    if (c >= 0) {
+      const e = statementEnd(masked, c + 1);
+      if (w === 'if') {
+        const k = skipWs(masked, e);
+        if (/^else(?![\w$])/.test(masked.slice(k, k + 5))) return statementEnd(masked, k + 4);
+      }
+      return e;
+    }
+  }
+  if (masked[s] === '{') { const c = matchingClose(masked, s); return c < 0 ? masked.length : c + 1; }
+  let d = 0;
+  for (let k = s; k < masked.length; k++) {
+    const c = masked[k];
+    if (c === '(' || c === '[' || c === '{') d++;
+    else if (c === ')' || c === ']' || c === '}') { if (d === 0) return k; d--; }
+    else if (c === ';' && d === 0) return k + 1;
+    else if (c === '\n' && d === 0) {
+      const p = prevSig(masked, k);
+      if (p < s) continue; // nothing yet on this statement
+      const n = skipWs(masked, k);
+      if (n >= masked.length) return masked.length;
+      const pc = masked[p], pp2 = masked.slice(p - 1, p + 1);
+      const prevContinues = CONT_PREV.has(pc) && pp2 !== '++' && pp2 !== '--';
+      const nextContinues = CONT_NEXT.has(masked[n]) || /^(?:else|catch|finally|in|of|instanceof)(?![\w$])/.test(masked.slice(n, n + 11));
+      if (!prevContinues && !nextContinues) return k;
+    }
+  }
+  return masked.length;
+}
+
+// HOLES-2 U4: is the `pp[q]` occupying masked[start, end) an assignment TARGET inside a destructuring
+// pattern (`[pp[q]] = a`, `({a: pp[q]} = o)`, `for (pp[q] of xs)`)? Such a site writes, never reads. The element
+// must sit in target position (after `[`, `,`, `:` or `...`; a `= default` after it is the default VALUE
+// of that same target), and the outermost enclosing `[..]`/`{..}` must be followed by `=` or `of`/`in`.
+function isDestructuringTarget(masked, start, end) {
+  const ws = (i) => skipWs(masked, i);
+  let a = start, b = end;
+  // bare `for (pp[q] of|in xs)`
+  { const p = prevSig(masked, a), n = ws(b);
+    if (masked[p] === '(' && /^(?:of|in)(?![\w$])/.test(masked.slice(n, n + 3)) && /(?:^|[^\w$.])for\s*(?:await\s*)?$/.test(masked.slice(Math.max(0, p - 12), p))) return true; }
+  for (let hops = 0; hops < 12; hops++) {
+    const p = prevSig(masked, a);
+    const pc = masked[p];
+    const pc3 = masked.slice(p - 2, p + 1);
+    if (!(pc === '[' || pc === ',' || pc === ':' || pc3 === '...')) return false;
+    const n = ws(b);
+    if (!(masked[n] === ',' || masked[n] === ']' || masked[n] === '}' || (masked[n] === '=' && masked[n + 1] !== '=' && masked[n + 1] !== '>'))) return false;
+    // nearest enclosing `[` or `{` of the element (walk back over balanced groups)
+    let d = 0, open = -1;
+    for (let i = p; i >= 0; i--) {
+      const c = masked[i];
+      if (c === ')' || c === ']' || c === '}') d++;
+      else if (c === '(' || c === '[' || c === '{') { if (d === 0) { open = i; break; } d--; }
+    }
+    if (open < 0 || masked[open] === '(') return false;
+    if (masked[open] === '[' ) { const q = prevSig(masked, open); if (q >= 0 && /[\w$)\]]/.test(masked[q]) && !/(?:^|[^\w$])(?:return|typeof|in|of|case|delete|void|throw|new|else|do|yield|await)$/.test(masked.slice(Math.max(0, q - 7), q + 1))) return false; } // `x[..]` is a subscript, not a pattern
+    const close = matchingClose(masked, open);
+    if (close < 0) return false;
+    const nx = ws(close + 1);
+    if (masked[nx] === '=' && masked[nx + 1] !== '=' && masked[nx + 1] !== '>') return true;
+    if (/^(?:of|in)(?![\w$])/.test(masked.slice(nx, nx + 3))) { const q = prevSig(masked, open); if (masked[q] === '(') return true; }
+    a = open; b = close + 1;
+  }
+  return false;
+}
+const WRITE_AFTER_RE = /[ \t]*(?:\+\+|--)|\s*=(?![=>])/y;
+function computedReadKeys(S, lineOf) {
+  const { clean, masked } = S;
+  const out = [];
+  const useRe = new RegExp(`\\b${PPOBJ}\\[\\s*(${ID})\\s*\\]`, 'g');
+  const uses = []; // { q, index } of every computed READ site
+  let m;
+  while ((m = useRe.exec(masked))) {
+    // D6 + HOLES-2 U5: write / update / delete. Whitespace-skipping lookahead/lookbehind (no fixed window);
+    // comments are already blanked to spaces in the mask. A `++`/`--` must share the line with its operand.
+    const end = m.index + m[0].length;
+    WRITE_AFTER_RE.lastIndex = end;
+    const pb = prevSig(masked, m.index);
+    const before = pb < 0 ? '' : masked.slice(Math.max(0, pb - 6), pb + 1);
+    if (WRITE_AFTER_RE.test(masked) || /(?:(?:^|[^\w$.])delete|\+\+|--)$/.test(before)) continue;
+    if (isDestructuringTarget(masked, m.index, end)) continue; // HOLES-2 U4: destructuring-assignment target
+    uses.push({ q: m[1], index: m.index });
+  }
+  for (const q of new Set(uses.map((u) => u.q))) {
+    const qe = q.replace(/\$/g, '\\$');
+    const bindings = []; // one entry per binding found: { start, end, list } (list null = unresolvable)
+    const resolve = (at, recvStart) => { // at = index just after the receiver expression
+      const text = clean.slice(recvStart, at).trim();
+      if (text.startsWith('[')) return stringArrayAt(clean, clean.indexOf('[', recvStart));
+      const path = /^[\w$.]+$/.test(text) ? text.split('.').pop() : null;
+      return path ? listByName(S, path) : null;
+    };
+    // for (const q of <recv>) body
+    const forRe = new RegExp(`\\bfor\\s*\\(\\s*(?:const|let|var)\\s+${qe}\\s+of\\s+`, 'g');
+    while ((m = forRe.exec(masked))) {
+      const s = m.index + m[0].length;
+      const e = masked[s] === '[' ? matchingClose(clean, s) + 1 : s + (/^[\w$.]*/.exec(masked.slice(s))[0].length);
+      const head = matchingClose(masked, m.index + m[0].indexOf('('));
+      let b = head + 1;
+      while (b < masked.length && /\s/.test(masked[b])) b++;
+      const end = head < 0 ? masked.length : masked[b] === '{' ? (matchingClose(masked, b) < 0 ? masked.length : matchingClose(masked, b) + 1) : statementEnd(masked, b);
+      bindings.push({ start: head < 0 ? m.index : head + 1, end, list: e > s ? resolve(e, s) : null });
+    }
+    // <recv>.method(callback with q in the element position): scope = the whole call
+    const cbRe = new RegExp(`\\.(${Object.keys(ELEM_PARAM_INDEX).join('|')})\\(\\s*(?:async\\s*)?(?:function\\s*\\w*\\s*)?(?:\\(([^)]*)\\)|(${ID}))\\s*(?:=>|\\{)`, 'g');
+    while ((m = cbRe.exec(masked))) {
+      const params = (m[2] !== undefined ? m[2] : m[3]).split(',').map((p) => p.trim().replace(/\s*=.*$/, ''));
+      if (params[ELEM_PARAM_INDEX[m[1]]] !== q) continue;
+      // receiver: the `[...]` literal or the identifier path directly before `.method(`
+      let e = m.index, s;
+      if (masked[e - 1] === ']') {
+        let depth = 0; s = -1;
+        for (let i = e - 1; i >= 0; i--) { if (masked[i] === ']') depth++; else if (masked[i] === '[' && --depth === 0) { s = i; break; } }
+      } else {
+        s = e; while (s > 0 && /[\w$.]/.test(masked[s - 1])) s--;
+      }
+      const call = matchingClose(masked, m.index + 1 + m[1].length);
+      bindings.push({ start: m.index, end: call < 0 ? masked.length : call + 1, list: s >= 0 && s < e ? resolve(e, s) : null });
+    }
+    for (const u of uses) {
+      if (u.q !== q) continue;
+      let inner = null;
+      for (const b of bindings) if (u.index >= b.start && u.index < b.end && (inner === null || b.end - b.start < inner.end - inner.start)) inner = b;
+      if (inner === null || inner.list === null) continue; // unbound / out of scope / unresolvable: counts nothing
+      for (const k of inner.list) out.push({ key: k, line: lineOf(u.index) });
+    }
+  }
+  return out;
 }
 
 function localUsedAfter(lines, declLine, local) {
@@ -123,17 +485,74 @@ function localUsedAfter(lines, declLine, local) {
   return false;
 }
 
+// KERNEL-INPUT-USAGE-PRIVATE-PROFILE-1 (2026-12-03). A kernel that declares a section 25
+// `private_input_profile` (SPEC.md section 25, `ocg-private-input@1`) takes its PRIVATE WITNESS as
+// buildArtifact's first argument (art-809: `buildArtifact(raw, ...)`, `const r = raw || {}`, then
+// `r.reserves`, `r.outstanding_salt`, ...), and its compute() is a decoy that never reads the
+// witness. For those kernels ONLY, `<witness>.<key>` / `<witness>['<key>']` / `{ key } = <witness>`
+// inside buildArtifact count as reads of a DECLARED key (they only ever clear DECLARED-NOT-READ:
+// they add no READ-NOT-USED / READ-NOT-DECLARED finding). Every other kernel is untouched.
+const PRIVATE_PROFILE_RE = /\bprivate_input_profile\s*:/;
+export function isPrivateProfileKernel(src) {
+  return PRIVATE_PROFILE_RE.test(src);
+}
+
+// Body text of `function buildArtifact(...) { ... }` plus its first parameter name, or null.
+function buildArtifactOf(src) {
+  const m = new RegExp(`function\\s+buildArtifact\\s*\\(\\s*(${ID})`).exec(src);
+  if (!m) return null;
+  const open = src.indexOf('{', src.indexOf(')', m.index));
+  if (open < 0) return null;
+  let depth = 0, end = src.length;
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}' && --depth === 0) { end = i + 1; break; }
+  }
+  return { param: m[1], body: src.slice(open, end) };
+}
+
+// Keys read off the witness inside buildArtifact (the parameter and its direct `const x = param`
+// aliases, optionally `|| {}` / `?? {}`).
+function witnessReadKeys(src) {
+  const ba = buildArtifactOf(src);
+  const keys = new Set();
+  if (!ba) return keys;
+  const names = new Set([ba.param]);
+  const aliasRe = new RegExp(`\\b(?:const|let)\\s+(${ID})\\s*=\\s*${ba.param}\\b\\s*(?:(?:\\|\\||\\?\\?)\\s*\\{\\s*\\})?\\s*[;\\n]`, 'g');
+  let m;
+  while ((m = aliasRe.exec(ba.body))) names.add(m[1]);
+  for (const n of names) {
+    const obj = n.replace(/\$/g, '\\$');
+    const member = new RegExp(`\\b${obj}\\.(${ID})`, 'g');
+    const bracket = new RegExp(`\\b${obj}\\[(['"])(${ID})\\1\\]`, 'g');
+    const destr = new RegExp(`\\{([^{}]+)\\}\\s*=\\s*${obj}\\b`, 'g');
+    while ((m = member.exec(ba.body))) keys.add(m[1]);
+    while ((m = bracket.exec(ba.body))) keys.add(m[2]);
+    while ((m = destr.exec(ba.body))) {
+      for (const part of m[1].split(',')) {
+        const km = new RegExp(`^\\s*(?:(${ID})\\s*:\\s*)?(${ID})\\s*(?:=[^,]*)?$`).exec(part);
+        if (km) keys.add(km[1] || km[2]);
+      }
+    }
+  }
+  return keys;
+}
+
 // Pure kernel half of the scan (exported for the self-test): given one kernel's source and its
 // manifest's declared input keys, return { read: Set, unusedBound: Set, neverRead: Set, notDeclared: Set }.
 export function classifyKernel(src, declared) {
-  const { lines, reads } = readKeysOf(src);
+  const { lines, reads, computed } = readKeysOf(src);
   const neverRead = [], unusedBound = [], notDeclared = [];
   for (const [key, e] of reads) {
     if (!declared.includes(key)) { notDeclared.push(key); continue; }
     if (e.bound !== null && !localUsedAfter(lines, e.declLine, e.bound)) unusedBound.push(key);
   }
-  for (const d of declared) if (!reads.has(d)) neverRead.push(d);
-  return { read: new Set(reads.keys()), unusedBound, neverRead, notDeclared };
+  const witness = isPrivateProfileKernel(src) ? witnessReadKeys(src) : new Set();
+  for (const d of declared) if (!reads.has(d) && !witness.has(d) && !computed.has(d)) neverRead.push(d);
+  const read = new Set(reads.keys());
+  for (const k of witness) if (declared.includes(k)) read.add(k);
+  for (const k of computed) if (declared.includes(k)) read.add(k);
+  return { read, unusedBound, neverRead, notDeclared };
 }
 
 // Pure whole scan (exported for the self-test): root must contain chaingraph/kernels and
