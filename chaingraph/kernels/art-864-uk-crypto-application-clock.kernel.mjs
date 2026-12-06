@@ -270,8 +270,8 @@ export function compute(pp) {
 
   const docket_records = [
     { date: '2026-09-30', action: 'application window opens', type: 'milestone', source: 'fca-direction-rap', done: asOf.ms >= WINDOW_OPEN_MS },
-    { date: '2027-02-28', action: 'application window closes (last minute 23:59 GMT)', type: 'deadline', source: 'fca-direction-rap', done: false },
-    { date: '2027-10-25', action: 'full commencement day', type: 'milestone', source: 'uksi-2026-102', done: false },
+    { date: '2027-02-28', action: 'application window closes (last minute 23:59 GMT)', type: 'deadline', source: 'fca-direction-rap', done: asOf.ms >= AFTER_WINDOW_MS },
+    { date: '2027-10-25', action: 'full commencement day', type: 'milestone', source: 'uksi-2026-102', done: asOf.ms >= COMMENCEMENT_START_MS },
   ];
 
   const snapshot_expired = asOf.ms >= SNAPSHOT_EXPIRES_FROM_MS;
