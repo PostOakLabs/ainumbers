@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:a9723630632c2da509f0ea34aa0c9f57b0b25182deb3f021451e7f7ad7cf23a0
+// kernel_digest_at_authoring: sha256:25db1e82d6e63f9e84a67e58bb1dd3368d3ade4af4f57aec69bb832c4535bb95
 //
 // FV-PROPFLOOR-SHARD-B24-1 — property-test floor for art-436-bhc-schedule-hcr-capital.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (capital/RWA/leverage-exposure USD amounts feed

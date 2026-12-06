@@ -19,8 +19,8 @@ export const meta = {
 // panel: total consolidated assets >= $3B), not the insured depository
 // institution art-433 targets -- same minimum thresholds apply at the
 // consolidated holding-company level. The GSIB leverage buffer is NOT a fixed
-// 2%: per 12 CFR 217.11 as amended by 90 FR 55248 it is 50 percent of the
-// holding company's own method 1 surcharge (input method1_surcharge_pct), no
+// 2%: under the eSLR final rule it is 50 percent of the holding
+// company's own method 1 surcharge (input method1_surcharge_pct), no
 // cap; a GSIB input with no surcharge (or declared buffer) is refused with
 // BHCHCR_ESLR_METHOD1_SURCHARGE_MISSING, never defaulted. NO public XBRL edit
 // taxonomy exists for Y-9C (§0.2); capital-component field names here
@@ -61,21 +61,17 @@ export function compute(pp) {
   const tier1MinPct = safeNum(pp.tier1_min_pct, 0.06);
   const totalCapitalMinPct = safeNum(pp.total_capital_min_pct, 0.08);
   const slrMinPct = safeNum(pp.slr_min_pct, 0.03);
-  // eSLR leverage buffer for a GSIB holding company. 12 CFR 217.11 (as amended
-  // by 90 FR 55248, FR Doc 2025-21626, effective 2026-04-01): "A global
-  // systemically important BHC's leverage buffer requirement is 50 percent of
-  // the most recent method 1 surcharge (expressed as a percentage) that the
-  // Board-regulated institution was required to calculate pursuant to
-  // § 217.403(b)". No cap applies at the holding company (the 1.0 percent cap
-  // is for a subsidiary state member bank). There is NO fixed default: the
-  // caller declares the holding company's own method 1 surcharge
+  // eSLR leverage buffer for a GSIB holding company: the rule sets it at 50
+  // percent of the most recent method 1 surcharge, no cap at the holding
+  // company (clause citation lives in the node metadata). There is NO fixed
+  // default: the caller declares the holding company's own method 1 surcharge
   // (method1_surcharge_pct, a fraction, 0.03 = 3%) and the buffer is half of
   // it. A declared eslr_buffer_pct is honoured only when no surcharge is
-  // supplied (the vet permits a declared buffer, never a silent default). A
-  // GSIB input with neither fails closed with a named refusal.
+  // supplied, never as a silent default. A GSIB input with neither fails
+  // closed with a named refusal.
   const isDeclaredPct = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
-  const hasSurcharge = isDeclaredPct(pp.method1_surcharge_pct);
-  const hasBufferOverride = isDeclaredPct(pp.eslr_buffer_pct);
+  const hasSurcharge = isDeclaredPct(pp?.method1_surcharge_pct);
+  const hasBufferOverride = isDeclaredPct(pp?.eslr_buffer_pct);
   const eslrBufferResolved = !isGsib ? 0
     : hasSurcharge ? r6(0.5 * pp.method1_surcharge_pct)
     : hasBufferOverride ? pp.eslr_buffer_pct
