@@ -6,8 +6,9 @@ import { executionHash } from './_hash.mjs';
 // name/identifier/address type codes) are accepted as enumeration values and checked
 // against the pinned code lists. The kernel never echoes a leaf value: output is
 // {path, rule_id, section} violations only. Field rules, cardinalities, max lengths and
-// code lists are ported from the pinned IVMS 101.2023 text (research/clause-snapshots/ivms101/,
-// CC BY-ND 4.0) — facts cited by section, no text reproduced; the four section-level excerpt
+// code lists are ported from the pinned IVMS 101.2023 text (interVASP Messaging Standard 101,
+// IVMS 101.2023 data model standard, https://intervasp.org/, pinned 2026-12-06, PDF
+// sha256:64bb38bdfaf65c46b80bc214f59444b11229cc8d1f7124d74059a02d6cfa5de2; CC BY-ND 4.0) — facts cited by section, no text reproduced; the four section-level excerpt
 // digests are registered in the clause-snapshot registry (node shard cited_clause_digest).
 //
 // DETERMINISM: compute() is a pure function of pp — no clock, no randomness. Constraint
