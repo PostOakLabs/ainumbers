@@ -285,8 +285,8 @@ function supplierArt235(art220) {
 // ── Declared expectations (declared-expectation style, pre-pilot SO #34c) ────
 export const DECLARED_EXPECTATIONS = {
   'art-234-test-hoepa-high-cost->art-220-reg-z-threshold-lookup': {
-    expect: VERDICT.MISMATCH,
-    reason: 'DECLARED while CCPP-FIX-ART234-1 is open: HOEPA_PF pins only 2025+2026 and compute() falls back silently to 2026 for 2021-2024 (floor too high → false negatives on a consumer-protection trigger). Flip this declaration to HOLDS-class in the same PR that lands the fix.',
+    expect: 'HOLDS', // BYTE-EQUAL or SUBSET-BY-YEAR both satisfy
+    reason: 'art-234 pins 2025 and 2026 and refuses any other year with year_not_in_table; every overlapping year must equal art-220.',
   },
   'art-235-test-hpml-escrow->art-220-reg-z-threshold-lookup': {
     expect: 'HOLDS', // BYTE-EQUAL or SUBSET-BY-YEAR both satisfy
@@ -449,8 +449,8 @@ export async function selfTest() {
   const real = classify(probeArt234(c234.compute, s220.compute), supplierArt234(s220.compute));
   const real2026 = real.entries.find((e) => e.year === 2026);
   check('GREEN control: real art-234 vs art-220, year 2026 entries all equal', real2026 && !real2026.differs);
-  check('GREEN control: real art-234 edge classifies MISMATCH only via the declared fallback years (2021-2024) + the known 2025 divergence',
-    real.verdict === VERDICT.MISMATCH && real.entries.every((e) => !e.differs || (e.year >= 2021 && e.year <= 2025)));
+  check('GREEN control: real art-234 edge classifies SUBSET-BY-YEAR (2025 + 2026 pinned, every overlap equal, year_not_in_table for the rest)',
+    real.verdict === VERDICT.SUBSET_BY_YEAR && real.diffs === 0 && real.entries.every((e) => !e.differs));
 
   // RED control: ONE perturbed pinned value (2026 floor 1380 → 1379) in a scratch
   // fixture → the comparator MUST fire, naming year 2026 + points_fees_floor.
