@@ -1505,6 +1505,8 @@ const PREFLIGHT_ONLY = new Map([
   ["inject-fv-pilot-badges.mjs", VIA_PREFLIGHT],
   ["check-fv-pilot-badge.mjs", VIA_PREFLIGHT],
   ["check-no-copyright-year.mjs", VIA_PREFLIGHT],
+  ["check-no-internal-research-paths.mjs", VIA_PREFLIGHT],
+  ["check-no-internal-research-paths.selftest.mjs", VIA_PREFLIGHT],
   ["check-ledger-hermetic.mjs", VIA_PREFLIGHT],
   ["check-playground-hermetic.mjs", VIA_PREFLIGHT],
   ["check-generator-coverage.mjs", VIA_PREFLIGHT],
