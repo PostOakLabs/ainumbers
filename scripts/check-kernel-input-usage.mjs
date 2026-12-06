@@ -25,6 +25,10 @@
 // literals no longer count as reads (maskSource), D2 `= pp?.inputs` is not a destructure of pp, D4 a
 // computed `pp[q]` counts only inside its own loop/callback, D6 `pp[q] = v`, `pp[q]++` and
 // `delete pp[q]` are writes, not reads. D3, D5 and D7 stay documented limits.
+// KERNEL-INPUT-USAGE-SCANNER-HOLES-2 (2026-12-05) closed five more: U2 whitespace/comment before `?.`,
+// U3 braceless loop bodies end at their real statement end (ASI, `}`, nested if/else), U4 destructuring-
+// assignment targets are writes, U5 write detection skips any whitespace, U6 a `/` after the `)` of an
+// `if|while|for|with` head opens a regex literal.
 //
 // Findings, three codes:
 //   DECLARED-NOT-READ      key in manifest input_schema.properties, never read in any shape
@@ -93,7 +97,7 @@ const MEMBER_RE = new RegExp(`\\b(?:pp|policy_parameters)\\.(${ID})`, 'g');
 const BRACKET_RE = new RegExp(`\\bpp\\[(['\\"])(\\u0001+)\\1\\]`, 'g'); // run on the MASKED text; see maskSource
 // KERNEL-INPUT-USAGE-SCANNER-HOLES-1 D2: `= pp?.inputs` is a read of pp.inputs, never of pp.<key>, so the
 // RHS `pp` must not be followed by an optional chain (`?.`). `pp ?? {}` and plain `= pp` still read.
-const DESTRUCTURE_RE = new RegExp(`\\{([^{}]+)\\}\\s*=\\s*${PPOBJ}(?![\\w$]|\\?\\.)`, 'g');
+const DESTRUCTURE_RE = new RegExp(`\\{([^{}]+)\\}\\s*=\\s*${PPOBJ}(?![\\w$]|\\s*\\?\\.(?!\\d))`, 'g'); // HOLES-2 U2: whitespace/comment (blanked in the mask) before `?.` is still a chain
 const CONST_BIND_RE = (key) => new RegExp(`\\bconst\\s+(${ID})\\s*=[^;\\n]*\\b(?:pp|policy_parameters)\\.${key}\\b`);
 const FILL = '\u0001'; // placeholder for the contents of a string literal in the masked source
 
@@ -120,6 +124,12 @@ export function maskSource(src) {
   };
   // A `/` opens a regex literal (whose quotes must not start a string) when the last significant code
   // token cannot end an operand: an operator/opener character, a keyword like `return`, or the start.
+  // HOLES-2 U6: a `/` right after the `)` that closes an `if|while|for|with` head starts a statement, so it
+  // opens a regex literal (`if (x) /re/.test(s)`); after any other `)` it stays division (`(a) / b`).
+  // parens holds one flag per open `(` (was it a statement head?); wordAfterDot keeps `Symbol.for(x) / 2` division.
+  const HEAD_WORDS = new Set(['if', 'while', 'for', 'with']);
+  const parens = [];
+  let closedHead = false, wordAfterDot = false;
   let prev = '', word = '', gap = false;
   const REGEX_AFTER_WORD = new Set(['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do', 'yield', 'await']);
   for (let i = 0; i < src.length; i++) {
@@ -129,7 +139,7 @@ export function maskSource(src) {
       let e = src.indexOf('*/', i + 2); e = e < 0 ? src.length : e + 2;
       for (; i < e; i++) blank(i);
       i--;
-    } else if (c === '/' && (prev === '' || '(,=:[!&|?{};+-*%<>~^'.includes(prev) || (/[\w$]/.test(prev) && REGEX_AFTER_WORD.has(word)))) {
+    } else if (c === '/' && (prev === '' || '(,=:[!&|?{};+-*%<>~^'.includes(prev) || (/[\w$]/.test(prev) && REGEX_AFTER_WORD.has(word)) || (prev === ')' && closedHead))) {
       let inClass = false, k = i + 1;
       for (; k < src.length && src[k] !== '\n'; k++) {
         if (src[k] === '\\') { masked[k] = FILL; k++; if (k < src.length && src[k] !== '\n') masked[k] = FILL; continue; }
@@ -148,7 +158,11 @@ export function maskSource(src) {
     else if (tmplStack.length && c === '}' && --tmplStack[tmplStack.length - 1] === 0) { tmplStack.pop(); i = template(i + 1) - 1; prev = '`'; word = ''; }
     else if (/\s/.test(c)) gap = true;
     else {
-      if (/[\w$]/.test(c)) word = /[\w$]/.test(prev) && !gap ? word + c : c; else word = '';
+      if (c === '(') parens.push(HEAD_WORDS.has(word) && !wordAfterDot);
+      else if (c === ')') closedHead = parens.length ? parens.pop() : false;
+      if (/[\w$]/.test(c)) {
+        if (/[\w$]/.test(prev) && !gap) word += c; else { word = c; wordAfterDot = prev === '.'; }
+      } else word = '';
       prev = c; gap = false;
     }
   }
@@ -241,7 +255,7 @@ function splitTopLevel(body) {
 // HOLES-1 D1/D2: `= pp` is located on the masked text (so a comment or string never counts) and the
 // RHS may not be followed by `?.` (optional chain). The walk-back and the body come from the
 // comment-free text, exactly as before (D3's string-brace walk-back is deliberately untouched).
-const DESTR_EQ_RE = new RegExp(`(?<![=!<>])=(?!=)\\s*${PPOBJ}(?![\\w$.\\[(]|\\?\\.)`, 'g');
+const DESTR_EQ_RE = new RegExp(`(?<![=!<>])=(?!=)\\s*${PPOBJ}(?![\\w$.\\[(]|\\s*\\?\\.(?!\\d))`, 'g'); // HOLES-2 U2: `\s*` also spans a newline or a blanked comment
 function destructureReads({ clean: src, masked }, lineOf) {
   const out = [];
   let m;
@@ -310,16 +324,97 @@ const ELEM_PARAM_INDEX = { forEach: 0, map: 0, filter: 0, some: 0, every: 0, fla
 // when no binding encloses it or the innermost one is unresolvable. HOLES-1 D6: `pp[q] = v`,
 // `pp[q]++`, `--pp[q]` and `delete pp[q]` write, they do not read (compound `+=` etc. read the old
 // value first, so they still count). HOLES-1 D1: every location below is found on the masked text.
+// HOLES-2 U3: statementEnd ends the statement at its `;`, at its own closing `}` of a block body, at an
+// ASI newline (previous token cannot continue, next token cannot continue), and recurses through
+// `if (..) S [else S]`, `for|while|with (..) S` and `do S while (..)` so a nested body that ends in `}`
+// or has no `;` no longer over-runs into the statements after the loop.
+const skipWs = (s, i) => { while (i < s.length && /\s/.test(s[i])) i++; return i; };
+const prevSig = (s, i) => { let j = i - 1; while (j >= 0 && /\s/.test(s[j])) j--; return j; }; // index of the last non-space char before i
+const CONT_PREV = new Set([...',+-*/%&|^<>=?:.!~([{']);
+const CONT_NEXT = new Set([...'.?:,+-*/%&|^<>=)]}([`']);
 function statementEnd(masked, from) { // end (exclusive) of the single statement starting at `from`
+  const s = skipWs(masked, from);
+  const kw = /^(if|for|while|with|do)(?![\w$])/.exec(masked.slice(s, s + 8));
+  if (kw) {
+    const w = kw[1];
+    if (w === 'do') {
+      const b = statementEnd(masked, s + 2);
+      const k = skipWs(masked, b);
+      if (/^while(?![\w$])/.test(masked.slice(k, k + 6))) {
+        const p = masked.indexOf('(', k), c = p < 0 ? -1 : matchingClose(masked, p);
+        if (c >= 0) { const e = skipWs(masked, c + 1); return masked[e] === ';' ? e + 1 : c + 1; }
+      }
+      return b;
+    }
+    let p = skipWs(masked, s + w.length);
+    if (w === 'for' && /^await(?![\w$])/.test(masked.slice(p, p + 6))) p = skipWs(masked, p + 5);
+    const c = masked[p] === '(' ? matchingClose(masked, p) : -1;
+    if (c >= 0) {
+      const e = statementEnd(masked, c + 1);
+      if (w === 'if') {
+        const k = skipWs(masked, e);
+        if (/^else(?![\w$])/.test(masked.slice(k, k + 5))) return statementEnd(masked, k + 4);
+      }
+      return e;
+    }
+  }
+  if (masked[s] === '{') { const c = matchingClose(masked, s); return c < 0 ? masked.length : c + 1; }
   let d = 0;
-  for (let k = from; k < masked.length; k++) {
+  for (let k = s; k < masked.length; k++) {
     const c = masked[k];
     if (c === '(' || c === '[' || c === '{') d++;
     else if (c === ')' || c === ']' || c === '}') { if (d === 0) return k; d--; }
     else if (c === ';' && d === 0) return k + 1;
+    else if (c === '\n' && d === 0) {
+      const p = prevSig(masked, k);
+      if (p < s) continue; // nothing yet on this statement
+      const n = skipWs(masked, k);
+      if (n >= masked.length) return masked.length;
+      const pc = masked[p], pp2 = masked.slice(p - 1, p + 1);
+      const prevContinues = CONT_PREV.has(pc) && pp2 !== '++' && pp2 !== '--';
+      const nextContinues = CONT_NEXT.has(masked[n]) || /^(?:else|catch|finally|in|of|instanceof)(?![\w$])/.test(masked.slice(n, n + 11));
+      if (!prevContinues && !nextContinues) return k;
+    }
   }
   return masked.length;
 }
+
+// HOLES-2 U4: is the `pp[q]` occupying masked[start, end) an assignment TARGET inside a destructuring
+// pattern (`[pp[q]] = a`, `({a: pp[q]} = o)`, `for (pp[q] of xs)`)? Such a site writes, never reads. The element
+// must sit in target position (after `[`, `,`, `:` or `...`; a `= default` after it is the default VALUE
+// of that same target), and the outermost enclosing `[..]`/`{..}` must be followed by `=` or `of`/`in`.
+function isDestructuringTarget(masked, start, end) {
+  const ws = (i) => skipWs(masked, i);
+  let a = start, b = end;
+  // bare `for (pp[q] of|in xs)`
+  { const p = prevSig(masked, a), n = ws(b);
+    if (masked[p] === '(' && /^(?:of|in)(?![\w$])/.test(masked.slice(n, n + 3)) && /(?:^|[^\w$.])for\s*(?:await\s*)?$/.test(masked.slice(Math.max(0, p - 12), p))) return true; }
+  for (let hops = 0; hops < 12; hops++) {
+    const p = prevSig(masked, a);
+    const pc = masked[p];
+    const pc3 = masked.slice(p - 2, p + 1);
+    if (!(pc === '[' || pc === ',' || pc === ':' || pc3 === '...')) return false;
+    const n = ws(b);
+    if (!(masked[n] === ',' || masked[n] === ']' || masked[n] === '}' || (masked[n] === '=' && masked[n + 1] !== '=' && masked[n + 1] !== '>'))) return false;
+    // nearest enclosing `[` or `{` of the element (walk back over balanced groups)
+    let d = 0, open = -1;
+    for (let i = p; i >= 0; i--) {
+      const c = masked[i];
+      if (c === ')' || c === ']' || c === '}') d++;
+      else if (c === '(' || c === '[' || c === '{') { if (d === 0) { open = i; break; } d--; }
+    }
+    if (open < 0 || masked[open] === '(') return false;
+    if (masked[open] === '[' ) { const q = prevSig(masked, open); if (q >= 0 && /[\w$)\]]/.test(masked[q]) && !/(?:^|[^\w$])(?:return|typeof|in|of|case|delete|void|throw|new|else|do|yield|await)$/.test(masked.slice(Math.max(0, q - 7), q + 1))) return false; } // `x[..]` is a subscript, not a pattern
+    const close = matchingClose(masked, open);
+    if (close < 0) return false;
+    const nx = ws(close + 1);
+    if (masked[nx] === '=' && masked[nx + 1] !== '=' && masked[nx + 1] !== '>') return true;
+    if (/^(?:of|in)(?![\w$])/.test(masked.slice(nx, nx + 3))) { const q = prevSig(masked, open); if (masked[q] === '(') return true; }
+    a = open; b = close + 1;
+  }
+  return false;
+}
+const WRITE_AFTER_RE = /[ \t]*(?:\+\+|--)|\s*=(?![=>])/y;
 function computedReadKeys(S, lineOf) {
   const { clean, masked } = S;
   const out = [];
@@ -327,9 +422,14 @@ function computedReadKeys(S, lineOf) {
   const uses = []; // { q, index } of every computed READ site
   let m;
   while ((m = useRe.exec(masked))) {
-    const after = masked.slice(m.index + m[0].length, m.index + m[0].length + 4);
-    const before = masked.slice(Math.max(0, m.index - 12), m.index);
-    if (/^\s*(?:\+\+|--|=(?![=>]))/.test(after) || /(?:\bdelete\s+|\+\+\s*|--\s*)$/.test(before)) continue; // D6: write / update / delete
+    // D6 + HOLES-2 U5: write / update / delete. Whitespace-skipping lookahead/lookbehind (no fixed window);
+    // comments are already blanked to spaces in the mask. A `++`/`--` must share the line with its operand.
+    const end = m.index + m[0].length;
+    WRITE_AFTER_RE.lastIndex = end;
+    const pb = prevSig(masked, m.index);
+    const before = pb < 0 ? '' : masked.slice(Math.max(0, pb - 6), pb + 1);
+    if (WRITE_AFTER_RE.test(masked) || /(?:(?:^|[^\w$.])delete|\+\+|--)$/.test(before)) continue;
+    if (isDestructuringTarget(masked, m.index, end)) continue; // HOLES-2 U4: destructuring-assignment target
     uses.push({ q: m[1], index: m.index });
   }
   for (const q of new Set(uses.map((u) => u.q))) {
