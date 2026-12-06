@@ -12,7 +12,16 @@ t('RED two private paths count 2', countHits('research/a/b.md and research/c/d.m
 t('RED new hit in new file fails', evaluate({ 'x.md': 1 }, {}).regressions.length === 1);
 t('RED count rise fails', evaluate({ 'x.md': 3 }, { 'x.md': 2 }).regressions.length === 1);
 
+// RED spellings (normalised before matching).
+t('RED ./ prefix', countHits('see ./research/x.md', tracked) === 1);
+t('RED ../ prefix', countHits('see ../research/x.md', tracked) === 1);
+t('RED backslash form', countHits('see research\\day-1\\NOTES.md', tracked) === 1);
+t('RED drive letter', countHits('see C:/research/x.md', tracked) === 1);
+t('RED drive letter backslash', countHits('see C:\\research\\x.md', tracked) === 1);
+
 // GREEN fixtures: must pass.
+t('GREEN ./ snapshot allowed', countHits('./research/clause-snapshots/a.json', tracked) === 0);
+t('GREEN backslash snapshot allowed', countHits('research\\clause-snapshots\\a.json', tracked) === 0);
 t('GREEN allowlisted snapshot path', countHits('research/clause-snapshots/foo.json', tracked) === 0);
 t('GREEN tracked file', countHits('open research/index.html now', tracked) === 0);
 t('GREEN tracked directory', countHits('see research/zkprof-harness/ here', tracked) === 0);

@@ -12,7 +12,7 @@
 //   state and refuses to write if it would raise any entry.
 //
 // Not counted: files under this repo's own research/ tree; research/clause-snapshots/
-// (convention pending); any research/<path> that resolves to a tracked file or
+// (ruled "Keep as convention"); any research/<path> that resolves to a tracked file or
 // directory of this repo.
 //
 // Flags: --update (lower/refresh baseline; refuses a rise), --init (first write).
@@ -31,13 +31,17 @@ const SELF = new Set([
 ]);
 const ALLOW_PREFIXES = ['clause-snapshots/'];
 
-const RE = /(?<![A-Za-z0-9_.\-/])research\/([A-Za-z0-9_.\-/]+)/g;
+// Spellings of the same path are normalised before matching: backslash -> '/',
+// a leading run of ./ and ../ is stripped, then a leading drive letter (X:/).
+// The optional prefix group below consumes those leading pieces so a match
+// starts at the spelling's first character.
+const RE = /(?<![A-Za-z0-9_.\-/])(?:[A-Za-z]:[\\/])?(?:\.{1,2}[\\/])*research[\\/]([A-Za-z0-9_.\-/\\]+)/g;
 
 /** Count research/<path> strings in text that are neither allowlisted nor tracked. */
 export function countHits(text, tracked) {
   let n = 0;
   for (const m of text.matchAll(RE)) {
-    const sub = m[1].replace(/[.\-/]+$/, '');
+    const sub = m[1].replace(/\\/g, '/').replace(/[.\-/]+$/, '');
     if (!sub) continue;
     if (ALLOW_PREFIXES.some(p => (sub + '/').startsWith(p))) continue;
     const full = 'research/' + sub;
@@ -79,10 +83,10 @@ function scan() {
   const files = out.split('\0').filter(Boolean);
   const tracked = trackedSet(files);
   const counts = {};
-  // Prefilter with git grep (native, fast): only files containing "research/" are read.
+  // Prefilter with git grep (native, fast): only files containing "research/" or "research\" are read.
   let cand;
   try {
-    cand = execFileSync('git', ['-C', ROOT, 'grep', '-l', '-I', '-z', '-F', 'research/'], { maxBuffer: 1 << 28, env: gitEnv() }).toString('utf8').split('\0').filter(Boolean);
+    cand = execFileSync('git', ['-C', ROOT, 'grep', '-l', '-I', '-z', '-E', 'research[/\\\\]'], { maxBuffer: 1 << 28, env: gitEnv() }).toString('utf8').split('\0').filter(Boolean);
   } catch (e) {
     if (e.status === 1) cand = [];
     else throw e;
