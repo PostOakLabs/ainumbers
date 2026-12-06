@@ -54,8 +54,9 @@ import { executionHash } from './_hash.mjs';
 //       19.8% effective rate (QBI_TRADEOFF_EFFECTIVE_RATE, row bytes:
 //       "payroll-tax saved vs QBI lost (19.8% effective)", Tim 2026-10-06),
 //       with income-threshold and SSTB caveats carried as flags/scope note:
-//       the section 199A thresholds test TAXABLE INCOME (2026: $201,775 single /
-//       $403,500 MFJ, OBBBA-permanent) and this kernel uses net_se_income only
+//       the section 199A thresholds test TAXABLE INCOME (2026: $201,750 single /
+//       $403,500 MFJ; 2027: $208,300 / $416,600; keyed by tax_year in
+//       QBI_THRESHOLD_TABLE) and this kernel uses net_se_income only
 //       as a proxy to raise the caveat; an SSTB owner inside the phase-out band
 //       loses the deduction entirely, which this flag cannot see.
 //   (3) Admin/compliance-cost input carries the ~$1,500–$3,000/yr guidance
@@ -101,8 +102,19 @@ const BE_SCAN_STEP  = 500;
  * Threshold/band values feed caveat FLAGS only (never the tax arithmetic). */
 const QBI_TRADEOFF_EFFECTIVE_RATE = 0.198;
 const QBI_DEDUCTION_RATE = 0.20;
-const QBI_THRESHOLD_SINGLE = 201775; // 2026 section 199A threshold, single (OBBBA-permanent)
-const QBI_THRESHOLD_MFJ    = 403500; // 2026 section 199A threshold, married filing jointly
+/* Section 199A threshold amounts by tax year (the thresholds are inflation-indexed, so they are
+ * keyed by year exactly like the wage base). Rows are [year, single, mfj]; "single" is the IRS
+ * "All Other Returns" row, never the married-filing-separately row.
+ *   2026: Rev. Proc. 2025-32 section 4.26: $403,500 joint, $201,750 all other returns
+ *         ($201,775 is the married-filing-separate figure; an earlier edition of this table used it
+ *         for single filers, $25 high). https://www.irs.gov/pub/irs-drop/rp-25-32.pdf
+ *   2027: Rev. Proc. 2026-35 section 3.28(1): $416,600 joint, $208,300 all other returns.
+ *         https://www.irs.gov/pub/irs-drop/rp-26-35.pdf
+ * The phase-in band is $75,000 single / $150,000 joint in both years (the Rev. Procs. print the upper
+ * ends as 276,750 / 553,500 for 2026 and 283,300 / 566,600 for 2027, which are threshold plus band).
+ * Same years as SS_WAGE_BASE_TABLE: an unlisted year is refused before this table is read. */
+/** @type {Array<[string, number, number]>} */
+const QBI_THRESHOLD_TABLE = [['2026', 201750, 403500], ['2027', 208300, 416600]];
 const QBI_BAND_SINGLE      = 75000;  // section 199A(b)(3)(B) phase-in band
 const QBI_BAND_MFJ         = 150000;
 
@@ -113,13 +125,14 @@ const ADMIN_COST_GUIDANCE_HIGH = 3000;
 
 const SCOPE_NOTE =
   'Deterministic model, not tax advice. The Social Security wage base follows tax_year ' +
-  '(2026 by default, 2027 supported); the section 199A thresholds below are 2026 values. The 92.35% SE factor is applied to ' +
+  '(2026 by default, 2027 supported); the section 199A thresholds follow the same tax_year. The 92.35% SE factor is applied to ' +
   'net earnings from self-employment only, never to W-2 wages (IRS Topic 554) — ' +
   'the port corrects Apex #111 on this point by adjudication of record. The 0.9% ' +
   'Additional Medicare Tax above $200K single / $250K MFJ is NOT modeled. The QBI ' +
   'section 199A trade-off values wages at the adjudicated 19.8% effective rate, ' +
-  'flags (from net income as a taxable-income proxy) the $201,775 single / ' +
-  '$403,500 MFJ threshold and phase-out band, and cannot see SSTB status, which ' +
+  'flags (from net income as a taxable-income proxy) the tax-year threshold ' +
+  '($201,750 single / $403,500 MFJ in 2026; $208,300 single / $416,600 MFJ in 2027) ' +
+  'and phase-out band, and cannot see SSTB status, which ' +
   'disallows the deduction inside the band. Break-even is the first point of a ' +
   '500-step grid, within one step of the continuous break-even.';
 
@@ -210,7 +223,8 @@ export function compute(pp) {
   const breakEvenIncome = scanBreakEven(savingsFn, adminCost);
   const qbiBreakEvenIncome = scanBreakEven(savingsQbiFn, adminCost);
 
-  const threshold = status === 'mfj' ? QBI_THRESHOLD_MFJ : QBI_THRESHOLD_SINGLE;
+  const qbiRow = QBI_THRESHOLD_TABLE.find((e) => e[0] === taxYear);
+  const threshold = status === 'mfj' ? qbiRow[2] : qbiRow[1];
   const bandWidth = status === 'mfj' ? QBI_BAND_MFJ : QBI_BAND_SINGLE;
 
   const compliance_flags = [];
@@ -237,7 +251,7 @@ export function compute(pp) {
   const caveats = [];
   if (breakEvenIncome === null) caveats.push('Break-even not reached on the 30,000..1,000,000 grid at this salary share.');
   if (qbiBreakEvenIncome === null) caveats.push('QBI-adjusted break-even never reached: the QBI value given up outweighs the payroll-tax saving at this salary share.');
-  if (netIncome > threshold + bandWidth) caveats.push('Net income exceeds the 2026 section 199A threshold; the deduction may be fully phased out (net income stands in for taxable income).');
+  if (netIncome > threshold + bandWidth) caveats.push('Net income exceeds the ' + taxYear + ' section 199A threshold; the deduction may be fully phased out (net income stands in for taxable income).');
   else if (netIncome > threshold) caveats.push('Net income is inside the section 199A phase-out band; an SSTB owner loses the deduction entirely inside the band.');
   if (adminCost < ADMIN_COST_GUIDANCE_LOW || adminCost > ADMIN_COST_GUIDANCE_HIGH) caveats.push('Admin cost is outside the typical $1,500-$3,000/yr guidance band; the figure is honored as entered.');
 
