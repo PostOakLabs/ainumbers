@@ -212,6 +212,51 @@ try {
     && nr("export function compute(pp) { for (const q of ['q1']) { const x = pp[q]; use(x); } }\n", ['q1']) === '[]'
     && nr("export function compute(pp) { for (const q of ['q1']) { pp[q] += 1; } }\n", ['q1']) === '[]');
 
+  // HOLES-2 (U2-U6): five more false-clear shapes, each a negative that must still fire.
+  console.log('layer 1e — HOLES-2: spaced ?., ASI bodies, destructuring writes, spaced writes, statement regex');
+  check('(U2) RED: comment between pp and ?. is still an optional chain, not a destructure of pp',
+    nr('export function compute(pp) { const { b } = pp /* c */ ?.a; return b; }\n', ['b']) === '["b"]');
+  check('(U2) RED: newline-split `pp\\n  ?.inputs` is still an optional chain',
+    nr('export function compute(pp) {\n  const {\n    a,\n  } = pp\n  ?.inputs;\n  return a;\n}\n', ['a']) === '["a"]');
+  check('(U2) GREEN: `pp ?? {}` and a spaced plain `= pp` still read',
+    nr('const { a } = pp   ?? {};\nuse(a);\n', ['a']) === '[]' && nr('const { a } = pp /* c */;\nuse(a);\n', ['a']) === '[]');
+  check('(U3) RED: ASI braceless for body (no `;`) ends at its line; pp[q] after it is out of scope',
+    nr("export function compute(pp) {\n  for (const q of ['q1'])\n    log(q)\n  return pp[q];\n}\n", ['q1']) === '["q1"]');
+  check('(U3) RED: braceless body ending in an if-block `}` does not swallow the following statement',
+    nr("export function compute(pp) {\n  for (const q of ['q1'])\n    if (ready) { log(q); }\n  return pp[q];\n}\n", ['q1']) === '["q1"]');
+  check('(U3) RED: same shape where the in-loop use is a write',
+    nr("export function compute(pp) {\n  for (const q of ['q1'])\n    if (ready) { pp[q] = 1; }\n  return pp[q];\n}\n", ['q1']) === '["q1"]');
+  check('(U3) GREEN: braceless body that really reads pp[q] (with and without `;`) still counts',
+    nr("export function compute(pp) {\n  for (const q of ['q1'])\n    use(pp[q])\n  return 1;\n}\n", ['q1']) === '[]'
+    && nr("export function compute(pp) {\n  for (const q of ['q1'])\n    use(pp[q]);\n  return 1;\n}\n", ['q1']) === '[]');
+  check('(U4) RED: array-destructuring target `[pp[q]] = arr` is a write',
+    nr("export function compute(pp) { for (const q of ['q1']) { [pp[q]] = arr; } }\n", ['q1']) === '["q1"]');
+  check('(U4) RED: object-destructuring target `({a: pp[q]} = o)` is a write',
+    nr("export function compute(pp) { for (const q of ['q1']) { ({a: pp[q]} = o); } }\n", ['q1']) === '["q1"]');
+  check('(U4) RED: nested `for (pp[q] of xs)` target inside a bound loop is a write',
+    nr("export function compute(pp) { for (const q of ['q1']) { for (pp[q] of xs) { log(1); } } }\n", ['q1']) === '["q1"]');
+  check('(U4) GREEN: `[pp[q], x] = arr` is still a write but `[pp[q]]` as an array literal value reads',
+    nr("export function compute(pp) { for (const q of ['q1']) { use([pp[q]]); } }\n", ['q1']) === '[]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { const z = [pp[q]]; use(z); } }\n", ['q1']) === '[]');
+  check('(U5) RED: `pp[q]    = 1` (4 spaces) is a write',
+    nr("export function compute(pp) { for (const q of ['q1']) { pp[q]    = 1; } }\n", ['q1']) === '["q1"]');
+  check('(U5) RED: `pp[q]   ++`, `++   pp[q]` and `pp[q] /* c */ = v` are writes',
+    nr("export function compute(pp) { for (const q of ['q1']) { pp[q]   ++; } }\n", ['q1']) === '["q1"]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { ++      pp[q]; } }\n", ['q1']) === '["q1"]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { pp[q] /* c */ = v; } }\n", ['q1']) === '["q1"]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { delete      pp[q]; } }\n", ['q1']) === '["q1"]');
+  check('(U5) GREEN: widely spaced `pp[q]      === 1` and `pp[q]      += 1` still read',
+    nr("export function compute(pp) { for (const q of ['q1']) { if (pp[q]      === 1) go(); } }\n", ['q1']) === '[]'
+    && nr("export function compute(pp) { for (const q of ['q1']) { pp[q]      += 1; } }\n", ['q1']) === '[]');
+  check('(U6) RED: statement-position regex after `)` is not code: `if (x) /pp.k1/.test(s);`',
+    nr('export function compute(pp) { if (x) /pp.k1/.test(s); return 1; }\n', ['k1']) === '["k1"]');
+  check('(U6) RED: same family `while (x) /pp.k1/.test(s);` and `for (;;) /pp[\'k1\']/.test(s);`',
+    nr('export function compute(pp) { while (x) /pp.k1/.test(s); return 1; }\n', ['k1']) === '["k1"]'
+    && nr("export function compute(pp) { for (;;) /pp['k1']/.test(s); return 1; }\n", ['k1']) === '["k1"]');
+  check('(U6) GREEN: real division after `)` still leaves code visible: `(a) / pp.k1`, `f(x) / pp.k1 / 2`',
+    nr('export function compute(pp) { return (a) / pp.k1; }\n', ['k1']) === '[]'
+    && nr('export function compute(pp) { return f(x) / pp.k1 / 2; }\n', ['k1']) === '[]');
+
   // ---------------------------------------------------------------- layer 2: ratchet mechanics
   console.log('layer 2— ratchet mechanics (accept, shield, fail-new, prune, json, missing-baseline)');
 
