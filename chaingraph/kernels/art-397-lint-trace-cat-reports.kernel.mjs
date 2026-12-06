@@ -39,19 +39,45 @@ function parseCalendar(cal) {
   return { weekendDays, holidays, calendar_version: str(cal.calendar_version) || 'unspecified' };
 }
 
-function isoDate(ms) { return new Date(ms).toISOString().slice(0, 10); }
-function dayStartMs(ms) { return Math.floor(ms / MS_DAY) * MS_DAY; }
-function isTradingDay(ms, cal) {
-  const dow = new Date(ms).getUTCDay();
+// FINRA Rule 6730(a)(1) fixes every band in Eastern Time ("12:00:00 a.m. Eastern Time through
+// 7:59:59 a.m.", "8:00:00 a.m. ... through 6:29:59 p.m.", "determined using Eastern Time" for
+// weekend/holiday days), so the day, weekday, holiday date and hours window below are all
+// computed on the US Eastern wall clock, never on the UTC day. Eastern offset: UTC-5 (EST),
+// UTC-4 (EDT) from 02:00 local on the second Sunday of March (07:00 UTC) to 02:00 local on the
+// first Sunday of November (06:00 UTC), per the US statutory DST rule (15 U.S.C. 260a). That
+// DST rule is not in the FINRA text; the calendar of business days still is (caller-declared).
+const ET_STD_OFFSET_MS = -5 * 3600000;
+const ET_DST_OFFSET_MS = -4 * 3600000;
+
+function etOffsetMs(utcMs) {
+  const y = new Date(utcMs).getUTCFullYear();
+  const marFirstDow = new Date(Date.UTC(y, 2, 1)).getUTCDay();
+  const dstStart = Date.UTC(y, 2, 1 + ((7 - marFirstDow) % 7) + 7, 7); // 2nd Sunday of March, 02:00 EST
+  const novFirstDow = new Date(Date.UTC(y, 10, 1)).getUTCDay();
+  const dstEnd = Date.UTC(y, 10, 1 + ((7 - novFirstDow) % 7), 6); // 1st Sunday of November, 02:00 EDT
+  return utcMs >= dstStart && utcMs < dstEnd ? ET_DST_OFFSET_MS : ET_STD_OFFSET_MS;
+}
+
+// A "local day" value is the Eastern calendar date's midnight expressed as if it were UTC
+// (so getUTCDay/toISOString read the Eastern weekday and date). localToUtc maps an Eastern
+// wall-clock value back to a true UTC instant.
+function etLocalDayStart(utcMs) { return Math.floor((utcMs + etOffsetMs(utcMs)) / MS_DAY) * MS_DAY; }
+function localToUtc(localMs) { return localMs - etOffsetMs(localMs - ET_STD_OFFSET_MS); }
+
+function isoDate(localDayMs) { return new Date(localDayMs).toISOString().slice(0, 10); }
+function isTradingDay(localDayMs, cal) {
+  const dow = new Date(localDayMs).getUTCDay();
   if (cal.weekendDays.has(dow)) return false;
-  if (cal.holidays.has(isoDate(ms))) return false;
+  if (cal.holidays.has(isoDate(localDayMs))) return false;
   return true;
 }
 
-function nextTradingDayStart(fromMs, cal, hours) {
-  let day = dayStartMs(fromMs) + MS_DAY;
+// Rule 6730(a)(1)(C)/(D): the next business day (T+1), skipping Saturday, Sunday and the
+// caller-declared holidays; the TRACE system opens at the Eastern start-of-hours.
+function nextTradingDayOpen(localDayMs, cal, hours) {
+  let day = localDayMs + MS_DAY;
   for (let i = 0; i < CALENDAR_SEARCH_CAP_DAYS; i++) {
-    if (isTradingDay(day, cal)) return day + hours.startMin * 60000;
+    if (isTradingDay(day, cal)) return localToUtc(day + hours.startMin * 60000);
     day += MS_DAY;
   }
   return null; // calendar exhausted (pathological all-holiday input) -- finite gate: null, never NaN
@@ -59,25 +85,47 @@ function nextTradingDayStart(fromMs, cal, hours) {
 
 function parseHours(h) {
   h = h || {};
-  return { startMin: Math.trunc(safeNum(h.start_minutes_utc, 480)), endMin: Math.trunc(safeNum(h.end_minutes_utc, 1110)) };
+  return { startMin: Math.trunc(safeNum(h.start_minutes_et, 480)), endMin: Math.trunc(safeNum(h.end_minutes_et, 1110)) };
 }
 
 function computeTraceDeadline(executionMs, cal, hours, windowMin) {
-  const dStart = dayStartMs(executionMs);
-  const tStart = dStart + hours.startMin * 60000;
-  const tEnd = dStart + hours.endMin * 60000;
-  const withinHours = isTradingDay(dStart, cal) && executionMs >= tStart && executionMs <= tEnd;
+  const day = etLocalDayStart(executionMs);
+  const open = localToUtc(day + hours.startMin * 60000);
+  const close = localToUtc(day + hours.endMin * 60000);
+  const bizDay = isTradingDay(day, cal);
+  const winMs = windowMin * 60000;
 
-  if (withinHours) {
-    const candidate = executionMs + windowMin * 60000;
-    if (candidate <= tEnd) return candidate;
-    return nextTradingDayStart(dStart, cal, hours) === null ? null : nextTradingDayStart(dStart, cal, hours) + windowMin * 60000;
+  if (bizDay && executionMs < open) return open + winMs; // (a)(1)(A): same day, 15 min after open
+  if (bizDay && executionMs < close) {
+    const candidate = executionMs + winMs; // (a)(1)(B): 15 min from Time of Execution
+    if (candidate <= close) return candidate;
+    // (a)(1)(C): fewer than 15 min before close -> 15 min after the next business day opens
   }
-  const nextOpen = nextTradingDayStart(executionMs, cal, hours);
-  return nextOpen === null ? null : nextOpen + windowMin * 60000;
+  // (a)(1)(C)/(D): after hours, or a non-business day -> 15 min after the next business day opens
+  const nextOpen = nextTradingDayOpen(day, cal, hours);
+  return nextOpen === null ? null : nextOpen + winMs;
+}
+
+// The hours window is Eastern-clock minutes. The retired *_minutes_utc names are REFUSED, never
+// aliased and never silently defaulted: a caller still sending them gets a null verdict and an
+// error naming the replacement field.
+const LEGACY_HOUR_KEYS = [['start_minutes_utc', 'start_minutes_et'], ['end_minutes_utc', 'end_minutes_et']];
+function refusedLegacyHourKeys(h) {
+  if (h === null || typeof h !== 'object') return [];
+  return LEGACY_HOUR_KEYS.filter(([old]) => Object.prototype.hasOwnProperty.call(h, old));
 }
 
 function lintTrace(pp) {
+  const refused = refusedLegacyHourKeys(pp.trading_hours);
+  if (refused.length > 0) {
+    return {
+      valid_timestamps: false, refused: true, deadline_utc: null, timely: null, late_by_minutes: null,
+      error: refused.map(([old, now]) => `${old} is refused: use ${now} (Eastern-clock minutes since midnight)`).join('; '),
+      execution_timestamp: str(pp.execution_timestamp) || null, report_timestamp: str(pp.report_timestamp) || null,
+      calendar_version: parseCalendar(pp.calendar).calendar_version,
+      report_window_minutes: Math.max(0, safeNum(pp.report_window_minutes, 15)),
+    };
+  }
   const cal = parseCalendar(pp.calendar);
   const hours = parseHours(pp.trading_hours);
   const windowMin = Math.max(0, safeNum(pp.report_window_minutes, 15));
@@ -146,7 +194,8 @@ export function compute(pp) {
   const cat_invalid = cat_results.filter((r) => !r.structurally_valid);
 
   const compliance_flags = [];
-  if (trace_result.valid_timestamps === false) compliance_flags.push('TRACE_TIMESTAMPS_UNPARSEABLE');
+  if (trace_result.refused === true) compliance_flags.push('TRACE_INPUT_REFUSED_LEGACY_MINUTES_UTC');
+  else if (trace_result.valid_timestamps === false) compliance_flags.push('TRACE_TIMESTAMPS_UNPARSEABLE');
   else if (trace_result.timely === null) compliance_flags.push('TRACE_DEADLINE_CALENDAR_EXHAUSTED');
   else compliance_flags.push(trace_result.timely ? 'TRACE_REPORT_TIMELY' : 'TRACE_REPORT_LATE');
 
@@ -160,7 +209,7 @@ export function compute(pp) {
     cat_violations: cat_invalid,
     rules_version: RULES_VERSION,
     regulatory_basis: 'FINRA Rule 6730 (TRACE trade-reporting timeliness); CAT NMS Plan equity/option order-event structure (representative field subset, not the full CAT Reporting Technical Specification).',
-    note: 'TRACE deadline computed against the caller-declared trading calendar and hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check.',
+    note: 'TRACE deadline computed on the US Eastern Time clock (Rule 6730(a)(1)) against the caller-declared business-day calendar and Eastern hours window -- there is no built-in market calendar. CAT check covers a representative subset of required event fields and is not a full CAT schema conformance check.',
   };
 
   return { output_payload, compliance_flags };

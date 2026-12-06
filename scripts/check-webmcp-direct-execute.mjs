@@ -945,8 +945,8 @@ const RUN_PATH_ADAPTERS = {
       setVal(sandbox, 'execTs', pp.execution_timestamp ?? '');
       setVal(sandbox, 'repTs', pp.report_timestamp ?? '');
       setVal(sandbox, 'holidays', Array.isArray(pp.calendar?.holidays) ? pp.calendar.holidays.join(',') : '');
-      setVal(sandbox, 'hStart', pp.trading_hours?.start_minutes_utc === undefined ? '' : String(pp.trading_hours.start_minutes_utc));
-      setVal(sandbox, 'hEnd', pp.trading_hours?.end_minutes_utc === undefined ? '' : String(pp.trading_hours.end_minutes_utc));
+      setVal(sandbox, 'hStart', pp.trading_hours?.start_minutes_et === undefined ? '' : String(pp.trading_hours.start_minutes_et));
+      setVal(sandbox, 'hEnd', pp.trading_hours?.end_minutes_et === undefined ? '' : String(pp.trading_hours.end_minutes_et));
       setVal(sandbox, 'winMin', pp.report_window_minutes === undefined ? '' : String(pp.report_window_minutes));
       const ev = Array.isArray(pp.cat_events) ? pp.cat_events[0] : undefined;
       setVal(sandbox, 'catCat', ev?.event_category ?? '');
