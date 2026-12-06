@@ -231,7 +231,7 @@ function checkP11PayoutStatus() {
   let checked = 0, violations = 0;
   const rng = mulberry32(11865);
   for (let t = 0; t < 200; t++) {
-    const pp = randomExport(rng, 2, 3);
+    const pp = /** @type {any} */ (randomExport(rng, 2, 3));
     const base = compute(pp).output_payload;
     const st = pick(rng, ['failed', 'canceled']);
     const perturb = rng() < 0.5;
@@ -246,7 +246,7 @@ function checkP11PayoutStatus() {
     if (o.status !== 'INDETERMINATE') { violations++; console.log('P11 run status ' + o.status); }
     for (const ok of ['paid', 'pending', 'in_transit']) {
       checked++;
-      const q = randomExport(mulberry32(5 + t), 2, 3);
+      const q = /** @type {any} */ (randomExport(mulberry32(5 + t), 2, 3));
       q.payouts[0].payout_status = ok;
       const b = compute(q).output_payload;
       if (b.status !== 'RECONCILED' || b.payouts[0].payout_status !== ok) { violations++; console.log('P11 benign status ' + ok); }
@@ -255,7 +255,7 @@ function checkP11PayoutStatus() {
   }
   for (const bad of ['FAILED', 'unknown', '', 7, null]) {
     checked++;
-    const pp = basePP();
+    const pp = /** @type {any} */ (basePP());
     pp.payouts[0].payout_status = bad;
     const r = compute(pp).output_payload.refusal;
     if (r === null || r.code !== 'INPUT_TYPE') { violations++; console.log('P11 bad status accepted ' + String(bad)); }
