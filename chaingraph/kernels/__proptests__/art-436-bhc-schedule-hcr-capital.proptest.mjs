@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:3eb8ae80e279ce36b74155e260a9f47adda9dd53dc62f3668ff6dd3a1e90b295
+// kernel_digest_at_authoring: sha256:a9723630632c2da509f0ea34aa0c9f57b0b25182deb3f021451e7f7ad7cf23a0
 //
 // FV-PROPFLOOR-SHARD-B24-1 — property-test floor for art-436-bhc-schedule-hcr-capital.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (capital/RWA/leverage-exposure USD amounts feed
@@ -56,7 +56,24 @@ function mkPP(rng) {
     is_gsib: rng() < 0.5,
     cet1_capital_usd: cet1, additional_tier1_capital_usd: at1, tier2_capital_usd: tier2,
     total_rwa_usd: rwa, total_leverage_exposure_usd: lev,
+    method1_surcharge_pct: randRange(rng, 0.01, 0.06),
   };
+}
+
+// ---------- P5: eSLR buffer rule (12 CFR 217.11): GSIB buffer = 0.5 x method 1 surcharge, no cap; no surcharge => refusal ----------
+function checkP5_eslrBufferRule() {
+  let violations = 0, checked = 0;
+  for (let i = 0; i < TRIALS; i++) {
+    const pp = { ...mkPP(rand), is_gsib: true };
+    const e = compute(pp).output_payload.eslr;
+    checked++;
+    if (e.buffer_pct !== Math.round(0.5 * pp.method1_surcharge_pct * 1e6) / 1e6) violations++;
+    const refused = compute({ ...pp, method1_surcharge_pct: undefined });
+    checked++;
+    if (refused.output_payload.eslr.buffer_pct !== null || refused.output_payload.eslr.pass !== false
+      || !refused.compliance_flags.includes('BHCHCR_ESLR_METHOD1_SURCHARGE_MISSING')) violations++;
+  }
+  return { name: 'P5_gsib_buffer_is_half_method1_surcharge_and_missing_input_refused', trials: checked, violations };
 }
 
 // ---------- P1: fixed-threshold-tier agreement — each *_pass flag exactly matches ratio >= min ----------
@@ -119,8 +136,8 @@ const ULP_BOUNDARY_CASES = [
   [{ ...BASE, cet1_capital_usd: Number.MIN_VALUE, total_rwa_usd: 1 }, 'cet1_capital_usd smallest positive double — ratio finite, non-NaN'],
   [{ ...BASE, cet1_capital_usd: Number.MAX_SAFE_INTEGER, total_rwa_usd: 1 }, 'cet1_capital_usd at MAX_SAFE_INTEGER — no overflow to Infinity'],
   [{ ...BASE, cet1_capital_usd: 0.1, additional_tier1_capital_usd: 0.2, total_rwa_usd: 1 }, 'classic 0.1+0.2 rounding artifact feeding tier1 default sum'],
-  [{ ...BASE, is_gsib: true, cet1_capital_usd: 100, total_rwa_usd: 1000, total_leverage_exposure_usd: 100 / 0.05 }, 'GSIB eSLR: SLR exactly at required 5% (3%+2% buffer) — eslr pass must be true'],
-  [{ ...BASE, is_gsib: true, cet1_capital_usd: 100, total_rwa_usd: 1000, total_leverage_exposure_usd: (100 / 0.05) * (1 + 1e-9) }, 'GSIB eSLR: SLR 1 ULP-scale below required 5% — eslr pass must flip false'],
+  [{ ...BASE, is_gsib: true, method1_surcharge_pct: 0.04, cet1_capital_usd: 100, total_rwa_usd: 1000, total_leverage_exposure_usd: 100 / 0.05 }, 'GSIB eSLR: surcharge 4% -> buffer 2%, SLR exactly at required 5% — eslr pass must be true'],
+  [{ ...BASE, is_gsib: true, method1_surcharge_pct: 0.04, cet1_capital_usd: 100, total_rwa_usd: 1000, total_leverage_exposure_usd: (100 / 0.05) * (1 + 1e-9) }, 'GSIB eSLR: SLR 1 ULP-scale below required 5% — eslr pass must flip false'],
   [{ ...BASE, total_leverage_exposure_usd: 0 }, 'total_leverage_exposure_usd exactly zero — SLR must be 0, not NaN/Infinity'],
 ];
 
@@ -146,6 +163,7 @@ if (!oracleOk) {
 results.properties.push(checkP1_thresholdAgreement());
 results.properties.push(checkP2_rwaMonotone());
 results.properties.push(checkP3_totalCapitalExact());
+results.properties.push(checkP5_eslrBufferRule());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
