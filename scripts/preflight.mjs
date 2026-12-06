@@ -99,7 +99,7 @@ import { checkPreflightCap, refusalMessage } from './lib/preflight-cap.mjs';
 import { affectedPlan, missingHygiene, AFFECTED_HYGIENE_CMDS } from './lib/affected-gates.mjs';
 import { parseShardSpec, planShards, loadTimings } from './lib/preflight-shard.mjs';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir, freemem } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -178,6 +178,16 @@ function assertRepoFresh(repoPath, via, strict) {
 }
 
 const { path: REPO, via: REPO_VIA, strict: REPO_STRICT } = resolveRepoPath();
+// W10: any invocation at this tree voids an older verdict BEFORE it can refuse, self-test, plan
+// shards or run a subset: a verdict on disk is only ever one written by a run that reached its own
+// exit (installVerdictWriter below writes it). So the comment there ("a refused run leaves none")
+// holds for every early-exit path, not only the full-run path.
+// PREFLIGHT-VERDICT-PUSH-SAFETY-KEEP-1: --push-safety and --self-test never write a full verdict, so
+// they must not destroy one either (a resume after a failed push needs it). The reader refuses a kept
+// verdict whose head/tree differs, so keeping it cannot mislead.
+if (!process.argv.includes('--push-safety') && !process.argv.includes('--self-test')) {
+  try { unlinkSync(join(REPO, '.tmp', 'preflight-verdict.json')); } catch { /* none there */ }
+}
 assertRepoFresh(REPO, REPO_VIA, REPO_STRICT);
 // PREFLIGHT-HARD-CAP-1: three runs per builder worktree (.wt/<ROW>), counted in .tmp/preflight-count;
 // the fourth refuses before any gate starts. CI, the pre-push hook's own run, --self-test and
@@ -866,6 +876,157 @@ function runSelfTest() {
     `${unavailableAdvisories.length} recorded`);
   unavailableAdvisories.length = 0; // self-test only — never leaks into a real run
 
+  // PREFLIGHT-VERDICT-FILE-1: drive the REAL verdict writer (extracted between its markers)
+  // in a child process: pass -> exit 0, fail -> exit 1, SIGTERM kill -> nothing written.
+  console.log('\nPREFLIGHT-VERDICT-FILE-1 — verdict file written at exit, never on a kill:');
+  {
+    const vRoot = mkdtempSync(join(tmpdir(), 'pf-verdict-'));
+    try {
+      const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
+      // markers are built by concatenation so this line never matches itself
+      const vBegin = src.indexOf('// VERDICT' + '-BEGIN\n');
+      const block = src.slice(vBegin, src.indexOf('// VERDICT' + '-END\n', vBegin));
+      const gitEnvUrl = new URL('./_git-env-lib.mjs', import.meta.url).href;
+      const repoDir = join(vRoot, 'repo');
+      mkdirSync(repoDir);
+      const g = (a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repoDir, env: gitEnv() });
+      g(['init', '-q']);
+      g(['commit', '-q', '--allow-empty', '-m', 'x']);
+      const wantHead = g(['rev-parse', 'HEAD']).stdout.toString().trim();
+      const childFile = join(vRoot, 'child.mjs');
+      writeFileSync(childFile, [
+        `import { execSync } from 'node:child_process';`,
+        `import { mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';`,
+        `import { join } from 'node:path';`,
+        `import { gitEnv } from '${gitEnvUrl}';`,
+        block,
+        `installVerdictWriter(${JSON.stringify(repoDir)}, { started: 'S', mode: 'affected', leg: 'all', shard: process.env.VT_SHARD || null, tierLeg: process.env.VT_TIER || undefined, expectRed: process.argv[3] ? [process.argv[3]] : [], runListSize: 9, fullListSha: 'abc123', derivedScope: process.env.VT_SCOPE || undefined, mainContext: process.env.VT_MAIN === '1', derivedRoot: process.env.VT_DROOT === '1', keepGoing: process.env.VT_KG === '1', baseRef: process.env.VT_BASE || undefined, results: () => [{ state: 'PASS' }, { state: 'PASS' }, { state: 'FAIL' }, { state: 'ADVISORY' }, { state: 'UNAVAILABLE' }, { state: 'DID-NOT-RUN' }, { state: 'EXPECTED-RED' }] });`,
+        `if (process.env.VT_DIRTY_AT_EXIT) process.prependListener('exit', () => writeFileSync(${JSON.stringify(join(repoDir, 'late.txt'))}, 'x'));`,
+        `const m = process.argv[2];`,
+        `if (m === 'kill') process.kill(process.pid, 'SIGTERM'); else process.exitCode = m === 'fail' ? 1 : 0;`,
+        `setTimeout(() => {}, 5000);`,
+        `if (m !== 'kill') process.exit(process.exitCode);`,
+        ''].join('\n'));
+      const vf = join(repoDir, '.tmp', 'preflight-verdict.json');
+      const readV = () => (existsSync(vf) ? JSON.parse(readFileSync(vf, 'utf8')) : null);
+      spawnSync(process.execPath, [childFile, 'pass']);
+      let v = readV();
+      check('a passing run writes exit 0 with the head, mode, leg and gate counts',
+        !!v && v.exit === 0 && v.head === wantHead && v.mode === 'affected' && v.leg === 'all' && v.gates_passed === 2 && v.gates_failed === 1 && !!v.ended && v.started === 'S',
+        JSON.stringify(v));
+      check('a clean tree at start records tree_clean true and expect_red false',
+        !!v && v.tree_clean === true && v.expect_red === false && Array.isArray(v.expect_red_ids) && v.expect_red_ids.length === 0, JSON.stringify(v));
+      check('an unsharded all-legs run records shard null, tier_leg all and head_start equal to head',
+        !!v && v.shard === null && v.tier_leg === 'all' && v.head_start === wantHead && v.head_start === v.head, JSON.stringify(v));
+      rmSync(vf, { force: true });
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_SHARD: '1/4' } });
+      v = readV();
+      check('a sharded run records the shard spec', !!v && v.shard === '1/4', JSON.stringify(v));
+      rmSync(vf, { force: true });
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_TIER: 'skip' } });
+      v = readV();
+      check('a tier-leg skip run records tier_leg skip', !!v && v.tier_leg === 'skip', JSON.stringify(v));
+      rmSync(vf, { force: true });
+      spawnSync(process.execPath, [childFile, 'pass', 'GATE-X']);
+      v = readV();
+      check('an --expect-red run records expect_red true with the waived id', !!v && v.expect_red === true && v.expect_red_ids[0] === 'GATE-X', JSON.stringify(v));
+      rmSync(vf, { force: true });
+      writeFileSync(join(repoDir, 'dirty.txt'), 'x');
+      spawnSync(process.execPath, [childFile, 'pass']);
+      v = readV();
+      check('a dirty tree at start records tree_clean false', !!v && v.tree_clean === false, JSON.stringify(v));
+      rmSync(join(repoDir, 'dirty.txt'), { force: true });
+      rmSync(vf, { force: true });
+      spawnSync(process.execPath, [childFile, 'fail']);
+      v = readV();
+      check('a failing run writes exit 1', !!v && v.exit === 1, JSON.stringify(v));
+      rmSync(vf, { force: true });
+      spawnSync(process.execPath, [childFile, 'kill']);
+      check('a SIGTERM kill before exit writes nothing', readV() === null, existsSync(vf) ? 'file exists' : 'no file');
+
+      // D1: --quick never installs the writer.
+      const installLine = src.slice(src.indexOf('// VERDICT' + '-END\n')).split('\n').find((l) => l.startsWith('if (!PUSH_SAFETY'));
+      check('D1: the verdict writer is not installed under --quick', !!installLine && /!QUICK/.test(installLine), String(installLine));
+      // D2: denominator, list identity and all six states.
+      spawnSync(process.execPath, [childFile, 'pass']);
+      v = readV();
+      check('D2: records gates_total, full_list_sha and counts for all six states',
+        !!v && v.gates_total === 9 && v.full_list_sha === 'abc123' && v.gates_passed === 2 && v.gates_failed === 1 && v.gates_expected_red === 1 && v.gates_did_not_run === 1 && v.gates_advisory === 1 && v.gates_unavailable === 1, JSON.stringify(v));
+      // D3: a stale pass is removed at install; a killed run leaves no file.
+      mkdirSync(join(repoDir, '.tmp'), { recursive: true });
+      writeFileSync(vf, JSON.stringify({ exit: 0, stale: true }));
+      spawnSync(process.execPath, [childFile, 'kill']);
+      check('D3: a killed run removes the stale verdict and leaves none', readV() === null, existsSync(vf) ? 'stale file survived' : 'no file');
+      // D4: run id present, no temp leftovers.
+      spawnSync(process.execPath, [childFile, 'pass']);
+      v = readV();
+      check('D4: records a run_id and leaves no temp file beside the verdict', !!v && typeof v.run_id === 'string' && v.run_id.length > 3 && readdirSync(join(repoDir, '.tmp')).every((f) => f === 'preflight-verdict.json'), JSON.stringify(v) + ' ' + readdirSync(join(repoDir, '.tmp')).join(','));
+      // D5: tree dirtied after start is caught at exit.
+      rmSync(vf, { force: true });
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_DIRTY_AT_EXIT: '1' } });
+      v = readV();
+      check('D5: a tree dirtied during the run records tree_clean_start true, tree_clean_exit false, tree_clean false',
+        !!v && v.tree_clean_start === true && v.tree_clean_exit === false && v.tree_clean === false, JSON.stringify(v));
+      rmSync(join(repoDir, 'late.txt'), { force: true });
+      // D6a: derived-selftest scope recorded.
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_SCOPE: 'origin/main' } });
+      v = readV();
+      check('D6a: records the derived-selftest scope', !!v && v.derived_selftest_scope === 'origin/main', JSON.stringify(v));
+      // D6b/c: main context, derived root presence and keep-going.
+      spawnSync(process.execPath, [childFile, 'pass']);
+      v = readV();
+      check('D6b/c: defaults record main_context false, derived_root false, keep_going false',
+        !!v && v.main_context === false && v.derived_root === false && v.keep_going === false, JSON.stringify(v));
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_MAIN: '1', VT_DROOT: '1', VT_KG: '1' } });
+      v = readV();
+      check('D6b/c: records main_context, derived_root and keep_going when set',
+        !!v && v.main_context === true && v.derived_root === true && v.keep_going === true, JSON.stringify(v));
+      // D7: only the exact scratch paths are ignored; lookalikes are dirt.
+      for (const [rel, want, what] of [['foo.tmp', false, 'a lookalike foo.tmp'], ['sub/preflight-verdict.json', false, 'a nested sub/preflight-verdict.json'], ['.tmp-x/preflight-verdict.json', false, 'a .tmp-x/ lookalike dir']]) {
+        mkdirSync(dirname(join(repoDir, rel)), { recursive: true });
+        writeFileSync(join(repoDir, rel), 'x');
+        spawnSync(process.execPath, [childFile, 'pass']);
+        v = readV();
+        check(`D7: ${what} records tree_clean false`, !!v && v.tree_clean === (want), JSON.stringify(v));
+        rmSync(join(repoDir, rel.split('/')[0]), { recursive: true, force: true });
+      }
+      spawnSync(process.execPath, [childFile, 'pass']);
+      spawnSync(process.execPath, [childFile, 'pass']);
+      v = readV();
+      check('D7 control: the untracked .tmp/ scratch dir and its verdict file stay ignored (tree_clean true)', !!v && v.tree_clean === true, JSON.stringify(v));
+      // W5: base ref and sha; W12: schema.
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_BASE: 'HEAD' } });
+      v = readV();
+      check('W5: records base_ref and its resolved base_sha', !!v && v.base_ref === 'HEAD' && v.base_sha === wantHead, JSON.stringify(v));
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_BASE: 'no-such-ref' } });
+      v = readV();
+      check('W5: an unresolvable base ref records base_sha null', !!v && v.base_ref === 'no-such-ref' && v.base_sha === null, JSON.stringify(v));
+      spawnSync(process.execPath, [childFile, 'pass']);
+      v = readV();
+      check('W5: no base ref records base_ref null and base_sha null', !!v && v.base_ref === null && v.base_sha === null, JSON.stringify(v));
+      check('W12: records schema 1', !!v && v.schema === 1, JSON.stringify(v));
+      // W10: drive the REAL script into a pre-install refusal (--repo= at a non-git dir) holding a stale verdict.
+      const w10Dir = join(vRoot, 'notgit');
+      mkdirSync(join(w10Dir, '.tmp'), { recursive: true });
+      const w10File = join(w10Dir, '.tmp', 'preflight-verdict.json');
+      writeFileSync(w10File, JSON.stringify({ exit: 0, stale: true }));
+      const w10 = spawnSync(process.execPath, [fileURLToPath(import.meta.url), `--repo=${w10Dir}`], { env: { ...process.env, PREFLIGHT_BUDGET_OVERRIDE: '1' } });
+      check('W10: a refused run (non-git --repo=) removes a stale verdict it did not write',
+        w10.status === 1 && !existsSync(w10File), `status=${w10.status} stale=${existsSync(w10File)}`);
+      // PREFLIGHT-VERDICT-PUSH-SAFETY-KEEP-1: the same refusal under --push-safety / --self-test keeps the file.
+      for (const flag of ['--push-safety', '--self-test']) {
+        writeFileSync(w10File, JSON.stringify({ exit: 0, kept: true }));
+        spawnSync(process.execPath, [fileURLToPath(import.meta.url), `--repo=${w10Dir}`, flag], { env: { ...process.env, PREFLIGHT_BUDGET_OVERRIDE: '1' } });
+        check(`W10b: a ${flag} run keeps a full verdict it did not write`, existsSync(w10File), `kept=${existsSync(w10File)}`);
+      }
+      writeFileSync(w10File, JSON.stringify({ exit: 0, stale: true }));
+      spawnSync(process.execPath, [fileURLToPath(import.meta.url), `--repo=${w10Dir}`, '--quick'], { env: { ...process.env, PREFLIGHT_BUDGET_OVERRIDE: '1' } });
+      check('W10b: a refused --quick (partial) run still removes the verdict', !existsSync(w10File), `kept=${existsSync(w10File)}`);
+    } finally {
+      rmSync(vRoot, { recursive: true, force: true });
+    }
+  }
+
   console.log('');
   if (failures.length) {
     console.error(`❌ preflight --self-test FAILED: ${failures.length} control(s) red:`);
@@ -1255,6 +1416,45 @@ if (TIER_LEG !== 'all') {
     : `▶ tier-leg scoping (SCRIPTS-VERIFY-TIER-SHARD-1): PREFLIGHT_TIER_LEG=only PREFLIGHT_TIER_SHARD=${TIER_SHARD.index}/${TIER_SHARD.count} — running ONLY the Mutation tier floor gate, on ${TIER_KERNEL_SUBSET.length} of ${TOUCHED_KERNEL_IDS.length} touched kernel id(s); every other gate is carried by the main suite job.`);
 }
 
+// ── QUEUE-SELFTEST-OWN-JOB-1: DERIVED-SET-SELFTEST-1 LEG SCOPING (CI job wiring) ──
+// RULINGS QUEUE-SELFTEST-OWN-JOB-1130 (Tim, 2026-11-30, "own job, 90-min cap"):
+// in merge_group the live regen selftest runs the FULL scan (about 49 min, measured
+// 2,945,705 ms on one shard 3/4 leg), which overran the 60-min preflight shard
+// timeout and cancelled 4 of 8 queue runs. scripts-verify.yml now runs it in its
+// own `scripts-verify-derived-selftest` job (timeout 90) on merge_group and
+// workflow_dispatch only. Same shape as PREFLIGHT_TIER_LEG, for exactly ONE gate:
+//
+//   PREFLIGHT_DERIVED_SELFTEST_LEG  (default 'all', i.e. UNSET = unchanged)
+//     'all'  — the entry is built exactly as before. pull_request (scoped),
+//              push/workflow_run on main (full), the pre-push hook and every local
+//              run are byte-identical.
+//     'skip' — the entry keeps its label but becomes a notRun naming the job that
+//              carries it, never a silent drop. Set by the shard legs on
+//              merge_group/workflow_dispatch only.
+//     'only' — the run list is that one entry (real or its own no-path-touched
+//              notRun, decided by the SAME DERIVED_REGEN_LIVE_SCOPE_TOUCHED), with no
+//              inline/post-loop work. Set by the new job.
+// `--shard-plan N` under 'skip' asserts the union: shards (notRun copy) + the 'only'
+// entry = the 'all' list, each gate executed exactly once.
+// Unknown values, or combining 'only' with a shard / --affected / the tier 'only'
+// scope, fail closed before any gate runs.
+const DSELF_GATE_LABEL_PREFIX = 'Derived-set live regen selftest (DERIVED-SET-SELFTEST-1';
+const DSELF_JOB = 'scripts-verify-derived-selftest';
+const DSELF_LEG = process.env.PREFLIGHT_DERIVED_SELFTEST_LEG || 'all'; // 'all' | 'skip' | 'only'
+if (!['all', 'skip', 'only'].includes(DSELF_LEG)) {
+  console.error(`❌ PREFLIGHT_DERIVED_SELFTEST_LEG="${process.env.PREFLIGHT_DERIVED_SELFTEST_LEG}" is not one of all|skip|only — refusing to guess (QUEUE-SELFTEST-OWN-JOB-1 scoping fails closed).`);
+  process.exit(2);
+}
+if (DSELF_LEG === 'only' && TIER_LEG === 'only') {
+  console.error('❌ PREFLIGHT_DERIVED_SELFTEST_LEG=only cannot combine with PREFLIGHT_TIER_LEG=only — each scopes the run list to a different single gate.');
+  process.exit(2);
+}
+if (DSELF_LEG !== 'all') {
+  console.log(DSELF_LEG === 'skip'
+    ? `▶ derived-selftest-leg scoping (QUEUE-SELFTEST-OWN-JOB-1): PREFLIGHT_DERIVED_SELFTEST_LEG=skip — the DERIVED-SET-SELFTEST-1 live regen selftest is carried by the ${DSELF_JOB} job; every OTHER gate runs here.`
+    : `▶ derived-selftest-leg scoping (QUEUE-SELFTEST-OWN-JOB-1): PREFLIGHT_DERIVED_SELFTEST_LEG=only — running ONLY the DERIVED-SET-SELFTEST-1 live regen selftest; every other gate is carried by the preflight shard jobs.`);
+}
+
 // ── PROPTEST-FLOOR-SHARD-1: the "Property-testing floor" gate is REPLICATED ────
 // One gate cannot be split across the CI-PREFLIGHT-SHARD-1 shards by the balancer
 // (planShards owns whole gates), and this one gate measured 515 s of a ~10 min
@@ -1306,10 +1506,18 @@ const GATES = [
   // helpers (automerge-label.yml dequeued path). Was authored with #2918 but never run.
   ['Merge-queue eject hold fixture proof (cancelled ejecting run, MQ-EJECT-CANCELLED-RUN-1)',
     'node --test scripts/mq-eject-hold.test.mjs'],
+  // automerge-label.yml puts scripts/ci/gh-retry.sh in front of gh: transient
+  // GitHub API errors retry with backoff, anything else returns at once.
+  ['gh retry wrapper fixture proof (transient API errors retry, others pass through)',
+    'node --test scripts/ci/gh-retry.test.mjs'],
   // The regen deadman retries a failed main regen only for a transient step,
   // never for a deterministic gate red.
   ['Regen deadman retry decision fixture proof (gate red skips the retry)',
     'node --test scripts/ci/regen-retry-decide.test.mjs'],
+  // MQ-DERIVED-SELFTEST-VERDICT-SEED-1: merge_group reuses the PR run's green derived selftest
+  // verdict only on an equal derived-inputs hash; every other shape runs the full selftest.
+  ['Derived selftest verdict seed fixture proof (equal hash seeds; differs/red/missing/tampered run full)',
+    'node scripts/ci/derived-selftest-seed.test.mjs'],
   // PREPUSH-NARROW-1: red/green controls for the hook's full-suite trigger
   // (which diff paths owe the FULL leg; docs-only scripts/ edits no longer do).
   ['Pre-push full-suite trigger controls (RED/GREEN path classes, PREPUSH-NARROW-1)',
@@ -1624,6 +1832,9 @@ const GATES = [
   // (assemble-chaingraph.mjs --refusal-status, run last by the regen workflow).
   ['chaingraph.json shard freshness (CGSHARD-1)', 'node scripts/assemble-chaingraph.mjs --check'],
   ['Assembly classifier verdict proof (ASSEMBLE-CHAIN-CLASSIFY-1)', 'node scripts/assemble-chaingraph.selftest.mjs'],
+  ['Structural carrier gate controls (RED+GREEN, MQ-STRUCTURAL-CHAIN-REFUSAL-GATE-1)', 'node scripts/check-structural-carrier.selftest.mjs'],
+  // Advisory locally and on pull_request (a PR cannot carry the monolith); merge_group runs it --mode block in scripts-verify.yml.
+  ['Structural carrier gate (advisory; merge_group HARD in CI)', 'node scripts/check-structural-carrier.mjs --mode advisory'],
   ['Node/chain shard registration (NODE-REGISTRATION-GAP-1, node case blocking)', 'node scripts/check-shard-assembly.mjs'],
   ['Branch-aware shard-registration proof (SHARD-GATE-PRE-ASSEMBLE-1)', 'node scripts/check-shard-assembly.test.mjs'],
   ['Unassembled-shard diff fixture proof (CHAINORDER-GATE-1)', 'node scripts/lib-shard-order.test.mjs'],
@@ -2613,6 +2824,23 @@ const GATES = [
   // RED+GREEN pair (GATE-SELFTEST-META-1).
   ['Guides hub node-sweep freshness (HUB-AUTOSWEEP-GEN-1)', 'node scripts/gen-guides-hub-nodes.mjs --check'],
   ['Guides hub node-sweep writer self-test (RED+GREEN)', 'node scripts/gen-guides-hub-nodes.selftest.mjs'],
+  // HUB-AUTOSWEEP-GATE-1: the "2+ workflows => hub, every node swept into its
+  // hub" gate. Hard in PR mode and on main's preflight: it reads the authored
+  // topic mapping, the guides directory and the assembled graph (read-only),
+  // none of which a regen writes. (b) is satisfied on a PR when the hub exists
+  // (the regen above sweeps the card in); the main-side workflow re-runs it as
+  // `--main` AFTER that regen, reading the real hrefs. Failures present at
+  // landing are frozen in scripts/hub-autosweep-grandfather.json. The
+  // self-test is the RED+GREEN pair (GATE-SELFTEST-META-1).
+  ['Hub autosweep: 2+ nodes need a hub, every node swept in (HUB-AUTOSWEEP-GATE-1)', 'node scripts/check-hub-autosweep.mjs'],
+  ['Hub autosweep self-test (RED+GREEN)', 'node scripts/check-hub-autosweep.selftest.mjs'],
+  // HUB-COPY-HALLMARKS-PR-PARITY-1: main's regen sweeps node copy into the hub
+  // cards and THEN runs copy-hallmarks; a PR never sweeps, so the plain gate
+  // above judges hub bytes without the new copy (#3478). This sweeps all hubs
+  // into a scratch tree from a scratch assembly and runs the same gate there.
+  // Read-only on the checkout.
+  ['Post-sweep hub copy-hallmarks (HUB-COPY-HALLMARKS-PR-PARITY-1)', 'node scripts/check-swept-hub-hallmarks.mjs'],
+  ['Post-sweep hub copy-hallmarks self-test (RED+GREEN)', 'node scripts/check-swept-hub-hallmarks.selftest.mjs'],
   // CHAIN-PROMPT-INFRA-1: the chain example prompt is mandatory for every chain
   // (CONTRACT §A3.1). The gate below is hard in both contexts — it reads the
   // authored SSOT and the assembled graph, neither of which a main-side regen
@@ -2779,6 +3007,7 @@ const GATES = [
   // and each catches cases the other passes.
   ['Derived-artifact declare parity (DERIVED-DECLARE-PARITY-1)', 'node scripts/check-derived-declare-parity.mjs --check'],
   ['Derived-artifact declare parity self-test (SO #40b pairing)', 'node scripts/check-derived-declare-parity.test.mjs'],
+  ['regen_catalog contactPoint self-test (ORA-INDEX-CONTACTPOINT-GEN-1)', 'node scripts/regen-catalog-contactpoint.test.mjs'],
   // DERIVED-SET-SELFTEST-1: the DYNAMIC complement to DERIVED-DECLARE-PARITY-1's
   // static analysis — actually RUNS every COVERED regen command in a scratch
   // worktree and watches the filesystem + `git status`, catching what static
@@ -2789,6 +3018,8 @@ const GATES = [
   // the REAL COVERED list is slow (2-3 minutes) and scoped to pushes that
   // touch derived-artifacts.mjs or a generator/gate script it names.
   ['Derived-set regen selftest fixture proof (SO #40b pairing)', 'node scripts/check-derived-regen-live.test.mjs'],
+  // QUEUE-SELFTEST-OWN-JOB-1: PREFLIGHT_DERIVED_SELFTEST_LEG is applied right after this
+  // list (DSELF_REAL_ENTRY), so this entry's text is unchanged.
   ...(DERIVED_REGEN_LIVE_SCOPE_TOUCHED
     ? [['Derived-set live regen selftest (DERIVED-SET-SELFTEST-1)', 'node scripts/check-derived-regen-live.mjs --check' + derivedRegenLiveChangedSuffix(regenLiveChangedRef, process.env)]]
     : [['Derived-set live regen selftest (DERIVED-SET-SELFTEST-1: no derived-artifacts/generator path touched, skipped)', 'node -e "1"',
@@ -2884,6 +3115,23 @@ const GATES = [
   ['Output-contract sidecars in sync with fixtures (CHAIN-FV-L2-G-RESCOPE-3)', 'node scripts/gen-output-schema.mjs --check --quiet'],
 ];
 
+// QUEUE-SELFTEST-OWN-JOB-1: apply PREFLIGHT_DERIVED_SELFTEST_LEG to the one
+// DERIVED-SET-SELFTEST-1 entry. DSELF_REAL_ENTRY is that entry as the default ('all')
+// list builds it: the real command when DERIVED_REGEN_LIVE_SCOPE_TOUCHED, else its own
+// no-path-touched notRun. Under 'skip' a real entry is swapped, in place and under the
+// same label, for a notRun naming the job that runs it; an already-notRun entry stays
+// as it is. 'only' leaves GATES alone and narrows the run list below.
+const DSELF_IDXS = GATES.map(([l], i) => (l.startsWith(DSELF_GATE_LABEL_PREFIX) ? i : -1)).filter((i) => i !== -1);
+if (DSELF_IDXS.length !== 1) {
+  console.error(`❌ derived-selftest-leg scoping: ${DSELF_IDXS.length} GATES entries match label prefix "${DSELF_GATE_LABEL_PREFIX}" (expected exactly 1) — refusing to scope a list this file cannot account for.`);
+  process.exit(2);
+}
+const DSELF_IDX = DSELF_IDXS[0];
+const DSELF_REAL_ENTRY = GATES[DSELF_IDX];
+const DSELF_SKIP_ENTRY = [DSELF_REAL_ENTRY[0], 'node -e "1"',
+  { notRun: `PREFLIGHT_DERIVED_SELFTEST_LEG=skip: the live regen selftest runs in .github/workflows/scripts-verify.yml’s ${DSELF_JOB} job (timeout 90; scripts-verify / required needs it to be exactly success on merge_group/workflow_dispatch); this leg runs every other gate` }];
+if (DSELF_LEG === 'skip' && !DSELF_REAL_ENTRY[2]?.notRun) GATES[DSELF_IDX] = DSELF_SKIP_ENTRY;
+
 // The one inline gate that lives below the loop rather than in GATES. Named once
 // here so the totals can be derived from the real run list instead of a literal.
 const MFSTSEC_LABEL = 'mfstSec presence (every tool)';
@@ -2952,8 +3200,15 @@ function affectedRunList(gates) {
   AFFECTED_LOUD = plan.loud && !HYGIENE_ONLY;
   return plan.picked;
 }
+// QUEUE-SELFTEST-OWN-JOB-1: PREFLIGHT_DERIVED_SELFTEST_LEG=only narrows the same way,
+// to the one DERIVED-SET-SELFTEST-1 entry (checked against --affected / --shard below).
+if (DSELF_LEG === 'only' && AFFECTED) {
+  console.error('❌ PREFLIGHT_DERIVED_SELFTEST_LEG=only cannot combine with --affected / --hygiene — refusing to guess.');
+  process.exit(2);
+}
 const FULL_RUN_GATES = TIER_LEG === 'only'
   ? GATES.filter(([l]) => l.startsWith(TIER_GATE_LABEL_PREFIX))
+  : DSELF_LEG === 'only' ? [DSELF_REAL_ENTRY]
   : AFFECTED ? affectedRunList(GATES) : GATES;
 if (AFFECTED) {
   console.log(`▶ ${HYGIENE_ONLY ? '--hygiene' : '--affected'} (PREPUSH-HYGIENE-ALWAYS-1): ${AFFECTED_NOTE}. The full suite still runs in CI.`);
@@ -3012,8 +3267,8 @@ if (SHARD_PLAN_IDX !== -1 && !(Number.isInteger(SHARD_PLAN_COUNT) && SHARD_PLAN_
   console.error('❌ --shard-plan needs a shard count N >= 1 (e.g. --shard-plan 4).');
   process.exit(2);
 }
-if ((SHARD || SHARD_PLAN_IDX !== -1) && (QUICK || PUSH_SAFETY || AFFECTED || TIER_LEG === 'only')) {
-  console.error('❌ --shard / --shard-plan partitions the FULL suite only; it cannot combine with --quick, --push-safety, --affected or PREFLIGHT_TIER_LEG=only.');
+if ((SHARD || SHARD_PLAN_IDX !== -1) && (QUICK || PUSH_SAFETY || AFFECTED || TIER_LEG === 'only' || DSELF_LEG === 'only')) {
+  console.error('❌ --shard / --shard-plan partitions the FULL suite only; it cannot combine with --quick, --push-safety, --affected, PREFLIGHT_TIER_LEG=only or PREFLIGHT_DERIVED_SELFTEST_LEG=only.');
   process.exit(2);
 }
 const SHARD_TIMINGS_PATH = resolve(REPO, 'scripts', 'ci', 'preflight-gate-timings.json');
@@ -3088,7 +3343,47 @@ if (SHARD_PLAN_IDX !== -1) {
   const slicesOk = diff.length === 0;
   console.log(`PROPTEST-SLICE-UNION unsharded=${sliceFull.length} slices=${JSON.stringify(perSlice)} union=${sliceUnion.length}: ${slicesOk ? 'EQUAL (diff empty — every floor file in exactly one slice)' : 'MISMATCH'}`);
   if (!slicesOk) for (const f of diff.slice(0, 20)) console.log(`  SLICE-DIFF\t${f}`);
-  process.exit(onceOk && slicesOk ? 0 : 1);
+  // QUEUE-SELFTEST-OWN-JOB-1 union invariant: what EXECUTES across the shards (entries
+  // without notRun, by label + command) plus, under 'skip', the
+  // scripts-verify-derived-selftest job's 'only' entry, must equal what executes in the
+  // default ('all') list, each gate exactly once. The label sets are already equal (the
+  // skip entry keeps its label), so this checks the commands: a skip that dropped the
+  // selftest without the job carrying it, or ran it in both places, is a MISMATCH.
+  const execKey = ([l, c, o]) => (o && o.notRun ? null : `${l}\t${SHARD_INVARIANT_COMMAND(c)}`);
+  const allList = FULL_RUN_GATES.map((g, i) => (i === DSELF_IDX ? DSELF_REAL_ENTRY : g));
+  const expectExec = allList.map(execKey).filter(Boolean).sort();
+  const gotExec = [];
+  for (let s = 0; s < SHARD_PLAN_COUNT; s++) {
+    FULL_RUN_GATES.forEach((g, i) => {
+      if ((owner[i] === s || (owner[i] === -1 && s === 0)) && execKey(g)) gotExec.push(execKey(g));
+    });
+  }
+  const onlyLeg = DSELF_LEG === 'skip' ? [DSELF_REAL_ENTRY] : [];
+  for (const g of onlyLeg) if (execKey(g)) gotExec.push(execKey(g));
+  gotExec.sort();
+  const dselfOk = JSON.stringify(gotExec) === JSON.stringify(expectExec);
+  const shardDself = FULL_RUN_GATES[DSELF_IDX];
+  console.log(`DERIVED-SELFTEST-LEG leg=${DSELF_LEG} selftest-in-shards=${shardDself[2]?.notRun ? 'notRun' : 'runs'} (${shardDself[1]}) only-job=${onlyLeg.length ? `${DSELF_JOB} runs (${DSELF_REAL_ENTRY[2]?.notRun ? 'notRun: no path touched' : DSELF_REAL_ENTRY[1]})` : 'not used'} executed shards+job=${gotExec.length} vs all=${expectExec.length}: ${dselfOk ? 'EQUAL (every executed gate exactly once)' : 'MISMATCH'}`);
+  if (!dselfOk) {
+    const ge = new Set(gotExec), ex = new Set(expectExec);
+    for (const k of expectExec.filter((k) => !ge.has(k)).slice(0, 10)) console.log(`  DSELF-MISSING\t${k}`);
+    for (const k of gotExec.filter((k) => !ex.has(k)).slice(0, 10)) console.log(`  DSELF-EXTRA\t${k}`);
+    // Same keys, different multiplicity (a gate run in both a shard and the job).
+    if (!expectExec.some((k) => !ge.has(k)) && !gotExec.some((k) => !ex.has(k))) console.log(`  DSELF-COUNT\tsame gates, ${gotExec.length} executions vs ${expectExec.length}: something runs twice`);
+  }
+  // QUEUE-SELFTEST-OWN-JOB-2 event shape: on pull_request the derived-selftest job (not
+  // a shard) now runs the selftest, and it must run the SCOPED command
+  // (DERIVED-SET-SCOPE-PR-1129), never the full scan. With GITHUB_EVENT_NAME=pull_request,
+  // a safe base ref and no DERIVED_REGEN_LIVE_FULL=1, the job's real entry must carry
+  // ` --changed origin/<base>`; a full-scan entry there is a SCOPE-MISMATCH. Off
+  // pull_request (or when the entry is its own no-path-touched notRun) this prints n/a.
+  const evName = process.env.GITHUB_EVENT_NAME || '';
+  const dselfReal = !DSELF_REAL_ENTRY[2]?.notRun;
+  const wantScope = evName === 'pull_request' && dselfReal && process.env.DERIVED_REGEN_LIVE_FULL !== '1'
+    ? derivedRegenLiveChangedRef(null, process.env) : null;
+  const scopeOk = !wantScope || DSELF_REAL_ENTRY[1].endsWith(` --changed ${wantScope}`);
+  console.log(`DERIVED-SELFTEST-SCOPE event=${evName || '<none>'} entry=${dselfReal ? DSELF_REAL_ENTRY[1] : 'notRun (no derived path touched)'}: ${wantScope ? (scopeOk ? `SCOPED (--changed ${wantScope})` : `SCOPE-MISMATCH (pull_request must pass --changed ${wantScope})`) : 'n/a (scoping asserted on pull_request only)'}`);
+  process.exit(onceOk && slicesOk && dselfOk && scopeOk ? 0 : 1);
 }
 const SHARD_OWNER = SHARD ? shardPlanFor(SHARD.count).owner : null;
 // PROPTEST-FLOOR-SHARD-1: owner -1 is the replicated marker — every shard keeps that
@@ -3103,11 +3398,130 @@ if (TIER_LEG === 'only' && RUN_GATES.length !== 1) {
   console.error(`❌ tier-leg scoping: PREFLIGHT_TIER_LEG=only matched ${RUN_GATES.length} GATES entries by label prefix "${TIER_GATE_LABEL_PREFIX}" (expected exactly 1) — refusing to run a scope this file cannot account for.`);
   process.exit(2);
 }
-const TIER_ONLY_SCOPE = TIER_LEG === 'only'; // read by the inline mfstSec guard below
+// QUEUE-SELFTEST-OWN-JOB-1: PREFLIGHT_DERIVED_SELFTEST_LEG=only is the same kind of
+// single-gate scope, so it shares the guard (no inline mfstSec, no post-loop reports).
+const DSELF_ONLY_SCOPE = DSELF_LEG === 'only';
+if (DSELF_ONLY_SCOPE && RUN_GATES.length !== 1) {
+  console.error(`❌ derived-selftest-leg scoping: PREFLIGHT_DERIVED_SELFTEST_LEG=only built ${RUN_GATES.length} run-list entries (expected exactly 1) — refusing to run a scope this file cannot account for.`);
+  process.exit(2);
+}
+const TIER_ONLY_SCOPE = TIER_LEG === 'only' || DSELF_ONLY_SCOPE; // read by the inline mfstSec guard below
 // PREFLIGHT-KEEPGOING-1: the run list is GATES plus that inline check. DERIVED at
 // runtime — a gate added to GATES raises this by itself, and nothing anywhere
 // hardcodes how many gates preflight runs.
 const RUN_LIST_SIZE = RUN_GATES.length + (TIER_ONLY_SCOPE || !SHARD_OWNS_POSTLOOP ? 0 : 1);
+
+// PREFLIGHT-VERDICT-FILE-1: at a real run's exit (pass or fail, --keep-going included)
+// write <repo>/.tmp/preflight-verdict.json so a resume can skip a preflight that already
+// passed at this head. A SIGTERM/SIGKILL does not fire the 'exit' event, so a killed run
+// writes nothing: a missing or older file means "no verdict". .tmp/ is gitignored.
+// Informational only; it changes no gate and no exit code. (The self-test extracts this
+// block between its markers to drive the real code in a child process.)
+// VERDICT-BEGIN
+function writeVerdictFile(root, v) {
+  mkdirSync(join(root, '.tmp'), { recursive: true });
+  // D4: temp file in the same directory, then rename into place: a reader sees the old
+  // file or the new one, never a torn write.
+  const finalPath = join(root, '.tmp', 'preflight-verdict.json');
+  const tmpPath = `${finalPath}.${process.pid}.tmp`;
+  writeFileSync(tmpPath, JSON.stringify(v, null, 2) + '\n');
+  renameSync(tmpPath, finalPath);
+}
+function installVerdictWriter(root, ctx) {
+  // D3: a verdict is only ever left by a run that reached its own exit. Remove any stale
+  // file now, so a killed or refused run leaves none behind (never an old pass).
+  try { unlinkSync(join(root, '.tmp', 'preflight-verdict.json')); } catch { /* none there */ }
+  // D4: identity of this run, matched by a reader against what it launched.
+  const runId = `${process.pid}-${Date.now()}`;
+  // PREFLIGHT-VERDICT-READER-1: tree cleanliness is measured at preflight start AND again
+  // at exit (D5). null = could not be measured (the reader treats it as not clean).
+  const measureTree = () => {
+    try {
+      const por = execSync('git status --porcelain', { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+      // D7: ignore only the untracked scratch dir itself (`?? .tmp/`) or the verdict file at exactly
+      // `.tmp/preflight-verdict.json`; a lookalike (`foo.tmp`, `sub/preflight-verdict.json`) counts as dirt.
+      return por.split('\n').filter((l) => l.trim() && !/^\?\? \.tmp\/(?:preflight-verdict\.json)?$/.test(l.trimEnd())).length === 0;
+    } catch { return null; }
+  };
+  const treeCleanStart = measureTree();
+  // PREFLIGHT-VERDICT-READER-1-RESUME-1: HEAD at preflight start (null = unmeasurable), so a
+  // commit made mid-run shows as head_start !== head.
+  let headStart = null;
+  try { headStart = execSync('git rev-parse HEAD', { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* no head */ }
+  // W5: the base the affected/changed scope was cut against, and the sha it resolved to at start.
+  let baseSha = null;
+  // (plain ref names only: the string goes through the shell, and cmd.exe treats ^ as an escape)
+  if (ctx.baseRef && /^[\w./-]+$/.test(ctx.baseRef)) {
+    try { baseSha = execSync(`git rev-parse --verify --quiet ${ctx.baseRef}`, { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || null; } catch { /* unresolvable */ }
+  }
+  process.on('exit', (code) => {
+    try {
+      let head = null;
+      try { head = execSync('git rev-parse HEAD', { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* no head */ }
+      let rs = [];
+      try { rs = ctx.results() || []; } catch { /* ledger not yet initialised */ }
+      const treeCleanExit = measureTree();
+      const count = (s) => rs.filter((r) => r.state === s).length;
+      writeVerdictFile(root, {
+        schema: 1, // W12: bump on any field change so a reader can refuse a shape it does not know
+        run_id: runId,
+        head,
+        head_start: headStart,
+        shard: ctx.shard || null,
+        tier_leg: ctx.tierLeg || 'all',
+        exit: code,
+        started: ctx.started,
+        ended: new Date().toISOString(),
+        mode: ctx.mode,
+        leg: ctx.leg,
+        // D5: clean means clean at start AND at exit (null if either was unmeasurable).
+        tree_clean: treeCleanStart === true && treeCleanExit === true ? true : (treeCleanStart === null || treeCleanExit === null ? null : false),
+        tree_clean_start: treeCleanStart,
+        tree_clean_exit: treeCleanExit,
+        expect_red: (ctx.expectRed || []).length > 0,
+        expect_red_ids: ctx.expectRed || [],
+        // D2: the denominator, the list identity, and all six ledger states.
+        gates_total: ctx.runListSize ?? null,
+        full_list_sha: ctx.fullListSha || null,
+        gates_passed: count('PASS'),
+        gates_failed: count('FAIL'),
+        gates_expected_red: count('EXPECTED-RED'),
+        gates_did_not_run: count('DID-NOT-RUN'),
+        gates_advisory: count('ADVISORY'),
+        gates_unavailable: count('UNAVAILABLE'),
+        // D6a: what scope the derived-selftest gate ran at (the --changed ref, 'full', or 'full-forced').
+        derived_selftest_scope: ctx.derivedScope || null,
+        // D6b/c: env-driven context that changes classification or accounting at the same HEAD.
+        main_context: ctx.mainContext === true,
+        derived_root: ctx.derivedRoot === true, // merge_group DERIVED_ROOT present (presence only, never the path)
+        keep_going: ctx.keepGoing === true,
+        // W5: the resolved --changed ref (or origin/main for a bare --affected) and its sha.
+        base_ref: ctx.baseRef || null,
+        base_sha: baseSha,
+      });
+    } catch { /* best effort: never change the exit path */ }
+  });
+}
+// VERDICT-END
+// D1: --quick runs a ~13-gate subset, so it never writes (nor removes) a verdict.
+if (!PUSH_SAFETY && !QUICK) {
+  installVerdictWriter(REPO, {
+    runListSize: RUN_LIST_SIZE,
+    fullListSha: FULL_LIST_SHA,
+    derivedScope: process.env.DERIVED_REGEN_LIVE_FULL === '1' ? 'full-forced' : (regenLiveChangedRef || 'full'),
+    started: new Date().toISOString(),
+    mode: AFFECTED ? 'affected' : (changedRef ? 'changed' : 'full'),
+    leg: DSELF_LEG,
+    mainContext: MAIN_CONTEXT,
+    derivedRoot: Boolean(MERGE_GROUP_DERIVED_ROOT),
+    keepGoing: KEEP_GOING,
+    baseRef: changedRef || (AFFECTED ? 'origin/main' : null),
+    shard: SHARD_SPEC || null,
+    tierLeg: TIER_LEG,
+    expectRed: EXPECT_RED,
+    results: () => results,
+  });
+}
 
 // PREFLIGHT-KEEPGOING-1: an --expect-red id that matches no gate would waive
 // nothing while reading as diligence, so it is a hard error before any gate runs.
@@ -3280,6 +3694,11 @@ async function runQuickSuite(selfTest) {
       process.exit(1);
     }
     console.log('✅ --quick --self-test PASSED — ordering, ≤90 s budget, clean-tree and presence controls all green.');
+  }
+  // STALE-STAMP-QUICK-WIRE-1: report-only SHADOW leg (not a gate, never in QUICK_GATES, sunset 2026-12-06).
+  // It cannot change the exit code below: the module never throws and this call is wrapped too.
+  if (!red.length) {
+    try { await (await import('./lib/stale-stamp-shadow.mjs')).runShadow({ repo: REPO, ref: QUICK_REF }); } catch { /* shadow never blocks */ }
   }
   process.exit(red.length ? 1 : 0);
 }
@@ -3630,14 +4049,40 @@ async function pMapLimit(items, limit, worker) {
   await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, run));
 }
 
+// PREFLIGHT-HEARTBEAT-1: progress goes to STDERR only (a per-gate done line and a
+// periodic heartbeat) so a long pool is visibly alive. stdout, its declaration
+// order, the summary and every verdict are untouched.
+const progress = { done: 0, total: 0, running: new Set(), t0: Date.now(), timer: null };
+function progressDone(label, ms, ok) {
+  progress.running.delete(label);
+  progress.done++;
+  process.stderr.write(`· done ${label} (${ms}ms) ${ok ? 'PASS' : 'FAIL'} [${progress.done}/${progress.total}]\n`);
+}
+function startHeartbeat(total) {
+  progress.total = total;
+  progress.done = 0;
+  progress.t0 = Date.now();
+  const every = Number(process.env.PREFLIGHT_HEARTBEAT_MS) || 30000;
+  progress.timer = setInterval(() => {
+    const el = Math.round((Date.now() - progress.t0) / 1000);
+    const names = [...progress.running].slice(0, 4).join(' | ');
+    process.stderr.write(`· heartbeat ${el}s: ${progress.done}/${progress.total} done, running: ${names}\n`);
+  }, every);
+}
+function stopHeartbeat() {
+  if (progress.timer) { clearInterval(progress.timer); progress.timer = null; }
+}
+
 async function runGateAt(i, ffStop) {
   if (ffStop && ffStop.stop) return; // fail-fast: no NEW gate starts after the first FAIL
   const [label, cmd, meta] = RUN_GATES[i];
   const t0 = Date.now();
+  progress.running.add(label);
   const { err, stdout, stderr } = await new Promise((res) => {
     exec(cmd, { cwd: REPO, env: gateEnvFor(cmd) }, (err, stdout, stderr) => res({ err, stdout, stderr }));
   });
   const ms = Date.now() - t0;
+  progressDone(label, ms, !err);
   if (!err) {
     const declared = expectedRedFor(label);
     slots[i] = {
@@ -3681,15 +4126,20 @@ async function runGateAt(i, ffStop) {
   if (ffStop && !declared) ffStop.stop = true; // fail-fast: let in-flight gates finish, start no new ones
 }
 
-if (KEEP_GOING) {
-  await pMapLimit(runnableIdx, CONCURRENCY, (i) => runGateAt(i, null));
-} else {
-  const ffStop = { stop: false };
-  for (const i of serialRunIdx) {
-    if (ffStop.stop) break;
-    await runGateAt(i, ffStop);
+startHeartbeat(runnableIdx.length + (KEEP_GOING ? 0 : serialRunIdx.length));
+try {
+  if (KEEP_GOING) {
+    await pMapLimit(runnableIdx, CONCURRENCY, (i) => runGateAt(i, null));
+  } else {
+    const ffStop = { stop: false };
+    for (const i of serialRunIdx) {
+      if (ffStop.stop) break;
+      await runGateAt(i, ffStop);
+    }
+    await pMapLimit(runnableIdx, CONCURRENCY, (i) => runGateAt(i, ffStop));
   }
-  await pMapLimit(runnableIdx, CONCURRENCY, (i) => runGateAt(i, ffStop));
+} finally {
+  stopHeartbeat();
 }
 
 // Print and record in GATES DECLARATION ORDER (never completion order), so the
@@ -3948,6 +4398,10 @@ if (failed && !KEEP_GOING) {
 // llms.txt audit, …): none of it is a gate, none of it is in RUN_LIST_SIZE, and
 // the main suite job runs all of it — so a tier-shard job exits here instead of
 // re-running those reports N shards times.
+if (DSELF_ONLY_SCOPE) {
+  console.log(`\n✅ derived-selftest leg run complete (PREFLIGHT_DERIVED_SELFTEST_LEG=only: ${DSELF_REAL_ENTRY[2]?.notRun ? 'no derived-artifacts/generator path touched, the selftest was notRun' : 'the live regen selftest ran'}) — every other gate and the estate-wide advisory report blocks are carried by the preflight shard jobs.`);
+  process.exit(0);
+}
 if (TIER_ONLY_SCOPE) {
   console.log(`\n✅ tier-leg shard run complete (PREFLIGHT_TIER_LEG=only${TIER_SHARD ? `, PREFLIGHT_TIER_SHARD=${TIER_SHARD.index}/${TIER_SHARD.count}` : ''}, ${TIER_KERNEL_SUBSET.length} kernel id(s)) — the estate-wide advisory report blocks are carried by the full-suite job and were not re-run here.`);
   process.exit(0);

@@ -454,6 +454,82 @@ const RUN_PATH_ADAPTERS = {
       // through the page's own controls.
     },
   },
+  // WEBMCP-FN-SHAPE-LEG-7H-1: the two eligible pages of leg 7H. Each drives its
+  // own run() from the form's default controls (fixture 0 carries {}).
+  'art-85-pqc-timeline-fit-diagnostic': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-86-tls-pki-migration-planner': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  // WEBMCP-FN-SHAPE-LEG-7I-1: the ten eligible pages of leg 7I. Each drives its
+  // own run() from the form's default controls (fixture 0 carries {}).
+  'art-87-iso20022-pqc-readiness-checker': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-88-fido-pqc-conformance-checker': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-89-blockchain-quantum-risk-classifier': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-90-sanctions-screening-fit-diagnostic': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-92-screening-list-coverage-checker': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-94-eccn-dual-use-classifier': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-95-circumvention-diligence-assessor': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-96-no-russia-clause-pack-builder': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-97-sanctions-screening-quality-scorer': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-98-mica-casp-fit-diagnostic': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
   'art-62-ap2-payment-receipt-verifier': {
     run: 'run',
     prefill(sandbox) {
@@ -1178,6 +1254,52 @@ const RUN_PATH_ADAPTERS = {
       sandbox.document.getElementById('deMinimisElection').checked = pp.de_minimis_election ?? false;
       sandbox.document.getElementById('sbcElection').checked = pp.stock_based_comp_election ?? false;
       sandbox.document.getElementById('aggregateDtaElection').checked = pp.aggregate_deferred_tax_adjustment ?? false;
+    },
+  },
+  'art-461-control-test-evidence-composer': {
+    // Scalar controls plus two line-per-item textareas: sample ids (one per
+    // line) and test results ("item_id,result" per line).
+    run: 'runControlTest',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const num = (v) => (v === undefined || v === null ? '' : String(v));
+      setVal(sandbox, 'controlId', pp.control_id ?? '');
+      setVal(sandbox, 'populationHash', pp.population_hash ?? '');
+      setVal(sandbox, 'reportingPeriod', pp.reporting_period ?? '');
+      setVal(sandbox, 'testerId', pp.tester_id ?? '');
+      setVal(sandbox, 'tolerableExceptionCount', num(pp.tolerable_exception_count));
+      setVal(sandbox, 'sampleIds', (pp.sample ?? []).map((x) => x.item_id).join('\n'));
+      setVal(sandbox, 'testResults', (pp.test_results ?? []).map((r) => `${r.item_id},${r.result}`).join('\n'));
+    },
+  },
+  'art-465-workpaper-bundle-composer': {
+    // runCompose() reads the kernel-artifact and exception rows OUT of the DOM
+    // (#artList .row-art, #excList .row-exc), so the adapter serves fixture
+    // rows through querySelectorAll; the three role blocks are scalar controls.
+    run: 'runCompose',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const str = (v) => (v === undefined || v === null ? '' : String(v));
+      setVal(sandbox, 'procId', pp.procedure_id ?? '');
+      setVal(sandbox, 'popHash', pp.population_hash ?? '');
+      setVal(sandbox, 'prepRole', pp.preparer?.role ?? '');
+      setVal(sandbox, 'prepStmt', pp.preparer?.statement ?? '');
+      setVal(sandbox, 'revRole', pp.reviewer?.role ?? '');
+      setVal(sandbox, 'revStmt', pp.reviewer?.statement ?? '');
+      setVal(sandbox, 'partRole', pp.partner?.role ?? '');
+      setVal(sandbox, 'partStmt', pp.partner?.statement ?? '');
+      const artRows = (pp.kernel_artifacts ?? []).map((a) => ({
+        querySelector: (sel) => ({ value: str(sel === '.a-tid' ? a.tool_id : a.execution_hash) }),
+      }));
+      const excRows = (pp.exceptions ?? []).map((e) => ({
+        querySelector: (sel) => ({ value: str({ '.e-item': e.item_id, '.e-reason': e.reason_code, '.e-disp': e.disposition, '.e-role': e.disposed_by_role }[sel]) }),
+      }));
+      const realQuerySelectorAll = sandbox.document.querySelectorAll.bind(sandbox.document);
+      sandbox.document.querySelectorAll = (sel) => {
+        if (sel === '#artList .row-art') return artRows;
+        if (sel === '#excList .row-exc') return excRows;
+        return realQuerySelectorAll(sel);
+      };
     },
   },
   'art-470-lookback-completeness-reconciler': {
@@ -2154,6 +2276,87 @@ const RUN_PATH_ADAPTERS = {
       setVal(sandbox, 'threshStir', pp.clearing_threshold_exceeded?.eur_stir ?? '');
       setVal(sandbox, 'acctEstablished', pp.active_account?.established ?? '');
       setVal(sandbox, 'acctAuthorised', pp.active_account?.ccp_article14_authorised ?? '');
+    },
+  },
+  'art-577-exchange-fee-tier-recompute': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'periodStart', pp.invoice_period?.start_date ?? '');
+      setVal(sandbox, 'periodEnd', pp.invoice_period?.end_date ?? '');
+      setVal(sandbox, 'tolerance', pp.recompute_tolerance_micros === undefined || pp.recompute_tolerance_micros === null ? '' : String(pp.recompute_tolerance_micros));
+      setVal(sandbox, 'advShares', pp.prior_period_adv_shares === undefined || pp.prior_period_adv_shares === null ? '' : String(pp.prior_period_adv_shares));
+      setVal(sandbox, 'claimedInvoice', pp.claimed_invoice_micros === undefined || pp.claimed_invoice_micros === null ? '' : String(pp.claimed_invoice_micros));
+      setVal(sandbox, 'scheduleId', pp.fee_schedule?.schedule_id ?? '');
+      setVal(sandbox, 'scheduleEffective', pp.fee_schedule?.effective_date ?? '');
+      setVal(sandbox, 'quotesGe1', String(pp.fee_schedule?.quotes_priced_ge_1usd === true));
+      setVal(sandbox, 'tiersJson', JSON.stringify(pp.fee_schedule?.tiers ?? [], null, 2));
+      setVal(sandbox, 'linesJson', JSON.stringify(pp.volume_lines ?? [], null, 2));
+    },
+  },
+  'art-578-etf-pcf-basket-verification': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const num = (v) => (v === undefined || v === null ? '' : String(v));
+      setVal(sandbox, 'txnType', pp.transaction_type ?? '');
+      setVal(sandbox, 'unitsRequested', num(pp.units_requested));
+      setVal(sandbox, 'creationUnitSize', num(pp.creation_unit_size));
+      setVal(sandbox, 'pcfAsOf', pp.pcf?.as_of ?? '');
+      setVal(sandbox, 'balancingAmount', num(pp.pcf?.balancing_amount_per_unit_minor));
+      setVal(sandbox, 'cashTolerance', num(pp.cash_tolerance_minor));
+      setVal(sandbox, 'pcfLinesJson', JSON.stringify(pp.pcf?.lines ?? [], null, 2));
+      setVal(sandbox, 'basketLinesJson', JSON.stringify(pp.basket?.lines ?? [], null, 2));
+      setVal(sandbox, 'cilJson', JSON.stringify(pp.basket?.cash_in_lieu ?? [], null, 2));
+      setVal(sandbox, 'cashDeposited', num(pp.basket?.cash_deposited_minor));
+    },
+  },
+  'art-579-stock-loan-rebate-recompute': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'periodStart', pp.statement_period?.start_date ?? '');
+      setVal(sandbox, 'periodEnd', pp.statement_period?.end_date ?? '');
+      setVal(sandbox, 'tolerance', pp.diff_tolerance_minor === undefined || pp.diff_tolerance_minor === null ? '' : String(pp.diff_tolerance_minor));
+      setVal(sandbox, 'marginPct', pp.required_margin_pct === undefined || pp.required_margin_pct === null ? '' : String(pp.required_margin_pct));
+      setVal(sandbox, 'loansJson', JSON.stringify(pp.loans ?? [], null, 2));
+    },
+  },
+  'art-580-15c3-3a-note-h-margin-debit': {
+    run: 'runNoteH',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const tri = (v) => (v === undefined || v === null ? 'unstated' : String(v));
+      setVal(sandbox, 'bdRef', pp.broker_dealer_ref ?? '');
+      setVal(sandbox, 'compDate', pp.computation_date_label ?? '');
+      setVal(sandbox, 'currency', pp.currency ?? '');
+      setVal(sandbox, 'clearingAgency', pp.clearing_agency_name ?? '');
+      setVal(sandbox, 'conditionsJson', JSON.stringify(pp.clearing_agency_conditions ?? {}, null, 2));
+      setVal(sandbox, 'marginSource', pp.margin_source ?? '');
+      setVal(sandbox, 'marginRequired', pp.margin_required_minor_units === undefined || pp.margin_required_minor_units === null ? '' : String(pp.margin_required_minor_units));
+      setVal(sandbox, 'marginOnDeposit', pp.margin_on_deposit_minor_units === undefined || pp.margin_on_deposit_minor_units === null ? '' : String(pp.margin_on_deposit_minor_units));
+      setVal(sandbox, 'custInsufficient', tri(pp.customer_insufficient_assets_declared));
+      setVal(sandbox, 'recoupedNextDay', tri(pp.margin_called_and_received_next_business_day));
+    },
+  },
+  'art-594-tempo-mpp-voucher-receipt-verifier': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const ids = { inProtocolVersion: 'protocolVersion', inDomainName: 'domainName', inDomainVersion: 'domainVersion', inDomainChainId: 'domainChainId', inDomainVerifyingContract: 'domainVerifyingContract', inChannelId: 'channelId', inCumulativeAmount: 'cumulativeAmount', inSignature: 'signature', inR: 'r', inS: 's', inV: 'v', inYParity: 'yParity', inChannelAuthorizedSigner: 'channelAuthorizedSigner', inChannelPayer: 'channelPayer', inChannelSettled: 'channelSettled', inChannelDeposit: 'channelDeposit', inChannelCloseRequestedAt: 'channelCloseRequestedAt', inMinVoucherDelta: 'minVoucherDelta', inMemoValue: 'memoValue', inMemoExpectedReferenceHash: 'memoExpectedReferenceHash', inMemoExpectedEncoding: 'memoExpectedEncoding', inChallengeId: 'challengeId', inChallengeRealm: 'challengeRealm', inChallengeIntent: 'challengeIntent', inChallengeAmount: 'challengeAmount', inChallengeCurrency: 'challengeCurrency', inChallengeRecipient: 'challengeRecipient', inChallengeEscrowContract: 'challengeEscrowContract', inChallengeChannelId: 'challengeChannelId', inChallengeMinVoucherDelta: 'challengeMinVoucherDelta', inChallengeChainId: 'challengeChainId', inChallengeExpires: 'challengeExpires', inSubjectExecutionHash: 'subjectExecutionHash', inNow: 'now' };
+      for (const [id, key] of Object.entries(ids)) {
+        setVal(sandbox, id, pp[key] === undefined || pp[key] === null ? '' : String(pp[key]));
+      }
+    },
+  },
+  'art-612-erc2612-permit-binding-verifier': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const ids = { domName: 'name', domVersion: 'version', domChainId: 'chainId', domVerifyingContract: 'verifyingContract', permOwner: 'owner', permSpender: 'spender', permValue: 'value', permNonce: 'nonce', permDeadline: 'deadline', sigR: 'r', sigS: 's', sigYParity: 'yParity' };
+      for (const [id, key] of Object.entries(ids)) {
+        setVal(sandbox, id, pp[key] === undefined || pp[key] === null ? '' : String(pp[key]));
+      }
     },
   },
 };

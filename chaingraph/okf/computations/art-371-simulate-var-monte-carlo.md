@@ -1,6 +1,6 @@
 ---
 type: Attested Computation
-title: "Portfolio VaR — Monte Carlo (Integer PRNG) — attested computation"
+title: "Portfolio VaR: Monte Carlo (Integer PRNG) — attested computation"
 runtime: server
 computation: "Kernel-backed evaluation for the risk_control decision, producing a hash-anchored OpenChainGraph artifact."
 executor:
@@ -13,9 +13,9 @@ generated: { by: "ainumbers/generate-okf", at: "2026-07-14" }
 status: stable
 ---
 
-# Portfolio VaR — Monte Carlo (Integer PRNG) — attested computation
+# Portfolio VaR: Monte Carlo (Integer PRNG) — attested computation
 
-> §10.2 Attested Computation binding for [Portfolio VaR — Monte Carlo (Integer PRNG)](../tools/art-371-simulate-var-monte-carlo.md).
+> §10.2 Attested Computation binding for [Portfolio VaR: Monte Carlo (Integer PRNG)](../tools/art-371-simulate-var-monte-carlo.md).
 
 ## Executor
 

@@ -8,9 +8,9 @@ Qualified Mortgage points-and-fees test per Reg Z §1026.43(e)(3). Applies versi
 
 ## Inputs
 
-- loan_amount (number, optional)
-- points_and_fees (number, optional)
-- year (number, optional)
+- loan_amount (number, required)
+- points_and_fees (number, required)
+- year (number, optional): Table year of the QM thresholds (consummation year). 2021 to 2026 are accepted; any other year is refused. Defaults to 2026.
 
 ## Outputs
 

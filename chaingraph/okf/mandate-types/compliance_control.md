@@ -2,7 +2,7 @@
 type: MandateTypeGroup
 title: "compliance_control"
 description: "OpenChainGraph tools whose decisions carry mandate_type \"compliance_control\"."
-tags: ["compliance_control", "count-166"]
+tags: ["compliance_control", "count-167"]
 timestamp: 2026-07-14
 generated: { by: "ainumbers/generate-okf", at: "2026-07-14" }
 status: stable
@@ -10,7 +10,7 @@ status: stable
 
 # compliance_control
 
-166 tool(s) in this mandate-type group:
+167 tool(s) in this mandate-type group:
 
 - [EMV MPM QR Payload Validator](../tools/783-emv-mpm-qr-validator.md)
 - [QR Go-Live Readiness Assessor](../tools/785-qr-golive-readiness.md)
@@ -86,7 +86,7 @@ status: stable
 - [IOLTA Three-Way Trust Reconciliation](../tools/art-566-iolta-three-way-reconciliation.md)
 - [Muni Arbitrage Spending-Exception Checker](../tools/art-569-muni-arbitrage-spending-exception-checker.md)
 - [UCP 600 / ISBP 745 Document Examination Assembler](../tools/art-570-ucp600-document-examination-assembler.md)
-- [Lease Schedule Recompute — ASC 842 / IFRS 16](../tools/art-571-lease-schedule-recompute-asc842-ifrs16.md)
+- [Lease Schedule Recompute: ASC 842 / IFRS 16](../tools/art-571-lease-schedule-recompute-asc842-ifrs16.md)
 - [TMPG Fails-Charge Recompute](../tools/art-575-tmpg-fails-charge-recompute.md)
 - [Exchange Access-Fee / Maker-Taker Tier Recompute](../tools/art-577-exchange-fee-tier-recompute.md)
 - [ETF PCF Create/Redeem Basket Verification](../tools/art-578-etf-pcf-basket-verification.md)
@@ -178,3 +178,4 @@ status: stable
 - [Murabahah Tawarruq Sequence Check](../tools/art-855-murabahah-tawarruq-sequence.md)
 - [Ijarah IMBT Rental Schedule](../tools/art-856-ijarah-imbt-schedule.md)
 - [Average Price Allocation](../tools/art-857-average-price-allocation.md)
+- [UK Crypto Application Clock](../tools/art-864-uk-crypto-application-clock.md)
