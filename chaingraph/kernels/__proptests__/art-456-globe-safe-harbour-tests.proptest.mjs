@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:2d7300267f089c14c11cbabf256fef178fa8364d7d7cf5d0ea1fe5ee8fe6174d
+// kernel_digest_at_authoring: sha256:04af7516f906b1588db635d11ef471a2a6f6b0be8fa28054d321e81906094c62
 //
 // FV-PROPFLOOR-SHARD-B24-1 — property-test floor for art-456-globe-safe-harbour-tests.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (simplified_etr_value = covered_taxes/profit is a

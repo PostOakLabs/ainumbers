@@ -64,7 +64,7 @@ function gated(fiscal_year, status, code, reasoning, period) {
       deemed_zero_topup: false,
       passing_test_ids: [],
     },
-    compliance_flags: [code, 'SAFE_HARBOUR_NOT_MET'],
+    compliance_flags: [code],
   };
 }
 
