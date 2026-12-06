@@ -1,0 +1,74 @@
+{
+  "tool_id": "art-583-beacon-seeded-fair-sampling-deriver",
+  "kernel_path": "chaingraph/kernels/art-583-beacon-seeded-fair-sampling-deriver.kernel.mjs",
+  "kernel_digest": "sha256:00bf25e2ac76c12d2bc9de448a1c9d767c67581310b599637d193d2f949b708a",
+  "model_path": "chaingraph/fv/dafny/art-583-beacon-seeded-fair-sampling-deriver/model.dfy",
+  "model_digest": "sha256:872bb13b7774580fb215a238868bb0fe582d62aca00535235a07d4d7f99544d7",
+  "spec_digest": "sha256:67e6a369abd8e21b4c7af27d9d47c1e11ab5a66483bd044981db563b18ef1ced",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "16 verified, 0 errors",
+    "z3_seconds": 1.971
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 7
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 20,
+    "executed": 21,
+    "kill_rate": 0.952,
+    "by_family": {
+      "S1": [
+        12,
+        12
+      ],
+      "S2": [
+        3,
+        4
+      ],
+      "S3": [
+        5,
+        5
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 15,
+    "excluded_wrapper_or_lemma": 52,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "3/3",
+    "max_divergence": 0,
+    "tolerance": "exact match on all replayed fields; no numeric tolerance fields"
+  },
+  "properties": [
+    "The model guarantees `o.reason_count == reasonCount(beacon_source, beacon_round, beacon_randomness, item_manifest_hash, algorithm_id, item_count, sample_size)`. Pins the eight input checks.",
+    "The model guarantees `o.reason_count >= 0`. Pins reasons.length as a count, not a sentinel.",
+    "The model guarantees `o.verdict_derived == (o.reason_count == 0 && |o.selected| == sample_size)`. Pins verdict DERIVED iff inputs clean AND the walk filled the sample.",
+    "The model guarantees `o.reason_count > 0 ==> |o.selected| == 0`. Pins the early return: no selection is derived from bad inputs.",
+    "The model guarantees `o.reason_count > 0 ==> |o.accepted| == 0`. Pins the early return for the transcript too.",
+    "The model guarantees `o.draws_used == |o.accepted|`. Pins draws_used as the transcript length.",
+    "The model guarantees `distinct(o.selected)`. Pins no-replacement: the same index is never selected twice.",
+    "The model guarantees `|o.selected| == countTrue(o.accepted)`. Pins selected_indices == exactly the accepted transcript rows, in order.",
+    "The model guarantees `|o.selected| <= |o.accepted|`. Pins that a rejection never adds a selection.",
+    "The model guarantees `|o.selected| <= sample_size`. Pins the stop-at-sample_size bound.",
+    "The model guarantees `o.reason_count == 0 ==> (|o.selected| == sample_size || o.draws_used == item_count * 10)`. Pins the two loop exit conditions.",
+    "The model guarantees `o.draws_used <= item_count * 10`. Pins the MAX_DRAWS hard cap (item_count * 10).",
+    "The model guarantees `forall j :: 0 <= j < |o.accepted| ==> memberOf(o.selected, cand[j])`. Pins that no drawn candidate vanishes: it is selected, or it was already selected.",
+    "The model guarantees `(o.verdict_derived == false && o.reason_count == 0) ==> o.draws_used == item_count * 10`. Pins DRAW_CAP_EXHAUSTED: INDETERMINATE on clean inputs only by exhausting the cap.",
+    "The model guarantees `|o.accepted| > 0 ==> o.accepted[0]`.",
+    "The model guarantees `|o.accepted| > 0 ==> countTrue(o.accepted[..|o.accepted| - 1]) < sample_size`.",
+    "The model guarantees `|o.selected| > 0 ==> o.selected[0] == cand[0]`."
+  ],
+  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 3 golden vectors. Model note: the inputs of the witness lemmas were changed to meet a precondition. Every original assert line is kept verbatim.",
+  "produced_at": "2026-12-04T18:29:17Z"
+}
