@@ -17,8 +17,9 @@ recomputes, never a substitute. Nothing below makes OCG depend on any IdP or TTS
 ## 0. Pinned primary texts
 
 All external claims below cite one of these three texts, read verbatim as plain text
-(fetched 2026-10-23; snapshot copies with sha256 at `research/txn-token-sources-2026-10-22/` in the
-build workspace, with `PROVENANCE.md`):
+(fetched 2026-10-23, sha256 of each plain-text copy below; sources
+https://www.ietf.org/archive/id/draft-ietf-oauth-transaction-tokens-11.txt,
+https://www.rfc-editor.org/rfc/rfc9396.txt and https://www.rfc-editor.org/rfc/rfc8693.txt):
 
 - **`draft-ietf-oauth-transaction-tokens-11`**: *Transaction Tokens*, A. Tulshibagwale,
   G. Fletcher, P. Kasselman, 30 July 2026, expires 31 January 2027. Datatracker rev 11
@@ -222,7 +223,7 @@ mandate would anchor, so the two documents compose without overlap.
 *Sources: `draft-ietf-oauth-transaction-tokens-11` (30 July 2026, expires 31 January 2027, Active,
 IESG "I-D Exists"), RFC 9396 (Proposed Standard, May 2023) and RFC 8693 (Proposed Standard,
 January 2022), all read verbatim from the vendored plain texts fetched 2026-10-23 (sha256 pins in
-§0; `research/txn-token-sources-2026-10-22/PROVENANCE.md` in the build workspace). OCG-side text:
+§0, with the source URLs listed there). OCG-side text:
 `SPEC.md` §22 (§22.1, §22.2, §22.4, §22.5, §22.6, §22.10). Fixture:
 `repo/chaingraph/kernels/fixtures/art-274-compile-work-mandate.fixtures.json`, vector
 `single_condition_threshold`.*
