@@ -7,9 +7,19 @@
  *   Separates what a replacement manager would actually cost a buyer from what the
  *   owner actually takes out of the business, then reports the two earnings bases a
  *   small-business sale is priced on:
- *     - Seller Discretionary Earnings (SDE) = net income + owner package + one-times
- *     - Normalized EBITDA                 = the same, less the replacement cost
+ *     - Seller Discretionary Earnings (SDE) = pre-tax net income + interest +
+ *       depreciation and amortization + owner add-backs (W-2, employer payroll
+ *       taxes, health, retirement, personal vehicle, other personal) + one-times.
+ *       Owner distributions are NOT added back: they are paid out of profit, so
+ *       net income already contains them.
+ *     - Normalized EBITDA = SDE less the aggregate replacement cost.
  *   Plus a neutral, non-accusatory reasonable-compensation PATTERN flag.
+ *
+ * TAX YEAR (fail-closed, art-339 precedent)
+ *   `tax_year` is a REQUIRED string input. The OASDI wage base and the IRC 3111
+ *   employer rates come from TAX_YEAR_PARAMS[tax_year], one table. A missing or
+ *   unsupported year returns the refusal envelope (error
+ *   `unsupported_or_missing_tax_year`); there is no default and no fallback year.
  *
  * SOURCE
  *   URL:  https://apexlogics.org/tools/158-owner-salary-normalization/
@@ -23,21 +33,24 @@
  *     the fetched path, so no registry-path fallback was needed.
  *
  * PORT FIDELITY
- *   This is a faithful port of the Apex arithmetic, including its rounding and its
- *   integer-cent-free whole-dollar rounding, because fixtures.json pins live Apex
- *   outputs. Where the AINumbers estate disagrees numerically the divergence is
- *   recorded in DIFFERS.md, not silently patched here. Every such point is marked
- *   DIFFERS-n below.
+ *   The rounding is Apex's whole-dollar rounding. The SDE definition and the
+ *   required tax_year are deliberate departures from Apex #158 (DIFFERS-3,
+ *   DIFFERS-4 below); every other output keeps the Apex arithmetic.
  *
  * PURE
  *   Pure function of `pp`. No Date, no Math.random, no Intl, no I/O, no globals,
- *   no mutation of `pp`. Missing/blank/non-numeric inputs fall back to the page's
- *   own defaults, matching Apex `numOr`/`dollars`.
+ *   no mutation of `pp`. Missing/blank/non-numeric amount inputs fall back to the
+ *   page's own defaults, matching Apex `numOr`/`dollars`; tax_year never does.
  */
 
-/* ── TAX-YEAR CONSTANTS (2026) ─────────────────────────────────────────────── */
+/* ── TAX-YEAR CONSTANTS ────────────────────────────────────────────────────── */
 
-/**
+/*
+ * DIFFERS-4 (contract): Apex has no tax year and silently applies 2026. This
+ * kernel requires `tax_year` and refuses any year not in TAX_YEAR_PARAMS, the
+ * art-339 contract. The wage base and the two employer rates are no longer
+ * caller inputs: they are read from the table for the chosen year.
+ *
  * Social Security OASDI contribution and benefit base, calendar 2026.
  * GROUNDED 2026-10-06, IRS Topic no. 751 (https://www.irs.gov/taxtopics/tc751):
  *   "Only the Social Security tax has a wage base limit. ... For earnings in 2026,
@@ -45,7 +58,7 @@
  * Corroborated by SSA, Contribution and Benefit Base
  * (https://www.ssa.gov/oact/cola/cbb.html):
  *   "For earnings in 2026, this base is $184,500."
- * Matches AINumbers kernel art-339-compute-gross-to-net.kernel.mjs line 70
+ * Matches AINumbers kernel art-339-compute-gross-to-net.kernel.mjs
  * (PARAMS['2026'].ss_wage_base = 184500). NO VALUE CONFLICT.
  * DIFFERS-1 (method, not value): art-339 threads a caller-supplied
  *   `ytd_fica_wages_before_period` through the cap; Apex treats the single
@@ -67,7 +80,7 @@ import { executionHash } from './_hash.mjs';
  *    with respect to employment (as defined in section 3121(b))."
  * Corroborated by IRS Topic no. 751: "The current tax rate for Social Security
  * is 6.2% for the employer and 6.2% for the employee, or 12.4% total."
- * Matches art-339 kernel SS_EMPLOYEE_RATE = 0.062 (line 78). NO VALUE CONFLICT.
+ * Matches art-339 kernel SS_EMPLOYEE_RATE = 0.062. NO VALUE CONFLICT.
  */
 export const SS_EMPLOYER_RATE_PCT = 6.20;
 
@@ -82,7 +95,7 @@ export const SS_EMPLOYER_RATE_PCT = 6.20;
  *    section 3121(b))."
  * Corroborated by IRS Topic no. 751: "The current rate for Medicare is 1.45%
  * for the employer and 1.45% for the employee, or 2.9% total."
- * Matches art-339 kernel MEDICARE_RATE = 0.0145 (line 79). NO VALUE CONFLICT.
+ * Matches art-339 kernel MEDICARE_RATE = 0.0145. NO VALUE CONFLICT.
  */
 export const MEDICARE_EMPLOYER_RATE_PCT = 1.45;
 
@@ -91,12 +104,27 @@ export const MEDICARE_EMPLOYER_RATE_PCT = 1.45;
  * (0.9% of wages over $200,000, no employer match) is deliberately absent.
  * This node computes the EMPLOYER's share only under IRC 3111, and IRS Topic 751
  * says of the Additional Medicare Tax: "There's no employer match for Additional
- * Medicare tax." art-339 kernel lines 80-81 carry it because that node withholds
+ * Medicare tax." art-339 kernel (ADDITIONAL_MEDICARE_THRESHOLD, ADDITIONAL_MEDICARE_RATE) carries it because that node withholds
  * from the employee as well. Recorded here so a future builder does not "fix" it.
  *   - AINumbers fact: Additional Medicare applies only to the employee share.
  *   - Apex: correct by omission.
  *   - Used: Apex (omitted), and the omission is affirmatively correct.
  */
+
+/**
+ * The year-keyed figures, in one table. Add a year only with a grounded source
+ * for its wage base; the rates are statutory (IRC 3111) and are listed per year
+ * so the whole row is read from one place.
+ */
+export const TAX_YEAR_PARAMS = {
+  '2026': {
+    ss_wage_base: SS_WAGE_BASE_2026,
+    ss_rate_pct: SS_EMPLOYER_RATE_PCT,
+    medicare_rate_pct: MEDICARE_EMPLOYER_RATE_PCT,
+  },
+};
+
+export const SUPPORTED_TAX_YEARS = Object.keys(TAX_YEAR_PARAMS);
 
 /* ── ARITHMETIC CONSTANTS ──────────────────────────────────────────────────── */
 
@@ -135,8 +163,8 @@ export const DEFAULT_OTHER_PERSONAL = 6000;
 export const DEFAULT_MARKET_WAGE = 85000;
 export const DEFAULT_BENEFIT_LOAD_PCT = 22;
 export const DEFAULT_HOURS_PER_WEEK = 55;
-export const DEFAULT_SS_RATE_PCT = SS_EMPLOYER_RATE_PCT;
-export const DEFAULT_MEDICARE_RATE_PCT = MEDICARE_EMPLOYER_RATE_PCT;
+export const DEFAULT_INTEREST_EXPENSE = 0;
+export const DEFAULT_DEPRECIATION_AND_AMORTIZATION = 0;
 export const DEFAULT_SDE_MULTIPLE = 2.80;
 
 /* ── COERCION HELPERS (verbatim Apex semantics) ────────────────────────────── */
@@ -171,10 +199,10 @@ function dollars(raw, def) {
  * @property {number}  market_wage_replacement_manager        What a replacement manager would cost, base wage (USD).
  * @property {number}  benefit_load_pct                      Benefits load on the replacement wage (percent).
  * @property {number}  hours_per_week                        Hours the owner works per week.
- * @property {number}  ss_wage_base                          Social Security contribution and benefit base (USD).
- * @property {number}  ss_rate_pct                           Employer Social Security rate (percent).
- * @property {number}  medicare_rate_pct                     Employer Medicare rate (percent).
- * @property {number}  sde_multiple                          SDE multiple, valuation-impact line only (x).
+ * @property {string}  tax_year                              REQUIRED. Key into TAX_YEAR_PARAMS (wage base and employer rates). Missing or unsupported is refused.
+ * @property {number}  interest_expense                      Interest expense in net income, added back (USD). Default 0.
+ * @property {number}  depreciation_and_amortization         Depreciation and amortization in net income, added back (USD). Default 0.
+ * @property {number}  sde_multiple                         SDE multiple, valuation-impact line only (x).
  */
 
 /**
@@ -184,12 +212,14 @@ function dollars(raw, def) {
  * @property {number}  employer_ss_tax                        Employer OASDI on ss_taxable_wages.
  * @property {number}  employer_medicare_tax                 Employer Medicare on the full uncapped owner W-2.
  * @property {boolean} employer_payroll_taxes_entered        True when the caller overrode the computed figure.
- * @property {number}  total_owner_package                   W-2 + distributions + payroll taxes + health + retirement + vehicle + personal.
+ * @property {number}  total_owner_package                   W-2 + distributions + payroll taxes + health + retirement + vehicle + personal (the cash taken out; distributions are not an SDE add-back).
  * @property {number}  replacement_cost_single               Fully loaded cost of ONE replacement manager.
  * @property {number}  replacement_cost_aggregate            replacement_cost_single * owner_count.
  * @property {number}  normalization_adjustment              total_owner_package - replacement_cost_aggregate.
- * @property {number}  seller_discretionary_earnings         net income + owner package + one-times.
+ * @property {number}  seller_discretionary_earnings         net income + interest + depreciation and amortization + owner add-backs (package less distributions) + one-times.
  * @property {number}  normalized_ebitda                     seller_discretionary_earnings - replacement_cost_aggregate.
+ * @property {string}  tax_year                              The year the wage base and rates were read for.
+ * @property {number}  ss_wage_base                          OASDI base for tax_year.
  * @property {number}  owner_effective_hourly_rate           package / (hours_per_week * 52); 0 when hours are 0.
  * @property {boolean} owner_hourly_suppressed               True when hours_per_week === 0.
  * @property {number}  owner_package_pct_of_replacement_bp   package as percent of replacement cost, in basis points.
@@ -203,8 +233,9 @@ function dollars(raw, def) {
 /**
  * Owner Salary Normalization kernel.
  *
- * Every input is optional; a missing or non-numeric value falls back to the
- * live page default, exactly as the Apex page did. The returned
+ * `tax_year` is required and refused when missing or unsupported (no default).
+ * Every amount input is optional; a missing or non-numeric amount falls back to
+ * the live page default, as the Apex page did. The returned
  * `{ output_payload, compliance_flags }` envelope matches the AINumbers
  * OpenChainGraph kernel shape (cf. art-339, art-704).
  *
@@ -213,6 +244,47 @@ function dollars(raw, def) {
  */
 export function compute(pp) {
   pp = /** @type {OwnerSalaryNormalizationInputs} */ (pp || {});
+
+  /* ── tax year first: a missing or unsupported year computes NOTHING ─────── */
+
+  const taxYear = typeof pp.tax_year === 'string' && Object.prototype.hasOwnProperty.call(TAX_YEAR_PARAMS, pp.tax_year)
+    ? pp.tax_year
+    : null;
+  if (taxYear === null) {
+    return {
+      output_payload: {
+        tax_year: null,
+        employer_payroll_taxes: null,
+        employer_payroll_taxes_entered: null,
+        ss_taxable_wages: null,
+        employer_ss_tax: null,
+        employer_medicare_tax: null,
+        total_owner_package: null,
+        replacement_cost_single: null,
+        replacement_cost_aggregate: null,
+        normalization_adjustment: null,
+        seller_discretionary_earnings: null,
+        normalized_ebitda: null,
+        owner_effective_hourly_rate: null,
+        owner_hourly_suppressed: null,
+        owner_package_pct_of_replacement_bp: null,
+        owner_package_pct_suppressed: null,
+        reasonable_comp_pattern_flag: null,
+        valuation_impact_at_multiple: null,
+        per_owner_average_package: null,
+        multi_owner: null,
+        ss_wage_base: null,
+        supported_tax_years: SUPPORTED_TAX_YEARS,
+        warnings: [],
+        error: 'unsupported_or_missing_tax_year',
+        note: 'tax_year is a required input and must be one of the supported years. Nothing was computed; this kernel does not fall back to a default year or wage base.',
+        regulatory_basis: REGULATORY_BASIS,
+        scope_note: SCOPE_NOTE,
+      },
+      compliance_flags: ['OWNER_SALARY_TAX_YEAR_NOT_SUPPORTED'],
+    };
+  }
+  const yearParams = TAX_YEAR_PARAMS[taxYear];
 
   /* ── inputs, with Apex's own coercion order ─────────────────────────────── */
 
@@ -237,15 +309,19 @@ export function compute(pp) {
   const otherPersonal = dollars(pp.other_personal_expenses, DEFAULT_OTHER_PERSONAL);
   const marketWage = dollars(pp.market_wage_replacement_manager, DEFAULT_MARKET_WAGE);
 
-  // COMPARATORS C2a-C2d — four separate `Math.max(0, ...)` clamps. None of these
+  const interestExpense = dollars(pp.interest_expense, DEFAULT_INTEREST_EXPENSE);
+  const depreciationAndAmortization = dollars(pp.depreciation_and_amortization, DEFAULT_DEPRECIATION_AND_AMORTIZATION);
+
+  // COMPARATORS C2a-C2c — three separate `Math.max(0, ...)` clamps. None of these
   // can go negative even if a caller passes one.
   const benefitLoadPct = Math.max(0, numOr(pp.benefit_load_pct, DEFAULT_BENEFIT_LOAD_PCT));
   const hoursPerWeek = Math.max(0, numOr(pp.hours_per_week, DEFAULT_HOURS_PER_WEEK));
-  const ssRatePct = Math.max(0, numOr(pp.ss_rate_pct, DEFAULT_SS_RATE_PCT));
-  const medicareRatePct = Math.max(0, numOr(pp.medicare_rate_pct, DEFAULT_MEDICARE_RATE_PCT));
   const sdeMultiple = Math.max(0, numOr(pp.sde_multiple, DEFAULT_SDE_MULTIPLE));
 
-  const ssWageBase = dollars(pp.ss_wage_base, SS_WAGE_BASE_2026);
+  // The wage base and employer rates come from the year table, never the caller.
+  const ssWageBase = yearParams.ss_wage_base;
+  const ssRatePct = yearParams.ss_rate_pct;
+  const medicareRatePct = yearParams.medicare_rate_pct;
 
   // Apex converts each percent to integer basis points once, then divides by
   // BP_SCALE. Rounding the bp value means a 6.204% rate becomes 620 bp = 6.20%.
@@ -298,7 +374,14 @@ export function compute(pp) {
 
   /* ── steps 5-6: the two earnings bases ──────────────────────────────────── */
 
-  const sellerDiscretionaryEarnings = reportedNetIncome + totalOwnerPackage + oneTimeExpenses;
+  // DIFFERS-3 (definition): Apex also added owner_distributions back. A
+  // distribution is paid out of profit, not charged against it, so reported net
+  // income already contains it and adding it again counted it twice. SDE here
+  // adds back only what was charged to the P&L: the owner package without
+  // distributions, plus interest and depreciation and amortization.
+  const ownerAddBacks = totalOwnerPackage - ownerDistributions;
+  const sellerDiscretionaryEarnings =
+    reportedNetIncome + interestExpense + depreciationAndAmortization + ownerAddBacks + oneTimeExpenses;
   const normalizedEbitda = sellerDiscretionaryEarnings - replacementCostAggregate;
 
   /* ── step 7: effective hourly rate, suppressed on zero hours ────────────── */
@@ -349,7 +432,7 @@ export function compute(pp) {
   // copy rather than unconditional compliance_flags emissions
   // (FLAGS-COMPUTED-LINT-1: a flag attests work only the emitting branch earned).
   const warnings = [
-    'Illustrative estimate, not tax advice; federal rules only.',
+    'Illustrative estimate rather than tax advice; federal rules only.',
   ];
   const complianceFlags = [];
   if (employerPayrollTaxesWasEntered) complianceFlags.push('EMPLOYER_PAYROLL_TAXES_USER_ENTERED');
@@ -364,11 +447,14 @@ export function compute(pp) {
   if (employerPayrollTaxesWasEntered) warnings.push('Employer payroll taxes were entered by the caller and are used verbatim (no wage-base cap was applied).');
   if (ownerHourlySuppressed) warnings.push('Owner effective hourly rate is suppressed because hours per week is 0.');
   if (ownerPackagePctSuppressed) warnings.push('Owner package as a percent of replacement cost is suppressed because the aggregate replacement cost is 0.');
-  if (reasonableCompPatternFlag) warnings.push('Reasonable-compensation pattern observed: owner W-2 is below 60% of the replacement cost and distributions exceed W-2 (an ungrounded heuristic, not a statutory test).');
+  if (reasonableCompPatternFlag) warnings.push('Reasonable-compensation pattern observed: owner W-2 is below 60% of the replacement cost and distributions exceed W-2 (an ungrounded heuristic rather than a statutory test).');
   if (multiOwner) warnings.push('More than one owner: replacement cost is aggregated across ' + ownerCount + ' owners.');
 
   return {
     output_payload: {
+      tax_year: taxYear,
+      ss_wage_base: ssWageBase,
+      supported_tax_years: SUPPORTED_TAX_YEARS,
       employer_payroll_taxes: employerPayrollTaxes,
       employer_payroll_taxes_entered: employerPayrollTaxesWasEntered,
       ss_taxable_wages: ssTaxableWages,
@@ -390,6 +476,7 @@ export function compute(pp) {
       multi_owner: multiOwner,
       warnings,
       error: null,
+      note: null,
       regulatory_basis: REGULATORY_BASIS,
       scope_note: SCOPE_NOTE,
     },
@@ -440,22 +527,29 @@ export const REGULATORY_BASIS =
   + '(https://www.irs.gov/taxtopics/tc751, https://www.ssa.gov/oact/cola/cbb.html); '
   + 'IRC 3111(a) employer Social Security rate 6.2% (https://www.law.cornell.edu/uscode/text/26/3111); '
   + 'IRC 3111(b) employer Medicare rate 1.45% (https://www.law.cornell.edu/uscode/text/26/3111). '
+  + 'Figures are read for the required tax_year; only 2026 is supported and any other year is refused. '
   + 'The market wage, the benefits load, the SDE multiple and the reasonable-compensation '
-  + 'pattern threshold are user-supplied or ungrounded conventions, NOT statutory figures.';
+  + 'pattern threshold are user-supplied or ungrounded conventions (rather than statutory figures).';
 
 /**
  * What this node deliberately does not do. Kept close to the Apex page's own
  * disclaimer so a reader cannot mistake an output for a tax position.
  */
 export const SCOPE_NOTE =
-  'This is an illustrative estimate, not tax advice. Reasonable compensation for an S '
+  'This is an illustrative estimate rather than tax advice. Reasonable compensation for an S '
   + "corporation owner depends on the full facts and on current IRS guidance, which can "
   + 'change; consult a CPA or tax attorney. Employer payroll taxes are the employer share '
   + 'only (IRC 3111); the section 3101(b)(2) Additional Medicare Tax is an employee '
-  + 'withholding with no employer match and is out of scope. Federal only: no state '
-  + 'wage-base, unemployment-insurance, workers-comp or payroll-tax caps are modelled. '
-  + 'One year only: the OASDI wage-base cap is applied as min(annual owner W-2, base), '
-  + 'which assumes the whole year is already earned. A "replacement manager" is a single '
+  + 'withholding with no employer match and is out of scope. Federal only: no federal '
+  + 'unemployment tax (FUTA, IRC 3301), state unemployment-insurance, state wage-base, '
+  + 'workers-comp or payroll-tax caps are modelled. '
+  + 'One year only: tax_year is required, only 2026 is supported, and the OASDI wage-base '
+  + 'cap is applied as min(annual owner W-2, base), which assumes the whole year is already earned. '
+  + 'Seller Discretionary Earnings is pre-tax net income plus interest, depreciation and '
+  + 'amortization, owner W-2, employer payroll taxes, perks and one-time expenses; owner '
+  + 'distributions are not added back because net income already includes them. '
+  + 'Normalized EBITDA is that figure less the replacement manager cost. '
+  + 'A "replacement manager" is a single '
   + 'full-time manager; no partial, interim, or shared-role cost is modelled. '
-  + 'The reasonable-compensation output is a neutral pattern observation, not a finding '
+  + 'The reasonable-compensation output is a neutral pattern observation rather than a finding '
   + 'of unreasonable compensation, and not an accusation.';

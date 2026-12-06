@@ -2,7 +2,7 @@
   "tool_id": "art-755-owner-salary-normalization",
   "version": "1.0.0",
   "title": "Owner Salary Normalization",
-  "description": "Separates what a replacement manager would cost from an owner's total compensation package, producing comparable seller discretionary earnings and normalized EBITDA, plus a neutral reasonable-compensation pattern flag. Employer payroll taxes are the employer share only (IRC 3111), computed from the 2026 OASDI wage base when left at zero. Ported from Apex #158 to AINumbers art-755. Deterministic, zero external data, reads no clock.",
+  "description": "Separates what a replacement manager would cost from an owner's total compensation package, producing comparable seller discretionary earnings and normalized EBITDA, plus a neutral reasonable-compensation pattern flag. tax_year is required and only 2026 is supported; a missing or unsupported year is refused. Employer payroll taxes are the employer share only (IRC 3111), computed from that year's OASDI wage base when left at zero. Seller discretionary earnings is pre-tax net income plus interest, depreciation and amortization, owner pay, payroll taxes, perks and one-time expenses; owner distributions are not added back because net income already includes them. Normalized EBITDA is that figure less the replacement manager cost. Ported from Apex #158 to AINumbers art-755. Deterministic, zero external data, reads no clock.",
   "category": "run",
   "tags": [
     "owner-compensation",
@@ -10,11 +10,18 @@
     "normalized-earnings",
     "reasonable-compensation",
     "sde",
-    "federated-payroll-taxes"
+    "federal-payroll-taxes"
   ],
   "input_schema": {
     "type": "object",
     "properties": {
+      "tax_year": {
+        "type": "string",
+        "enum": [
+          "2026"
+        ],
+        "description": "REQUIRED. Tax year whose Social Security OASDI wage base and IRC 3111 employer rates apply. Only \"2026\" is supported (wage base $184,500, 6.2% and 1.45%). A missing or unsupported year is refused with error unsupported_or_missing_tax_year; there is no default and no fallback year."
+      },
       "reported_net_income": {
         "type": "number",
         "description": "Reported pre-tax net income from the P&L, before any add-backs (USD). May be negative; the live page allows -100000000 to 1000000000. Default 180000. Read as a whole dollar: the kernel rounds on read."
@@ -29,15 +36,15 @@
       },
       "owner_w2_salary": {
         "type": "number",
-        "description": "Owner W-2 salary, the wages actually run through payroll (USD). Default 95000. Capped for OASDI only at min(owner_w2_salary, ss_wage_base); Medicare applies to the full figure."
+        "description": "Owner W-2 salary, the wages actually run through payroll (USD). Default 95000. Capped for OASDI only at min(owner_w2_salary, the tax_year wage base); Medicare applies to the full figure."
       },
       "owner_distributions": {
         "type": "number",
-        "description": "Owner distributions or draws, non-payroll cash taken out (USD). Default 60000."
+        "description": "Owner distributions or draws, non-payroll cash taken out (USD). Default 60000. Counted in total_owner_package but NOT added back to SDE: distributions are paid out of profit, so reported_net_income already contains them."
       },
       "employer_payroll_taxes_entered": {
         "type": "number",
-        "description": "Employer payroll taxes on owner wages (USD). Exactly 0 means 'compute it from ss_wage_base, ss_rate_pct and medicare_rate_pct'; any other value is used verbatim, including a negative. Default 0."
+        "description": "Employer payroll taxes on owner wages (USD). Exactly 0 means 'compute it from the tax_year wage base and the IRC 3111 rates'; any other value is used verbatim, including a negative. Default 0."
       },
       "owner_health_insurance": {
         "type": "number",
@@ -67,17 +74,13 @@
         "type": "number",
         "description": "Hours the owner works per week. Clamped at 0; exactly 0 suppresses the effective hourly rate. Default 55."
       },
-      "ss_wage_base": {
+      "interest_expense": {
         "type": "number",
-        "description": "Social Security OASDI contribution and benefit base (USD). Default 184500, the 2026 figure from IRS Topic 751 and the SSA. Overridable so a prior or later year can be priced without editing the kernel."
+        "description": "Interest expense already deducted in reported_net_income, added back to SDE (USD). Default 0. Read as a whole dollar."
       },
-      "ss_rate_pct": {
+      "depreciation_and_amortization": {
         "type": "number",
-        "description": "Employer Social Security rate, percent (IRC 3111(a)). Clamped at 0. Default 6.2."
-      },
-      "medicare_rate_pct": {
-        "type": "number",
-        "description": "Employer Medicare rate, percent (IRC 3111(b)). Clamped at 0. Default 1.45."
+        "description": "Depreciation and amortization already deducted in reported_net_income, added back to SDE (USD). Default 0. Read as a whole dollar."
       },
       "sde_multiple": {
         "type": "number",
@@ -85,6 +88,7 @@
       }
     },
     "required": [
+      "tax_year",
       "reported_net_income",
       "one_time_expenses",
       "owner_w2_salary",
@@ -93,10 +97,17 @@
   },
   "mcp_tool_definition": {
     "name": "normalize_owner_salary",
-    "description": "Normalizes a small-business owner's total compensation against the fully loaded cost of a replacement manager, producing seller discretionary earnings, normalized EBITDA, a normalization adjustment and a neutral reasonable-compensation pattern flag. Employer payroll taxes are computed from the 2026 OASDI wage base when not supplied. Deterministic, zero external data, reads no clock.",
+    "description": "Normalizes a small-business owner's total compensation against the fully loaded cost of a replacement manager, producing seller discretionary earnings, normalized EBITDA, a normalization adjustment and a neutral reasonable-compensation pattern flag. Requires tax_year (2026 supported); a missing or unsupported year is refused. Deterministic, zero external data, reads no clock.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "tax_year": {
+          "type": "string",
+          "enum": [
+            "2026"
+          ],
+          "description": "Required tax year for the OASDI wage base and employer rates. Only 2026 is supported; no default."
+        },
         "reported_net_income": {
           "type": "number",
           "description": "Reported pre-tax net income from the P&L (USD)"
@@ -111,7 +122,7 @@
         },
         "owner_distributions": {
           "type": "number",
-          "description": "Owner distributions or draws, non-payroll (USD)"
+          "description": "Owner distributions or draws, non-payroll (USD); not added back to SDE"
         },
         "market_wage_replacement_manager": {
           "type": "number",
@@ -124,10 +135,20 @@
         "owner_count": {
           "type": "integer",
           "description": "Owners taking compensation; floored at 1"
+        },
+        "interest_expense": {
+          "type": "number",
+          "description": "Interest expense already in net income, added back (USD); default 0"
+        },
+        "depreciation_and_amortization": {
+          "type": "number",
+          "description": "Depreciation and amortization already in net income, added back (USD); default 0"
         }
       },
       "required": [
+        "tax_year",
         "reported_net_income",
+        "one_time_expenses",
         "owner_w2_salary",
         "owner_distributions"
       ]
@@ -143,6 +164,27 @@
   "output_schema": {
     "type": "object",
     "properties": {
+      "tax_year": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The tax year the wage base and rates were read for; null when the call was refused."
+      },
+      "ss_wage_base": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "OASDI contribution and benefit base for tax_year (USD); null when refused."
+      },
+      "supported_tax_years": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The tax years this node accepts."
+      },
       "employer_payroll_taxes": {
         "type": "number",
         "description": "Employer payroll taxes used: computed from the OASDI cap when employer_payroll_taxes_entered was exactly 0, otherwise the entered figure verbatim"
@@ -153,7 +195,7 @@
       },
       "ss_taxable_wages": {
         "type": "number",
-        "description": "min(owner_w2_salary, ss_wage_base): the OASDI-capped wage base. Null when the caller entered payroll taxes."
+        "description": "min(owner_w2_salary, the tax_year wage base): the OASDI-capped wage base. Null when the caller entered payroll taxes."
       },
       "employer_ss_tax": {
         "type": "number",
@@ -165,7 +207,7 @@
       },
       "total_owner_package": {
         "type": "number",
-        "description": "Owner W-2 + distributions + employer payroll taxes + health + retirement + personal vehicle + other personal"
+        "description": "Owner W-2 + distributions + employer payroll taxes + health + retirement + personal vehicle + other personal: the cash taken out. Distributions are in this figure but not in SDE."
       },
       "replacement_cost_single": {
         "type": "number",
@@ -181,11 +223,11 @@
       },
       "seller_discretionary_earnings": {
         "type": "number",
-        "description": "SDE: reported_net_income + total_owner_package + one_time_expenses"
+        "description": "SDE: reported_net_income + interest_expense + depreciation_and_amortization + (total_owner_package - owner_distributions) + one_time_expenses. Owner distributions are not added back."
       },
       "normalized_ebitda": {
         "type": "number",
-        "description": "seller_discretionary_earnings - replacement_cost_aggregate"
+        "description": "seller_discretionary_earnings - replacement_cost_aggregate: pre-tax earnings with interest, depreciation and amortization added back, owner pay and perks normalized to a replacement manager."
       },
       "owner_effective_hourly_rate": {
         "type": "number",
@@ -220,8 +262,11 @@
         "description": "True when owner_count is greater than 1, i.e. replacement cost is an aggregate across owners"
       },
       "error": {
-        "type": "string",
-        "description": "Always null. This kernel has no refusal branch: every input is optional and falls back to the live page default, so it never rejects a call."
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "null on a computed result; \"unsupported_or_missing_tax_year\" when tax_year is missing or not supported, in which case no figure is computed."
       },
       "regulatory_basis": {
         "type": "string",
@@ -237,6 +282,13 @@
           "type": "string"
         },
         "description": "Reader-facing mirror of the conditional compliance flags (AUTHORING-STANDARD 2.2): one sentence per raised condition, empty when none apply."
+      },
+      "note": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Refusal explanation; null on a computed result."
       }
     }
   },
@@ -247,10 +299,11 @@
     "SSA Contribution and Benefit Base, 2026 $184,500 — https://www.ssa.gov/oact/cola/cbb.html (fetched 2026-10-06)"
   ],
   "source": "chaingraph/kernels/art-755-owner-salary-normalization.kernel.mjs",
-  "input_schema_provenance": "REPORT ITEM for the trusted builder, not a settled choice. compute() reads all 17 inputs unconditionally on every call, but every read is wrapped in a default (Apex numOr/dollars), so no input is technically dereferenced-null and the kernel has no refusal branch. required is therefore declared on the four inputs that define WHAT IS BEING MEASURED rather than how it is benchmarked: without them the node silently prices the page defaults and the answer looks authoritative while being fictional. The 13 omitted inputs are genuinely optional because each has a defensible single default: the 12 add-back and wage inputs default to the live page's shipped values, and ss_rate_pct / medicare_rate_pct default to the statutory IRC 3111 rates. If the builder prefers a strict schema, the safe change is to make required the full 17 and add a refusal branch for missing values; that is a semantic change to compute() and would break the six live Apex vectors, which depend on the fallback behaviour.",
+  "input_schema_provenance": "tax_year is required and refused when missing or unsupported (art-339 precedent): without it the node would silently price the page defaults and a fixed year. required lists the five inputs that define WHAT IS BEING MEASURED, and the same five are declared in input_schema and in mcp_tool_definition.inputSchema. The remaining inputs are optional because each has a defensible single default: the add-back and wage inputs default to the live page values, and interest_expense and depreciation_and_amortization default to 0. The OASDI wage base and IRC 3111 rates are read from a year table in the kernel and are not caller inputs.",
   "author": "PostOakLabs",
   "license": "CC-BY-4.0",
   "input_example": {
+    "tax_year": "2026",
     "reported_net_income": 180000,
     "one_time_expenses": 15000,
     "owner_count": 1,
@@ -264,12 +317,16 @@
     "market_wage_replacement_manager": 85000,
     "benefit_load_pct": 22,
     "hours_per_week": 55,
-    "ss_wage_base": 184500,
-    "ss_rate_pct": 6.2,
-    "medicare_rate_pct": 1.45,
+    "interest_expense": 0,
+    "depreciation_and_amortization": 0,
     "sde_multiple": 2.8
   },
   "output_example": {
+    "tax_year": "2026",
+    "ss_wage_base": 184500,
+    "supported_tax_years": [
+      "2026"
+    ],
     "employer_payroll_taxes": 7268,
     "employer_payroll_taxes_entered": false,
     "ss_taxable_wages": 95000,
@@ -279,8 +336,8 @@
     "replacement_cost_single": 103700,
     "replacement_cost_aggregate": 103700,
     "normalization_adjustment": 100568,
-    "seller_discretionary_earnings": 399268,
-    "normalized_ebitda": 295568,
+    "seller_discretionary_earnings": 339268,
+    "normalized_ebitda": 235568,
     "owner_effective_hourly_rate": 71,
     "owner_hourly_suppressed": false,
     "owner_package_pct_of_replacement_bp": 19698,
@@ -290,11 +347,12 @@
     "per_owner_average_package": 204268,
     "multi_owner": false,
     "warnings": [
-      "Illustrative estimate, not tax advice; federal rules only."
+      "Illustrative estimate rather than tax advice; federal rules only."
     ],
     "error": null,
-    "regulatory_basis": "SSA / IRS 2026 OASDI contribution and benefit base $184,500 (https://www.irs.gov/taxtopics/tc751, https://www.ssa.gov/oact/cola/cbb.html); IRC 3111(a) employer Social Security rate 6.2% (https://www.law.cornell.edu/uscode/text/26/3111); IRC 3111(b) employer Medicare rate 1.45% (https://www.law.cornell.edu/uscode/text/26/3111). The market wage, the benefits load, the SDE multiple and the reasonable-compensation pattern threshold are user-supplied or ungrounded conventions, NOT statutory figures.",
-    "scope_note": "This is an illustrative estimate, not tax advice. Reasonable compensation for an S corporation owner depends on the full facts and on current IRS guidance, which can change; consult a CPA or tax attorney. Employer payroll taxes are the employer share only (IRC 3111); the section 3101(b)(2) Additional Medicare Tax is an employee withholding with no employer match and is out of scope. Federal only: no state wage-base, unemployment-insurance, workers-comp or payroll-tax caps are modelled. One year only: the OASDI wage-base cap is applied as min(annual owner W-2, base), which assumes the whole year is already earned. A \"replacement manager\" is a single full-time manager; no partial, interim, or shared-role cost is modelled. The reasonable-compensation output is a neutral pattern observation, not a finding of unreasonable compensation, and not an accusation."
+    "note": null,
+    "regulatory_basis": "SSA / IRS 2026 OASDI contribution and benefit base $184,500 (https://www.irs.gov/taxtopics/tc751, https://www.ssa.gov/oact/cola/cbb.html); IRC 3111(a) employer Social Security rate 6.2% (https://www.law.cornell.edu/uscode/text/26/3111); IRC 3111(b) employer Medicare rate 1.45% (https://www.law.cornell.edu/uscode/text/26/3111). Figures are read for the required tax_year; only 2026 is supported and any other year is refused. The market wage, the benefits load, the SDE multiple and the reasonable-compensation pattern threshold are user-supplied or ungrounded conventions (rather than statutory figures).",
+    "scope_note": "This is an illustrative estimate rather than tax advice. Reasonable compensation for an S corporation owner depends on the full facts and on current IRS guidance, which can change; consult a CPA or tax attorney. Employer payroll taxes are the employer share only (IRC 3111); the section 3101(b)(2) Additional Medicare Tax is an employee withholding with no employer match and is out of scope. Federal only: no federal unemployment tax (FUTA, IRC 3301), state unemployment-insurance, state wage-base, workers-comp or payroll-tax caps are modelled. One year only: tax_year is required, only 2026 is supported, and the OASDI wage-base cap is applied as min(annual owner W-2, base), which assumes the whole year is already earned. Seller Discretionary Earnings is pre-tax net income plus interest, depreciation and amortization, owner W-2, employer payroll taxes, perks and one-time expenses; owner distributions are not added back because net income already includes them. Normalized EBITDA is that figure less the replacement manager cost. A \"replacement manager\" is a single full-time manager; no partial, interim, or shared-role cost is modelled. The reasonable-compensation output is a neutral pattern observation rather than a finding of unreasonable compensation, and not an accusation."
   },
-  "example_execution_hash": "18d31103953602b7eb0c64b8b538b2db1ede109fdf419292a7108ca4c23c40c9"
+  "example_execution_hash": "0347fb240144ef35081e2123474bcb1ce9835571e64c04fe4cd656af1741c333"
 }

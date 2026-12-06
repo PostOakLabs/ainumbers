@@ -3,7 +3,7 @@
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV
 // 2026-10-06, CONFIRMED reaudits x2, Builder-verifies-at-land 31/31 per the
 // 2026-10-17/2026-10-18 Tim ruling).
-// kernel_digest_at_authoring: sha256:6f676c7ca32a58167e0e0b1320d455a2f74d3bd28c911a0c6d71ca7d73540654
+// kernel_digest_at_authoring: sha256:ca6e044f611015f0c500816a3dd06767fe38941970a5bf34b5c8a31379e8f047
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
@@ -25,12 +25,13 @@
 // (ss_taxable_wages = min(owner_w2, ss_wage_base) and the two payroll legs
 // restated from the capped/uncapped bases with the kernel's own bp rounding);
 // P3 determinism (two runs agree byte-for-byte) and output shape (no
-// undefined/NaN/non-finite anywhere in output_payload); P4 the NO-REFUSAL
-// contract: every input is optional and falls back to the page default, so
-// compute() never throws for null pp, non-object pp, nasty strings, NaN or
-// out-of-domain numbers, and a fully-default call reproduces the live page's
-// shipped defaults; P5 the earnings identities restated exactly (SDE = net
-// income + package + one-time; normalized EBITDA = SDE - aggregate replacement
+// undefined/NaN/non-finite anywhere in output_payload); P4 the REFUSAL
+// contract: tax_year is required, a missing or unsupported year (or a non-object
+// pp) returns the refusal envelope and computes nothing, while a supported year
+// still absorbs malformed amounts by falling back to the page default, and
+// compute() never throws; P5 the earnings identities restated exactly (SDE = net
+// income + interest + depreciation and amortization + (package - distributions)
+// + one-time; normalized EBITDA = SDE - aggregate replacement
 // cost; valuation impact = round(adjustment * multiple); per-owner average =
 // round(package / owner_count)); P6 the multi-owner contract (owner_count > 1
 // sets multi_owner, aggregate = single * count, per-owner average =
@@ -61,15 +62,22 @@ const basePP = () => ({
   market_wage_replacement_manager: 85000,
   benefit_load_pct: 22,
   hours_per_week: 55,
-  ss_wage_base: 184500,
-  ss_rate_pct: 6.2,
-  medicare_rate_pct: 1.45,
+  tax_year: '2026',
+  interest_expense: 0,
+  depreciation_and_amortization: 0,
   sde_multiple: 2.8,
 });
 
+// Package components (owner_distributions is in the package, not in SDE).
 const ADD_BACK_KEYS = [
   'owner_distributions', 'owner_health_insurance', 'owner_retirement_contribution',
   'personal_vehicle_and_travel', 'other_personal_expenses', 'one_time_expenses',
+];
+// SDE add-backs: raising any of these by 1 raises SDE by at least 1.
+const SDE_ADD_BACK_KEYS = [
+  'owner_health_insurance', 'owner_retirement_contribution',
+  'personal_vehicle_and_travel', 'other_personal_expenses', 'one_time_expenses',
+  'interest_expense', 'depreciation_and_amortization',
 ];
 
 const deepEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -95,9 +103,9 @@ const drawPP = (rng) => ({
   market_wage_replacement_manager: Math.round(rng() * 200000),
   benefit_load_pct: Math.round(rng() * 40),
   hours_per_week: Math.floor(rng() * 80),
-  ss_rate_pct: 6.2,
-  medicare_rate_pct: 1.45,
-  ss_wage_base: 184500,
+  tax_year: '2026',
+  interest_expense: Math.round(rng() * 30000),
+  depreciation_and_amortization: Math.round(rng() * 30000),
   sde_multiple: Math.round(rng() * 8),
 });
 
@@ -126,6 +134,14 @@ function checkP1Monotone() {
       violations++; console.log('P1 violation: package decreased when raising owner_w2_salary by 1');
     }
     const sde0 = compute(pp).output_payload.seller_discretionary_earnings;
+    for (const key of SDE_ADD_BACK_KEYS) {
+      const sdeUp = compute({ ...pp, [key]: pp[key] + 1 }).output_payload.seller_discretionary_earnings;
+      checked++;
+      if (sdeUp !== sde0 + 1) { violations++; console.log(`P1 violation: SDE did not rise exactly 1 when raising ${key} by 1`); }
+    }
+    const distUp = compute({ ...pp, owner_distributions: pp.owner_distributions + 1000 }).output_payload.seller_discretionary_earnings;
+    checked++;
+    if (distUp !== sde0) { violations++; console.log('P1 violation: SDE moved when owner_distributions changed'); }
     const niUp = compute({ ...pp, reported_net_income: pp.reported_net_income + 1 }).output_payload;
     checked++;
     if (niUp.seller_discretionary_earnings !== sde0 + 1) {
@@ -147,12 +163,10 @@ function checkP1Monotone() {
 function checkP2WageBaseRestated() {
   let checked = 0, violations = 0;
   const rng = mulberry32(75502);
-  const bases = [184500, 200000, 100000];
+  const ssBase = 184500; // the 2026 row of TAX_YEAR_PARAMS; not a caller input
   for (let i = 0; i < 80; i++) {
     const pp = drawPP(rng);
-    const ssBase = bases[i % bases.length];
-    const full = { ...pp, ss_wage_base: ssBase };
-    const out = compute(full).output_payload;
+    const out = compute(pp).output_payload;
     const w2 = Math.round(pp.owner_w2_salary);
     const wantTaxable = Math.min(w2, ssBase);
     const wantSS = Math.round(wantTaxable * 620 / 10000);
@@ -182,38 +196,53 @@ function checkP3DeterminismShape() {
   return { name: 'P3 determinism + output shape (no undefined/NaN/non-finite)', checked, violations };
 }
 
-// P4 — the NO-REFUSAL contract: the kernel has no refusal branch, so nothing
-// throws and every malformed input falls back to the page default.
-function checkP4NoRefusalFallback() {
+// P4 — the REFUSAL contract (art-339 precedent): tax_year is required. A missing
+// or unsupported year (and any non-object pp) returns the refusal envelope and
+// computes nothing; a supported year absorbs malformed AMOUNTS by falling back to
+// the page default, without throwing.
+function checkP4RefusalContract() {
   let checked = 0, violations = 0;
-  const defaults = compute(basePP()).output_payload;
-  // Values the kernel must absorb without throwing (numOr parseFloat falls back
-  // to the page default for every one of these).
-  const nasties = [null, undefined, 7, 'x', [1], { owner_w2_salary: 'oops' }, NaN, Infinity, invalidDate()];
   const safeLabel = (v) => { try { return String(v); } catch { return '(unstringable value)'; } };
+  const refused = (out, label) => {
+    checked++;
+    if (out.error !== 'unsupported_or_missing_tax_year') { violations++; console.log(`P4 violation: no refusal for ${label}`); return; }
+    if (out.seller_discretionary_earnings !== null || out.normalized_ebitda !== null || out.tax_year !== null) {
+      violations++; console.log(`P4 violation: refusal computed something for ${label}`);
+    }
+    if (!deepEqual(out.supported_tax_years, ['2026'])) { violations++; console.log(`P4 violation: supported_tax_years wrong for ${label}`); }
+  };
+  // Missing or unsupported years.
+  const badYears = [undefined, null, '', '2025', '2027', '26', ' 2026', 2026, ['2026'], {}, true, '__proto__', 'constructor', 'toString', 'hasOwnProperty', invalidDate()];
+  for (const y of badYears) {
+    let res;
+    try { res = compute(/** @type {any} */ ({ ...basePP(), tax_year: y })); } catch (e) {
+      checked++; violations++; console.log(`P4 violation: threw on tax_year = ${safeLabel(y)}: ${e.message}`); continue;
+    }
+    refused(res.output_payload, `tax_year = ${safeLabel(y)}`);
+    checked++;
+    if (!res.compliance_flags.includes('OWNER_SALARY_TAX_YEAR_NOT_SUPPORTED')) { violations++; console.log('P4 violation: refusal flag missing'); }
+  }
+  // No tax_year key at all, and non-object pp.
+  const noYear = basePP(); delete noYear.tax_year;
+  for (const pp of [noYear, {}, null, undefined, 7, 'x', [1], nullProtoClone({})]) {
+    let res;
+    try { res = compute(/** @type {any} */ (pp)); } catch (e) {
+      checked++; violations++; console.log(`P4 violation: threw on pp = ${safeLabel(pp)}: ${e.message}`); continue;
+    }
+    refused(res.output_payload, `pp = ${safeLabel(pp)}`);
+  }
+  // Supported year: malformed amounts fall back to the page default, never throw.
+  const defaults = compute(basePP()).output_payload;
+  const nasties = [null, undefined, 'x', [1], NaN, Infinity, invalidDate()];
   for (const nasty of nasties) {
-    for (const key of ['reported_net_income', 'owner_w2_salary', 'owner_distributions', 'market_wage_replacement_manager', 'benefit_load_pct', 'sde_multiple']) {
+    for (const key of ['reported_net_income', 'owner_w2_salary', 'owner_distributions', 'market_wage_replacement_manager', 'benefit_load_pct', 'sde_multiple', 'interest_expense']) {
       checked++;
-      const pp = nasty === null || typeof nasty !== 'object'
-        ? nasty
-        : { ...basePP(), [key]: nasty };
       let out;
-      try { out = compute(/** @type {any} */ (pp)).output_payload; } catch (e) {
+      try { out = compute(/** @type {any} */ ({ ...basePP(), [key]: nasty })).output_payload; } catch (e) {
         violations++; console.log(`P4 violation: threw on ${key} = ${safeLabel(nasty)}: ${e.message}`); continue;
       }
       if (out.error !== null) { violations++; console.log(`P4 violation: error ${out.error} on ${key} = ${safeLabel(nasty)}`); }
     }
-  }
-  // A prototype-less whole-pp object is read-only accessed, never converted, so
-  // it must not throw either. A prototype-less VALUE in a numeric slot hits
-  // parseFloat's ToString conversion (inherited verbatim from the Apex page's
-  // numOr), which may throw — if it does, it must be a plain Error.
-  checked += 2;
-  try { compute(/** @type {any} */ (nullProtoClone({}))); } catch (e) {
-    violations++; console.log(`P4 violation: prototype-less whole-pp threw: ${e.message}`);
-  }
-  try { compute(/** @type {any} */ ({ ...basePP(), owner_w2_salary: nullProtoClone({}) })); } catch (e) {
-    if (!(e instanceof Error) || e.message.length === 0) { violations++; console.log('P4 violation: prototype-less value threw without a named reason'); }
   }
   for (const s of NASTY_STRINGS.slice(0, 8)) {
     checked++;
@@ -224,9 +253,9 @@ function checkP4NoRefusalFallback() {
     if (out.error !== null) { violations++; console.log('P4 violation: error set on nasty string input'); }
   }
   checked++;
-  const blank = compute(/** @type {any} */ ({})).output_payload;
-  if (!deepEqual(blank, defaults)) { violations++; console.log('P4 violation: empty pp did not reproduce the live page defaults'); }
-  return { name: 'P4 no-refusal contract: zero throw sites, malformed inputs fall back to page defaults', checked, violations };
+  const onlyYear = compute(/** @type {any} */ ({ tax_year: '2026' })).output_payload;
+  if (!deepEqual(onlyYear, defaults)) { violations++; console.log('P4 violation: tax_year alone did not reproduce the page defaults'); }
+  return { name: 'P4 refusal contract: missing/unsupported tax_year refused, amounts fall back, nothing throws', checked, violations };
 }
 
 // P5 — the earnings identities restated exactly.
@@ -236,7 +265,8 @@ function checkP5Identities() {
   for (let i = 0; i < 80; i++) {
     const pp = drawPP(rng);
     const out = compute(pp).output_payload;
-    const wantSde = pp.reported_net_income + out.total_owner_package + pp.one_time_expenses;
+    const wantSde = pp.reported_net_income + pp.interest_expense + pp.depreciation_and_amortization
+      + (out.total_owner_package - pp.owner_distributions) + pp.one_time_expenses;
     checked += 4;
     if (out.seller_discretionary_earnings !== wantSde) { violations++; console.log('P5 violation: SDE identity broken'); }
     if (out.normalized_ebitda !== out.seller_discretionary_earnings - out.replacement_cost_aggregate) { violations++; console.log('P5 violation: EBITDA identity broken'); }
@@ -276,7 +306,7 @@ const properties = [
   checkP1Monotone(),
   checkP2WageBaseRestated(),
   checkP3DeterminismShape(),
-  checkP4NoRefusalFallback(),
+  checkP4RefusalContract(),
   checkP5Identities(),
   checkP6MultiOwner(),
 ];
