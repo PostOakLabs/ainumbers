@@ -15,7 +15,7 @@
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { draftManifest } from './generate-node-manifest.mjs';
+import { draftManifest, indexManifests, manifestCoverage } from './generate-node-manifest.mjs';
 import { validateSubset } from './check-output-schema-coverage.mjs';
 
 let failures = 0;
@@ -115,6 +115,27 @@ writeFileSync(join(d2, 'gen-manifest-selftest-no-fixtures.fixtures.json'),
 const withFx = draftManifest(nodeProof, { fixturesDir: d2 }).manifest; // same node, fixtures file present
 check('priority: fixtures file present -> ALL-fixture schema wins even when a proof journal exists',
   withFx.output_schema.additionalProperties === false && withFx.source.includes('every fixture output_payload'));
+
+// ── MANIFEST-ORPHAN-DETECTOR-1: legacy-named manifests still count as coverage ──
+const d3 = mkdtempSync(join(tmpdir(), 'gnm-selftest-'));
+const wm = (f, o) => writeFileSync(join(d3, f), JSON.stringify(o));
+wm('900-legacy-by-tool.manifest.json', { tool_id: 'art-9001-by-tool' });
+wm('901-legacy-by-mcp.manifest.json', { tool_id: 'zz-unrelated-1', mcp_tool_definition: { name: 'by_mcp_tool' } });
+wm('902-legacy-by-entry.manifest.json', { tool_id: 'zz-unrelated-2', execution: { entry: 'chaingraph/art-9003-by-entry.html' } });
+wm('art-9004-named.manifest.json', { tool_id: 'art-9004-named' });
+const idx = indexManifests(d3);
+const cov = (n) => manifestCoverage(n, idx);
+const cTool = cov({ tool_id: 'art-9001-by-tool', mcp_name: 'x_tool' });
+check('legacy file covers node by tool_id', cTool.covered && cTool.legacyFile === '900-legacy-by-tool.manifest.json');
+const cMcp = cov({ tool_id: 'art-9002-by-mcp', mcp_name: 'by_mcp_tool' });
+check('legacy file covers node by mcp_name', cMcp.covered && cMcp.legacyFile === '901-legacy-by-mcp.manifest.json');
+const cEntry = cov({ tool_id: 'art-9003-by-entry', mcp_name: 'x_entry', url: 'https://ainumbers.co/chaingraph/art-9003-by-entry.html' });
+check('legacy file covers node by execution.entry == page', cEntry.covered && cEntry.legacyFile === '902-legacy-by-entry.manifest.json');
+const cStem = cov({ tool_id: 'art-9004-named', mcp_name: 'x_named' });
+check('stem-named manifest is covered, not reported as legacy', cStem.covered && cStem.legacyFile === null);
+const cNone = cov({ tool_id: 'art-9005-none', mcp_name: 'none_tool', url: 'https://ainumbers.co/chaingraph/art-9005-none.html' });
+check('truly manifest-less node stays in scope', !cNone.covered && cNone.legacyFile === null);
+rmSync(d3, { recursive: true, force: true });
 
 rmSync(d, { recursive: true, force: true });
 rmSync(d2, { recursive: true, force: true });

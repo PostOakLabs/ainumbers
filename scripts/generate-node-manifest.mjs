@@ -344,14 +344,58 @@ export function draftManifest(node, { fixturesDir = FIXTURES_DIR, manifestsDir =
 // ---- main (direct invocation only — importing this module, e.g. from
 // generate-node-manifest.test.mjs, must stay side-effect free; same guard
 // pattern as check-output-schema-coverage.mjs) ----
+// ---- manifest coverage (MANIFEST-ORPHAN-DETECTOR-1) ----
+// A node is covered when a manifest file is NAMED for it (stem == tool_id) OR any
+// manifests/*.manifest.json carries its tool_id, its mcp_tool_definition.name ==
+// the node's mcp_name, or its execution.entry == the node's page. The tool_id and
+// mcp_name rule mirrors gen-webmcp-registrations.mjs loadManifestFor (byTool, then
+// byMcp via check-schema-read-divergence.loadManifestIndex); that loader does not
+// index execution.entry, so the rule is mirrored here rather than imported.
+export function indexManifests(manifestsDir = MANIFESTS_DIR) {
+  const stems = new Set();
+  const byTool = new Map();
+  const byMcp = new Map();
+  const byEntry = new Map();
+  for (const f of readdirSync(manifestsDir).filter((x) => x.endsWith('.manifest.json'))) {
+    stems.add(f.replace(/\.manifest\.json$/, ''));
+    let m;
+    try { m = JSON.parse(readFileSync(resolve(manifestsDir, f), 'utf8')); } catch { continue; }
+    if (m?.tool_id && !byTool.has(m.tool_id)) byTool.set(m.tool_id, f);
+    const mcp = m?.mcp_tool_definition?.name;
+    if (mcp && !byMcp.has(mcp)) byMcp.set(mcp, f);
+    const entry = m?.execution?.entry;
+    if (entry && !byEntry.has(entry)) byEntry.set(entry, f);
+  }
+  return { stems, byTool, byMcp, byEntry };
+}
+function nodePagePath(node) {
+  if (!node.url) return null;
+  return String(node.url).replace(/^https?:\/\/[^/]+\//, '').replace(/^\/+/, '');
+}
+/** Returns { covered, legacyFile } — legacyFile set when covered only by a differently-named file. */
+export function manifestCoverage(node, idx) {
+  if (idx.stems.has(node.tool_id)) return { covered: true, legacyFile: null };
+  const page = nodePagePath(node);
+  const legacyFile = idx.byTool.get(node.tool_id)
+    || (node.mcp_name ? idx.byMcp.get(node.mcp_name) : null)
+    || (page ? idx.byEntry.get(page) : null)
+    || null;
+  return { covered: !!legacyFile, legacyFile };
+}
+
 function main() {
 const schema = JSON.parse(readFileSync(SCHEMA_PATH, 'utf8'));
 const chaingraph = JSON.parse(readFileSync(CHAINGRAPH_JSON, 'utf8'));
 const liveNodes = chaingraph.nodes.filter((n) => n.mcp_name);
-const haveManifest = new Set(
-  readdirSync(MANIFESTS_DIR).filter((f) => f.endsWith('.manifest.json')).map((f) => f.replace(/\.manifest\.json$/, ''))
-);
-const inScope = liveNodes.filter((n) => !haveManifest.has(n.tool_id));
+const manifestIdx = indexManifests();
+const inScope = [];
+const legacyCovered = [];
+for (const n of liveNodes) {
+  const c = manifestCoverage(n, manifestIdx);
+  if (!c.covered) inScope.push(n);
+  else if (c.legacyFile) legacyCovered.push({ tool_id: n.tool_id, file: c.legacyFile });
+}
+const stemOnlyInScope = liveNodes.filter((n) => !manifestIdx.stems.has(n.tool_id)).length;
 
 function reportTierCounts(nodes) {
   const counts = { 1: 0, 2: 0, 3: 0 };
@@ -374,7 +418,8 @@ if (flag('--all') && flag('--check')) {
     }
   }
   console.log(`live nodes with mcp_name: ${liveNodes.length}`);
-  console.log(`in-scope (no manifest yet): ${inScope.length}`);
+  console.log(`in-scope (no manifest yet): ${inScope.length} (stem-only rule would have said ${stemOnlyInScope})`);
+  for (const l of legacyCovered) console.log(`  ${l.tool_id}: covered by legacy file ${l.file}`);
   console.log(`tiers — 1 (fixture): ${tierCounts[1]} · 2 (proof-output): ${tierCounts[2]} · 3 (no proof): ${tierCounts[3]}`);
   console.log('TODO marker counts (fields with no source, drafted as explicit markers):');
   for (const [k, v] of Object.entries(todoTotals)) console.log(`  ${k}: ${v}`);
