@@ -1,5 +1,5 @@
 // art-397-lint-trace-cat-reports.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C18-1).
-// kernel_digest_at_authoring: sha256:23acb8084d255185c416fcccad53d5a9c43aadfd87204c88ef3286c4843352bc
+// kernel_digest_at_authoring: sha256:2ac530f6393df321f785d70b39d9f26982e5e22680ecdba302e6b8cd980c9192
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.

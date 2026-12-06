@@ -102,7 +102,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 </style>
 <style>.generated-at{font-family:'JetBrains Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.06em;text-align:center;margin-bottom:10px}</style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-397-lint-trace-cat-reports.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:23acb8084d255185c416fcccad53d5a9c43aadfd87204c88ef3286c4843352bc">
+<meta name="kernel-digest" content="sha256:2ac530f6393df321f785d70b39d9f26982e5e22680ecdba302e6b8cd980c9192">
 </head>
 <body>
 <nav>
@@ -205,7 +205,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-397-lint-trace-cat-reports.kernel.mjs">art-397-lint-trace-cat-reports.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:23acb8084d255185c416fcccad53d5a9c43aadfd87204c88ef3286c4843352bc</li>
+  <li>Kernel digest: sha256:2ac530f6393df321f785d70b39d9f26982e5e22680ecdba302e6b8cd980c9192</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-397-lint-trace-cat-reports.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-397-lint-trace-cat-reports.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-397-lint-trace-cat-reports.json">art-397-lint-trace-cat-reports.json</a></li>
@@ -215,7 +215,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/23acb8084d255185c416fcccad53d5a9c43aadfd87204c88ef3286c4843352bc.json">23acb8084d255185c416fcccad53d5a9c43aadfd87204c88ef3286c4843352bc</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/2ac530f6393df321f785d70b39d9f26982e5e22680ecdba302e6b8cd980c9192.json">2ac530f6393df321f785d70b39d9f26982e5e22680ecdba302e6b8cd980c9192</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=8b9e492b487f64b262a2bad8453c22ecbfac7baf933a3476ad62c96dd0a61fc3">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -419,7 +419,16 @@ function computeDeadline(executionMs, weekend, holidays, startMin, endMin, windo
   return nextOpen === null ? null : nextOpen + winMs;
 }
 
+var LEGACY_HOUR_KEYS = [['start_minutes_utc', 'start_minutes_et'], ['end_minutes_utc', 'end_minutes_et']];
 function lintTrace(pp) {
+  var th = pp.trading_hours;
+  var refused = (th !== null && typeof th === 'object') ? LEGACY_HOUR_KEYS.filter(function(k){ return Object.prototype.hasOwnProperty.call(th, k[0]); }) : [];
+  if (refused.length > 0) {
+    return { valid_timestamps: false, refused: true, deadline_utc: null, timely: null, late_by_minutes: null,
+      error: refused.map(function(k){ return k[0] + ' is refused: use ' + k[1] + ' (Eastern-clock minutes since midnight)'; }).join('; '),
+      execution_timestamp: pp.execution_timestamp || null, report_timestamp: pp.report_timestamp || null,
+      calendar_version: pp.calendar.calendar_version, report_window_minutes: pp.report_window_minutes };
+  }
   var weekend = pp.calendar.weekend_days, holidays = pp.calendar.holidays;
   var executionMs = Date.parse(pp.execution_timestamp);
   var reportMs = Date.parse(pp.report_timestamp);
@@ -476,7 +485,8 @@ function runCompute() {
   var catInvalid = catResults.filter(function(r){return !r.structurally_valid;});
 
   var flags = [];
-  if (trace.valid_timestamps === false) flags.push('TRACE_TIMESTAMPS_UNPARSEABLE');
+  if (trace.refused === true) flags.push('TRACE_INPUT_REFUSED_LEGACY_MINUTES_UTC');
+  else if (trace.valid_timestamps === false) flags.push('TRACE_TIMESTAMPS_UNPARSEABLE');
   else if (trace.timely === null) flags.push('TRACE_DEADLINE_CALENDAR_EXHAUSTED');
   else flags.push(trace.timely ? 'TRACE_REPORT_TIMELY' : 'TRACE_REPORT_LATE');
   flags.push(catInvalid.length === 0 ? 'CAT_ALL_EVENTS_STRUCTURALLY_VALID' : 'CAT_STRUCTURAL_VIOLATIONS_FOUND');

@@ -106,7 +106,26 @@ function computeTraceDeadline(executionMs, cal, hours, windowMin) {
   return nextOpen === null ? null : nextOpen + winMs;
 }
 
+// The hours window is Eastern-clock minutes. The retired *_minutes_utc names are REFUSED, never
+// aliased and never silently defaulted: a caller still sending them gets a null verdict and an
+// error naming the replacement field.
+const LEGACY_HOUR_KEYS = [['start_minutes_utc', 'start_minutes_et'], ['end_minutes_utc', 'end_minutes_et']];
+function refusedLegacyHourKeys(h) {
+  if (h === null || typeof h !== 'object') return [];
+  return LEGACY_HOUR_KEYS.filter(([old]) => Object.prototype.hasOwnProperty.call(h, old));
+}
+
 function lintTrace(pp) {
+  const refused = refusedLegacyHourKeys(pp.trading_hours);
+  if (refused.length > 0) {
+    return {
+      valid_timestamps: false, refused: true, deadline_utc: null, timely: null, late_by_minutes: null,
+      error: refused.map(([old, now]) => `${old} is refused: use ${now} (Eastern-clock minutes since midnight)`).join('; '),
+      execution_timestamp: str(pp.execution_timestamp) || null, report_timestamp: str(pp.report_timestamp) || null,
+      calendar_version: parseCalendar(pp.calendar).calendar_version,
+      report_window_minutes: Math.max(0, safeNum(pp.report_window_minutes, 15)),
+    };
+  }
   const cal = parseCalendar(pp.calendar);
   const hours = parseHours(pp.trading_hours);
   const windowMin = Math.max(0, safeNum(pp.report_window_minutes, 15));
@@ -175,7 +194,8 @@ export function compute(pp) {
   const cat_invalid = cat_results.filter((r) => !r.structurally_valid);
 
   const compliance_flags = [];
-  if (trace_result.valid_timestamps === false) compliance_flags.push('TRACE_TIMESTAMPS_UNPARSEABLE');
+  if (trace_result.refused === true) compliance_flags.push('TRACE_INPUT_REFUSED_LEGACY_MINUTES_UTC');
+  else if (trace_result.valid_timestamps === false) compliance_flags.push('TRACE_TIMESTAMPS_UNPARSEABLE');
   else if (trace_result.timely === null) compliance_flags.push('TRACE_DEADLINE_CALENDAR_EXHAUSTED');
   else compliance_flags.push(trace_result.timely ? 'TRACE_REPORT_TIMELY' : 'TRACE_REPORT_LATE');
 
