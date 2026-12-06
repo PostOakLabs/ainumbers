@@ -836,7 +836,10 @@ let _ignored = [];
 function assemblePP() {
   const units = el('units').value;
   const expRaw = el('exponent').value.trim();
-  const exp = /^[0-4]$/.test(expRaw) ? Number(expRaw) : 2;
+  /* No silent default: the same validation run() uses refuses a bad exponent. In minor-unit mode the exponent is never read. */
+  const badExp = exponentRefusal();
+  if (badExp !== null) throw new Error('MINOR_UNIT_EXPONENT · ' + badExp);
+  const exp = /^[0-4]$/.test(expRaw) ? Number(expRaw) : 0;
   const pp = { currency: el('currency').value.trim() };
   const lbl = el('run_label').value.trim();
   if (lbl !== '') pp.run_label = lbl;
@@ -988,11 +991,25 @@ function exponentRefusal() {
   return null;
 }
 
+/* Clears every surface a previous run painted, plus the held artifact, so a refused run
+   never sits over stale cards, flags, rows, hash or exportable JSON. render() calls it too. */
+function clearResults() {
+  _lastArtifact = null;
+  ['heroRow', 'verdictDiv', 'poTbl', 'varTbl', 'bkTbl', 'flagsDiv', 'refusalDiv'].forEach(function (id) { el(id).replaceChildren(); });
+  ['orphanLine', 'ignoredLine', 'generatedAt', 'execHash', 'artifactPre'].forEach(function (id) { el(id).textContent = ''; });
+}
+
+/* Every early refusal goes through here: clear first, then paint the refusal. */
+function refuseRun(text) {
+  clearResults();
+  el('resultsPanel').style.display = 'block';
+  el('verdictDiv').replaceChildren(node('div', 'verdict fail', text));
+}
+
 function run() {
   const bad = exponentRefusal();
   if (bad !== null) {
-    el('resultsPanel').style.display = 'block';
-    el('verdictDiv').replaceChildren(node('div', 'verdict fail', 'REFUSED · MINOR_UNIT_EXPONENT · ' + bad));
+    refuseRun('REFUSED · MINOR_UNIT_EXPONENT · ' + bad);
     return;
   }
   runWith(assemblePP());
@@ -1003,8 +1020,7 @@ function runJson() {
   let pp;
   try { pp = strictJson(el('ppjson').value); }
   catch (e) {
-    el('resultsPanel').style.display = 'block';
-    el('verdictDiv').replaceChildren(node('div', 'verdict fail', 'REFUSED · JSON not accepted · ' + e.message));
+    refuseRun('REFUSED · JSON not accepted · ' + e.message);
     return;
   }
   runWith(pp);
@@ -1043,8 +1059,9 @@ const VERDICT_TEXT = {
 
 function render(op, artifact, flags) {
   const hero = el('heroRow'), verdict = el('verdictDiv'), pt = el('poTbl'), vt = el('varTbl'), bt = el('bkTbl'), fl = el('flagsDiv'), rf = el('refusalDiv');
-  hero.replaceChildren(); verdict.replaceChildren(); pt.replaceChildren(); vt.replaceChildren(); bt.replaceChildren(); fl.replaceChildren(); rf.replaceChildren();
-  el('orphanLine').textContent = ''; el('ignoredLine').textContent = '';
+  const held = _lastArtifact;
+  clearResults();
+  _lastArtifact = held;
   el('generatedAt').textContent = 'Generated at (UTC): ' + artifact.generated_at + ' · the moment this run completed; the exported artifact carries the same value.';
   if (_ignored.length) el('ignoredLine').textContent = 'Ignored columns (not used by the tie-out): ' + _ignored.join(', ');
 
