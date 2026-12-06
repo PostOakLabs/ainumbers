@@ -8,16 +8,16 @@ Recomputes one validator's reward, penalty and slashing accounting for one epoch
 
 ## Inputs
 
-- participation (object, optional)
-- sync (object, optional)
-- slashing (object, optional)
-- in_inactivity_leak (boolean, optional)
-- effective_balance_gwei (string, optional)
-- total_active_balance_gwei (string, optional)
-- inactivity_score (number, optional)
-- withdrawal_credential_prefix (number, optional)
-- unslashed_participating_balance_gwei (array, optional)
-- inclusion_attestations (array, optional)
+- participation (object, required)
+- sync (object, required)
+- slashing (object, required)
+- in_inactivity_leak (boolean, required)
+- effective_balance_gwei (integer,string, required)
+- total_active_balance_gwei (integer,string, required)
+- inactivity_score (integer,string, required)
+- withdrawal_credential_prefix (integer,string, required)
+- unslashed_participating_balance_gwei (array, required)
+- inclusion_attestations (array,null, optional)
 
 ## Outputs
 

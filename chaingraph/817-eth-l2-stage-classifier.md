@@ -8,9 +8,20 @@ Classifies the properties a caller declares for one Ethereum layer-2 against the
 
 ## Inputs
 
-- proof_system_type (string, optional)
-- fraud_proof_external_actors (number, optional)
-- council_min_share_to_compromise_pct (number, optional)
+- self_identifies_as_rollup (boolean,null, optional)
+- state_roots_posted_on_l1 (boolean,null, optional)
+- da_on_l1 (boolean,null, optional)
+- reconstruction_software_available (boolean,null, optional)
+- has_proper_proof_system (boolean,null, optional)
+- proof_system_type (string,null, optional)
+- fraud_proof_external_actors (integer,null, optional)
+- fraud_proof_permissionless (boolean,null, optional)
+- security_council_present (boolean,null, optional)
+- council_min_share_to_compromise_pct (number,null, optional)
+- non_council_upgrades_possible (boolean,null, optional)
+- non_council_upgrade_exit_window_days (number,null, optional)
+- unwanted_upgrade_exit_window_days (number,null, optional)
+- council_restricted_to_onchain_detected_errors (boolean,null, optional)
 
 ## Outputs
 
