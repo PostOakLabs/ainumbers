@@ -220,6 +220,7 @@ function dollars(raw, def) {
  * @property {number}  normalized_ebitda                     seller_discretionary_earnings - replacement_cost_aggregate.
  * @property {string}  tax_year                              The year the wage base and rates were read for.
  * @property {number}  ss_wage_base                          OASDI base for tax_year.
+ * @property {string[]} supported_tax_years                  The tax years this kernel accepts.
  * @property {number}  owner_effective_hourly_rate           package / (hours_per_week * 52); 0 when hours are 0.
  * @property {boolean} owner_hourly_suppressed               True when hours_per_week === 0.
  * @property {number}  owner_package_pct_of_replacement_bp   package as percent of replacement cost, in basis points.
@@ -240,7 +241,7 @@ function dollars(raw, def) {
  * OpenChainGraph kernel shape (cf. art-339, art-704).
  *
  * @param {OwnerSalaryNormalizationInputs} pp
- * @returns {{ output_payload: OwnerSalaryNormalizationOutputs & { warnings: string[], error: string|null, regulatory_basis: string, scope_note: string }, compliance_flags: string[] }}
+ * @returns {{ output_payload: OwnerSalaryNormalizationOutputs & { warnings: string[], error: string|null, note: string|null, regulatory_basis: string, scope_note: string }, compliance_flags: string[] }}
  */
 export function compute(pp) {
   pp = /** @type {OwnerSalaryNormalizationInputs} */ (pp || {});

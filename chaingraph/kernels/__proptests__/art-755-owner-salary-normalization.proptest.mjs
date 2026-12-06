@@ -3,7 +3,7 @@
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV
 // 2026-10-06, CONFIRMED reaudits x2, Builder-verifies-at-land 31/31 per the
 // 2026-10-17/2026-10-18 Tim ruling).
-// kernel_digest_at_authoring: sha256:ca6e044f611015f0c500816a3dd06767fe38941970a5bf34b5c8a31379e8f047
+// kernel_digest_at_authoring: sha256:2feab729b202b84c6edcc7e1628adf02f83cde9df05ad2de12243e29191f56e7
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
