@@ -3,7 +3,7 @@
   "info": {
     "title": "AINumbers.co Fintech Intelligence Suite",
     "version": "1.0.0",
-    "description": "**1339 fintech intelligence tools** covering ISO 20022, A2A payments, CFPB §1033, EU AI Act, DORA, MiCA, AML/KYC, BaaS, DLT/tokenization, ESG/climate finance, agentic payments (AP2, ACP, x402, Visa TAP, Mastercard Agent Pay), PQC migration, sanctions screening, and OpenChainGraph v0.4 computation chains.\n\n## Transport\n\n> **The live transport is MCP JSON-RPC 2.0 at `https://mcp.ainumbers.co/mcp` — not REST.**\n>\n> This OpenAPI file is a **descriptive data-room artifact** — a machine-readable index of all tools and their input/output schemas. The REST paths (`POST /v1/tools/{name}`) described here are a projection; they become functional only if the optional REST shim (Area 2 Path B) is deployed.\n>\n> To call tools today, connect via the [official MCP client SDKs](https://docs.ainumbers.co). TypeScript: `@modelcontextprotocol/sdk`. Python: `mcp`.\n\n## Architecture\n\nAll tools run **entirely client-side** (browser JavaScript). Zero PII. Zero server calls after page load. Deterministic, reproducible outputs. Licensed CC BY 4.0.\n\nOpenChainGraph v0.4 compute-binding nodes additionally run **server-side on the MCP Worker** and emit verifiable artifacts with `execution_hash` (WebCrypto SHA-256 over RFC 8785 canonical JSON).",
+    "description": "**1340 fintech intelligence tools** covering ISO 20022, A2A payments, CFPB §1033, EU AI Act, DORA, MiCA, AML/KYC, BaaS, DLT/tokenization, ESG/climate finance, agentic payments (AP2, ACP, x402, Visa TAP, Mastercard Agent Pay), PQC migration, sanctions screening, and OpenChainGraph v0.4 computation chains.\n\n## Transport\n\n> **The live transport is MCP JSON-RPC 2.0 at `https://mcp.ainumbers.co/mcp` — not REST.**\n>\n> This OpenAPI file is a **descriptive data-room artifact** — a machine-readable index of all tools and their input/output schemas. The REST paths (`POST /v1/tools/{name}`) described here are a projection; they become functional only if the optional REST shim (Area 2 Path B) is deployed.\n>\n> To call tools today, connect via the [official MCP client SDKs](https://docs.ainumbers.co). TypeScript: `@modelcontextprotocol/sdk`. Python: `mcp`.\n\n## Architecture\n\nAll tools run **entirely client-side** (browser JavaScript). Zero PII. Zero server calls after page load. Deterministic, reproducible outputs. Licensed CC BY 4.0.\n\nOpenChainGraph v0.4 compute-binding nodes additionally run **server-side on the MCP Worker** and emit verifiable artifacts with `execution_hash` (WebCrypto SHA-256 over RFC 8785 canonical JSON).",
     "contact": {
       "name": "Post Oak Labs",
       "url": "https://postoaklabs.com",
@@ -2067,6 +2067,9 @@
       "name": "application-readiness"
     },
     {
+      "name": "application-window"
+    },
+    {
       "name": "apr"
     },
     {
@@ -3438,6 +3441,9 @@
       "name": "docket-deadlines"
     },
     {
+      "name": "docket-records"
+    },
+    {
       "name": "document"
     },
     {
@@ -3973,6 +3979,9 @@
     },
     {
       "name": "fisher-yates"
+    },
+    {
+      "name": "fit-read"
     },
     {
       "name": "five-percent-threshold"
@@ -4960,6 +4969,9 @@
     },
     {
       "name": "mcp:compute_sha256_hmac_digest"
+    },
+    {
+      "name": "mcp:compute_uk_crypto_app_clock"
     },
     {
       "name": "mcp:correlate_ap2_cartmandate_x402"
@@ -6207,6 +6219,9 @@
       "name": "reg-z"
     },
     {
+      "name": "regime-snapshot"
+    },
+    {
       "name": "register"
     },
     {
@@ -7375,6 +7390,9 @@
     },
     {
       "name": "uetr"
+    },
+    {
+      "name": "uk-crypto"
     },
     {
       "name": "umr"
@@ -66720,19 +66738,21 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [],
+                "required": [
+                  "loan_amount",
+                  "points_and_fees"
+                ],
                 "properties": {
                   "loan_amount": {
-                    "type": "number",
-                    "default": 0
+                    "type": "number"
                   },
                   "points_and_fees": {
-                    "type": "number",
-                    "default": 0
+                    "type": "number"
                   },
                   "year": {
                     "type": "number",
-                    "default": 2026
+                    "default": 2026,
+                    "description": "Table year of the QM thresholds (consummation year). 2021 to 2026 are accepted; any other year is refused. Defaults to 2026."
                   }
                 }
               }
@@ -143489,6 +143509,316 @@
         },
         "x-mcp-tool-name": "recompute_book_mtm",
         "x-tool-url": "https://ainumbers.co/chaingraph/art-862-recompute-book-mtm.html",
+        "x-source": "manifest"
+      }
+    },
+    "/v1/tools/compute_uk_crypto_app_clock": {
+      "post": {
+        "operationId": "compute_uk_crypto_app_clock",
+        "summary": "UK Crypto Application Clock",
+        "description": "Where a firm's declared dates sit against the UK cryptoasset application window, and which saving or transitional path follows. Returns window status, time left, submission position, provision path, docket records, regime items to watch and a review gate. Fit read for the firm's own review; not an authorisation opinion, not legal advice, not a prediction of the FCA's decision.\n\n**Tool URL:** https://ainumbers.co/chaingraph/art-864-uk-crypto-application-clock.html",
+        "tags": [
+          "uk-crypto",
+          "application-window",
+          "fca",
+          "regime-snapshot",
+          "docket-records",
+          "fit-read",
+          "mcp:compute_uk_crypto_app_clock"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "purpose",
+                  "regime_snapshot",
+                  "as_of",
+                  "currently_carrying_on_uk_activity"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "own_fit_review",
+                      "authorisation_opinion",
+                      "legal_advice",
+                      "outcome_prediction"
+                    ],
+                    "description": "Only own_fit_review computes. The other three are refused: this is a fit read for your own review."
+                  },
+                  "regime_snapshot": {
+                    "type": "string",
+                    "description": "Exact id of the pinned regime snapshot: uk-crypto-2026-11-29. Any other value is refused."
+                  },
+                  "as_of": {
+                    "type": "string",
+                    "description": "ISO-8601 date-time with an offset (Z or +hh:mm). Never defaulted. The moment the firm is reading its position at."
+                  },
+                  "currently_carrying_on_uk_activity": {
+                    "type": "boolean",
+                    "description": "Declared fact: whether the firm carries on an in-scope UK cryptoasset activity today. The node never infers scope."
+                  },
+                  "application_submitted_at": {
+                    "type": "string",
+                    "description": "Optional. ISO-8601 date-time with an offset. Omit when the application has not been submitted. Must not be later than as_of."
+                  },
+                  "existing_registrations": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "mlr_cryptoasset",
+                        "fsma_part4a",
+                        "psr",
+                        "emr",
+                        "s21_approver"
+                      ]
+                    },
+                    "description": "Optional declared registrations or permissions held today. Echoed only; no statement is made about whether they carry over."
+                  },
+                  "due_soon_days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 90,
+                    "description": "Optional. Days used as a due-soon context for the docket records. Default 14 (a labelled default)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful tool execution result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "refused": {
+                      "type": "boolean"
+                    },
+                    "refusal_code": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "field": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "detail": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "expected_regime_snapshot": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "regime_snapshot": {
+                      "type": "string"
+                    },
+                    "window_status": {
+                      "type": "string",
+                      "enum": [
+                        "BEFORE_WINDOW",
+                        "WINDOW_OPEN",
+                        "WINDOW_BOUNDARY_INDETERMINATE",
+                        "WINDOW_CLOSED"
+                      ]
+                    },
+                    "time_to_close": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "days": {
+                          "type": "number"
+                        },
+                        "hours": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "submission_position": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "BEFORE_WINDOW_OPENED",
+                        "IN_WINDOW",
+                        "BOUNDARY_INDETERMINATE",
+                        "AFTER_WINDOW",
+                        null
+                      ]
+                    },
+                    "provision_path": {
+                      "type": "string",
+                      "enum": [
+                        "SAVING_PROVISION_IF_CONDITIONS_MET",
+                        "TRANSITIONAL_IF_UNDETERMINED_AT_COMMENCEMENT",
+                        "RUN_OFF_BEFORE_COMMENCEMENT",
+                        "APPLY_IN_WINDOW_TO_PRESERVE_SAVING_PATH",
+                        "NEW_ENTRANT_NO_SAVING_PATH",
+                        "PRE_WINDOW_SUBMISSION_TREATMENT_NOT_DETERMINED",
+                        "INDETERMINATE_AT_WINDOW_BOUNDARY",
+                        "SUBMITTED_AT_OR_AFTER_COMMENCEMENT_NOT_COVERED"
+                      ]
+                    },
+                    "restrictions": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "expedition": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "registration_notes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "registration": {
+                            "type": "string"
+                          },
+                          "converts": {
+                            "type": "string"
+                          },
+                          "note": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "docket_records": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "done": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "date",
+                          "action",
+                          "type",
+                          "source",
+                          "done"
+                        ]
+                      }
+                    },
+                    "due_soon_days": {
+                      "type": "number"
+                    },
+                    "due_soon_days_is_default": {
+                      "type": "boolean"
+                    },
+                    "regime_watch": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "snapshot_expired": {
+                      "type": "boolean"
+                    },
+                    "as_of_after_commencement": {
+                      "type": "boolean"
+                    },
+                    "gate_policy": {
+                      "type": "string",
+                      "enum": [
+                        "review_required",
+                        "auto_pass",
+                        "did_not_run"
+                      ]
+                    },
+                    "fit_read_only": {
+                      "type": "boolean"
+                    },
+                    "not_legal_advice": {
+                      "type": "boolean"
+                    },
+                    "not_an_authorisation_opinion": {
+                      "type": "boolean"
+                    },
+                    "does_not_predict_fca_outcome": {
+                      "type": "boolean"
+                    },
+                    "reliance_notice": {
+                      "type": "string"
+                    },
+                    "caveats": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "refused",
+                    "gate_policy",
+                    "fit_read_only",
+                    "not_legal_advice",
+                    "not_an_authorisation_opinion",
+                    "does_not_predict_fca_outcome",
+                    "reliance_notice",
+                    "warnings"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-mcp-tool-name": "compute_uk_crypto_app_clock",
+        "x-tool-url": "https://ainumbers.co/chaingraph/art-864-uk-crypto-application-clock.html",
         "x-source": "manifest"
       }
     },

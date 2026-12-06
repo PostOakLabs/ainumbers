@@ -487,6 +487,12 @@ jobs:
           # away, and only a byte-comparing gate could see it.)
           CRLF_HITS=""
           for f in $(git diff --cached --name-only -- .); do
+            # Lineage tiles are immutable hash bytes.
+            # grep -I calls a file binary only when it holds a NUL, so a small
+            # partial tile with a 0x0D byte and no NUL is a false positive.
+            case "$f" in
+              registry/lineage/tile/*) continue ;;
+            esac
             if git show ":$f" | grep -qIU $'\r'; then
               CRLF_HITS="$CRLF_HITS $f"
             fi
