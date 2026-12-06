@@ -113,7 +113,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
      scripts/check-art218-table-parity.mjs (REGZ-TABLE-SINGLE-WRITER-3); this records the kernel
      digest the page was built against. scripts/check-page-kernel-digest.mjs recomputes that digest
      from the kernel source and fails on a mismatch. Do not hand-edit; re-stamp when the kernel moves. -->
-<meta name="kernel-digest" content="sha256:bf3100793d1d3480208df28e8a6e20238cb59334219cb7f49cfaf7d75995b726">
+<meta name="kernel-digest" content="sha256:36f84e7ba68624513c874bfd09a6592f8744cbbdfd72f7331d1ab4e3b82aef3d">
 </head>
 <body>
 <nav>
@@ -227,7 +227,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-218-qm-points-and-fees.kernel.mjs">art-218-qm-points-and-fees.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:bf3100793d1d3480208df28e8a6e20238cb59334219cb7f49cfaf7d75995b726</li>
+  <li>Kernel digest: sha256:36f84e7ba68624513c874bfd09a6592f8744cbbdfd72f7331d1ab4e3b82aef3d</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-218-qm-points-and-fees.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-218-qm-points-and-fees.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-218-qm-points-and-fees.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -237,7 +237,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/bf3100793d1d3480208df28e8a6e20238cb59334219cb7f49cfaf7d75995b726.json">bf3100793d1d3480208df28e8a6e20238cb59334219cb7f49cfaf7d75995b726</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/36f84e7ba68624513c874bfd09a6592f8744cbbdfd72f7331d1ab4e3b82aef3d.json">36f84e7ba68624513c874bfd09a6592f8744cbbdfd72f7331d1ab4e3b82aef3d</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=17f72d447588c82f52b4433465a0423fc964dad7f3a6735375dbc462a6909c27">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -375,11 +375,11 @@ var MANIFEST = {
     description: 'Check QM points-and-fees limit per Reg Z §1026.43(e)(3). Returns pass, limit, tier_label, headroom.',
     inputSchema: {
       type: 'object',
-      required: ['loan_amount', 'total_points_and_fees'],
+      required: ['loan_amount', 'points_and_fees'],
       properties: {
         loan_amount: { type: 'number' },
-        total_points_and_fees: { type: 'number' },
-        table_year: { type: 'number', description: 'Year for threshold lookup (default 2026)' }
+        points_and_fees: { type: 'number' },
+        year: { type: 'number', description: 'Year for threshold lookup (default 2026)' }
       }
     }
   }
@@ -513,11 +513,62 @@ function buildTierRows(loan, t, activeIdx) {
   });
 }
 
+// Same test the kernel uses: a finite number, or a non-empty numeric string.
+function isNumericInput(v) {
+  if (typeof v === 'number') return isFinite(v);
+  return typeof v === 'string' && v.trim() !== '' && isFinite(Number(v));
+}
+
+// Refusal path, mirroring the kernel: a missing answer or a year outside the pinned table
+// is refused with the kernel's own error strings, never scored from a default or from 2026.
+function showQMRefusal(op, flags, plain) {
+  _lastResult = { pp: { loan_amount: document.getElementById('loanAmount').value, total_points_and_fees: document.getElementById('totalFees').value, table_year: document.getElementById('tableYear').value }, output_payload: op, compliance_flags: flags };
+  document.getElementById('statRow').innerHTML =
+    '<div class="stat"><span class="stat-val" style="color:var(--red)">REFUSED</span><span class="stat-key">QM Result</span></div>';
+  document.getElementById('flagRow').innerHTML = '<span class="badge fail">' + flags[0] + '</span>';
+  document.getElementById('kvDiv').innerHTML = '<div class="kv"><span class="kv-k">Why no result</span><span class="kv-v">' + plain + '</span></div>' +
+    '<div class="kv"><span class="kv-k">Reason code</span><span class="kv-v">' + op.error + '</span></div>';
+  document.getElementById('yearLabel').textContent = '';
+  document.getElementById('tierBody').innerHTML = '';
+  document.getElementById('resultsPanel').classList.add('show');
+  document.getElementById('execHashBox').textContent = 'computing...';
+  document.getElementById('verifyResult').textContent = '';
+  document.getElementById('anchorBtn').style.display = 'none';
+  computeExecHash(_lastResult.pp, op).then(function(h) {
+    document.getElementById('execHashBox').textContent = h;
+    var aBtn = document.getElementById('anchorBtn');
+    aBtn.href = ANCHOR_BASE + '/?hash=' + encodeURIComponent(h);
+    aBtn.style.display = 'inline-block';
+  });
+}
+
 function runQMFees() {
-  var loan = Math.max(1, safe(document.getElementById('loanAmount').value, 450000));
-  var fees = Math.max(0, safe(document.getElementById('totalFees').value, 12000));
-  var year = parseInt(document.getElementById('tableYear').value) || 2026;
-  var t = QM_TABLES[year] || QM_TABLES[2026];
+  var loanRaw = document.getElementById('loanAmount').value;
+  var feesRaw = document.getElementById('totalFees').value;
+  var missing = [];
+  if (!isNumericInput(loanRaw)) missing.push('loan_amount');
+  if (!isNumericInput(feesRaw)) missing.push('points_and_fees');
+  if (missing.length > 0) {
+    showQMRefusal({
+      pass: false, error: 'missing_required_input', missing: missing,
+      note: 'loan_amount and points_and_fees must each be a finite number; a missing answer is never treated as zero.'
+    }, ['QM_REQUIRED_INPUT_MISSING'], 'Enter a number for ' + missing.map(function(m){ return m === 'loan_amount' ? 'the loan amount' : 'the total points and fees'; }).join(' and ') + '. A blank answer is not counted as zero.');
+    return;
+  }
+  var yearRaw = document.getElementById('tableYear').value;
+  var yearNum = isNumericInput(yearRaw) ? Math.round(Number(yearRaw)) : null;
+  if (yearNum === null || !QM_TABLES[yearNum]) {
+    var avail = Object.keys(QM_TABLES).map(Number).sort(function(a, b){ return a - b; });
+    showQMRefusal({
+      pass: false, error: 'year_not_in_table', year: yearNum, available_years: avail,
+      note: 'Only years ' + avail[0] + '-' + avail[avail.length - 1] + ' are in this version-pinned table.'
+    }, ['LOOKUP_YEAR_UNAVAILABLE'], 'No threshold table is published for that year. Pick a table year from ' + avail[0] + ' to ' + avail[avail.length - 1] + '.');
+    return;
+  }
+  var loan = Math.max(1, safe(loanRaw, 450000));
+  var fees = Math.max(0, safe(feesRaw, 12000));
+  var year = yearNum;
+  var t = QM_TABLES[year];
 
   var found = getTier(loan, t);
   var tierNum = found ? found.index : -1;
@@ -638,21 +689,21 @@ if (mc) {
     description: 'QM points-and-fees test per Reg Z §1026.43(e)(3). 5-tier table, version-pinned 2021-2026 CFPB adjustments. Returns pass/fail, applicable tier, dollar limit, limit type, and headroom.',
     inputSchema: {
       type: 'object',
-      required: ['loanAmount', 'totalFees'],
+      required: ['loan_amount', 'points_and_fees'],
       properties: {
-        loanAmount: { type: 'number', description: 'Total principal, used to determine which tier applies.' },
-        totalFees: { type: 'number', description: 'Sum of all QM-qualified points and fees per §1026.32(b)(1).' },
-        tableYear: { type: 'number', enum: [2021, 2022, 2023, 2024, 2025, 2026], description: 'CFPB adjusts thresholds annually. Use consummation year.' }
+        loan_amount: { type: 'number', description: 'Total principal, used to determine which tier applies.' },
+        points_and_fees: { type: 'number', description: 'Sum of all QM-qualified points and fees per §1026.32(b)(1).' },
+        year: { type: 'number', enum: [2021, 2022, 2023, 2024, 2025, 2026], description: 'CFPB adjusts thresholds annually. Use consummation year.' }
       }
     },
     annotations: { readOnlyHint: true },
     execute: function(params) {
-      if (typeof params.loanAmount !== 'number' || !isFinite(params.loanAmount)) throw new Error('loanAmount must be a number: total principal in dollars, e.g. 450000.');
-      if (typeof params.totalFees !== 'number' || !isFinite(params.totalFees) || params.totalFees < 0) throw new Error('totalFees must be a non-negative number: sum of QM-qualified points and fees in dollars, e.g. 12000.');
-      if (params.tableYear !== undefined && [2021, 2022, 2023, 2024, 2025, 2026].indexOf(params.tableYear) === -1) throw new Error('tableYear must be one of 2021, 2022, 2023, 2024, 2025, 2026 (consummation year); received ' + JSON.stringify(params.tableYear) + '.');
-      document.getElementById('loanAmount').value = String(params.loanAmount);
-      document.getElementById('totalFees').value = String(params.totalFees);
-      if (params.tableYear !== undefined) document.getElementById('tableYear').value = String(params.tableYear);
+      if (typeof params.loan_amount !== 'number' || !isFinite(params.loan_amount)) throw new Error('loan_amount must be a number: total principal in dollars, e.g. 450000.');
+      if (typeof params.points_and_fees !== 'number' || !isFinite(params.points_and_fees) || params.points_and_fees < 0) throw new Error('points_and_fees must be a non-negative number: sum of QM-qualified points and fees in dollars, e.g. 12000.');
+      if (params.year !== undefined && [2021, 2022, 2023, 2024, 2025, 2026].indexOf(params.year) === -1) throw new Error('year must be one of 2021, 2022, 2023, 2024, 2025, 2026 (consummation year); received ' + JSON.stringify(params.year) + '.');
+      document.getElementById('loanAmount').value = String(params.loan_amount);
+      document.getElementById('totalFees').value = String(params.points_and_fees);
+      if (params.year !== undefined) document.getElementById('tableYear').value = String(params.year);
       runQMFees();
       return _lastResult;
     }
