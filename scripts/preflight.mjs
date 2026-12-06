@@ -178,6 +178,16 @@ function assertRepoFresh(repoPath, via, strict) {
 }
 
 const { path: REPO, via: REPO_VIA, strict: REPO_STRICT } = resolveRepoPath();
+// W10: any invocation at this tree voids an older verdict BEFORE it can refuse, self-test, plan
+// shards or run a subset: a verdict on disk is only ever one written by a run that reached its own
+// exit (installVerdictWriter below writes it). So the comment there ("a refused run leaves none")
+// holds for every early-exit path, not only the full-run path.
+// PREFLIGHT-VERDICT-PUSH-SAFETY-KEEP-1: --push-safety and --self-test never write a full verdict, so
+// they must not destroy one either (a resume after a failed push needs it). The reader refuses a kept
+// verdict whose head/tree differs, so keeping it cannot mislead.
+if (!process.argv.includes('--push-safety') && !process.argv.includes('--self-test')) {
+  try { unlinkSync(join(REPO, '.tmp', 'preflight-verdict.json')); } catch { /* none there */ }
+}
 assertRepoFresh(REPO, REPO_VIA, REPO_STRICT);
 // PREFLIGHT-HARD-CAP-1: three runs per builder worktree (.wt/<ROW>), counted in .tmp/preflight-count;
 // the fourth refuses before any gate starts. CI, the pre-push hook's own run, --self-test and
@@ -890,7 +900,7 @@ function runSelfTest() {
         `import { join } from 'node:path';`,
         `import { gitEnv } from '${gitEnvUrl}';`,
         block,
-        `installVerdictWriter(${JSON.stringify(repoDir)}, { started: 'S', mode: 'affected', leg: 'all', shard: process.env.VT_SHARD || null, tierLeg: process.env.VT_TIER || undefined, expectRed: process.argv[3] ? [process.argv[3]] : [], runListSize: 9, fullListSha: 'abc123', derivedScope: process.env.VT_SCOPE || undefined, results: () => [{ state: 'PASS' }, { state: 'PASS' }, { state: 'FAIL' }, { state: 'ADVISORY' }, { state: 'UNAVAILABLE' }, { state: 'DID-NOT-RUN' }, { state: 'EXPECTED-RED' }] });`,
+        `installVerdictWriter(${JSON.stringify(repoDir)}, { started: 'S', mode: 'affected', leg: 'all', shard: process.env.VT_SHARD || null, tierLeg: process.env.VT_TIER || undefined, expectRed: process.argv[3] ? [process.argv[3]] : [], runListSize: 9, fullListSha: 'abc123', derivedScope: process.env.VT_SCOPE || undefined, mainContext: process.env.VT_MAIN === '1', derivedRoot: process.env.VT_DROOT === '1', keepGoing: process.env.VT_KG === '1', baseRef: process.env.VT_BASE || undefined, results: () => [{ state: 'PASS' }, { state: 'PASS' }, { state: 'FAIL' }, { state: 'ADVISORY' }, { state: 'UNAVAILABLE' }, { state: 'DID-NOT-RUN' }, { state: 'EXPECTED-RED' }] });`,
         `if (process.env.VT_DIRTY_AT_EXIT) process.prependListener('exit', () => writeFileSync(${JSON.stringify(join(repoDir, 'late.txt'))}, 'x'));`,
         `const m = process.argv[2];`,
         `if (m === 'kill') process.kill(process.pid, 'SIGTERM'); else process.exitCode = m === 'fail' ? 1 : 0;`,
@@ -962,6 +972,56 @@ function runSelfTest() {
       spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_SCOPE: 'origin/main' } });
       v = readV();
       check('D6a: records the derived-selftest scope', !!v && v.derived_selftest_scope === 'origin/main', JSON.stringify(v));
+      // D6b/c: main context, derived root presence and keep-going.
+      spawnSync(process.execPath, [childFile, 'pass']);
+      v = readV();
+      check('D6b/c: defaults record main_context false, derived_root false, keep_going false',
+        !!v && v.main_context === false && v.derived_root === false && v.keep_going === false, JSON.stringify(v));
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_MAIN: '1', VT_DROOT: '1', VT_KG: '1' } });
+      v = readV();
+      check('D6b/c: records main_context, derived_root and keep_going when set',
+        !!v && v.main_context === true && v.derived_root === true && v.keep_going === true, JSON.stringify(v));
+      // D7: only the exact scratch paths are ignored; lookalikes are dirt.
+      for (const [rel, want, what] of [['foo.tmp', false, 'a lookalike foo.tmp'], ['sub/preflight-verdict.json', false, 'a nested sub/preflight-verdict.json'], ['.tmp-x/preflight-verdict.json', false, 'a .tmp-x/ lookalike dir']]) {
+        mkdirSync(dirname(join(repoDir, rel)), { recursive: true });
+        writeFileSync(join(repoDir, rel), 'x');
+        spawnSync(process.execPath, [childFile, 'pass']);
+        v = readV();
+        check(`D7: ${what} records tree_clean false`, !!v && v.tree_clean === (want), JSON.stringify(v));
+        rmSync(join(repoDir, rel.split('/')[0]), { recursive: true, force: true });
+      }
+      spawnSync(process.execPath, [childFile, 'pass']);
+      spawnSync(process.execPath, [childFile, 'pass']);
+      v = readV();
+      check('D7 control: the untracked .tmp/ scratch dir and its verdict file stay ignored (tree_clean true)', !!v && v.tree_clean === true, JSON.stringify(v));
+      // W5: base ref and sha; W12: schema.
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_BASE: 'HEAD' } });
+      v = readV();
+      check('W5: records base_ref and its resolved base_sha', !!v && v.base_ref === 'HEAD' && v.base_sha === wantHead, JSON.stringify(v));
+      spawnSync(process.execPath, [childFile, 'pass'], { env: { ...process.env, VT_BASE: 'no-such-ref' } });
+      v = readV();
+      check('W5: an unresolvable base ref records base_sha null', !!v && v.base_ref === 'no-such-ref' && v.base_sha === null, JSON.stringify(v));
+      spawnSync(process.execPath, [childFile, 'pass']);
+      v = readV();
+      check('W5: no base ref records base_ref null and base_sha null', !!v && v.base_ref === null && v.base_sha === null, JSON.stringify(v));
+      check('W12: records schema 1', !!v && v.schema === 1, JSON.stringify(v));
+      // W10: drive the REAL script into a pre-install refusal (--repo= at a non-git dir) holding a stale verdict.
+      const w10Dir = join(vRoot, 'notgit');
+      mkdirSync(join(w10Dir, '.tmp'), { recursive: true });
+      const w10File = join(w10Dir, '.tmp', 'preflight-verdict.json');
+      writeFileSync(w10File, JSON.stringify({ exit: 0, stale: true }));
+      const w10 = spawnSync(process.execPath, [fileURLToPath(import.meta.url), `--repo=${w10Dir}`], { env: { ...process.env, PREFLIGHT_BUDGET_OVERRIDE: '1' } });
+      check('W10: a refused run (non-git --repo=) removes a stale verdict it did not write',
+        w10.status === 1 && !existsSync(w10File), `status=${w10.status} stale=${existsSync(w10File)}`);
+      // PREFLIGHT-VERDICT-PUSH-SAFETY-KEEP-1: the same refusal under --push-safety / --self-test keeps the file.
+      for (const flag of ['--push-safety', '--self-test']) {
+        writeFileSync(w10File, JSON.stringify({ exit: 0, kept: true }));
+        spawnSync(process.execPath, [fileURLToPath(import.meta.url), `--repo=${w10Dir}`, flag], { env: { ...process.env, PREFLIGHT_BUDGET_OVERRIDE: '1' } });
+        check(`W10b: a ${flag} run keeps a full verdict it did not write`, existsSync(w10File), `kept=${existsSync(w10File)}`);
+      }
+      writeFileSync(w10File, JSON.stringify({ exit: 0, stale: true }));
+      spawnSync(process.execPath, [fileURLToPath(import.meta.url), `--repo=${w10Dir}`, '--quick'], { env: { ...process.env, PREFLIGHT_BUDGET_OVERRIDE: '1' } });
+      check('W10b: a refused --quick (partial) run still removes the verdict', !existsSync(w10File), `kept=${existsSync(w10File)}`);
     } finally {
       rmSync(vRoot, { recursive: true, force: true });
     }
@@ -1454,6 +1514,10 @@ const GATES = [
   // never for a deterministic gate red.
   ['Regen deadman retry decision fixture proof (gate red skips the retry)',
     'node --test scripts/ci/regen-retry-decide.test.mjs'],
+  // MQ-DERIVED-SELFTEST-VERDICT-SEED-1: merge_group reuses the PR run's green derived selftest
+  // verdict only on an equal derived-inputs hash; every other shape runs the full selftest.
+  ['Derived selftest verdict seed fixture proof (equal hash seeds; differs/red/missing/tampered run full)',
+    'node scripts/ci/derived-selftest-seed.test.mjs'],
   // PREPUSH-NARROW-1: red/green controls for the hook's full-suite trigger
   // (which diff paths owe the FULL leg; docs-only scripts/ edits no longer do).
   ['Pre-push full-suite trigger controls (RED/GREEN path classes, PREPUSH-NARROW-1)',
@@ -1768,6 +1832,9 @@ const GATES = [
   // (assemble-chaingraph.mjs --refusal-status, run last by the regen workflow).
   ['chaingraph.json shard freshness (CGSHARD-1)', 'node scripts/assemble-chaingraph.mjs --check'],
   ['Assembly classifier verdict proof (ASSEMBLE-CHAIN-CLASSIFY-1)', 'node scripts/assemble-chaingraph.selftest.mjs'],
+  ['Structural carrier gate controls (RED+GREEN, MQ-STRUCTURAL-CHAIN-REFUSAL-GATE-1)', 'node scripts/check-structural-carrier.selftest.mjs'],
+  // Advisory locally and on pull_request (a PR cannot carry the monolith); merge_group runs it --mode block in scripts-verify.yml.
+  ['Structural carrier gate (advisory; merge_group HARD in CI)', 'node scripts/check-structural-carrier.mjs --mode advisory'],
   ['Node/chain shard registration (NODE-REGISTRATION-GAP-1, node case blocking)', 'node scripts/check-shard-assembly.mjs'],
   ['Branch-aware shard-registration proof (SHARD-GATE-PRE-ASSEMBLE-1)', 'node scripts/check-shard-assembly.test.mjs'],
   ['Unassembled-shard diff fixture proof (CHAINORDER-GATE-1)', 'node scripts/lib-shard-order.test.mjs'],
@@ -3371,7 +3438,9 @@ function installVerdictWriter(root, ctx) {
   const measureTree = () => {
     try {
       const por = execSync('git status --porcelain', { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString();
-      return por.split('\n').filter((l) => l.trim() && !/\.tmp\/?$|preflight-verdict\.json/.test(l.trim())).length === 0;
+      // D7: ignore only the untracked scratch dir itself (`?? .tmp/`) or the verdict file at exactly
+      // `.tmp/preflight-verdict.json`; a lookalike (`foo.tmp`, `sub/preflight-verdict.json`) counts as dirt.
+      return por.split('\n').filter((l) => l.trim() && !/^\?\? \.tmp\/(?:preflight-verdict\.json)?$/.test(l.trimEnd())).length === 0;
     } catch { return null; }
   };
   const treeCleanStart = measureTree();
@@ -3379,6 +3448,12 @@ function installVerdictWriter(root, ctx) {
   // commit made mid-run shows as head_start !== head.
   let headStart = null;
   try { headStart = execSync('git rev-parse HEAD', { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* no head */ }
+  // W5: the base the affected/changed scope was cut against, and the sha it resolved to at start.
+  let baseSha = null;
+  // (plain ref names only: the string goes through the shell, and cmd.exe treats ^ as an escape)
+  if (ctx.baseRef && /^[\w./-]+$/.test(ctx.baseRef)) {
+    try { baseSha = execSync(`git rev-parse --verify --quiet ${ctx.baseRef}`, { cwd: root, env: gitEnv(), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || null; } catch { /* unresolvable */ }
+  }
   process.on('exit', (code) => {
     try {
       let head = null;
@@ -3388,6 +3463,7 @@ function installVerdictWriter(root, ctx) {
       const treeCleanExit = measureTree();
       const count = (s) => rs.filter((r) => r.state === s).length;
       writeVerdictFile(root, {
+        schema: 1, // W12: bump on any field change so a reader can refuse a shape it does not know
         run_id: runId,
         head,
         head_start: headStart,
@@ -3415,6 +3491,13 @@ function installVerdictWriter(root, ctx) {
         gates_unavailable: count('UNAVAILABLE'),
         // D6a: what scope the derived-selftest gate ran at (the --changed ref, 'full', or 'full-forced').
         derived_selftest_scope: ctx.derivedScope || null,
+        // D6b/c: env-driven context that changes classification or accounting at the same HEAD.
+        main_context: ctx.mainContext === true,
+        derived_root: ctx.derivedRoot === true, // merge_group DERIVED_ROOT present (presence only, never the path)
+        keep_going: ctx.keepGoing === true,
+        // W5: the resolved --changed ref (or origin/main for a bare --affected) and its sha.
+        base_ref: ctx.baseRef || null,
+        base_sha: baseSha,
       });
     } catch { /* best effort: never change the exit path */ }
   });
@@ -3429,6 +3512,10 @@ if (!PUSH_SAFETY && !QUICK) {
     started: new Date().toISOString(),
     mode: AFFECTED ? 'affected' : (changedRef ? 'changed' : 'full'),
     leg: DSELF_LEG,
+    mainContext: MAIN_CONTEXT,
+    derivedRoot: Boolean(MERGE_GROUP_DERIVED_ROOT),
+    keepGoing: KEEP_GOING,
+    baseRef: changedRef || (AFFECTED ? 'origin/main' : null),
     shard: SHARD_SPEC || null,
     tierLeg: TIER_LEG,
     expectRed: EXPECT_RED,

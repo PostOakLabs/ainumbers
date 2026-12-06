@@ -760,6 +760,7 @@ status: stable
 - [Average Price Allocation](./art-857-average-price-allocation.md)
 - [TLS / X.509 PKI Migration Planner](./art-86-tls-pki-migration-planner.md)
 - [Recompute Book MTM](./art-862-recompute-book-mtm.md)
+- [UK Crypto Application Clock](./art-864-uk-crypto-application-clock.md)
 - [SWIFT / ISO 20022 PQC Readiness Checker](./art-87-iso20022-pqc-readiness-checker.md)
 - [FIDO2 / WebAuthn PQC Conformance Checker](./art-88-fido-pqc-conformance-checker.md)
 - [Blockchain / Stablecoin Quantum-Risk Classifier](./art-89-blockchain-quantum-risk-classifier.md)

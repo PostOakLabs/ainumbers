@@ -172,10 +172,15 @@ function loadRules() {
 
 export function renderAgentTasks() {
   const lines = [];
-  lines.push('Task -> tool/chain -> verify surface, one line per showcase task. Connect to `https://mcp.ainumbers.co/mcp`; browser pages expose the same tools via WebMCP.');
+  lines.push('One line per showcase task: [task](the page or endpoint to open): what to run. Connect to `https://mcp.ainumbers.co/mcp`; browser pages expose the same tools via WebMCP. Re-verify any result at https://ledger.ainumbers.co/.');
   lines.push('');
   loadTasks().forEach((t) => {
-    lines.push(`- **${t.task}** -> ${t.path} -> Verify: ${t.verify}.`);
+    // ORA-STATIC-FIXES-1: markdown-link list lines. Link target = the most
+    // specific verify-surface URL (a chaingraph page when one is named), else
+    // the first URL, else the MCP endpoint.
+    const urls = (String(t.verify).match(/https?:\/\/[^\s;,)]+/g) || []).map((u) => u.replace(/[.]+$/, ''));
+    const url = urls.find((u) => u.includes('/chaingraph/')) || urls[0] || 'https://mcp.ainumbers.co/mcp';
+    lines.push(`- [${t.task}](${url}): ${t.path}`);
   });
   lines.push('');
   lines.push(`Discovery: \`find_chain(query)\` for a named workflow, \`find_tool(query)\` for a single calculator, \`tools/list\` on the MCP endpoint for the live catalog.`);
