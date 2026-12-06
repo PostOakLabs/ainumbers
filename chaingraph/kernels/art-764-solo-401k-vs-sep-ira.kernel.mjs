@@ -91,8 +91,9 @@ const LIMITS_BY_TAX_YEAR = {
     solo_401k_catchup_6063_cents: 1_175_000,
     // 415(c)(1)(A): "is increased in 2027 from $72,000 to $75,000."
     section415c_cents: 7_500_000,
-    // SEP / profit-sharing ceiling: the 25% rate is statutory (unchanged); the dollar
-    // cap is the 415(c)(1)(A) amount, $75,000, as 2026 mirrors 415(c) at $72,000.
+    // SEP / profit-sharing ceiling: 25% rate per IRC 404(h)(1)(C) and 415(c), as observed
+    // 2026-12-06 in the 2027 row; the dollar cap is the 415(c)(1)(A) amount, $75,000,
+    // as 2026 mirrors 415(c) at $72,000 (IRS Notice 2026-66).
     sep_pct_bp: 2_500,
     sep_annual_cap_cents: 7_500_000,
     // 408(p)(2)(E)(i)(III): "is increased from $17,000 to $17,500."
