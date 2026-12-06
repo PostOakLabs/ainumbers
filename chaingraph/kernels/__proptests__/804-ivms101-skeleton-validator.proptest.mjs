@@ -1,5 +1,5 @@
 // 804-ivms101-skeleton-validator — class-K property-test FLOOR.
-// kernel_digest_at_authoring: sha256:75f2abde2d0765c80bc80a222d7adaa7a06e8d8b757abebde4dd3f25e0a7b93d
+// kernel_digest_at_authoring: sha256:5f2c5b8e8d82784c5b2e79ff8128bfa32d520055915636d038734f284af5fe49
 // spec: LANDSCAPE-IVMS101-VALIDATOR-1 (zero-PII skeleton contract, pinned IVMS 101.2023 rules)
 // human_sign_off: PENDING
 //
