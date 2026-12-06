@@ -26,6 +26,7 @@ import { tmpdir } from 'node:os'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
+import { derivedResolve, derivedRoot } from './_derived-resolve-lib.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -49,6 +50,17 @@ export function decide(committedText, assembledText, classify) {
 export function exitFor(status, mode) {
   if (mode === 'advisory') return 0
   return status === 'REFUSED' || status === 'PARSE-ERROR' ? 1 : 0
+}
+
+/**
+ * Where the committed monolith is read from. Advisory (preflight / pull_request) with the house
+ * DERIVED_ROOT set reads it through derivedResolve (the same overlay every DERIVED_ROOT-aware
+ * gate uses, e.g. check-chain-domain.mjs). Block (merge_group) ALWAYS reads the judged tree's
+ * own chaingraph.json: that is the point of the gate (a land carrier changes it in the same tree).
+ */
+export function committedPathFor(mode, root) {
+  if (mode === 'advisory' && derivedRoot()) return derivedResolve('chaingraph', 'chaingraph.json')
+  return join(root, 'chaingraph', 'chaingraph.json')
 }
 
 function arg(name, dflt) {
@@ -75,7 +87,7 @@ async function main() {
     }
     const assembledText = readFileSync(scratch, 'utf8')
     let committedText = ''
-    try { committedText = readFileSync(join(root, 'chaingraph', 'chaingraph.json'), 'utf8') } catch { /* none */ }
+    try { committedText = readFileSync(committedPathFor(mode, root), 'utf8') } catch { /* none */ }
     const mod = await import(pathToFileURL(assembler).href)
     const classify = (c, a) => mod.classifyAssembly(c, a, { targetExists: mod.repoTargetExists })
     const out = decide(committedText, assembledText, classify)

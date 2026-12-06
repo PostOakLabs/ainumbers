@@ -9,10 +9,11 @@
  * workflow passes --land-structural.
  */
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { decide, exitFor } from './check-structural-carrier.mjs'
+import { decide, exitFor, committedPathFor } from './check-structural-carrier.mjs'
 import { classifyAssembly } from './assemble-chaingraph.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -78,6 +79,23 @@ t('RED: composer_url repoint to an unmappable url -> REFUSED', () => {
 t('RED: unparseable side fails closed in block mode', () => {
   const r = decide(committed, '{not json', classify)
   assert.equal(r.status, 'PARSE-ERROR'); assert.equal(exitFor(r.status, 'block'), 1)
+})
+t('DERIVED_ROOT: advisory reads the derived root, block ignores it', () => {
+  const saved = process.env.DERIVED_ROOT
+  try {
+    const dr = mkdtempSync(join(tmpdir(), 'carrier-dr-'))
+    mkdirSync(join(dr, 'chaingraph'))
+    writeFileSync(join(dr, 'chaingraph', 'chaingraph.json'), '{}')
+    const own = join(here, '..', 'chaingraph', 'chaingraph.json')
+    process.env.DERIVED_ROOT = dr
+    assert.equal(resolve(committedPathFor('advisory', join(here, '..'))), resolve(dr, 'chaingraph', 'chaingraph.json'))
+    assert.equal(resolve(committedPathFor('block', join(here, '..'))), resolve(own))
+    delete process.env.DERIVED_ROOT
+    assert.equal(resolve(committedPathFor('advisory', join(here, '..'))), resolve(own))
+    rmSync(dr, { recursive: true, force: true })
+  } finally {
+    if (saved === undefined) delete process.env.DERIVED_ROOT; else process.env.DERIVED_ROOT = saved
+  }
 })
 t('FENCE: no workflow nor this gate passes --land-structural', () => {
   const wfDir = resolve(here, '..', '.github', 'workflows')
