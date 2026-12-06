@@ -1,6 +1,6 @@
 // art-865-stripe-payout-gl-recon: class-K property-test FLOOR.
 // kernel_digest_at_authoring: sha256:dbf8081eb58872d8d4482d303bc2beaf9b543d944a3a0d749881028d477e0c3c
-// spec: research/day-2026-12-03/specs/STRIPE-PAYOUT-GL-RECON-SPEC-1.md
+// spec: STRIPE-PAYOUT-GL-RECON-SPEC-1
 // human_sign_off: PENDING
 //
 // Properties:
