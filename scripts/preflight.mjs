@@ -182,7 +182,12 @@ const { path: REPO, via: REPO_VIA, strict: REPO_STRICT } = resolveRepoPath();
 // shards or run a subset: a verdict on disk is only ever one written by a run that reached its own
 // exit (installVerdictWriter below writes it). So the comment there ("a refused run leaves none")
 // holds for every early-exit path, not only the full-run path.
-try { unlinkSync(join(REPO, '.tmp', 'preflight-verdict.json')); } catch { /* none there */ }
+// PREFLIGHT-VERDICT-PUSH-SAFETY-KEEP-1: --push-safety and --self-test never write a full verdict, so
+// they must not destroy one either (a resume after a failed push needs it). The reader refuses a kept
+// verdict whose head/tree differs, so keeping it cannot mislead.
+if (!process.argv.includes('--push-safety') && !process.argv.includes('--self-test')) {
+  try { unlinkSync(join(REPO, '.tmp', 'preflight-verdict.json')); } catch { /* none there */ }
+}
 assertRepoFresh(REPO, REPO_VIA, REPO_STRICT);
 // PREFLIGHT-HARD-CAP-1: three runs per builder worktree (.wt/<ROW>), counted in .tmp/preflight-count;
 // the fourth refuses before any gate starts. CI, the pre-push hook's own run, --self-test and
@@ -1008,6 +1013,15 @@ function runSelfTest() {
       const w10 = spawnSync(process.execPath, [fileURLToPath(import.meta.url), `--repo=${w10Dir}`], { env: { ...process.env, PREFLIGHT_BUDGET_OVERRIDE: '1' } });
       check('W10: a refused run (non-git --repo=) removes a stale verdict it did not write',
         w10.status === 1 && !existsSync(w10File), `status=${w10.status} stale=${existsSync(w10File)}`);
+      // PREFLIGHT-VERDICT-PUSH-SAFETY-KEEP-1: the same refusal under --push-safety / --self-test keeps the file.
+      for (const flag of ['--push-safety', '--self-test']) {
+        writeFileSync(w10File, JSON.stringify({ exit: 0, kept: true }));
+        spawnSync(process.execPath, [fileURLToPath(import.meta.url), `--repo=${w10Dir}`, flag], { env: { ...process.env, PREFLIGHT_BUDGET_OVERRIDE: '1' } });
+        check(`W10b: a ${flag} run keeps a full verdict it did not write`, existsSync(w10File), `kept=${existsSync(w10File)}`);
+      }
+      writeFileSync(w10File, JSON.stringify({ exit: 0, stale: true }));
+      spawnSync(process.execPath, [fileURLToPath(import.meta.url), `--repo=${w10Dir}`, '--quick'], { env: { ...process.env, PREFLIGHT_BUDGET_OVERRIDE: '1' } });
+      check('W10b: a refused --quick (partial) run still removes the verdict', !existsSync(w10File), `kept=${existsSync(w10File)}`);
     } finally {
       rmSync(vRoot, { recursive: true, force: true });
     }
@@ -1818,6 +1832,9 @@ const GATES = [
   // (assemble-chaingraph.mjs --refusal-status, run last by the regen workflow).
   ['chaingraph.json shard freshness (CGSHARD-1)', 'node scripts/assemble-chaingraph.mjs --check'],
   ['Assembly classifier verdict proof (ASSEMBLE-CHAIN-CLASSIFY-1)', 'node scripts/assemble-chaingraph.selftest.mjs'],
+  ['Structural carrier gate controls (RED+GREEN, MQ-STRUCTURAL-CHAIN-REFUSAL-GATE-1)', 'node scripts/check-structural-carrier.selftest.mjs'],
+  // Advisory locally and on pull_request (a PR cannot carry the monolith); merge_group runs it --mode block in scripts-verify.yml.
+  ['Structural carrier gate (advisory; merge_group HARD in CI)', 'node scripts/check-structural-carrier.mjs --mode advisory'],
   ['Node/chain shard registration (NODE-REGISTRATION-GAP-1, node case blocking)', 'node scripts/check-shard-assembly.mjs'],
   ['Branch-aware shard-registration proof (SHARD-GATE-PRE-ASSEMBLE-1)', 'node scripts/check-shard-assembly.test.mjs'],
   ['Unassembled-shard diff fixture proof (CHAINORDER-GATE-1)', 'node scripts/lib-shard-order.test.mjs'],
