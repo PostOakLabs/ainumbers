@@ -30,7 +30,7 @@ https://www.rfc-editor.org/rfc/rfc9396.txt and https://www.rfc-editor.org/rfc/rf
 - **RFC 9396**: *OAuth 2.0 Rich Authorization Requests* (RAR), Standards Track, **Proposed
   Standard**, May 2023. sha256
   `d6a8f032d8a585daae1c33a8c7b6e539d199f886ec8cc1c7898436f7f2eed29c`.
-- **RFC 8693**: *OAuth 2.0 Token Exchange*, Standards Track, **Proposed Standard**, January 2022.
+- **RFC 8693**: *OAuth 2.0 Token Exchange*, Standards Track, **Proposed Standard**, January 2020.
   sha256 `358d658014738bf4dc56c8aae2094ce716ede23b6d5a80488a7dc8e8d72da609`.
 
 Claim naming note, measured in the draft itself: earlier revisions named a `purpose` claim and an
@@ -204,7 +204,7 @@ preimage (§22.5), remains the OCG-side proof that the policy governed the run.
 `draft-ietf-oauth-transaction-tokens` is at revision **-11** (datatracker rev 11,
 2026-08-21T11:57:16Z), state Active, IESG state "I-D Exists"; rev -12 returned HTTP 404 at fetch
 (2026-10-23), so -11 is current; the document is dated 30 July 2026 and expires 31 January 2027.
-RFC 9396 (May 2023) and RFC 8693 (January 2022) are Published Standards and stable citation targets.
+RFC 9396 (May 2023) and RFC 8693 (January 2020) are Published Standards and stable citation targets.
 **This mapping must be re-checked when the draft becomes an RFC**: section numbers, claim REQUIREMENT
 levels and even claim names have moved between draft revisions already (`azd` → `tctx`,
 `purpose` → `scope`, §0 above), and any RFC publication may move them again.
@@ -222,7 +222,7 @@ mandate would anchor, so the two documents compose without overlap.
 
 *Sources: `draft-ietf-oauth-transaction-tokens-11` (30 July 2026, expires 31 January 2027, Active,
 IESG "I-D Exists"), RFC 9396 (Proposed Standard, May 2023) and RFC 8693 (Proposed Standard,
-January 2022), all read verbatim from the vendored plain texts fetched 2026-10-23 (sha256 pins in
+January 2020), all read verbatim from the vendored plain texts fetched 2026-10-23 (sha256 pins in
 §0, with the source URLs listed there). OCG-side text:
 `SPEC.md` §22 (§22.1, §22.2, §22.4, §22.5, §22.6, §22.10). Fixture:
 `repo/chaingraph/kernels/fixtures/art-274-compile-work-mandate.fixtures.json`, vector
