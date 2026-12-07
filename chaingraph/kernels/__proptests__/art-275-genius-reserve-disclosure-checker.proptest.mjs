@@ -1,5 +1,5 @@
 // art-275-genius-reserve-disclosure-checker.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C13-1).
-// kernel_digest_at_authoring: sha256:2449b3e7a73e1c3bff2b3e03b01c6c35f1e9f5dc41a69abdb1bd136a3cfa1f97
+// kernel_digest_at_authoring: sha256:85b40f97a832117e86aa6c28160b0b851df2a906d4a4b945a0088d5fbb3f89e8
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
