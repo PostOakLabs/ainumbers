@@ -7,7 +7,7 @@
 <title>Stablecoin Cash Equivalent Test (FASB Proposed 2026-08) · ART-797 · OpenChainGraph · AINumbers.co</title>
 <meta name="description" content="Applies the FASB proposed Update of 2026-08-18 (ASC Topic 230 exposure draft, comments due 2026-11-19) to the declared redemption and reserve terms of one stablecoin holding, criterion by criterion, with the proposed disclosure checklist. Declared terms only; not an accounting opinion.">
 <meta name="ain:category" content="run">
-<meta name="kernel-digest" content="sha256:de6a5d338d3e22fb37b68a9ee9707fc38c51ffe8839c61331e1db4f69579f3c0">
+<meta name="kernel-digest" content="sha256:11c23bbd8c485162d47effc5973ecbf8c6a5775a90d5f725bbf9c9ebb3660181">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/797-stablecoin-cash-equivalent-test.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/797-stablecoin-cash-equivalent-test.md">
@@ -220,7 +220,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <tr><td>c2_direct_issuer_redemption_known</td><td>holder_has_direct_issuer_redemption, redemption_amount_known, access_via_intermediary_only</td><td>230-10-55-23; 230-10-55-26 (no direct on-demand contractual right to redeem for a known amount of cash, Case B: active secondary markets at approximately $1 per unit do NOT qualify)</td></tr>
       <tr><td>c3_no_significant_fees_restrictions</td><td>gates_or_suspension_terms, redemption_fees_bp, redemption_min_minor</td><td>230-10-55-23 (with no significant fees or significant restrictions imposed). "Significant" is not quantified in the text, the thresholds used here are declared policy parameters, shown in every result</td></tr>
       <tr><td>c4_segregated_short_term_reserves</td><td>issuer_reserve_short_term_liquid_one_to_one</td><td>230-10-55-23 and 230-10-55-24(b)2 (segregated account, at least one-to-one, in cash and U.S. Treasury bills with original maturities of three months or less); Case C: 230-10-55-27 and 230-10-55-28 (crypto assets within the scope of Subtopic 350-60 and gold present more than insignificant risk)</td></tr>
-      <tr><td>c5_short_term_original_maturity</td><td>original_maturity_days</td><td>Cash equivalents definition shown for convenience in the draft (short-term, highly liquid; original maturities of three months or less) and 230-10-55-24(b)</td></tr>
+      <tr><td>c5_short_term_original_maturity</td><td>original_maturity_days</td><td>Cash equivalents definition shown for convenience in the draft (short-term, highly liquid; original maturities of three months or less) and 230-10-55-24(b). With no maturity declared, this criterion passes only when the holder has an on-demand redemption right at $1 per unit and the issuer holds segregated reserves of at least one-to-one in cash and short-term Treasury bills (55-24(b)1 and 55-24(b)2 together); the redemption right alone is not enough, as Case C shows (55-27 and 55-28). A declared maturity is tested against the 90-day cut.</td></tr>
       <tr><td>c6_laws_and_regulations</td><td>laws_prohibit_cash_equivalent_treatment</td><td>230-10-55-22 (take into account relevant laws and regulations, e.g. the GENIUS Act, when establishing the policy)</td></tr>
     </table>
     <p class="notice-strip" style="margin-top:.8rem">Collective evaluation: The criteria are inherently interrelated and are evaluated collectively: the classification is MEETS_PROPOSED_EXAMPLES only when all six criteria are PASS; any FAIL gives DOES_NOT_MEET; any remaining NOT_DETERMINABLE (an absent declared term) gives NOT_DETERMINABLE. Absent terms are never guessed, and a declared term of the wrong type is refused.</p>
@@ -232,6 +232,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <tr><td>transition_nature_and_reason_for_change</td><td>230-10-65-4(e) (proposed)</td></tr>
       <tr><td>components_disclosure_transition_prospective</td><td>230-10-65-4(c) (proposed)</td></tr>
     </table>
+    <p class="notice-strip" style="margin-top:.8rem">Limitation: the FASB proposed text says cash equivalents have original maturities of "generally three months or less", a guideline rather than a fixed number. This node applies a fixed 90-day cut to a declared maturity as a design choice, not a figure the exposure draft states; the cut can be changed through the short_term_maturity_days_max policy parameter. <!-- S18-DISCLOSE-797-90DAY --> Source: FASB Proposed ASU, Statement of Cash Flows (Topic 230), File Reference No. 2026-ED400, glossary definition of cash equivalents (Subtopic 230-10).</p>
     <p class="notice-strip" style="margin-top:.8rem">Scope boundary: Issuer-side reserve adequacy and issuer disclosure evidence is served by other estate tools (solvency2 SCR ratio calculator art-06, the stablecoin reserve attestation node art-275 and the reserve composition node art-582); this node consumes no issuer evidence. A MEETS_PROPOSED_EXAMPLES result describes the declared terms against the proposed examples only, it does not decide how an entity accounts, and presentation as a cash equivalent remains a policy election under 230-10-45-6.</p>
   </div>
 
@@ -426,15 +427,30 @@ function compute(pp) {
         ['issuer_reserve_short_term_liquid_one_to_one']));
 
   // c5: short-term — original maturity within the declared three-month convention
-  let c5Status; let c5Reason;
+  // The proposed text meets its second characteristic ("so near their maturity ...") for an
+  // on-demand digital asset for two reasons together: (1) the holder's contractual on-demand
+  // redemption right at $1 per unit and (2) the issuer's segregated 1:1 reserve of cash and
+  // short-term Treasury bills. The Case C shape has the same redemption right but fails on
+  // reserve nature. So with NO maturity field, c5 passes only when BOTH hold (c1 and c4 inputs);
+  // the redemption right alone is not enough. A declared maturity keeps the 90-day cut below.
+  // Paragraph cites live in the node page and shard metadata, not here.
+  let c5Status; let c5Reason; let c5Refs = ['original_maturity_days'];
   if (holding.original_maturity_days === undefined) {
-    c5Status = STATUS.NOT_DETERMINABLE; c5Reason = 'original_maturity_not_declared';
+    if (onDemand === true && reserves === true) {
+      c5Status = STATUS.PASS; c5Reason = 'on_demand_redemption_with_qualifying_reserves_no_maturity_required';
+      c5Refs = ['redemption_on_demand', 'issuer_reserve_short_term_liquid_one_to_one'];
+    } else if (onDemand === true && reserves === false) {
+      c5Status = STATUS.FAIL; c5Reason = 'on_demand_redemption_without_qualifying_reserves';
+      c5Refs = ['redemption_on_demand', 'issuer_reserve_short_term_liquid_one_to_one'];
+    } else {
+      c5Status = STATUS.NOT_DETERMINABLE; c5Reason = 'original_maturity_not_declared';
+    }
   } else if (holding.original_maturity_days <= shortTermMaxDays) {
     c5Status = STATUS.PASS; c5Reason = 'original_maturity_within_declared_short_term_convention';
   } else {
     c5Status = STATUS.FAIL; c5Reason = 'original_maturity_exceeds_declared_short_term_convention';
   }
-  criteria.push(crit('c5_short_term_original_maturity', c5Status, c5Reason, ['original_maturity_days']));
+  criteria.push(crit('c5_short_term_original_maturity', c5Status, c5Reason, c5Refs));
 
   // c6: relevant laws and regulations taken into account
   const laws = boolTerm(holding, 'laws_prohibit_cash_equivalent_treatment');
@@ -693,16 +709,17 @@ function __ocgJcs(v){if(v===null||typeof v!=='object')return JSON.stringify(v);i
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/797-stablecoin-cash-equivalent-test.kernel.mjs">797-stablecoin-cash-equivalent-test.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:de6a5d338d3e22fb37b68a9ee9707fc38c51ffe8839c61331e1db4f69579f3c0</li>
+  <li>Kernel digest: sha256:11c23bbd8c485162d47effc5973ecbf8c6a5775a90d5f725bbf9c9ebb3660181</li>
   <li>Golden fixtures: <a href="kernels/fixtures/797-stablecoin-cash-equivalent-test.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/797-stablecoin-cash-equivalent-test.proptest.mjs">proptest</a></li>
-  <li>zk receipt: proof deferred</li>
-  <li>Proof status: deferred</li>
+  <li>zk receipt: <a href="kernels/fixtures/compute-proof/797-stablecoin-cash-equivalent-test.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
+  <li>Receipt image id: sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</li>
+  <li>Proof status: verified</li>
   <li>Formal verification tier: not published</li>
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/de6a5d338d3e22fb37b68a9ee9707fc38c51ffe8839c61331e1db4f69579f3c0.json">de6a5d338d3e22fb37b68a9ee9707fc38c51ffe8839c61331e1db4f69579f3c0</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/11c23bbd8c485162d47effc5973ecbf8c6a5775a90d5f725bbf9c9ebb3660181.json">11c23bbd8c485162d47effc5973ecbf8c6a5775a90d5f725bbf9c9ebb3660181</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=93bd447fbe1b00fbcb949c0cd9331b3cb993486bfa6d97800ebe90370b212f59">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
