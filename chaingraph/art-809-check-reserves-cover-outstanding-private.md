@@ -8,7 +8,12 @@ Pilot private-input predicate: 16 committed reserve slots, tagged by the eight G
 
 ## Inputs
 
-- unit (any, optional): type not evidenced by kernel source
+- reserves (array, required): private: held by the data owner, computed locally, never transmitted. Exactly 16 reserve slots; category 00 is empty (amount all zeros).
+- outstanding (object, required): private: supplied by the data owner, computed locally, never transmitted. Payment stablecoins outstanding.
+- reserves_salt (string, required): private: held by the data owner, computed locally, never transmitted. Hex salt for the reserves commitment, 64+ chars, differs from outstanding_salt.
+- outstanding_salt (string, required): private: held by the data owner, computed locally, never transmitted. Hex salt for the outstanding commitment, 64+ chars, differs from reserves_salt.
+- unit (string, required): Public label for the minor unit, 1 to 16 letters, digits or underscores.
+- as_of (string, required): Public statement date, YYYY-MM-DD.
 
 ## Outputs
 
