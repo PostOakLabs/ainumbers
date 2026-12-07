@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:83f3aad85600dfd0e80b47b86e5d42e5774e39b792077038e2debae508d10ed5
+// kernel_digest_at_authoring: sha256:9bda22f746a9133c38a180ac2c93f4d04b8119aaab214f0da4579c8aa59d5012
 //
 // FV-PROPFLOOR-SHARD-B5-1 — property-test floor for art-184-irrbb-sot-eve-evaluator.
 // Class B (bounded supervisory-outlier evaluator). float-sensitive: yes -- the 15%-of-Tier-1

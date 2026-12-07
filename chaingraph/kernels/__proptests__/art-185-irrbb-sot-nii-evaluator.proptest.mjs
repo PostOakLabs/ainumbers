@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:2d05e7c0659fd1f50c44dfda82c85033da1c389295bdad27c99998a4077f98cc
+// kernel_digest_at_authoring: sha256:0cae2796db98b3a5c8d8beb90fc4cd76d65cb703f79ae767694b5aee97ae7e7c
 //
 // FV-PROPFLOOR-SHARD-B5-1 — property-test floor for art-185-irrbb-sot-nii-evaluator.
 // Class B (bounded supervisory-outlier evaluator, caller-supplied threshold). float-sensitive:
