@@ -1686,6 +1686,9 @@ export async function runTier(argv, repoRoot = REPO) {
   const scratchRoot = path.join(os.tmpdir(), `ain-mutation-tier-${process.pid}`);
   rmSync(scratchRoot, { recursive: true, force: true });
   mkdirSync(scratchRoot, { recursive: true });
+  // TEMP-DIR-LEAK-CLEANUP-1: remove the scratch on every exit path (the many process.exit() calls
+  // below skip any finally block, so an exit listener plus SIGINT/SIGTERM handlers carry it).
+  installScratchCleanup(scratchRoot);
 
   console.log(`run-mutation-tier: running ${toRun.length} kernel(s) (${skipped.length} named exception(s) skipped), scratch=${scratchRoot}`);
   console.log(`run-mutation-tier: per-kernel wall-clock bound resolution: env MUTATION_TIER_KERNEL_TIMEOUT_S > config kernelTimeoutSeconds > default ${DEFAULT_KERNEL_TIMEOUT_S}s (on expiry the stryker tree is killed and the kernel is a HARD FAIL — MUTATION-TIER-HANG-MMS03-PNR01-1)`);
@@ -1803,6 +1806,27 @@ export async function runTier(argv, repoRoot = REPO) {
     process.exit(1);
   }
   console.log('\n✓ run-mutation-tier PASSED — every examined kernel met its tier floor(s) or is a named exception.');
+}
+
+/**
+ * installScratchCleanup — TEMP-DIR-LEAK-CLEANUP-1. Removes `dir` when the process exits for any
+ * reason (normal end, process.exit, uncaught throw) and on SIGINT/SIGTERM. Returns a function
+ * that runs the removal now and unregisters the listeners (used by the selftest).
+ */
+export function installScratchCleanup(dir) {
+  const remove = () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } };
+  const onSignal = (sig) => { remove(); process.exit(sig === 'SIGINT' ? 130 : 143); };
+  const onSigint = () => onSignal('SIGINT');
+  const onSigterm = () => onSignal('SIGTERM');
+  process.on('exit', remove);
+  process.on('SIGINT', onSigint);
+  process.on('SIGTERM', onSigterm);
+  return () => {
+    remove();
+    process.removeListener('exit', remove);
+    process.removeListener('SIGINT', onSigint);
+    process.removeListener('SIGTERM', onSigterm);
+  };
 }
 
 const IS_MAIN = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
