@@ -6,6 +6,28 @@ Audits a vault curator's point-in-time allocation snapshot against per-market ca
 - Markdown twin: https://ainumbers.co/chaingraph/792-curator-vault-cap-auditor.md
 - MCP tool: audit_curator_vault_caps (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- profile (string, required): morpho_vault_v2 uses the pinned Morpho curation documentation cap semantics; generic carries caller-declared cap semantics.
+- snapshot (object, required)
+- mandate (object, required)
+- redemptions (object,null, optional)
+
+## Outputs
+
+- cap_breaches (array, required)
+- concentration (object,null, required)
+- conservation (object,null, required)
+- coverage (object,null, required)
+- declared_context (object, optional)
+- mandate_breaches (array, required)
+- primary_text (string, optional)
+- profile (string,null, required)
+- reasons (array, optional)
+- scope_note (string, required)
+- verdict (string, required)
+- warnings (array, required)
+
 ## Sample
 
 ```json
