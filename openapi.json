@@ -140121,7 +140121,7 @@
       "post": {
         "operationId": "check_reserves_cover_private",
         "summary": "Private-Input Reserves Cover Outstanding Check",
-        "description": "Pilot private-input predicate: 16 committed reserve slots, tagged by the eight GENIUS Act 4(a)(1)(A) categories, must cover the committed payment stablecoins outstanding. OCG section 25: inputs are sha256-salted@1 commitments, the receipt holds only the yes/no verdict. Integer only, no haircut, witness is 16 slots of 20 digits. Not proof reserves exist, are unencumbered, approved, or free of 4(a)(2) rehypothecation, nor the Act monthly report. Proof deferred; result is a preview, not a receipt.\n\n**Tool URL:** https://ainumbers.co/chaingraph/art-809-check-reserves-cover-outstanding-private.html",
+        "description": "PRIVATE INPUTS: the reserve amounts, the outstanding amount and both salts are private to the caller. They are computed locally in the caller's own browser runtime and are never transmitted, logged or stored; the result carries only the two commitments, the yes/no cover verdict and public fields. Pilot private-input predicate: 16 committed reserve slots, tagged by the eight GENIUS Act 4(a)(1)(A) categories, must cover the committed payment stablecoins outstanding. OCG section 25: inputs are sha256-salted@1 commitments, the receipt holds only the yes/no verdict. Integer only, no haircut, witness is 16 slots of 20 digits. Not proof reserves exist, are unencumbered, approved, or free of 4(a)(2) rehypothecation, nor the Act monthly report. Proof deferred; result is a preview, not a receipt.\n\n**Tool URL:** https://ainumbers.co/chaingraph/art-809-check-reserves-cover-outstanding-private.html",
         "tags": [
           "TODO_TAGS_REVIEW",
           "TODO_AP2_EXPORT_REVIEW"
@@ -140132,11 +140132,95 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [],
+                "required": [
+                  "reserves",
+                  "outstanding",
+                  "reserves_salt",
+                  "outstanding_salt",
+                  "unit",
+                  "as_of"
+                ],
                 "properties": {
+                  "reserves": {
+                    "type": "array",
+                    "minItems": 16,
+                    "maxItems": 16,
+                    "description": "private: held by the data owner, computed locally, never transmitted. Exactly 16 reserve slots; category 00 is empty (amount all zeros).",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "category",
+                        "amount_minor"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "00",
+                            "01",
+                            "02",
+                            "03",
+                            "04",
+                            "05",
+                            "06",
+                            "07",
+                            "08"
+                          ],
+                          "description": "private: held by the data owner, computed locally, never transmitted. GENIUS Act 4(a)(1)(A) category: 01 to 08 are clauses (i) to (viii); 00 is empty."
+                        },
+                        "amount_minor": {
+                          "type": "string",
+                          "pattern": "^[0-9]{20}$",
+                          "description": "private: supplied by the data owner, computed locally, never transmitted. Amount in minor units, a fixed 20-digit decimal string."
+                        }
+                      }
+                    },
+                    "writeOnly": true,
+                    "x-private": true
+                  },
+                  "outstanding": {
+                    "type": "object",
+                    "required": [
+                      "outstanding_minor"
+                    ],
+                    "additionalProperties": false,
+                    "description": "private: supplied by the data owner, computed locally, never transmitted. Payment stablecoins outstanding.",
+                    "properties": {
+                      "outstanding_minor": {
+                        "type": "string",
+                        "pattern": "^[0-9]{20}$",
+                        "description": "private: supplied by the data owner, computed locally, never transmitted. Outstanding amount in minor units, a fixed 20-digit decimal string."
+                      }
+                    },
+                    "writeOnly": true,
+                    "x-private": true
+                  },
+                  "reserves_salt": {
+                    "type": "string",
+                    "minLength": 64,
+                    "pattern": "^[0-9a-fA-F]+$",
+                    "description": "private: held by the data owner, computed locally, never transmitted. Hex salt for the reserves commitment, 64+ chars, differs from outstanding_salt.",
+                    "writeOnly": true,
+                    "x-private": true
+                  },
+                  "outstanding_salt": {
+                    "type": "string",
+                    "minLength": 64,
+                    "pattern": "^[0-9a-fA-F]+$",
+                    "description": "private: held by the data owner, computed locally, never transmitted. Hex salt for the outstanding commitment, 64+ chars, differs from reserves_salt.",
+                    "writeOnly": true,
+                    "x-private": true
+                  },
                   "unit": {
-                    "default": null,
-                    "description": "type not evidenced by kernel source"
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_]{1,16}$",
+                    "description": "Public label for the minor unit, 1 to 16 letters, digits or underscores."
+                  },
+                  "as_of": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                    "description": "Public statement date, YYYY-MM-DD."
                   }
                 }
               }
