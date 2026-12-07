@@ -1,5 +1,5 @@
 // 797-stablecoin-cash-equivalent-test — class-K property-test FLOOR.
-// kernel_digest_at_authoring: sha256:de6a5d338d3e22fb37b68a9ee9707fc38c51ffe8839c61331e1db4f69579f3c0
+// kernel_digest_at_authoring: sha256:11c23bbd8c485162d47effc5973ecbf8c6a5775a90d5f725bbf9c9ebb3660181
 // spec: holder-side cash-equivalent classification for a declared stablecoin holding under the
 //       FASB proposed Update of 2026-08-18 (Topic 230); criteria pinned from the exposure draft's
 //       illustrative Example 2 (paragraph cites in the node shard metadata and on the node page —
