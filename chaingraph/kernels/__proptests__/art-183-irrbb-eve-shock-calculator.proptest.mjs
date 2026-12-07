@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:688cc0519d212cdc48f08b6a4d5ebce07750de7562edc9abad7f91202ba38bf9
+// kernel_digest_at_authoring: sha256:1034fa6e9f4c70c2c877001bed596482b32e9970fe067c9b33c6481b156224ff
 //
 // FV-PROPFLOOR-SHARD-B5-1 — property-test floor for art-183-irrbb-eve-shock-calculator.
 // Class B (bounded standardised-shock calculator). float-sensitive: yes -- delta_eve is a
@@ -55,16 +55,17 @@ const BUCKETS = [
 ];
 const SCENARIOS = ['parallel_up', 'parallel_down', 'short_up', 'short_down', 'steepener', 'flattener'];
 
-function decay(midpoint) { return Math.max(0, 1 - midpoint / 20); }
+// BCBS SRP31.90-91 (in force 2026-01-01), independent restatement: USD 200/300/225, x = 4.
 function shockBps(scenario, midpoint) {
-  const d = decay(midpoint);
+  const a = Math.exp(-midpoint / 4);
+  const s = 300 * a, l = 225 * (1 - a);
   switch (scenario) {
     case 'parallel_up': return R_BAR_BPS;
     case 'parallel_down': return -R_BAR_BPS;
-    case 'short_up': return R_BAR_BPS * d;
-    case 'short_down': return -R_BAR_BPS * d;
-    case 'steepener': return -0.65 * R_BAR_BPS * d + 0.90 * R_BAR_BPS * (1 - d);
-    case 'flattener': return 0.80 * R_BAR_BPS * d - 0.60 * R_BAR_BPS * (1 - d);
+    case 'short_up': return s;
+    case 'short_down': return -s;
+    case 'steepener': return -0.65 * Math.abs(s) + 0.9 * Math.abs(l);
+    case 'flattener': return 0.8 * Math.abs(s) - 0.6 * Math.abs(l);
     default: return 0;
   }
 }
@@ -90,7 +91,7 @@ function checkP1_totalGap() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
     const gaps = mkGaps(rand);
-    const r = compute({ repricing_gaps: gaps }).output_payload;
+    const r = compute({ currency: 'USD', repricing_gaps: gaps }).output_payload;
     checked++;
     const expTotal = BUCKETS.reduce((s, b) => s + gaps[b.key], 0);
     if (r.total_net_gap !== expTotal) violations++;
@@ -103,7 +104,7 @@ function checkP2_scenarioFormula() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
     const gaps = mkGaps(rand);
-    const r = compute({ repricing_gaps: gaps }).output_payload;
+    const r = compute({ currency: 'USD', repricing_gaps: gaps }).output_payload;
     const exp = expectedShocks(gaps);
     for (const s of SCENARIOS) {
       checked++;
@@ -118,7 +119,7 @@ function checkP3_worstSelection() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
     const gaps = mkGaps(rand);
-    const r = compute({ repricing_gaps: gaps }).output_payload;
+    const r = compute({ currency: 'USD', repricing_gaps: gaps }).output_payload;
     checked++;
     const values = SCENARIOS.map((s) => r.shocks[s].delta_eve);
     const expWorst = Math.min(...values);
@@ -142,7 +143,7 @@ const ULP_BOUNDARY_CASES = [
 function checkP4_forced() {
   const rows = [];
   for (const [gaps, label] of ULP_BOUNDARY_CASES) {
-    const r = compute({ repricing_gaps: gaps }).output_payload;
+    const r = compute({ currency: 'USD', repricing_gaps: gaps }).output_payload;
     const finite = SCENARIOS.every((s) => Number.isFinite(r.shocks[s].delta_eve))
       && Number.isFinite(r.worst_delta_eve) && Number.isFinite(r.total_net_gap);
     rows.push({ label, gaps, worst_delta_eve: r.worst_delta_eve, worst_scenario: r.worst_scenario, plausible: finite });
