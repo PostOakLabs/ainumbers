@@ -759,6 +759,7 @@ status: stable
 - [Murabahah Tawarruq Sequence Check](./art-855-murabahah-tawarruq-sequence.md)
 - [Ijarah IMBT Rental Schedule](./art-856-ijarah-imbt-schedule.md)
 - [Average Price Allocation](./art-857-average-price-allocation.md)
+- [Verify Document Span](./art-859-verify-document-span.md)
 - [TLS / X.509 PKI Migration Planner](./art-86-tls-pki-migration-planner.md)
 - [Recompute Book MTM](./art-862-recompute-book-mtm.md)
 - [UK Crypto Application Clock](./art-864-uk-crypto-application-clock.md)
