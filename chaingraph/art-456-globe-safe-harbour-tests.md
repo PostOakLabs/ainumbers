@@ -11,8 +11,8 @@ Evaluates a jurisdiction against the OECD Pillar Two Transitional CbCR Safe Harb
 - de_minimis_profit_threshold_eur (any, required): type not evidenced by kernel source
 - de_minimis_revenue_threshold_eur (any, required): type not evidenced by kernel source
 - fiscal_year (any, required): type not evidenced by kernel source
-- fiscal_year_end (any, required): type not evidenced by kernel source
-- fiscal_year_start (any, required): type not evidenced by kernel source
+- fiscal_year_end (string, required): Last day of the Fiscal Year (YYYY-MM-DD); required, a year inside the Transition Period without it is REFUSED.
+- fiscal_year_start (string, optional): First day of the Fiscal Year (YYYY-MM-DD); optional and ignored if absent, but if given it must fall in fiscal_year or the verdict is REFUSED.
 - profit_before_tax_eur (any, required): type not evidenced by kernel source
 - revenue_eur (any, required): type not evidenced by kernel source
 - sbie_amount (any, required): type not evidenced by kernel source

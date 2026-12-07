@@ -467,7 +467,7 @@
     },
     {
       "name": "fy2027_etr_17_0_pct_met",
-      "description": "SbS Ch.3 para 3/5/7: 17% applies to FY2027. 850,000 / 5,000,000 = 17.0% >= 17% so simplified_etr passes. Expected MET (today the kernel has no 2027 rate and returns NOT_MET).",
+      "description": "SbS Ch.3 para 3/5/7: 17% applies to FY2027. 850,000 / 5,000,000 = 17.0% >= 17% so simplified_etr passes. Expected MET (the kernel carries the 2027 rate of 17%).",
       "policy_parameters": {
         "revenue_eur": 50000000,
         "profit_before_tax_eur": 5000000,
@@ -699,7 +699,7 @@
     },
     {
       "name": "fy2028_outside_transition_period",
-      "description": "SbS Ch.3 para 3: only Fiscal Years beginning on or before 31 December 2027. FY2028 (2028-01-01 to 2028-12-31) begins after that date: outside. Expected NOT_APPLICABLE; today it is NOT_MET only because no 2028 rate exists.",
+      "description": "SbS Ch.3 para 3: only Fiscal Years beginning on or before 31 December 2027. FY2028 (2028-01-01 to 2028-12-31) begins after that date: outside. Expected NOT_APPLICABLE, because FY2028 begins after the Transition Period bound.",
       "policy_parameters": {
         "revenue_eur": 50000000,
         "profit_before_tax_eur": 5000000,
@@ -730,7 +730,7 @@
     },
     {
       "name": "fy2028_de_minimis_would_pass_outside_period",
-      "description": "SbS Ch.3 para 3: FY2028 is outside the Transition Period. Revenue 8m < 10m and PBT 500k < 1m would pass de minimis inside the period; outside it the verdict must be NOT_APPLICABLE, not MET (today: MET).",
+      "description": "SbS Ch.3 para 3: FY2028 is outside the Transition Period. Revenue 8m < 10m and PBT 500k < 1m would pass de minimis inside the period; outside it the verdict is NOT_APPLICABLE, not MET.",
       "policy_parameters": {
         "revenue_eur": 8000000,
         "profit_before_tax_eur": 500000,
@@ -761,7 +761,7 @@
     },
     {
       "name": "fy2028_routine_profits_would_pass_outside_period",
-      "description": "SbS Ch.3 para 3: FY2028 is outside the Transition Period. PBT 5m <= SBIE 10m would pass routine profits inside the period; outside it the verdict must be NOT_APPLICABLE, not MET (today: MET).",
+      "description": "SbS Ch.3 para 3: FY2028 is outside the Transition Period. PBT 5m <= SBIE 10m would pass routine profits inside the period; outside it the verdict is NOT_APPLICABLE, not MET.",
       "policy_parameters": {
         "revenue_eur": 50000000,
         "profit_before_tax_eur": 5000000,
@@ -847,6 +847,228 @@
         "passing_test_ids": []
       },
       "golden_hash": "ff3f24a2b18ea953c2ea439a29f89d424a84b166962548d30c4f87c2eeaa6069"
+    },
+    {
+      "name": "fy_end_before_start_refused",
+      "description": "SbS Ch.3 para 3 (p.68) bounds are only decidable on a coherent Fiscal Year. fiscal_year_end 2027-06-01 precedes fiscal_year_start 2027-06-30: the kernel fails closed. Expected REFUSED with TCSH_FY_DATES_INCONSISTENT, no tests, not MET.",
+      "policy_parameters": {
+        "revenue_eur": 50000000,
+        "profit_before_tax_eur": 5000000,
+        "simplified_covered_taxes": 850000,
+        "sbie_amount": 0,
+        "fiscal_year": 2027,
+        "fiscal_year_start": "2027-06-30",
+        "fiscal_year_end": "2027-06-01"
+      },
+      "output_payload": {
+        "fiscal_year": 2027,
+        "safe_harbour_status": "REFUSED",
+        "transition_period": {
+          "fiscal_year_start": "2027-06-30",
+          "fiscal_year_end": "2027-06-01",
+          "begins_on_or_before": "2027-12-31",
+          "must_not_end_after": "2029-06-30",
+          "in_period": false,
+          "refusal_code": "TCSH_FY_DATES_INCONSISTENT",
+          "reasoning": "fiscal_year_start / fiscal_year_end is not a valid YYYY-MM-DD date, the start is not in fiscal_year, or the end precedes the start; no test evaluated."
+        },
+        "tests": [],
+        "safe_harbour_met": false,
+        "deemed_zero_topup": false,
+        "passing_test_ids": []
+      },
+      "golden_hash": "490c57ed7bf6f1a0c1218e1782a5a5515dc8d6470a3c53d47718ccb97d78ecb4"
+    },
+    {
+      "name": "fy_start_year_differs_from_fiscal_year_refused",
+      "description": "SbS Ch.3 para 3 (p.68) keys on the year the Fiscal Year begins. fiscal_year 2027 but fiscal_year_start 2026-07-01 begins in 2026: the inputs contradict each other. Expected REFUSED with TCSH_FY_DATES_INCONSISTENT, no tests, not MET.",
+      "policy_parameters": {
+        "revenue_eur": 50000000,
+        "profit_before_tax_eur": 5000000,
+        "simplified_covered_taxes": 850000,
+        "sbie_amount": 0,
+        "fiscal_year": 2027,
+        "fiscal_year_start": "2026-07-01",
+        "fiscal_year_end": "2027-06-30"
+      },
+      "output_payload": {
+        "fiscal_year": 2027,
+        "safe_harbour_status": "REFUSED",
+        "transition_period": {
+          "fiscal_year_start": "2026-07-01",
+          "fiscal_year_end": "2027-06-30",
+          "begins_on_or_before": "2027-12-31",
+          "must_not_end_after": "2029-06-30",
+          "in_period": false,
+          "refusal_code": "TCSH_FY_DATES_INCONSISTENT",
+          "reasoning": "fiscal_year_start / fiscal_year_end is not a valid YYYY-MM-DD date, the start is not in fiscal_year, or the end precedes the start; no test evaluated."
+        },
+        "tests": [],
+        "safe_harbour_met": false,
+        "deemed_zero_topup": false,
+        "passing_test_ids": []
+      },
+      "golden_hash": "4491c3025d5b6111e6e857ceb59d108ad78bad66b471d16fe454bf5651ac6c07"
+    },
+    {
+      "name": "fy_start_invalid_date_string_refused",
+      "description": "SbS Ch.3 para 3 (p.68) dates must be real calendar dates. fiscal_year_start \"2027-13-01\" has month 13 and is not a valid YYYY-MM-DD date. Expected REFUSED with TCSH_FY_DATES_INCONSISTENT, no tests, not MET.",
+      "policy_parameters": {
+        "revenue_eur": 50000000,
+        "profit_before_tax_eur": 5000000,
+        "simplified_covered_taxes": 850000,
+        "sbie_amount": 0,
+        "fiscal_year": 2027,
+        "fiscal_year_start": "2027-13-01",
+        "fiscal_year_end": "2027-12-31"
+      },
+      "output_payload": {
+        "fiscal_year": 2027,
+        "safe_harbour_status": "REFUSED",
+        "transition_period": {
+          "fiscal_year_start": null,
+          "fiscal_year_end": "2027-12-31",
+          "begins_on_or_before": "2027-12-31",
+          "must_not_end_after": "2029-06-30",
+          "in_period": false,
+          "refusal_code": "TCSH_FY_DATES_INCONSISTENT",
+          "reasoning": "fiscal_year_start / fiscal_year_end is not a valid YYYY-MM-DD date, the start is not in fiscal_year, or the end precedes the start; no test evaluated."
+        },
+        "tests": [],
+        "safe_harbour_met": false,
+        "deemed_zero_topup": false,
+        "passing_test_ids": []
+      },
+      "golden_hash": "360500ec44e723c158e2d0d733f6d6db18236fb11345e97bca4921adf5ec1d20"
+    },
+    {
+      "name": "fy_end_2029_02_29_non_leap_refused",
+      "description": "SbS Ch.3 para 3 (p.68): the 30 June 2029 end bound cannot be tested on an impossible date. 2029 is not a leap year, so fiscal_year_end 2029-02-29 is not a valid date. Expected REFUSED with TCSH_FY_DATES_INCONSISTENT, no tests, not MET.",
+      "policy_parameters": {
+        "revenue_eur": 50000000,
+        "profit_before_tax_eur": 5000000,
+        "simplified_covered_taxes": 850000,
+        "sbie_amount": 0,
+        "fiscal_year": 2027,
+        "fiscal_year_start": "2027-03-01",
+        "fiscal_year_end": "2029-02-29"
+      },
+      "output_payload": {
+        "fiscal_year": 2027,
+        "safe_harbour_status": "REFUSED",
+        "transition_period": {
+          "fiscal_year_start": "2027-03-01",
+          "fiscal_year_end": null,
+          "begins_on_or_before": "2027-12-31",
+          "must_not_end_after": "2029-06-30",
+          "in_period": false,
+          "refusal_code": "TCSH_FY_DATES_INCONSISTENT",
+          "reasoning": "fiscal_year_start / fiscal_year_end is not a valid YYYY-MM-DD date, the start is not in fiscal_year, or the end precedes the start; no test evaluated."
+        },
+        "tests": [],
+        "safe_harbour_met": false,
+        "deemed_zero_topup": false,
+        "passing_test_ids": []
+      },
+      "golden_hash": "5875b49deef01bea53aa81157f79313b4c2e1a11462ad6f54e57fed46bbae9c7"
+    },
+    {
+      "name": "fy_ends_2029_07_01_first_day_past_bound_excluded",
+      "description": "SbS Ch.3 para 3 (p.68): not including a Fiscal Year that ends after 30 June 2029. fiscal_year_end 2029-07-01 is the first day past the bound (the fy_ends_exactly_2029_06_30_in_period vector is the last day inside it). Expected NOT_APPLICABLE with TCSH_OUTSIDE_TRANSITION_PERIOD, never MET.",
+      "policy_parameters": {
+        "revenue_eur": 50000000,
+        "profit_before_tax_eur": 5000000,
+        "simplified_covered_taxes": 850000,
+        "sbie_amount": 0,
+        "fiscal_year": 2027,
+        "fiscal_year_start": "2027-07-01",
+        "fiscal_year_end": "2029-07-01"
+      },
+      "output_payload": {
+        "fiscal_year": 2027,
+        "safe_harbour_status": "NOT_APPLICABLE",
+        "transition_period": {
+          "fiscal_year_start": "2027-07-01",
+          "fiscal_year_end": "2029-07-01",
+          "begins_on_or_before": "2027-12-31",
+          "must_not_end_after": "2029-06-30",
+          "in_period": false,
+          "refusal_code": "TCSH_OUTSIDE_TRANSITION_PERIOD",
+          "reasoning": "Fiscal Year ends 2029-07-01, after 2029-06-30; excluded from the Transition Period, no test evaluated."
+        },
+        "tests": [],
+        "safe_harbour_met": false,
+        "deemed_zero_topup": false,
+        "passing_test_ids": []
+      },
+      "golden_hash": "0bd489877bb52129e268216f534ac135b6d0920d0b6d0b456cf6d3b407162ad5"
+    },
+    {
+      "name": "fy_end_2028_02_29_leap_day_valid_control",
+      "description": "Control for the invalid-date vectors: 2028 is a leap year, so fiscal_year_end 2028-02-29 is a real date and must not trip TCSH_FY_DATES_INCONSISTENT. Begins 2027-03-01 (<= 2027-12-31), ends 2028-02-29 (<= 2029-06-30): inside the Transition Period (SbS Ch.3 para 3, p.68). 850,000 / 5,000,000 = 17.0% >= 17% (2027 rate). Expected MET.",
+      "policy_parameters": {
+        "revenue_eur": 50000000,
+        "profit_before_tax_eur": 5000000,
+        "simplified_covered_taxes": 850000,
+        "sbie_amount": 0,
+        "fiscal_year": 2027,
+        "fiscal_year_start": "2027-03-01",
+        "fiscal_year_end": "2028-02-29"
+      },
+      "output_payload": {
+        "fiscal_year": 2027,
+        "safe_harbour_status": "MET",
+        "transition_period": {
+          "fiscal_year_start": "2027-03-01",
+          "fiscal_year_end": "2028-02-29",
+          "begins_on_or_before": "2027-12-31",
+          "must_not_end_after": "2029-06-30",
+          "in_period": true,
+          "refusal_code": null,
+          "reasoning": "Fiscal Year is inside the Transition Period."
+        },
+        "tests": [
+          {
+            "test_id": "de_minimis",
+            "pass": false,
+            "reasoning": "Fails: revenue EUR 50000000 >= threshold EUR 10000000; profit before tax EUR 5000000 >= threshold EUR 1000000.",
+            "inputs": {
+              "revenue_eur": 50000000,
+              "profit_before_tax_eur": 5000000,
+              "de_minimis_revenue_threshold_eur": 10000000,
+              "de_minimis_profit_threshold_eur": 1000000
+            }
+          },
+          {
+            "test_id": "simplified_etr",
+            "pass": true,
+            "reasoning": "Simplified ETR 17.00% >= applicable transition rate 17.00% (FY2027).",
+            "inputs": {
+              "simplified_covered_taxes": 850000,
+              "profit_before_tax_eur": 5000000,
+              "fiscal_year": 2027,
+              "applicable_rate": 0.17,
+              "simplified_etr_value": 0.17,
+              "nonpositive_profit": false
+            }
+          },
+          {
+            "test_id": "routine_profits",
+            "pass": false,
+            "reasoning": "Profit before tax EUR 5000000 > SBIE amount EUR 0.",
+            "inputs": {
+              "profit_before_tax_eur": 5000000,
+              "sbie_amount": 0
+            }
+          }
+        ],
+        "safe_harbour_met": true,
+        "deemed_zero_topup": true,
+        "passing_test_ids": [
+          "simplified_etr"
+        ]
+      },
+      "golden_hash": "d021579602cf50e93bd14e01085f2408d7338307d8ac2651d82bd668e13245f1"
     }
   ]
 }
