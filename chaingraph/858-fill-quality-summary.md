@@ -8,15 +8,15 @@ Summarises the fill quality of one order from the fills the caller declares, in 
 
 ## Inputs
 
-- order_side (string, optional)
-- order_target_qty (string, optional)
-- currency (string, optional)
-- price_decimals (any, optional)
-- market_volume_shares (string, optional)
-- market_volume_window (string, optional)
-- fills (array, optional)
-- orders_placed (string, optional)
-- cancels (string, optional)
+- order_side (string, required)
+- order_target_qty (string, required)
+- currency (string, required)
+- price_decimals (string,null, optional)
+- market_volume_shares (string, required)
+- market_volume_window (string, required)
+- fills (array, required)
+- orders_placed (string, required)
+- cancels (string, required)
 
 ## Outputs
 

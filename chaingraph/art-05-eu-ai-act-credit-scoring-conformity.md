@@ -8,17 +8,17 @@ Bias testing across protected characteristics (disparate impact ratios, equalize
 
 ## Inputs
 
-- data_answers (any, optional)
-- art_answers (any, optional)
-- characteristics (any, required)
+- characteristics (array,null, optional)
+- data_answers (object,null, optional)
+- art_answers (object,null, optional)
 
 ## Outputs
 
 - applicable_deadline (string, required)
 - applicable_deadline_note (string, required)
-- art_checklist_score_pct (number, required)
+- art_checklist_score_pct (integer, required)
 - bias_results (array, required)
-- data_governance_score_pct (number, required)
+- data_governance_score_pct (integer, required)
 - determination (string, required)
 - failing_dimensions (array, required)
 - regulatory_framework (string, required)
