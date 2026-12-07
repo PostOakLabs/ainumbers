@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:517e7ad37c5723b7df461c5830be597d989342422f3c60cad22e15cdcd8d7695
+// kernel_digest_at_authoring: sha256:22a80b6d301b03e2e72fdd148358f2ec4855bbfe907d845e7a5d8d4c42c5edfd
 //
 // FV-PROPFLOOR-SHARD-B28-1 — property-test floor for art-298-aca-affordability-safe-harbor.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (w2/rate-of-pay/FPL harbor maxima are computed via
