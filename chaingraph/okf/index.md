@@ -20,9 +20,9 @@ never decision artifacts — they carry no `execution_hash`.
 
 ## Browse
 
-- [All tools](tools/index.md) (782)
+- [All tools](tools/index.md) (784)
 - [By mandate type](mandate-types/index.md) (46)
-- [Attested computations](computations/index.md) (782)
+- [Attested computations](computations/index.md) (784)
 
 ## Call
 
