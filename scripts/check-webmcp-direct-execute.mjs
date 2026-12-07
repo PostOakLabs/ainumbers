@@ -2349,6 +2349,19 @@ const RUN_PATH_ADAPTERS = {
       }
     },
   },
+  'art-780-solana-pda-ata-audit': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'program_id', pp.program_id ?? '');
+      setVal(sandbox, 'seeds', JSON.stringify(pp.seeds ?? [], null, 2));
+      setVal(sandbox, 'bump', pp.bump === undefined || pp.bump === null ? '' : String(pp.bump));
+      setVal(sandbox, 'claimed_address', pp.claimed_address ?? '');
+      setVal(sandbox, 'wallet', pp.wallet ?? '');
+      setVal(sandbox, 'mint', pp.mint ?? '');
+      setVal(sandbox, 'token_program_id', pp.token_program_id ?? '');
+    },
+  },
   'art-612-erc2612-permit-binding-verifier': {
     run: 'runCheck',
     prefill(sandbox, fx) {
