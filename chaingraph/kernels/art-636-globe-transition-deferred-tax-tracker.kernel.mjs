@@ -18,7 +18,8 @@ import { executionHash } from './_hash.mjs';
 //   limbs, the attribute arose strictly after the cut-off. The new-CIT limb (para 8.5(c)) is
 //   keyed on the per-item cit_enactment_date instead: after the cut-off and before the
 //   Transition Year start; a flagged item missing either date is raised for manual review.
-//   Art 9.1.2, 8.5(a) and 8.5(b) exclude deferred tax assets only; 8.5(c) DTAs or DTLs.
+//   The excluded-item, governmental-arrangement and retroactive-election limbs exclude
+//   deferred tax assets only; the new-CIT limb covers DTAs or DTLs.
 //   An intra-group transfer after the cut-off and before the Transition Year is recast on
 //   the disposing entity's carrying value.
 //
@@ -257,7 +258,7 @@ function evaluateItem(raw, idx, ctx) {
     if (code === 'EXCL_NOT_REFLECTABLE_UNDER_AFAS') {
       holds = item.reflectable_under_authorised_accounting_standard === false;
     } else if (code === 'EXCL_CH3_ITEM_POST_CUTOFF') {
-      // Art 9.1.2 speaks of deferred tax assets only.
+      // This limb speaks of deferred tax assets only.
       holds = isDta && item.arises_from_chapter3_excluded_item === true && postCutoff;
     } else if (code === 'EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF') {
       // AG para 8.5(a): deferred tax assets only.
