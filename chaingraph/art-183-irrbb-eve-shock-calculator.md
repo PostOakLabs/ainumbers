@@ -8,9 +8,9 @@ Calculate Delta Economic Value of Equity (EVE) under the 6 BCBS d368 / EBA stand
 
 ## Inputs
 
-- currency (string, optional): Currency code. Required unless declared_shock_sizes_bps is given. Codes in BCBS SRP31.90 Table 2 use the tabulated shock sizes; case and surrounding whitespace are ignored.
+- currency (string, optional): BCBS SRP31.90 Table 2 currency code; case and surrounding spaces are ignored. Required unless declared_shock_sizes_bps is given.
 - declared_shock_sizes_bps (object, optional): Shock sizes in bps (parallel, short, long); needed only when currency is not one of the 21 in BCBS SRP31.90 Table 2.
-- repricing_gaps (object, optional): Net repricing cash-flow gap per standardised time bucket, keyed on_1m, m1_y1, y1_y3, y3_y5, y5_y10, y10_plus. Missing or non-finite bucket values are read as 0; any other keys are ignored.
+- repricing_gaps (object, optional): Net repricing gap per time bucket (on_1m to y10_plus). Missing or non-finite buckets are read as 0; other keys are ignored.
 
 ## Outputs
 
