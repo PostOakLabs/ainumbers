@@ -1,10 +1,10 @@
 {
   "tool_id": "art-636-globe-transition-deferred-tax-tracker",
-  "note": "Golden vectors for the GloBE Article 9.1 transition deferred-tax recast. Every expected figure was hand-computed from the retrieved Article 9.1 text and the January-2025 Administrative Guidance BEFORE the kernel was run, and the kernel was then diffed against that hand computation; this file was written only after every value matched (FORMALVERIF-BUILD-SPEC.md section 3d). The per-vector oracle field records which source supplied the expectation. Vector 1 is the regulation guidance own worked Example 9.1.2-1. human_sign_off: PENDING.",
+  "note": "Golden vectors for the GloBE Article 9.1 transition deferred-tax recast. Every expected figure was hand-computed from the retrieved Article 9.1 text and the January-2025 Administrative Guidance BEFORE the kernel was run, and the kernel was then diffed against that hand computation; this file was written only after every value matched (FORMALVERIF-BUILD-SPEC.md section 3d). The per-vector oracle field records which source supplied the expectation. Vector 1 is a hand computation of the recorded-at-minimum-rate arithmetic borrowed from the original-balance description of Example 9.1.2-1; the Example itself is carried faithfully by ag-example-9-1-2-1-faithful. human_sign_off: PENDING.",
   "vectors": [
     {
       "name": "ag-example-9-1-2-1-recorded-at-minimum-rate-no-recast",
-      "oracle": "OECD Administrative Guidance on Art 9.1 (Jan 2025), Example 9.1.2-1 para 1: original deferred tax asset balance 1000, not attributable to a GloBE Loss and recorded at or below the Minimum Rate, therefore no recast. Hand check: cap_rate = min(0.15, 0.15) = 0.15; temporary_difference = 1000 / 0.15 = 6666.67 at money precision; recast = 6666.67 * 0.15 = 1000.00, i.e. unchanged from the recorded carrying amount, and capped is false.",
+      "oracle": "Hand computation of the recorded-at-the-Minimum-Rate arithmetic, borrowed from the original-balance description in OECD Administrative Guidance on Art 9.1 (Jan 2025), Example 9.1.2-1 para 1 (original deferred tax asset balance 1000 recorded at the Minimum Rate, not attributable to a GloBE Loss, therefore no recast). This vector does NOT reproduce that Example: the Example's own facts involve a governmental arrangement and are carried by the vector ag-example-9-1-2-1-faithful. Here the item arises 2023-06-30 with no exclusion characterization. Hand check: cap_rate = min(0.15, 0.15) = 0.15; temporary_difference = 1000 / 0.15 = 6666.67 at money precision; recast = 6666.67 * 0.15 = 1000.00, i.e. unchanged from the recorded carrying amount, and capped is false.",
       "policy_parameters": {
         "constants_version": "OECD-GloBE-MR-2021-12+AG-Art9.1-2025-01",
         "minimum_rate": 0.15,
@@ -975,7 +975,7 @@
     },
     {
       "name": "new-cit-basis-step-up-exclusion-window-forced-at-both-ends",
-      "oracle": "OECD AG on Art 9.1 (Jan 2025), revised Commentary para 8.5(c): the new CIT basis step-up exclusion is bounded at BOTH ends — the step-up must arise after 30 November 2021 AND before the commencement of the Transition Year. The cut-off alone is the lower bound; the Transition Year start is the upper bound, exactly as Article 9.1.3's intra-group window already applies it. Four otherwise identical step-up items, all recorded at 0.20 against a 0.20 domestic rate with a 0.15 Minimum Rate, so cap_rate = min(0.15, 0.20) = 0.15 and every recast item is capped. Hand check, item by item: i0 arising 2021-06-01 is BEFORE the cut-off, so the limb does not hold and it recasts, 20000 / 0.20 = 100000 * 0.15 = 15000; i1 arising 2022-05-10 is inside the window at both ends, so it is excluded, contributes exactly zero, and carries GRACE_PERIOD_DETERMINATION_NOT_MADE because para 8.5(c) is one of the three Commentary 8.5 categories; i2 arising 2024-01-01 is ON the Transition Year start and therefore not BEFORE it, so the limb does not hold and it recasts, 60000 / 0.20 = 300000 * 0.15 = 45000; i3 arising 2030-06-15 is well AFTER the Transition Year, so the limb does not hold and it recasts, 80000 / 0.20 = 400000 * 0.15 = 60000. Roll-forward 15000 + 0 + 45000 + 60000 = 120000. i2 and i3 are the discriminating cases: with only the lower bound applied they are both wrongly excluded, which over-excludes and under-states the recast. This vector is limb-specific by design and asserts nothing about the other date-keyed exclusion limbs.",
+      "oracle": "OECD Administrative Guidance on Art 9.1 (Jan 2025), revised Commentary para 8.5(c) (p.10): the exclusion covers a deferred tax asset or liability \"established pursuant to a corporate income tax that was enacted by a jurisdiction that did not have a pre-existing corporate income tax and that was enacted after 30 November 2021 and before the Transition Year\". The limb is keyed on the ENACTMENT date of that corporate income tax (item field cit_enactment_date), not on the item arising date; it holds when 2021-11-30 < cit_enactment_date < transition_year_start_date (2024-01-01). Five step-up items, all recorded at 0.20 against a 0.20 domestic rate with a 0.15 Minimum Rate, so cap_rate = 0.15 and each recast is capped. Derivation, input order i0..i4: i0 CIT enacted 2021-06-01 is not after the cut-off, so it recasts 20000 / 0.20 = 100000 * 0.15 = 15000; i1 enacted 2022-05-10 is inside the window, excluded, recast exactly 0, review GRACE_PERIOD_DETERMINATION_NOT_MADE; i2 has basis established ON the Transition Year start 2024-01-01 but its CIT was enacted 2023-03-01, inside the window, so it is excluded (the arising date is irrelevant to this limb; keying on it would wrongly recast 60000 / 0.20 = 300000 * 0.15 = 45000); i3 CIT enacted 2024-01-01 is ON the Transition Year start and so not before it, outside the limb, recast 80000 / 0.20 = 400000 * 0.15 = 60000; i4 is a deferred tax LIABILITY with CIT enacted 2023-03-01, inside the window, excluded because para 8.5(c) covers DTAs or DTLs. Canonical order by arising date is input indices 0, 1, 4, 2, 3. Roll-forward 15000 + 0 + 0 + 0 + 60000 = 75000. Items excluded 3, capped 2, manual review 3. This vector is limb-specific by design and asserts nothing about the other exclusion limbs.",
       "policy_parameters": {
         "constants_version": "OECD-GloBE-MR-2021-12+AG-Art9.1-2025-01",
         "minimum_rate": 0.15,
@@ -1000,7 +1000,8 @@
             "carrying_amount": 20000,
             "recorded_at_rate": 0.2,
             "domestic_tax_rate": 0.2,
-            "arising_date": "2021-06-01"
+            "arising_date": "2021-06-01",
+            "cit_enactment_date": "2021-06-01"
           },
           {
             "arises_from_chapter3_excluded_item": false,
@@ -1013,7 +1014,8 @@
             "carrying_amount": 40000,
             "recorded_at_rate": 0.2,
             "domestic_tax_rate": 0.2,
-            "arising_date": "2022-05-10"
+            "arising_date": "2022-05-10",
+            "cit_enactment_date": "2022-05-10"
           },
           {
             "arises_from_chapter3_excluded_item": false,
@@ -1026,7 +1028,8 @@
             "carrying_amount": 60000,
             "recorded_at_rate": 0.2,
             "domestic_tax_rate": 0.2,
-            "arising_date": "2024-01-01"
+            "arising_date": "2024-01-01",
+            "cit_enactment_date": "2023-03-01"
           },
           {
             "arises_from_chapter3_excluded_item": false,
@@ -1039,7 +1042,22 @@
             "carrying_amount": 80000,
             "recorded_at_rate": 0.2,
             "domestic_tax_rate": 0.2,
-            "arising_date": "2030-06-15"
+            "arising_date": "2030-06-15",
+            "cit_enactment_date": "2024-01-01"
+          },
+          {
+            "arises_from_chapter3_excluded_item": false,
+            "arises_from_governmental_arrangement": false,
+            "arises_from_retroactive_election": false,
+            "arises_from_new_cit_basis_step_up": true,
+            "reflectable_under_authorised_accounting_standard": true,
+            "arises_from_intra_group_transfer": false,
+            "attribute_type": "deferred_tax_liability",
+            "carrying_amount": 50000,
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "arising_date": "2023-09-01",
+            "cit_enactment_date": "2023-03-01"
           }
         ]
       },
@@ -1102,24 +1120,49 @@
             "error_code": null
           },
           {
+            "input_index": 4,
+            "attribute_type": "deferred_tax_liability",
+            "arising_date": "2023-09-01",
+            "carrying_amount": 50000,
+            "basis_amount": null,
+            "basis_source": null,
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "cap_rate": null,
+            "rate_applied": null,
+            "temporary_difference": null,
+            "recast_amount": 0,
+            "capped": false,
+            "uplifted": false,
+            "excluded": true,
+            "exclusion_reason": "EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF",
+            "manual_review_required": true,
+            "review_reasons": [
+              "GRACE_PERIOD_DETERMINATION_NOT_MADE"
+            ],
+            "error_code": null
+          },
+          {
             "input_index": 2,
             "attribute_type": "deferred_tax_asset",
             "arising_date": "2024-01-01",
             "carrying_amount": 60000,
-            "basis_amount": 60000,
-            "basis_source": "reported_carrying_amount",
+            "basis_amount": null,
+            "basis_source": null,
             "recorded_at_rate": 0.2,
             "domestic_tax_rate": 0.2,
-            "cap_rate": 0.15,
-            "rate_applied": 0.15,
-            "temporary_difference": 300000,
-            "recast_amount": 45000,
-            "capped": true,
+            "cap_rate": null,
+            "rate_applied": null,
+            "temporary_difference": null,
+            "recast_amount": 0,
+            "capped": false,
             "uplifted": false,
-            "excluded": false,
-            "exclusion_reason": null,
-            "manual_review_required": false,
-            "review_reasons": [],
+            "excluded": true,
+            "exclusion_reason": "EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF",
+            "manual_review_required": true,
+            "review_reasons": [
+              "GRACE_PERIOD_DETERMINATION_NOT_MADE"
+            ],
             "error_code": null
           },
           {
@@ -1144,13 +1187,13 @@
             "error_code": null
           }
         ],
-        "item_count": 4,
-        "items_excluded": 1,
-        "items_capped": 3,
+        "item_count": 5,
+        "items_excluded": 3,
+        "items_capped": 2,
         "items_uplifted": 0,
         "items_in_error": 0,
-        "items_manual_review": 1,
-        "jurisdictional_roll_forward_total": 120000,
+        "items_manual_review": 3,
+        "jurisdictional_roll_forward_total": 75000,
         "total_is_complete": true,
         "error_code": null,
         "note": "Recomputes the Article 9.1 transition recast from caller-declared attributes and versioned policy parameters. Characterization and any GloBE-Loss demonstration stay with the filer. Grace Period treatment under Commentary 8.8-8.12 is a separate determination this node does not make.",
@@ -1191,7 +1234,577 @@
         "DTT_MANUAL_REVIEW_REQUIRED",
         "DTT_TRANSITION_RECAST_COMPUTED"
       ],
-      "golden_hash": "d7dfe0e43097d9fe7178869bf094979fc1b4a4cb612d524a53b91006b0841286"
+      "golden_hash": "22f03a486982ff3c8e4f64de517e8f8d8e56df102c04feb1799cd37517fba30a"
+    },
+    {
+      "name": "ag-example-9-1-2-1-faithful",
+      "oracle": "OECD Administrative Guidance on Art 9.1 (Jan 2025), Example 9.1.2-1 para 1 (p.13), with the Example's own facts: the deferred tax asset of 1000, recorded at 0.15, arises in 2023 from a governmental arrangement. A governmental arrangement is a Commentary 8.5(a) category: the asset arises strictly after 30 November 2021 and is a deferred tax asset, so it is excluded from the transition recast, contributing exactly 0 whatever its recorded rate. Because 8.5(a) is one of the three 8.5 categories the Grace Period determination is not made here, so the item carries GRACE_PERIOD_DETERMINATION_NOT_MADE. Total 0.",
+      "policy_parameters": {
+        "constants_version": "OECD-GloBE-MR-2021-12+AG-Art9.1-2025-01",
+        "minimum_rate": 0.15,
+        "cutoff_date": "2021-11-30",
+        "transition_year_start_date": "2024-01-01",
+        "exclusion_rules": [
+          "EXCL_NOT_REFLECTABLE_UNDER_AFAS",
+          "EXCL_CH3_ITEM_POST_CUTOFF",
+          "EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF",
+          "EXCL_RETROACTIVE_ELECTION_POST_CUTOFF",
+          "EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF"
+        ],
+        "items": [
+          {
+            "arises_from_chapter3_excluded_item": false,
+            "arises_from_governmental_arrangement": true,
+            "arises_from_retroactive_election": false,
+            "arises_from_new_cit_basis_step_up": false,
+            "reflectable_under_authorised_accounting_standard": true,
+            "arises_from_intra_group_transfer": false,
+            "attribute_type": "deferred_tax_asset",
+            "carrying_amount": 1000,
+            "recorded_at_rate": 0.15,
+            "domestic_tax_rate": 0.15,
+            "arising_date": "2023-06-30"
+          }
+        ]
+      },
+      "output_payload": {
+        "constants_version": "OECD-GloBE-MR-2021-12+AG-Art9.1-2025-01",
+        "minimum_rate": 0.15,
+        "cutoff_date": "2021-11-30",
+        "transition_year_start_date": "2024-01-01",
+        "exclusion_rules": [
+          "EXCL_NOT_REFLECTABLE_UNDER_AFAS",
+          "EXCL_CH3_ITEM_POST_CUTOFF",
+          "EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF",
+          "EXCL_RETROACTIVE_ELECTION_POST_CUTOFF",
+          "EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF"
+        ],
+        "canonical_order": "arising_date asc, attribute_type asc, carrying_amount asc, input_index asc",
+        "items": [
+          {
+            "input_index": 0,
+            "attribute_type": "deferred_tax_asset",
+            "arising_date": "2023-06-30",
+            "carrying_amount": 1000,
+            "basis_amount": null,
+            "basis_source": null,
+            "recorded_at_rate": 0.15,
+            "domestic_tax_rate": 0.15,
+            "cap_rate": null,
+            "rate_applied": null,
+            "temporary_difference": null,
+            "recast_amount": 0,
+            "capped": false,
+            "uplifted": false,
+            "excluded": true,
+            "exclusion_reason": "EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF",
+            "manual_review_required": true,
+            "review_reasons": [
+              "GRACE_PERIOD_DETERMINATION_NOT_MADE"
+            ],
+            "error_code": null
+          }
+        ],
+        "item_count": 1,
+        "items_excluded": 1,
+        "items_capped": 0,
+        "items_uplifted": 0,
+        "items_in_error": 0,
+        "items_manual_review": 1,
+        "jurisdictional_roll_forward_total": 0,
+        "total_is_complete": true,
+        "error_code": null,
+        "note": "Recomputes the Article 9.1 transition recast from caller-declared attributes and versioned policy parameters. Characterization and any GloBE-Loss demonstration stay with the filer. Grace Period treatment under Commentary 8.8-8.12 is a separate determination this node does not make.",
+        "rounding_steps": [
+          {
+            "step": "cap_rate_selection",
+            "expression": "min(minimum_rate, domestic_tax_rate)",
+            "precision": 10,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          },
+          {
+            "step": "temporary_difference_derivation",
+            "expression": "basis_amount / recorded_at_rate",
+            "precision": 2,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          },
+          {
+            "step": "per_item_recast",
+            "expression": "temporary_difference * rate_applied",
+            "precision": 2,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          },
+          {
+            "step": "jurisdictional_roll_forward_sum",
+            "expression": "canonical-order sum of the reported per-item recasts",
+            "precision": 2,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          }
+        ]
+      },
+      "compliance_flags": [
+        "DTT_ITEMS_EXCLUDED",
+        "DTT_MANUAL_REVIEW_REQUIRED",
+        "DTT_TRANSITION_RECAST_COMPUTED"
+      ],
+      "golden_hash": "b0b0d14c27bb2c3ce763f6b899e7194395718a09c6978262a077da520a0ba4f3"
+    },
+    {
+      "name": "new-cit-basis-step-up-enactment-date-missing-or-invalid-raises-review",
+      "oracle": "Para 8.5(c) turns on the enactment date of the corporate income tax. When an item is flagged as arising from a new-CIT basis step-up and cit_enactment_date is absent (i0) or not a real calendar date (i1, 2023-02-30), the exclusion can neither be applied nor ruled out, so the item is never silently left un-excluded: it recasts on the general rule AND carries manual review with reason NEW_CIT_ENACTMENT_DATE_MISSING_OR_INVALID. Cap rate min(0.15, 0.20) = 0.15. i0 (arising 2022-05-10): 40000 / 0.20 = 200000 * 0.15 = 30000. i1 (arising 2022-06-01): 20000 / 0.20 = 100000 * 0.15 = 15000. Canonical order by arising date 0, 1. Total 45000, items capped 2, manual review 2, excluded 0.",
+      "policy_parameters": {
+        "constants_version": "OECD-GloBE-MR-2021-12+AG-Art9.1-2025-01",
+        "minimum_rate": 0.15,
+        "cutoff_date": "2021-11-30",
+        "transition_year_start_date": "2024-01-01",
+        "exclusion_rules": [
+          "EXCL_NOT_REFLECTABLE_UNDER_AFAS",
+          "EXCL_CH3_ITEM_POST_CUTOFF",
+          "EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF",
+          "EXCL_RETROACTIVE_ELECTION_POST_CUTOFF",
+          "EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF"
+        ],
+        "items": [
+          {
+            "arises_from_chapter3_excluded_item": false,
+            "arises_from_governmental_arrangement": false,
+            "arises_from_retroactive_election": false,
+            "arises_from_new_cit_basis_step_up": true,
+            "reflectable_under_authorised_accounting_standard": true,
+            "arises_from_intra_group_transfer": false,
+            "attribute_type": "deferred_tax_asset",
+            "carrying_amount": 40000,
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "arising_date": "2022-05-10"
+          },
+          {
+            "arises_from_chapter3_excluded_item": false,
+            "arises_from_governmental_arrangement": false,
+            "arises_from_retroactive_election": false,
+            "arises_from_new_cit_basis_step_up": true,
+            "reflectable_under_authorised_accounting_standard": true,
+            "arises_from_intra_group_transfer": false,
+            "attribute_type": "deferred_tax_asset",
+            "carrying_amount": 20000,
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "arising_date": "2022-06-01",
+            "cit_enactment_date": "2023-02-30"
+          }
+        ]
+      },
+      "output_payload": {
+        "constants_version": "OECD-GloBE-MR-2021-12+AG-Art9.1-2025-01",
+        "minimum_rate": 0.15,
+        "cutoff_date": "2021-11-30",
+        "transition_year_start_date": "2024-01-01",
+        "exclusion_rules": [
+          "EXCL_NOT_REFLECTABLE_UNDER_AFAS",
+          "EXCL_CH3_ITEM_POST_CUTOFF",
+          "EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF",
+          "EXCL_RETROACTIVE_ELECTION_POST_CUTOFF",
+          "EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF"
+        ],
+        "canonical_order": "arising_date asc, attribute_type asc, carrying_amount asc, input_index asc",
+        "items": [
+          {
+            "input_index": 0,
+            "attribute_type": "deferred_tax_asset",
+            "arising_date": "2022-05-10",
+            "carrying_amount": 40000,
+            "basis_amount": 40000,
+            "basis_source": "reported_carrying_amount",
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "cap_rate": 0.15,
+            "rate_applied": 0.15,
+            "temporary_difference": 200000,
+            "recast_amount": 30000,
+            "capped": true,
+            "uplifted": false,
+            "excluded": false,
+            "exclusion_reason": null,
+            "manual_review_required": true,
+            "review_reasons": [
+              "NEW_CIT_ENACTMENT_DATE_MISSING_OR_INVALID"
+            ],
+            "error_code": null
+          },
+          {
+            "input_index": 1,
+            "attribute_type": "deferred_tax_asset",
+            "arising_date": "2022-06-01",
+            "carrying_amount": 20000,
+            "basis_amount": 20000,
+            "basis_source": "reported_carrying_amount",
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "cap_rate": 0.15,
+            "rate_applied": 0.15,
+            "temporary_difference": 100000,
+            "recast_amount": 15000,
+            "capped": true,
+            "uplifted": false,
+            "excluded": false,
+            "exclusion_reason": null,
+            "manual_review_required": true,
+            "review_reasons": [
+              "NEW_CIT_ENACTMENT_DATE_MISSING_OR_INVALID"
+            ],
+            "error_code": null
+          }
+        ],
+        "item_count": 2,
+        "items_excluded": 0,
+        "items_capped": 2,
+        "items_uplifted": 0,
+        "items_in_error": 0,
+        "items_manual_review": 2,
+        "jurisdictional_roll_forward_total": 45000,
+        "total_is_complete": true,
+        "error_code": null,
+        "note": "Recomputes the Article 9.1 transition recast from caller-declared attributes and versioned policy parameters. Characterization and any GloBE-Loss demonstration stay with the filer. Grace Period treatment under Commentary 8.8-8.12 is a separate determination this node does not make.",
+        "rounding_steps": [
+          {
+            "step": "cap_rate_selection",
+            "expression": "min(minimum_rate, domestic_tax_rate)",
+            "precision": 10,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          },
+          {
+            "step": "temporary_difference_derivation",
+            "expression": "basis_amount / recorded_at_rate",
+            "precision": 2,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          },
+          {
+            "step": "per_item_recast",
+            "expression": "temporary_difference * rate_applied",
+            "precision": 2,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          },
+          {
+            "step": "jurisdictional_roll_forward_sum",
+            "expression": "canonical-order sum of the reported per-item recasts",
+            "precision": 2,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          }
+        ]
+      },
+      "compliance_flags": [
+        "DTT_ITEMS_CAPPED",
+        "DTT_MANUAL_REVIEW_REQUIRED",
+        "DTT_TRANSITION_RECAST_COMPUTED"
+      ],
+      "golden_hash": "52c06cd69c332433399b0cf81d8275b71b373289756da93186de2fee018697d3"
+    },
+    {
+      "name": "new-cit-basis-step-up-transition-year-start-missing-raises-review",
+      "oracle": "Para 8.5(c) is bounded above by the commencement of the Transition Year. With a flagged new-CIT step-up item whose cit_enactment_date is present (2022-05-10) but no transition_year_start_date supplied, the upper bound is unknown: the item is not silently recast without notice, it carries manual review with reason NEW_CIT_BASIS_TRANSITION_YEAR_START_MISSING and recasts on the general rule only. Cap rate 0.15; 40000 / 0.20 = 200000 * 0.15 = 30000. Total 30000, capped 1, manual review 1, excluded 0; the output transition_year_start_date is null.",
+      "policy_parameters": {
+        "constants_version": "OECD-GloBE-MR-2021-12+AG-Art9.1-2025-01",
+        "minimum_rate": 0.15,
+        "cutoff_date": "2021-11-30",
+        "exclusion_rules": [
+          "EXCL_NOT_REFLECTABLE_UNDER_AFAS",
+          "EXCL_CH3_ITEM_POST_CUTOFF",
+          "EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF",
+          "EXCL_RETROACTIVE_ELECTION_POST_CUTOFF",
+          "EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF"
+        ],
+        "items": [
+          {
+            "arises_from_chapter3_excluded_item": false,
+            "arises_from_governmental_arrangement": false,
+            "arises_from_retroactive_election": false,
+            "arises_from_new_cit_basis_step_up": true,
+            "reflectable_under_authorised_accounting_standard": true,
+            "arises_from_intra_group_transfer": false,
+            "attribute_type": "deferred_tax_asset",
+            "carrying_amount": 40000,
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "arising_date": "2022-05-10",
+            "cit_enactment_date": "2022-05-10"
+          }
+        ]
+      },
+      "output_payload": {
+        "constants_version": "OECD-GloBE-MR-2021-12+AG-Art9.1-2025-01",
+        "minimum_rate": 0.15,
+        "cutoff_date": "2021-11-30",
+        "transition_year_start_date": null,
+        "exclusion_rules": [
+          "EXCL_NOT_REFLECTABLE_UNDER_AFAS",
+          "EXCL_CH3_ITEM_POST_CUTOFF",
+          "EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF",
+          "EXCL_RETROACTIVE_ELECTION_POST_CUTOFF",
+          "EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF"
+        ],
+        "canonical_order": "arising_date asc, attribute_type asc, carrying_amount asc, input_index asc",
+        "items": [
+          {
+            "input_index": 0,
+            "attribute_type": "deferred_tax_asset",
+            "arising_date": "2022-05-10",
+            "carrying_amount": 40000,
+            "basis_amount": 40000,
+            "basis_source": "reported_carrying_amount",
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "cap_rate": 0.15,
+            "rate_applied": 0.15,
+            "temporary_difference": 200000,
+            "recast_amount": 30000,
+            "capped": true,
+            "uplifted": false,
+            "excluded": false,
+            "exclusion_reason": null,
+            "manual_review_required": true,
+            "review_reasons": [
+              "NEW_CIT_BASIS_TRANSITION_YEAR_START_MISSING"
+            ],
+            "error_code": null
+          }
+        ],
+        "item_count": 1,
+        "items_excluded": 0,
+        "items_capped": 1,
+        "items_uplifted": 0,
+        "items_in_error": 0,
+        "items_manual_review": 1,
+        "jurisdictional_roll_forward_total": 30000,
+        "total_is_complete": true,
+        "error_code": null,
+        "note": "Recomputes the Article 9.1 transition recast from caller-declared attributes and versioned policy parameters. Characterization and any GloBE-Loss demonstration stay with the filer. Grace Period treatment under Commentary 8.8-8.12 is a separate determination this node does not make.",
+        "rounding_steps": [
+          {
+            "step": "cap_rate_selection",
+            "expression": "min(minimum_rate, domestic_tax_rate)",
+            "precision": 10,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          },
+          {
+            "step": "temporary_difference_derivation",
+            "expression": "basis_amount / recorded_at_rate",
+            "precision": 2,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          },
+          {
+            "step": "per_item_recast",
+            "expression": "temporary_difference * rate_applied",
+            "precision": 2,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          },
+          {
+            "step": "jurisdictional_roll_forward_sum",
+            "expression": "canonical-order sum of the reported per-item recasts",
+            "precision": 2,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          }
+        ]
+      },
+      "compliance_flags": [
+        "DTT_ITEMS_CAPPED",
+        "DTT_MANUAL_REVIEW_REQUIRED",
+        "DTT_TRANSITION_RECAST_COMPUTED"
+      ],
+      "golden_hash": "64d19cbdc8e6d1a92ba9688c9c03bac5841daa3d1991826c6e797f91ee8db2f1"
+    },
+    {
+      "name": "dtl-under-para-8-5-a-8-5-b-and-9-1-2-not-excluded",
+      "oracle": "Art 9.1.2 and AG paras 8.5(a) and 8.5(b) speak of deferred tax ASSETS only. Three deferred tax LIABILITIES arising after the cut-off, each recorded at 0.20 against a 0.20 domestic rate (cap_rate 0.15): i0 governmental arrangement (8.5(a)) arising 2023-06-30, 2000 / 0.20 = 10000 * 0.15 = 1500; i1 retroactive election (8.5(b)) arising 2023-07-01, 4000 / 0.20 = 20000 * 0.15 = 3000; i2 Chapter 3 excluded item (9.1.2) arising 2023-08-01, 6000 / 0.20 = 30000 * 0.15 = 4500. None is excluded, none carries a Grace Period review, all are capped. Total 1500 + 3000 + 4500 = 9000.",
+      "policy_parameters": {
+        "constants_version": "OECD-GloBE-MR-2021-12+AG-Art9.1-2025-01",
+        "minimum_rate": 0.15,
+        "cutoff_date": "2021-11-30",
+        "transition_year_start_date": "2024-01-01",
+        "exclusion_rules": [
+          "EXCL_NOT_REFLECTABLE_UNDER_AFAS",
+          "EXCL_CH3_ITEM_POST_CUTOFF",
+          "EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF",
+          "EXCL_RETROACTIVE_ELECTION_POST_CUTOFF",
+          "EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF"
+        ],
+        "items": [
+          {
+            "arises_from_chapter3_excluded_item": false,
+            "arises_from_governmental_arrangement": true,
+            "arises_from_retroactive_election": false,
+            "arises_from_new_cit_basis_step_up": false,
+            "reflectable_under_authorised_accounting_standard": true,
+            "arises_from_intra_group_transfer": false,
+            "attribute_type": "deferred_tax_liability",
+            "carrying_amount": 2000,
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "arising_date": "2023-06-30"
+          },
+          {
+            "arises_from_chapter3_excluded_item": false,
+            "arises_from_governmental_arrangement": false,
+            "arises_from_retroactive_election": true,
+            "arises_from_new_cit_basis_step_up": false,
+            "reflectable_under_authorised_accounting_standard": true,
+            "arises_from_intra_group_transfer": false,
+            "attribute_type": "deferred_tax_liability",
+            "carrying_amount": 4000,
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "arising_date": "2023-07-01"
+          },
+          {
+            "arises_from_chapter3_excluded_item": true,
+            "arises_from_governmental_arrangement": false,
+            "arises_from_retroactive_election": false,
+            "arises_from_new_cit_basis_step_up": false,
+            "reflectable_under_authorised_accounting_standard": true,
+            "arises_from_intra_group_transfer": false,
+            "attribute_type": "deferred_tax_liability",
+            "carrying_amount": 6000,
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "arising_date": "2023-08-01"
+          }
+        ]
+      },
+      "output_payload": {
+        "constants_version": "OECD-GloBE-MR-2021-12+AG-Art9.1-2025-01",
+        "minimum_rate": 0.15,
+        "cutoff_date": "2021-11-30",
+        "transition_year_start_date": "2024-01-01",
+        "exclusion_rules": [
+          "EXCL_NOT_REFLECTABLE_UNDER_AFAS",
+          "EXCL_CH3_ITEM_POST_CUTOFF",
+          "EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF",
+          "EXCL_RETROACTIVE_ELECTION_POST_CUTOFF",
+          "EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF"
+        ],
+        "canonical_order": "arising_date asc, attribute_type asc, carrying_amount asc, input_index asc",
+        "items": [
+          {
+            "input_index": 0,
+            "attribute_type": "deferred_tax_liability",
+            "arising_date": "2023-06-30",
+            "carrying_amount": 2000,
+            "basis_amount": 2000,
+            "basis_source": "reported_carrying_amount",
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "cap_rate": 0.15,
+            "rate_applied": 0.15,
+            "temporary_difference": 10000,
+            "recast_amount": 1500,
+            "capped": true,
+            "uplifted": false,
+            "excluded": false,
+            "exclusion_reason": null,
+            "manual_review_required": false,
+            "review_reasons": [],
+            "error_code": null
+          },
+          {
+            "input_index": 1,
+            "attribute_type": "deferred_tax_liability",
+            "arising_date": "2023-07-01",
+            "carrying_amount": 4000,
+            "basis_amount": 4000,
+            "basis_source": "reported_carrying_amount",
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "cap_rate": 0.15,
+            "rate_applied": 0.15,
+            "temporary_difference": 20000,
+            "recast_amount": 3000,
+            "capped": true,
+            "uplifted": false,
+            "excluded": false,
+            "exclusion_reason": null,
+            "manual_review_required": false,
+            "review_reasons": [],
+            "error_code": null
+          },
+          {
+            "input_index": 2,
+            "attribute_type": "deferred_tax_liability",
+            "arising_date": "2023-08-01",
+            "carrying_amount": 6000,
+            "basis_amount": 6000,
+            "basis_source": "reported_carrying_amount",
+            "recorded_at_rate": 0.2,
+            "domestic_tax_rate": 0.2,
+            "cap_rate": 0.15,
+            "rate_applied": 0.15,
+            "temporary_difference": 30000,
+            "recast_amount": 4500,
+            "capped": true,
+            "uplifted": false,
+            "excluded": false,
+            "exclusion_reason": null,
+            "manual_review_required": false,
+            "review_reasons": [],
+            "error_code": null
+          }
+        ],
+        "item_count": 3,
+        "items_excluded": 0,
+        "items_capped": 3,
+        "items_uplifted": 0,
+        "items_in_error": 0,
+        "items_manual_review": 0,
+        "jurisdictional_roll_forward_total": 9000,
+        "total_is_complete": true,
+        "error_code": null,
+        "note": "Recomputes the Article 9.1 transition recast from caller-declared attributes and versioned policy parameters. Characterization and any GloBE-Loss demonstration stay with the filer. Grace Period treatment under Commentary 8.8-8.12 is a separate determination this node does not make.",
+        "rounding_steps": [
+          {
+            "step": "cap_rate_selection",
+            "expression": "min(minimum_rate, domestic_tax_rate)",
+            "precision": 10,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          },
+          {
+            "step": "temporary_difference_derivation",
+            "expression": "basis_amount / recorded_at_rate",
+            "precision": 2,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          },
+          {
+            "step": "per_item_recast",
+            "expression": "temporary_difference * rate_applied",
+            "precision": 2,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          },
+          {
+            "step": "jurisdictional_roll_forward_sum",
+            "expression": "canonical-order sum of the reported per-item recasts",
+            "precision": 2,
+            "mode": "half_up",
+            "oracle": "declared — clause silent"
+          }
+        ]
+      },
+      "compliance_flags": [
+        "DTT_ITEMS_CAPPED",
+        "DTT_TRANSITION_RECAST_COMPUTED"
+      ],
+      "golden_hash": "08ad78de9abc21e2de2eb2bfb71ebe389e00677184229dae63a485ab49682376"
     }
   ]
 }
