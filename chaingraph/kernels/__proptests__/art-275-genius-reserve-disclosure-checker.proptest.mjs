@@ -149,11 +149,15 @@ function checkP3_determination_differential() {
     const prohibited = output_payload.prohibited_assets_usd > 0;
     const dualUnsat = !output_payload.dual_control_satisfied;
     const onchainMismatch = output_payload.onchain_supply_check.provided && output_payload.onchain_supply_check.match === false;
-    const hardFail = coverageBelow1 || prohibited || dualUnsat || onchainMismatch;
+    // Pub. L. 119-27 s4(a)(1)(A)(iii)-(v): bills/notes/bonds <= 93 days; repo overnight (1 day). Independent of the kernel table.
+    const LIMIT = { tbill: 93, tnote_tbond: 93, repo_treasury: 1 };
+    const maturityBreach = pp.assets.some((a) => a.type in LIMIT && a.maturity != null && a.maturity > LIMIT[a.type]);
+    const maturityMissing = pp.assets.some((a) => a.type in LIMIT && a.maturity == null);
+    const hardFail = coverageBelow1 || prohibited || maturityBreach || dualUnsat || onchainMismatch;
     if (hardFail !== (output_payload.monthly_disclosure_determination === 'FAIL')) violations++;
     if (!hardFail) {
       const conditionalPresent = output_payload.conditional_assets_usd > 0;
-      const softWarn = conditionalPresent || !output_payload.registered_examiner_named || !output_payload.custody_disclosed || (output_payload.mom_diff && output_payload.mom_diff.large_swing_flag);
+      const softWarn = conditionalPresent || maturityMissing || !output_payload.registered_examiner_named || !output_payload.custody_disclosed || (output_payload.mom_diff && output_payload.mom_diff.large_swing_flag);
       const expected = softWarn ? 'WARN' : 'PASS';
       if (output_payload.monthly_disclosure_determination !== expected) violations++;
     }

@@ -16,9 +16,11 @@ const ASSET_TYPES = [
   { value:'us_coins_currency',   label:'US coins and currency',                    eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'demand_deposit',      label:'Demand deposit — insured depository inst.',eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'tbill',               label:'US Treasury Bill',                         eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
-  { value:'tnote_tbond',         label:'US Treasury Note / Bond',                  eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
+  // Pub. L. 119-27 s4(a)(1)(A)(iii): "Treasury bills, notes, or bonds-- (I) with a remaining maturity of 93 days or less; or (II) issued with a maturity of 93 days or less"
+  { value:'tnote_tbond',         label:'US Treasury Note / Bond',                  eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
   { value:'agency_mbs',          label:'US agency / GSE securities',               eligibility:'conditional', maturityRequired:false, maxMaturityDays:null },
-  { value:'repo_treasury',       label:'Repo secured by US Treasuries',            eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
+  // s4(a)(1)(A)(iv): repurchase agreements "with an overnight maturity"; (v) reverse repos "with an overnight maturity". Overnight = 1 day.
+  { value:'repo_treasury',       label:'Repo secured by US Treasuries',            eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:1    },
   { value:'mmmf',                label:'Money market mutual fund (Treasury-only)', eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'fed_reserve_balance', label:'Federal Reserve balance / master account', eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'other_fiat',          label:'Foreign fiat currency / foreign T-bills',  eligibility:'prohibited',  maturityRequired:false, maxMaturityDays:null },
@@ -98,8 +100,14 @@ export function compute(pp) {
       }
     }
     const pct = totalReserve > 0 ? (Number(a.usd ?? 0) / totalReserve * 100) : 0;
-    return { type: a.type, usd: Number(a.usd ?? 0), maturity: a.maturity ?? null, def, issues, has_fail: issues.length > 0, pct: parseFloat(pct.toFixed(2)) };
+    // A maturity-limited asset outside its statutory window is not an eligible reserve (s4(a)(1)(A)(iii)-(v)); a missing maturity cannot be measured.
+    const matNum = a.maturity != null ? Number(a.maturity) : null;
+    const maturityBreach = def.maturityRequired && def.maxMaturityDays != null && matNum !== null && matNum > def.maxMaturityDays;
+    const maturityMissing = def.maturityRequired && def.maxMaturityDays != null && matNum === null;
+    return { type: a.type, usd: Number(a.usd ?? 0), maturity: a.maturity ?? null, def, issues, has_fail: issues.length > 0, maturityBreach, maturityMissing, pct: parseFloat(pct.toFixed(2)) };
   });
+  const maturityBreachTotal = assetResults.filter(a => a.maturityBreach).reduce((s, a) => s + a.usd, 0);
+  const maturityMissingTotal = assetResults.filter(a => a.maturityMissing).reduce((s, a) => s + a.usd, 0);
 
   const prohibitedTotal  = assetResults.filter(a => a.def.eligibility === 'prohibited').reduce((s, a) => s + a.usd, 0);
   const conditionalTotal = assetResults.filter(a => a.def.eligibility === 'conditional' && a.has_fail).reduce((s, a) => s + a.usd, 0);
@@ -136,8 +144,8 @@ export function compute(pp) {
   // Determination — measured hard failures first; an uncomputable coverage ratio
   // yields INDETERMINATE (the sibling pattern), never a deficiency verdict.
   const highWeightAicpaFail = AICPA_ITEMS.filter(i => i.weight > 1).some(i => aicpaAnswers[i.id] === false);
-  const hasMeasuredHardFail = (coverageRatio !== null && coverageRatio < 1) || prohibitedTotal > 0 || highWeightAicpaFail;
-  const hasMeasuredWarn = conditionalTotal > 0 || aicpaScore < 0.80;
+  const hasMeasuredHardFail = (coverageRatio !== null && coverageRatio < 1) || prohibitedTotal > 0 || maturityBreachTotal > 0 || highWeightAicpaFail;
+  const hasMeasuredWarn = conditionalTotal > 0 || maturityMissingTotal > 0 || aicpaScore < 0.80;
   let determination;
   if (hasMeasuredHardFail) determination = 'FAIL';
   else if (!coverageComputable)                                            determination = 'INDETERMINATE';
@@ -178,7 +186,7 @@ export function compute(pp) {
   };
 
   const compliance_flags = determination === 'FAIL'
-    ? ['GENIUS_ACT_ATTESTATION_FAIL', 'RESERVE_DEFICIENCY']
+    ? ['GENIUS_ACT_ATTESTATION_FAIL', 'RESERVE_DEFICIENCY', ...(maturityBreachTotal > 0 ? ['INELIGIBLE_MATURITY_ASSETS_PRESENT'] : [])]
     : determination === 'WARN'
       ? ['GENIUS_ACT_ATTESTATION_WARN', 'CONDITIONAL_ASSETS_PRESENT']
       : determination === 'INDETERMINATE'

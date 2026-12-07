@@ -26,9 +26,11 @@ const ASSET_TYPES = [
   { value:'us_coins_currency',   label:'US coins and currency',                    eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'demand_deposit',      label:'Demand deposit — insured depository inst.',eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'tbill',               label:'US Treasury Bill',                         eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
-  { value:'tnote_tbond',         label:'US Treasury Note / Bond',                  eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
+  // Pub. L. 119-27 s4(a)(1)(A)(iii): "Treasury bills, notes, or bonds-- (I) with a remaining maturity of 93 days or less; or (II) issued with a maturity of 93 days or less"
+  { value:'tnote_tbond',         label:'US Treasury Note / Bond',                  eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
   { value:'agency_mbs',          label:'US agency / GSE securities',               eligibility:'conditional', maturityRequired:false, maxMaturityDays:null },
-  { value:'repo_treasury',       label:'Repo secured by US Treasuries',            eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
+  // s4(a)(1)(A)(iv): repurchase agreements "with an overnight maturity"; (v) reverse repos "with an overnight maturity". Overnight = 1 day.
+  { value:'repo_treasury',       label:'Repo secured by US Treasuries',            eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:1    },
   { value:'mmmf',                label:'Money market mutual fund (Treasury-only)', eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'fed_reserve_balance', label:'Federal Reserve balance / master account', eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'other_fiat',          label:'Foreign fiat currency / foreign T-bills',  eligibility:'prohibited',  maturityRequired:false, maxMaturityDays:null },
@@ -61,9 +63,13 @@ function analyzeAssets(assets, issuerType) {
       }
     }
     const pct = totalReserve > 0 ? (Number(a.usd ?? 0) / totalReserve * 100) : 0;
+    // A maturity-limited asset outside its statutory window is not an eligible reserve (s4(a)(1)(A)(iii)-(v)); a missing maturity cannot be measured.
+    const matNum = a.maturity != null ? Number(a.maturity) : null;
+    const maturityBreach = def.maturityRequired && def.maxMaturityDays != null && matNum !== null && matNum > def.maxMaturityDays;
+    const maturityMissing = def.maturityRequired && def.maxMaturityDays != null && matNum === null;
     return {
       type: a.type, usd: Number(a.usd ?? 0), maturity: a.maturity ?? null,
-      custodian: a.custodian ?? null, def, issues, has_fail: issues.length > 0,
+      custodian: a.custodian ?? null, def, issues, has_fail: issues.length > 0, maturityBreach, maturityMissing,
       pct: parseFloat(pct.toFixed(2)),
     };
   });
@@ -211,8 +217,10 @@ export function compute(pp) {
 
   // Determination
   let determination;
-  const hardFail = coverageRatio < 1 || prohibitedTotal > 0 || !dualControlSatisfied || (onchain_supply_check.provided && onchain_supply_check.match === false);
-  const softWarn = conditionalTotal > 0 || !examinerNamed || !custodyDisclosed || (mom_diff && mom_diff.large_swing_flag);
+  const maturityBreachTotal = assetResults.filter(a => a.maturityBreach).reduce((s, a) => s + a.usd, 0);
+  const maturityMissingTotal = assetResults.filter(a => a.maturityMissing).reduce((s, a) => s + a.usd, 0);
+  const hardFail = coverageRatio < 1 || prohibitedTotal > 0 || maturityBreachTotal > 0 || !dualControlSatisfied || (onchain_supply_check.provided && onchain_supply_check.match === false);
+  const softWarn = conditionalTotal > 0 || maturityMissingTotal > 0 || !examinerNamed || !custodyDisclosed || (mom_diff && mom_diff.large_swing_flag);
   if (hardFail) determination = 'FAIL';
   else if (softWarn) determination = 'WARN';
   else determination = 'PASS';
@@ -221,6 +229,7 @@ export function compute(pp) {
   if (determination === 'FAIL') compliance_flags.push('GENIUS_MONTHLY_DISCLOSURE_FAIL');
   if (coverageRatio < 1) compliance_flags.push('RESERVE_DEFICIENCY');
   if (prohibitedTotal > 0) compliance_flags.push('PROHIBITED_ASSETS_PRESENT');
+  if (maturityBreachTotal > 0) compliance_flags.push('INELIGIBLE_MATURITY_ASSETS_PRESENT');
   if (!dualControlSatisfied) compliance_flags.push('DUAL_CONTROL_UNSATISFIED');
   if (!examinerNamed) compliance_flags.push('EXAMINER_MISSING');
   if (!custodyDisclosed && assets.length > 0) compliance_flags.push('CUSTODY_DISCLOSURE_INCOMPLETE');

@@ -606,9 +606,9 @@ const ASSET_TYPES = [
   { value:'us_coins_currency',    label:'US coins and currency',                    eligibility:'permitted',    maturityRequired:false, maxMaturityDays:null,  note:'Physical USD and US Mint coins' },
   { value:'demand_deposit',       label:'Demand deposit — insured depository inst.',eligibility:'permitted',    maturityRequired:false, maxMaturityDays:null,  note:'FDIC/NCUA-insured demand deposits' },
   { value:'tbill',                label:'US Treasury Bill',                         eligibility:'permitted',    maturityRequired:true,  maxMaturityDays:93,    note:'T-Bills ≤93 days to maturity' },
-  { value:'tnote_tbond',          label:'US Treasury Note / Bond',                  eligibility:'permitted',    maturityRequired:false, maxMaturityDays:null,  note:'All maturities — no maturity limit in S.394 §4(a)' },
+  { value:'tnote_tbond',          label:'US Treasury Note / Bond',                  eligibility:'permitted',    maturityRequired:true,  maxMaturityDays:93,    note:'Notes and bonds with 93 days or less remaining or original maturity' },
   { value:'agency_mbs',           label:'US agency / GSE securities',               eligibility:'conditional', maturityRequired:false, maxMaturityDays:null,  note:'Permitted only for insured depository institution issuers' },
-  { value:'repo_treasury',        label:'Repo secured by US Treasuries',            eligibility:'permitted',    maturityRequired:true,  maxMaturityDays:93,    note:'Overnight or term repo ≤93 days, fully collateralised by Treasuries' },
+  { value:'repo_treasury',        label:'Repo secured by US Treasuries',            eligibility:'permitted',    maturityRequired:true,  maxMaturityDays:1,     note:'Overnight repo only, backed by Treasuries' },
   { value:'mmmf',                 label:'Money market mutual fund (Treasury-only)',  eligibility:'permitted',    maturityRequired:false, maxMaturityDays:null,  note:'MMMF investing solely in permitted assets (SEC Rule 2a-7)' },
   { value:'fed_reserve_balance',  label:'Federal Reserve balance / master account', eligibility:'permitted',    maturityRequired:false, maxMaturityDays:null,  note:'Reserve balances at a Federal Reserve Bank' },
   { value:'other_fiat',           label:'Foreign fiat currency / foreign T-bills',  eligibility:'prohibited',  maturityRequired:false, maxMaturityDays:null,  note:'Not permitted under S.394 §4(a)' },
@@ -859,11 +859,14 @@ async function runAttestation() {
 
   const highWeightAicpaFail = AICPA_ITEMS.filter(i=>i.weight>1).some(i=>_aicpaAnswers[i.id]===false);
   let determination;
-  if (coverageRatio < 1 || prohibitedTotal > 0 || highWeightAicpaFail) determination = 'FAIL';
-  else if (conditionalTotal > 0 || aicpaScore < 0.8) determination = 'WARN';
+  /* A maturity-limited asset past its statutory window is not an eligible reserve (s4(a)(1)(A)(iii)-(v)); a missing maturity cannot be measured. */
+  const maturityBreachTotal = assetResults.filter(a=>a.def.maturityRequired && a.def.maxMaturityDays && a.maturity!==null && a.maturity > a.def.maxMaturityDays).reduce((s,a)=>s+a.usd,0);
+  const maturityMissingTotal = assetResults.filter(a=>a.def.maturityRequired && a.def.maxMaturityDays && a.maturity===null).reduce((s,a)=>s+a.usd,0);
+  if (coverageRatio < 1 || prohibitedTotal > 0 || maturityBreachTotal > 0 || highWeightAicpaFail) determination = 'FAIL';
+  else if (conditionalTotal > 0 || maturityMissingTotal > 0 || aicpaScore < 0.8) determination = 'WARN';
   else determination = 'PASS';
 
-  _result = { determination, coverageRatio, totalReserve, totalLiab, eligibleTotal, prohibitedTotal, assetResults, aicpaScore, aicpaEarned, aicpaTotal, aicpaMissing, failingDimensions, tokens, price };
+  _result = { determination, coverageRatio, totalReserve, totalLiab, eligibleTotal, prohibitedTotal, maturityBreachTotal, assetResults, aicpaScore, aicpaEarned, aicpaTotal, aicpaMissing, failingDimensions, tokens, price };
 
   renderAttestationResults(_result);
   statusEl.textContent = '';
@@ -903,7 +906,7 @@ async function runAttestation() {
     policy_parameters: policyParams,
     output_payload: outputPayload,
     compliance_flags: determination === 'FAIL'
-      ? ['GENIUS_ACT_ATTESTATION_FAIL','RESERVE_DEFICIENCY']
+      ? ['GENIUS_ACT_ATTESTATION_FAIL','RESERVE_DEFICIENCY', ...(_result.maturityBreachTotal > 0 ? ['INELIGIBLE_MATURITY_ASSETS_PRESENT'] : [])]
       : determination === 'WARN'
       ? ['GENIUS_ACT_ATTESTATION_WARN','CONDITIONAL_ASSETS_PRESENT']
       : ['GENIUS_ACT_ATTESTATION_READY'],

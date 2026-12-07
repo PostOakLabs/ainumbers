@@ -54,7 +54,8 @@ const AICPA_IDS = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10', 
 
 function randomAsset(rng) {
   const type = pick(rng, PERMITTED_ASSETS);
-  return { type, usd: randRange(rng, 0, 10_000_000), maturity: type === 'tbill' || type === 'repo_treasury' ? randRange(rng, 0, 200) : null };
+  const limited = type === 'tbill' || type === 'tnote_tbond' || type === 'repo_treasury';
+  return { type, usd: randRange(rng, 0, 10_000_000), maturity: limited ? (rng() < 0.1 ? null : randRange(rng, 0, 200)) : null };
 }
 function randomAnswers(rng) {
   const o = {};
@@ -109,9 +110,13 @@ function checkP3_determination_differential() {
     const coverageRatio = output_payload.coverage_ratio_pct / 100;
     const prohibitedTotal = output_payload.prohibited_assets_usd;
     const highWeightAicpaFail = ['a1', 'a2', 'a5', 'a6', 'a7', 'a9', 'a10'].some((id) => pp.aicpa_answers[id] === false);
+    // Pub. L. 119-27 s4(a)(1)(A)(iii)-(v): bills/notes/bonds <= 93 days; repo overnight (1 day). Independent of the kernel table.
+    const LIMIT = { tbill: 93, tnote_tbond: 93, repo_treasury: 1 };
+    const maturityBreach = pp.assets.some((a) => a.type in LIMIT && a.maturity != null && a.maturity > LIMIT[a.type]);
+    const maturityMissing = pp.assets.some((a) => a.type in LIMIT && a.maturity == null);
     let expected;
-    if (coverageRatio < 1 || prohibitedTotal > 0 || highWeightAicpaFail) expected = 'FAIL';
-    else if (output_payload.conditional_assets_usd > 0 || output_payload.aicpa_2025_score_pct / 100 < 0.80) expected = 'WARN';
+    if (coverageRatio < 1 || prohibitedTotal > 0 || maturityBreach || highWeightAicpaFail) expected = 'FAIL';
+    else if (output_payload.conditional_assets_usd > 0 || maturityMissing || output_payload.aicpa_2025_score_pct / 100 < 0.80) expected = 'WARN';
     else expected = 'PASS';
     if (output_payload.attestation_readiness_determination !== expected) violations++;
   }
@@ -124,6 +129,10 @@ const ULP_BOUNDARY_CASES = [
   { outstanding_tokens: 1000, token_price: 1, assets: [{ type: 'demand_deposit', usd: 999.999999 }], label: 'coverageRatio fractionally under 1.0 -> FAIL clause TRUE' },
   { outstanding_tokens: 100, token_price: 1, assets: [{ type: 'tbill', usd: 100, maturity: 93 }], label: 'maturity exactly 93 days -> must NOT exceed (strict >)' },
   { outstanding_tokens: 100, token_price: 1, assets: [{ type: 'tbill', usd: 100, maturity: 93.0001 }], label: 'maturity fractionally over 93 days -> must exceed' },
+  { outstanding_tokens: 100, token_price: 1, assets: [{ type: 'tnote_tbond', usd: 100, maturity: 93 }], label: 'note/bond maturity exactly 93 days -> eligible (iii)(I)' },
+  { outstanding_tokens: 100, token_price: 1, assets: [{ type: 'tnote_tbond', usd: 100, maturity: 94 }], label: 'note/bond maturity 94 days -> over the 93-day limit' },
+  { outstanding_tokens: 100, token_price: 1, assets: [{ type: 'repo_treasury', usd: 100, maturity: 1 }], label: 'repo maturity 1 day (overnight) -> eligible (iv)/(v)' },
+  { outstanding_tokens: 100, token_price: 1, assets: [{ type: 'repo_treasury', usd: 100, maturity: 2 }], label: 'repo maturity 2 days -> not overnight' },
 ];
 function checkP4_forced() {
   const rows = [];
