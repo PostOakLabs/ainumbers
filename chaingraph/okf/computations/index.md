@@ -36,6 +36,7 @@ status: stable
 - [Payment System MI Pack](./796-payment-system-mi-pack.md)
 - [Stablecoin Cash Equivalent Test (FASB Proposed 2026-08)](./797-stablecoin-cash-equivalent-test.md)
 - [Assess Sandbox Application Readiness](./798-assess-sandbox-application-readiness.md)
+- [IVMS101 Skeleton Validator](./804-ivms101-skeleton-validator.md)
 - [Event Contract Terms Lint](./806-event-contract-terms-lint.md)
 - [Liquid-Staking Share Rate Reconciler](./808-lst-share-rate-reconciler.md)
 - [Contract Bytecode Identity Verifier](./810-contract-bytecode-identity-verifier.md)

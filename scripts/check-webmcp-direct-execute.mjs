@@ -2365,6 +2365,28 @@ const RUN_PATH_ADAPTERS = {
       }
     },
   },
+  // art-809 (ocg-private-input@1): the fixture's policy_parameters hold only the
+  // two commitments, so the run path is prefilled from the TEST-ONLY out-of-band
+  // disclosure row (pointer /witness) of the same-named vector, the way a human
+  // would type the private witness into the form.
+  'art-809-check-reserves-cover-outstanding-private': {
+    run: 'runCompute',
+    prefill(sandbox, fx) {
+      const disc = JSON.parse(readFileSync(join(REPO, 'chaingraph', 'kernels', 'fixtures', 'art-809-check-reserves-cover-outstanding-private.disclosure.json'), 'utf8'));
+      const row = disc.vectors.find((r) => r.name === fx.name && r.pointer === '/witness');
+      if (!row) throw new Error(`no /witness disclosure row for vector '${fx.name}'`);
+      const w = row.input_value;
+      w.reserves.forEach((r, i) => {
+        setVal(sandbox, 'cat' + i, r.category);
+        setVal(sandbox, 'amt' + i, r.amount_minor);
+      });
+      setVal(sandbox, 'outstanding', w.outstanding.outstanding_minor);
+      setVal(sandbox, 'saltR', w.reserves_salt);
+      setVal(sandbox, 'saltO', w.outstanding_salt);
+      setVal(sandbox, 'unit', w.unit);
+      setVal(sandbox, 'asOf', w.as_of);
+    },
+  },
 };
 
 function setVal(sandbox, id, v) {
