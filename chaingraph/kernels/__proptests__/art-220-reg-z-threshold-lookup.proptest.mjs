@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:0d1692ca8219b6bbb13b90eb63b60610aaebd17ec605d3a5532e767b56dbac55
+// kernel_digest_at_authoring: sha256:4cac10cac4718efb530dd606b4bde3ee454b3592962baf1ed063b0f283eb0b0b
 //
 // FV-PROPFLOOR-SHARD-B6-1 — property-test floor for art-220-reg-z-threshold-lookup.
 // Class B (bounded categorical). ⚠ RECLASSIFIED float:no by this row's FIX-2-CARRY duty
@@ -100,7 +100,8 @@ function checkP3_yearOutOfRange() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
     const table = pick(rand, VALID_TABLES);
-    const year = pick(rand, [1999, 2000, 2020, 2027, 2030, 3000]);
+    // 2027 is in the hpml table only (FR 2026-24344, 91 FR 76955); every other table fails closed on 2027.
+    const year = pick(rand, [1999, 2000, 2020, 2028, 2030, 3000, ...(table === 'hpml' ? [] : [2027])]);
     const r = compute({ table, year });
     checked++;
     const op = r.output_payload;
@@ -115,7 +116,9 @@ const CATEGORICAL_BOUNDARY_CASES = [
   [{ table: 'qm_points_fees', year: 2021 }, 'earliest pinned year (2021) for qm_points_fees — must resolve, not error'],
   [{ table: 'card_penalty', year: 2026 }, 'latest pinned year (2026) for card_penalty — must resolve, not error'],
   [{ table: 'hoepa', year: 2020 }, 'exactly 1 year below the pinned range — must be year_not_in_table'],
-  [{ table: 'hpml', year: 2027 }, 'exactly 1 year above the pinned range — must be year_not_in_table'],
+  [{ table: 'hpml', year: 2027 }, 'hpml 2027 is pinned (FR 2026-24344, 91 FR 76955) — must resolve, not error'],
+  [{ table: 'hpml', year: 2028 }, 'exactly 1 year above the hpml range — must be year_not_in_table'],
+  [{ table: 'card_penalty', year: 2027 }, 'no 2027 card safe-harbor adjustment published — must be year_not_in_table'],
   [{ table: 'unknown_table_name', year: 2026 }, 'wholly unrecognized table string — must be unknown_table, listing all 4 valid_tables'],
   [{ table: '', year: 2026 }, 'empty-string table — falsy in the `||` default coalescing, resolves to qm_points_fees, not unknown_table'],
   [{ table: 'qm_points_fees', year: 0 }, 'year exactly zero — must not throw, treated as year_not_in_table'],
@@ -136,6 +139,23 @@ function checkP4_forced() {
   return rows;
 }
 
+// ---------- P5: card_penalty rule agreement — 2022+ rows are $30/$41 (86 FR 60360); no row ever shows $8/$32/$43; 2024+ rows flag UNSETTLED ----------
+function checkP5_cardPenaltyRule() {
+  let violations = 0, checked = 0;
+  for (const year of [2022, 2023, 2024, 2025, 2026]) {
+    const r = compute({ table: 'card_penalty', year });
+    const d = r.output_payload.data;
+    checked++;
+    if (d.late_fee_first !== 30 || d.late_fee_subsequent !== 41 || d.returned_payment !== 30 || d.over_limit !== 30) violations++;
+    if (d.effective !== '2022-01-01') violations++;
+    const flagged = r.compliance_flags.includes('CARD_PENALTY_SAFE_HARBOR_UNSETTLED');
+    if (flagged !== (year >= 2024)) violations++;
+    if ((d.legal_status === 'UNSETTLED') !== (year >= 2024)) violations++;
+    for (const k of ['late_fee_first', 'late_fee_subsequent', 'returned_payment', 'over_limit']) if ([8, 32, 43].includes(d[k])) violations++;
+  }
+  return { name: 'P5_card_penalty_rows_are_30_41_and_unsettled_from_2024', trials: checked, violations };
+}
+
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
   console.error('FIXTURE ORACLE FAILED — spec/harness not trusted. Failures:', JSON.stringify(results.fixture_oracle.failures, null, 2));
@@ -145,6 +165,7 @@ if (!oracleOk) {
 results.properties.push(checkP1_boundedness());
 results.properties.push(checkP2_unknownTableAgreement());
 results.properties.push(checkP3_yearOutOfRange());
+results.properties.push(checkP5_cardPenaltyRule());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
