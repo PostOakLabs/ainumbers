@@ -1,6 +1,6 @@
 // art-636-globe-transition-deferred-tax-tracker.proptest.mjs — FV property-test FLOOR
 // (PILLAR2-DTTRANSITION-K-1).
-// kernel_digest_at_authoring: sha256:e169d6aa944749b9901ee5551ceac66d0aa1aabd278d1b6d5262313806bfa9c3
+// kernel_digest_at_authoring: sha256:bcfbc0e7ef26b75475aadc45060a68a54eb313936af17482fb7ff7d5086904aa
 // spec: research/PILLAR2-DTTRANSITION-K-1.spec.md (workspace root, untracked)
 // human_sign_off: PENDING
 //
