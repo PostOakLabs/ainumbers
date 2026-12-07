@@ -6,7 +6,7 @@
 // treatment) and Tim's three ADD/MODIFY items (2026 wage-base cap logic, QBI
 // section 199A trade-off at the adjudicated 19.8% effective rate with
 // threshold/SSTB caveats, admin-cost ~$1,500–3,000/yr guidance band).
-// kernel_digest_at_authoring: sha256:1bb9d5ca33af735aa4f78452b9d65830fbda1cbfa378ea90dcc3ccea6a270b8f
+// kernel_digest_at_authoring: sha256:c9b8ee7960345b507099084744bdb1477a3cb1848d672c2172d06e2181a15a1c
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
 // float_sensitive: PARTIAL — the kernel is float arithmetic rounded to cents
@@ -237,6 +237,48 @@ async function checkBigintNeverThrows() {
   return { name: 'P6 BigInt in the hash preimage is refused, not thrown', checked, violations };
 }
 
+// P7 the section 199A threshold is keyed by tax year and the flags follow it. The table is restated
+// here independently from the primary sources, never read from the kernel:
+//   Rev. Proc. 2025-32 section 4.26 (2026): all other returns 201,750; joint 403,500
+//   Rev. Proc. 2026-35 section 3.28(1) (2027): all other returns 208,300; joint 416,600
+//   phase-in band 75,000 single / 150,000 joint (276,750 / 553,500 and 283,300 / 566,600 printed)
+// Rule (strict greater-than): none at or below the threshold; PHASEOUT_BAND_RISK above it up to
+// threshold + band; THRESHOLD_RISK above that. Probed one dollar either side of every edge.
+function checkQbiThresholdsByYear() {
+  const table = {
+    '2026': { single: [201750, 75000], mfj: [403500, 150000] },
+    '2027': { single: [208300, 75000], mfj: [416600, 150000] },
+  };
+  let checked = 0;
+  let violations = 0;
+  for (const year of Object.keys(table)) {
+    for (const status of ['single', 'mfj']) {
+      const [thr, band] = table[year][status];
+      for (const net of [thr - 1, thr, thr + 1, thr + band - 1, thr + band, thr + band + 1]) {
+        const { output_payload, compliance_flags } = compute({ net_se_income: net, reasonable_salary_pct: 50, annual_admin_cost: 3000, filing_status: status, tax_year: year });
+        const want = net > thr + band ? 'ART713_QBI_THRESHOLD_RISK' : net > thr ? 'ART713_QBI_PHASEOUT_BAND_RISK' : null;
+        const got = compliance_flags.filter((f) => f === 'ART713_QBI_THRESHOLD_RISK' || f === 'ART713_QBI_PHASEOUT_BAND_RISK');
+        checked += 2;
+        if (got.length !== (want ? 1 : 0) || (want && got[0] !== want)) violations++;
+        if (output_payload.tax_year_applied !== year) violations++;
+        // the year-named caveat is the year whose figure was used
+        if (want === 'ART713_QBI_THRESHOLD_RISK') {
+          checked++;
+          if (!output_payload.caveats.some((c) => c.includes('exceeds the ' + year + ' section 199A threshold'))) violations++;
+        }
+      }
+    }
+  }
+  // unlisted years fail closed and echo no year
+  for (const bad of ['2025', '2028', 2026, '']) {
+    checked += 2;
+    const r = compute({ net_se_income: 250000, tax_year: bad });
+    if (r.output_payload.error !== 'unsupported_tax_year' || r.output_payload.tax_year_applied !== null) violations++;
+    if (!r.compliance_flags.includes('ART713_TAX_YEAR_NOT_SUPPORTED')) violations++;
+  }
+  return { name: 'P7 section 199A thresholds are keyed by tax year (2026 201,750/403,500; 2027 208,300/416,600); unknown years refused', checked, violations };
+}
+
 // ---------- run ----------
 let oracle;
 try {
@@ -251,7 +293,8 @@ const properties = [
   checkBreakEvenBoundary(),
   checkDeterminismShapeMonotonic(),
   await checkBigintNeverThrows(),
+  checkQbiThresholdsByYear(),
 ];
-console.log(`[${KERNEL_ID}] class-K floor property test — v1..v16 fixture oracle + P1..P6.`);
+console.log(`[${KERNEL_ID}] class-K floor property test — v1..v31 fixture oracle + P1..P7.`);
 const ok = summarize(KERNEL_ID, oracle, properties);
 process.exit(ok ? 0 : 1);
