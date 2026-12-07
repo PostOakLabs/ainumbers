@@ -6,6 +6,35 @@ Recomputes the next Ethereum block's base fee per gas (EIP-1559) and its base fe
 - Markdown twin: https://ainumbers.co/chaingraph/815-eth-fee-market.md
 - MCP tool: recompute_eth_fee_market (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- fork (any, optional)
+- fork_parameters (any, optional)
+- base_fee (object, optional)
+- blob_fee (any, optional)
+
+## Outputs
+
+- base_fee_change_wei (string,null, optional)
+- base_fee_direction (string,null, optional)
+- base_fee_per_blob_gas (null,string, optional)
+- base_fee_per_blob_wei (null,string, optional)
+- base_fee_per_gas (string,null, optional)
+- block_gas_limit_valid (boolean,null, optional)
+- excess_blob_gas (null,string, optional)
+- fork (string, optional)
+- issues (array, required)
+- max_blob_gas_per_block (null,string, optional)
+- overridden_parameters (array, optional)
+- parameters_source (string, optional)
+- parameters_used (object, optional)
+- parent_base_fee_per_blob_gas (null,string, optional)
+- parent_gas_target (string,null, optional)
+- refusal_code (string, optional)
+- refused (boolean, required)
+- reserve_price_branch_taken (null,boolean, optional)
+- target_blob_gas_per_block (null,string, optional)
+
 ## Sample
 
 ```json
