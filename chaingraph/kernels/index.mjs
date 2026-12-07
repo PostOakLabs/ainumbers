@@ -31,6 +31,7 @@ import * as t795      from './795-stablecoin-refund-dispute.kernel.mjs';
 import * as t796      from './796-payment-system-mi-pack.kernel.mjs';
 import * as t797      from './797-stablecoin-cash-equivalent-test.kernel.mjs';
 import * as t798      from './798-assess-sandbox-application-readiness.kernel.mjs';
+import * as t804      from './804-ivms101-skeleton-validator.kernel.mjs';
 import * as t806      from './806-event-contract-terms-lint.kernel.mjs';
 import * as t808      from './808-lst-share-rate-reconciler.kernel.mjs';
 import * as t810      from './810-contract-bytecode-identity-verifier.kernel.mjs';
@@ -816,6 +817,7 @@ export const KERNELS = {
   '796-payment-system-mi-pack':                                 t796,
   '797-stablecoin-cash-equivalent-test':                        t797,
   '798-assess-sandbox-application-readiness':                   t798,
+  '804-ivms101-skeleton-validator':                             t804,
   '806-event-contract-terms-lint':                              t806,
   '808-lst-share-rate-reconciler':                              t808,
   '810-contract-bytecode-identity-verifier':                    t810,
