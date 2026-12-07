@@ -373,7 +373,7 @@ def main():
                          f"EU AI Act, DORA, AML/KYC, BaaS, DLT/tokenization, cross-border FX, "
                          f"real-time payments, e-invoicing (Peppol/ViDA), agentic payment protocols "
                          f"(AP2, ACP, x402, Visa TAP, Mastercard Agent Pay), and MCP developer tooling. "
-                         f"All tools are client-side — zero PII, zero server calls.")
+                         f"All tools are client-side — zero PII, zero server calls apart from the font request on page load.")
     dump_json_stable('mcp/server.json', sj, prior_date=_prior_last_updated)
 
     # ── .well-known/mcp/server.json (HUB-COUNT-STALE-SURFACES-1) ──
