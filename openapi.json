@@ -3,7 +3,7 @@
   "info": {
     "title": "AINumbers.co Fintech Intelligence Suite",
     "version": "1.0.0",
-    "description": "**1341 fintech intelligence tools** covering ISO 20022, A2A payments, CFPB §1033, EU AI Act, DORA, MiCA, AML/KYC, BaaS, DLT/tokenization, ESG/climate finance, agentic payments (AP2, ACP, x402, Visa TAP, Mastercard Agent Pay), PQC migration, sanctions screening, and OpenChainGraph v0.4 computation chains.\n\n## Transport\n\n> **The live transport is MCP JSON-RPC 2.0 at `https://mcp.ainumbers.co/mcp` — not REST.**\n>\n> This OpenAPI file is a **descriptive data-room artifact** — a machine-readable index of all tools and their input/output schemas. The REST paths (`POST /v1/tools/{name}`) described here are a projection; they become functional only if the optional REST shim (Area 2 Path B) is deployed.\n>\n> To call tools today, connect via the [official MCP client SDKs](https://docs.ainumbers.co). TypeScript: `@modelcontextprotocol/sdk`. Python: `mcp`.\n\n## Architecture\n\nAll tools run **entirely client-side** (browser JavaScript). Zero PII. Zero server calls after page load, apart from the font request on page load. Deterministic, reproducible outputs. Licensed CC BY 4.0.\n\nOpenChainGraph v0.4 compute-binding nodes additionally run **server-side on the MCP Worker** and emit verifiable artifacts with `execution_hash` (WebCrypto SHA-256 over RFC 8785 canonical JSON).",
+    "description": "**1342 fintech intelligence tools** covering ISO 20022, A2A payments, CFPB §1033, EU AI Act, DORA, MiCA, AML/KYC, BaaS, DLT/tokenization, ESG/climate finance, agentic payments (AP2, ACP, x402, Visa TAP, Mastercard Agent Pay), PQC migration, sanctions screening, and OpenChainGraph v0.4 computation chains.\n\n## Transport\n\n> **The live transport is MCP JSON-RPC 2.0 at `https://mcp.ainumbers.co/mcp` — not REST.**\n>\n> This OpenAPI file is a **descriptive data-room artifact** — a machine-readable index of all tools and their input/output schemas. The REST paths (`POST /v1/tools/{name}`) described here are a projection; they become functional only if the optional REST shim (Area 2 Path B) is deployed.\n>\n> To call tools today, connect via the [official MCP client SDKs](https://docs.ainumbers.co). TypeScript: `@modelcontextprotocol/sdk`. Python: `mcp`.\n\n## Architecture\n\nAll tools run **entirely client-side** (browser JavaScript). Zero PII. Zero server calls after page load, apart from the font request on page load. Deterministic, reproducible outputs. Licensed CC BY 4.0.\n\nOpenChainGraph v0.4 compute-binding nodes additionally run **server-side on the MCP Worker** and emit verifiable artifacts with `execution_hash` (WebCrypto SHA-256 over RFC 8785 canonical JSON).",
     "contact": {
       "name": "Post Oak Labs",
       "url": "https://postoaklabs.com",
@@ -3450,6 +3450,9 @@
       "name": "document span"
     },
     {
+      "name": "document-span"
+    },
+    {
       "name": "documentation"
     },
     {
@@ -3853,6 +3856,9 @@
     },
     {
       "name": "facilitator"
+    },
+    {
+      "name": "fail-closed"
     },
     {
       "name": "failure points"
@@ -4978,6 +4984,9 @@
     },
     {
       "name": "mcp:compute_uk_crypto_app_clock"
+    },
+    {
+      "name": "mcp:compute_verify_document_span"
     },
     {
       "name": "mcp:correlate_ap2_cartmandate_x402"
@@ -6427,6 +6436,9 @@
     },
     {
       "name": "rfc-4180"
+    },
+    {
+      "name": "rfc-6901"
     },
     {
       "name": "rfc3161"
@@ -143439,6 +143451,140 @@
         },
         "x-mcp-tool-name": "allocate_average_price",
         "x-tool-url": "https://ainumbers.co/chaingraph/art-857-average-price-allocation.html",
+        "x-source": "manifest"
+      }
+    },
+    "/v1/tools/compute_verify_document_span": {
+      "post": {
+        "operationId": "compute_verify_document_span",
+        "summary": "Verify Document Span",
+        "description": "Check that one input value is bound to a stated cell or JSON pointer in a supplied document: digest and byte count, locator, exact text, then one declared normalization against the policy value. Returns verified, external or failed with a reason code. A pass shows the value is bound to this document at this location, not that the document is accurate. The caller supplies the document digest. Sending a document to the hosted tool sends it to a server.\n\n**Tool URL:** https://ainumbers.co/chaingraph/art-859-verify-document-span.html",
+        "tags": [
+          "tie-out",
+          "document-span",
+          "rfc-4180",
+          "rfc-6901",
+          "audit-evidence",
+          "fail-closed",
+          "mcp:compute_verify_document_span"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "record"
+                ],
+                "properties": {
+                  "record": {
+                    "type": "object",
+                    "description": "One ocg-document-span@1 span record: pointer, source_ref (file name), and a proof with digest, locator, extractor, lexical text, normalization.",
+                    "x_null_distinct": true
+                  },
+                  "document_text": {
+                    "type": "string",
+                    "description": "Optional. The document as text. Sending it to the hosted tool sends it to a server. When supplied, document_sha256_computed is required.",
+                    "x_null_distinct": true
+                  },
+                  "document_sha256_computed": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$",
+                    "description": "sha256 of the document UTF-8 bytes, computed by the caller. The kernel does not hash documents.",
+                    "x_null_distinct": true
+                  },
+                  "target_policy_parameters": {
+                    "type": "object",
+                    "description": "Optional. The policy parameters the record pointer binds into (step 4).",
+                    "x_null_distinct": true
+                  },
+                  "published_kernel_digests": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "description": "Optional. Published kernel digests (hex, no sha256: prefix) the extractor digest must be in. Absent with a document: failed.",
+                    "x_null_distinct": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful tool execution result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pointer": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "profile": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "structural": {
+                      "type": "string",
+                      "enum": [
+                        "pass",
+                        "fail"
+                      ]
+                    },
+                    "verifiable": {
+                      "type": "string",
+                      "enum": [
+                        "verified",
+                        "external",
+                        "failed"
+                      ]
+                    },
+                    "reason_code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "object"
+                    },
+                    "digest_split": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "structural",
+                    "verifiable",
+                    "reason_code",
+                    "detail",
+                    "warnings"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-mcp-tool-name": "compute_verify_document_span",
+        "x-tool-url": "https://ainumbers.co/chaingraph/art-859-verify-document-span.html",
         "x-source": "manifest"
       }
     },
