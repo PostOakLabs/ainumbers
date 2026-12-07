@@ -21,10 +21,11 @@
 // - CITY_COL_INDEX is the Apex page's own cost-of-living select table. UNGROUNDED
 //   (Apex-internal index, no official counterpart found this run); kept verbatim,
 //   user-overridable via the origin/dest COL inputs.
-// - DATA_VINTAGE_LABEL carries the page banner "BLS CES 2024 · ChildCare Aware of
-//   America 2024". The BLS CES 2024 leg is UNGROUNDED this run (BLS bot-wall
-//   denied fetch); it is informational only — NO numeric CES constant enters the
-//   arithmetic (payload DIFFERS.md Row 3, NO SUBSTITUTION POSSIBLE).
+// - DATA_VINTAGE_LABEL reads "BLS CES 2025 · ChildCare Aware of America 2025".
+//   The CES leg is GROUNDED in BLS series CEU0500000003 (total private average
+//   hourly earnings, NSA, annual average M13): 2024 = $35.06, 2025 = $36.45
+//   (https://data.bls.gov/timeseries/CEU0500000003). It is informational only —
+//   NO numeric CES constant enters the arithmetic.
 // - ChildCare Aware 2024 national average $13,128 GROUNDED (CCA price-landscape24);
 //   the page's $25,000/yr default is an infant-center hint, a DIFFERENT statistic —
 //   NOT A CONFLICT (payload DIFFERS.md Row 1): kept as the page default, user-
@@ -76,9 +77,10 @@ export const CITY_COL_INDEX = {
 }; // Apex geoOriginCity/geoDestCity <option value="..."> list
 
 // Data-vintage label carried from the page banner (informational only; no numeric
-// constant from these vintages enters the arithmetic). BLS CES 2024 citation is
-// UNGROUNDED this run (BLS bot-wall denied fetch; see CITES.md UNGROUNDED-1).
-export const DATA_VINTAGE_LABEL = "BLS CES 2024 · ChildCare Aware of America 2024";
+// constant from these vintages enters the arithmetic). BLS CES leg grounded in
+// series CEU0500000003 (annual average M13: 2025 = $36.45); CCA 2025 national
+// average $13,184 (https://info.childcareaware.org/price-and-supply-2025).
+export const DATA_VINTAGE_LABEL = "BLS CES 2025 · ChildCare Aware of America 2025";
 
 function num(v, fallback = 0) {
   // R4 (absent equals explicit null): Number(null) is 0, which would make an
