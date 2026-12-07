@@ -1136,6 +1136,28 @@ export function multiLineBlockCommentSpans(lines) {
 }
 
 /**
+ * splitInertFailure — MUTATION-SPLIT-IGNORED-ASSERT-1. Returns the SPLIT-INERT
+ * hard-fail message when `surfaceSplit` declares excluded ranges but the report
+ * carries 0 Ignored mutants (the directive did not take effect), else null.
+ * Reports the number of mutants sitting inside the excluded ranges as the
+ * expected order of magnitude. `report` must already be line-remapped.
+ */
+export function splitInertFailure(id, surfaceSplit, report, kernelRelPath, ignoredCount) {
+  if (!surfaceSplit || !Array.isArray(surfaceSplit.excludedRanges) || surfaceSplit.excludedRanges.length === 0) return null;
+  if (ignoredCount > 0) return null;
+  let inRange = 0;
+  for (const [filePath, data] of Object.entries(report?.files || {})) {
+    if (filePath.replace(/\\/g, '/') !== kernelRelPath) continue;
+    for (const m of data.mutants || []) {
+      const line = m.location?.start?.line;
+      if (typeof line === 'number' && surfaceSplit.excludedRanges.some(([s, e]) => line >= s && line <= e)) inRange += 1;
+    }
+  }
+  const ranges = surfaceSplit.excludedRanges.map(([s, e]) => `${s}-${e}`).join(', ');
+  return `SPLIT-INERT: ${id} declares excluded range(s) ${ranges} but Stryker ignored 0 mutants — the disable directive did not take effect (${inRange} mutant(s) in the report fall inside the excluded range(s); expect about that many Ignored)`;
+}
+
+/**
  * resolveSurfaceSplit — read mutation-tiers.config.json's `mutateSurfaceSplits`
  * entry for one kernel and verify it against the kernel's own markers.
  * Returns null when the config names no split for the kernel (the default for
@@ -1460,6 +1482,10 @@ export async function runOneKernel(id, scratchRoot, opts, strykerVersion, repoRo
       if (m.status === 'Ignored' && typeof m.location?.start?.line === 'number') ignored.push([filePath, m]);
     }
   }
+  // MUTATION-SPLIT-IGNORED-ASSERT-1: a declared split with 0 Ignored means the
+  // disable directive never took effect (art-821 ran 13330 s that way).
+  const inert = splitInertFailure(id, surfaceSplit, report, kernelRelPath, ignored.length);
+  if (inert) return { id, hardFail: inert };
   if (ignored.length > 0) {
     const outside = ignored.filter(([filePath, m]) => {
       if (!surfaceSplit) return true;
@@ -1660,6 +1686,9 @@ export async function runTier(argv, repoRoot = REPO) {
   const scratchRoot = path.join(os.tmpdir(), `ain-mutation-tier-${process.pid}`);
   rmSync(scratchRoot, { recursive: true, force: true });
   mkdirSync(scratchRoot, { recursive: true });
+  // TEMP-DIR-LEAK-CLEANUP-1: remove the scratch on every exit path (the many process.exit() calls
+  // below skip any finally block, so an exit listener plus SIGINT/SIGTERM handlers carry it).
+  installScratchCleanup(scratchRoot);
 
   console.log(`run-mutation-tier: running ${toRun.length} kernel(s) (${skipped.length} named exception(s) skipped), scratch=${scratchRoot}`);
   console.log(`run-mutation-tier: per-kernel wall-clock bound resolution: env MUTATION_TIER_KERNEL_TIMEOUT_S > config kernelTimeoutSeconds > default ${DEFAULT_KERNEL_TIMEOUT_S}s (on expiry the stryker tree is killed and the kernel is a HARD FAIL — MUTATION-TIER-HANG-MMS03-PNR01-1)`);
@@ -1777,6 +1806,27 @@ export async function runTier(argv, repoRoot = REPO) {
     process.exit(1);
   }
   console.log('\n✓ run-mutation-tier PASSED — every examined kernel met its tier floor(s) or is a named exception.');
+}
+
+/**
+ * installScratchCleanup — TEMP-DIR-LEAK-CLEANUP-1. Removes `dir` when the process exits for any
+ * reason (normal end, process.exit, uncaught throw) and on SIGINT/SIGTERM. Returns a function
+ * that runs the removal now and unregisters the listeners (used by the selftest).
+ */
+export function installScratchCleanup(dir) {
+  const remove = () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } };
+  const onSignal = (sig) => { remove(); process.exit(sig === 'SIGINT' ? 130 : 143); };
+  const onSigint = () => onSignal('SIGINT');
+  const onSigterm = () => onSignal('SIGTERM');
+  process.on('exit', remove);
+  process.on('SIGINT', onSigint);
+  process.on('SIGTERM', onSigterm);
+  return () => {
+    remove();
+    process.removeListener('exit', remove);
+    process.removeListener('SIGINT', onSigint);
+    process.removeListener('SIGTERM', onSigterm);
+  };
 }
 
 const IS_MAIN = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
