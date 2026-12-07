@@ -1,6 +1,6 @@
 // 783-emv-mpm-qr-validator — class-K floor property test.
 // kernel_digest_at_authoring: sha256:8eddb4fb6dd1e0ba8b4a2e22879e8bcad709c7714fbe9ec95cad0c822385dd0b
-// spec: EMV-MPM-QR-VALIDATOR-1 row (board/queued/EMV-MPM-QR-VALIDATOR-1.md) · pinned texts in
+// spec: EMV-MPM-QR-VALIDATOR-1 row · pinned texts in
 // research/clause-snapshots/emv-mpm-qr/ · pin note research/EMV-MPM-QR-PIN-2026-10-29.md
 // human_sign_off: PENDING
 //

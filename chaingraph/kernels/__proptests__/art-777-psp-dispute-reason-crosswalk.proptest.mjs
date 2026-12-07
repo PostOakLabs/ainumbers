@@ -1,6 +1,6 @@
 // art-777-psp-dispute-reason-crosswalk — class-K property-test FLOOR.
 // kernel_digest_at_authoring: sha256:8932a23abee00ab938d8cbc12ccc3cc44bd59addb232c25e4097e343e4383037
-// spec: PSP-DISPUTE-CROSSWALK-NODE-1 (board/queued), narrowed static + credential-free
+// spec: PSP-DISPUTE-CROSSWALK-NODE-1 row, narrowed static + credential-free
 //   per the desk; clause authority research/clause-snapshots/{paypal,stripe,adyen,square}-disputes-2026-10/SNAPSHOT.md.
 // human_sign_off: PENDING
 //
