@@ -6,6 +6,33 @@
 - Markdown twin: https://ainumbers.co/chaingraph/art-42-arc-fit-diagnostic.md
 - MCP tool: run_arc_fit_diagnostic (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- q1_cpn_connectivity (string, optional)
+- q2_corridor_volume (string, optional)
+- q3_settlement_cutoff_pain (string, optional)
+- q4_fx_margin_pressure (string, optional)
+- q5_herstatt_exposure (string, optional)
+- q6_24_7_settlement_need (string, optional)
+- q7_dvp_trade_type (string, optional)
+- q8_usyc_collateral_interest (string, optional)
+- q9_prefunding_cost (string, optional)
+- q10_agent_payment_volume (string, optional)
+- q11_gas_sensitivity (string, optional)
+- q12_x402_ap2_adoption (string, optional)
+
+## Outputs
+
+- cctp_branch (boolean, required)
+- compliance_flags (array, required)
+- dim_results (array, required)
+- primary_chain (string, required)
+- primary_dim (string, required)
+- total_max (number, required)
+- total_pct (number, required)
+- total_score (number, required)
+- verdict (string, required)
+
 ## Sample
 
 ```json
