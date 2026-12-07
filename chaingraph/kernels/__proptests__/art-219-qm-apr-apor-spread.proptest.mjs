@@ -138,6 +138,7 @@ function checkP4_forced() {
 //   Unlisted year: no verdict, error year_not_in_table, available_years [2026].
 const FIRST_CIT = '(vi)(A)-(C)';
 const SUB_CIT = '(vi)(B)';
+/** @type {Array<[string, any, any]>} */
 const RULE_CASES = [
   // [label, policy_parameters, expected]
   ['first lien large loan, spread exactly 2.25: fails, HPCT, headroom 0',
