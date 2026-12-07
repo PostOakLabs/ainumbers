@@ -127,6 +127,92 @@ function checkP4_forced() {
   return rows;
 }
 
+// ---------- P5: rule-table oracle (MUTATION-FLOOR kill set) ----------
+// Expected values below are worked by hand from the RULE, never read off the kernel:
+//   Reg Z §1026.43(e)(2)(vi)(A)-(C): General QM passes only if spread = APR - APOR is strictly
+//   below 2.25pp (first lien, loan >= the year's cutoff, 2026 = $137,958), 3.5pp (first lien under
+//   the cutoff), 6.5pp (manufactured-housing first lien), 3.5pp (subordinate lien; subordinate wins
+//   over manufactured). §1026.43(b)(4): HPCT when spread >= 1.5pp (first lien) / 3.5pp (subordinate);
+//   a passing HPCT loan is a rebuttable presumption, a passing non-HPCT loan is a safe harbor.
+//   headroom = threshold - spread. Spreads are rounded to 4 decimals (the 0.0001 grid).
+//   Unlisted year: no verdict, error year_not_in_table, available_years [2026].
+const FIRST_CIT = '(vi)(A)-(C)';
+const SUB_CIT = '(vi)(B)';
+const RULE_CASES = [
+  // [label, policy_parameters, expected]
+  ['first lien large loan, spread exactly 2.25: fails, HPCT, headroom 0',
+    { apr_pct: 7.25, apor_pct: 5, loan_amount: 200000 },
+    { spread_pct: 2.25, applicable_threshold_pct: 2.25, hpct_threshold_pct: 1.5, general_qm_pass: false, is_hpct: true, qm_status: 'general_qm_fail', headroom_pct: 0, flags: ['QM_APR_SPREAD_FAIL', 'HPCT_LOAN'], basis: 'first_lien_standard_2.25pp', cite: FIRST_CIT }],
+  ['first lien large loan, spread 2.2499: passes, HPCT, rebuttable presumption',
+    { apr_pct: 7.2499, apor_pct: 5, loan_amount: 200000 },
+    { spread_pct: 2.2499, applicable_threshold_pct: 2.25, hpct_threshold_pct: 1.5, general_qm_pass: true, is_hpct: true, qm_status: 'general_qm_rebuttable_presumption', headroom_pct: 0.0001, flags: ['HPCT_LOAN', 'QM_REBUTTABLE_PRESUMPTION'], basis: 'first_lien_standard_2.25pp', cite: FIRST_CIT }],
+  ['first lien, spread 1.4999: passes, not HPCT, safe harbor, no flags',
+    { apr_pct: 6.4999, apor_pct: 5, loan_amount: 200000 },
+    { spread_pct: 1.4999, applicable_threshold_pct: 2.25, hpct_threshold_pct: 1.5, general_qm_pass: true, is_hpct: false, qm_status: 'general_qm_safe_harbor', headroom_pct: 0.7501, flags: [], basis: 'first_lien_standard_2.25pp', cite: FIRST_CIT }],
+  ['first lien, spread exactly 1.5: HPCT, passes, rebuttable presumption',
+    { apr_pct: 6.5, apor_pct: 5, loan_amount: 200000 },
+    { spread_pct: 1.5, applicable_threshold_pct: 2.25, hpct_threshold_pct: 1.5, general_qm_pass: true, is_hpct: true, qm_status: 'general_qm_rebuttable_presumption', headroom_pct: 0.75, flags: ['HPCT_LOAN', 'QM_REBUTTABLE_PRESUMPTION'], basis: 'first_lien_standard_2.25pp', cite: FIRST_CIT }],
+  ['loan exactly at the 2026 cutoff 137958 uses the large-loan 2.25 threshold (spread 3 fails)',
+    { apr_pct: 8, apor_pct: 5, loan_amount: 137958 },
+    { spread_pct: 3, applicable_threshold_pct: 2.25, hpct_threshold_pct: 1.5, general_qm_pass: false, is_hpct: true, qm_status: 'general_qm_fail', headroom_pct: -0.75, flags: ['QM_APR_SPREAD_FAIL', 'HPCT_LOAN'], basis: 'first_lien_standard_2.25pp', cite: FIRST_CIT }],
+  ['loan one dollar under the cutoff 137957 uses the small-loan 3.5 threshold (spread 3 passes)',
+    { apr_pct: 8, apor_pct: 5, loan_amount: 137957 },
+    { spread_pct: 3, applicable_threshold_pct: 3.5, hpct_threshold_pct: 1.5, general_qm_pass: true, is_hpct: true, qm_status: 'general_qm_rebuttable_presumption', headroom_pct: 0.5, flags: ['HPCT_LOAN', 'QM_REBUTTABLE_PRESUMPTION'], basis: 'first_lien_small_loan_3.5pp', cite: FIRST_CIT }],
+  ['manufactured housing, spread 6.4999 passes at 6.5',
+    { apr_pct: 11.4999, apor_pct: 5, loan_amount: 200000, is_manufactured_housing: true },
+    { spread_pct: 6.4999, applicable_threshold_pct: 6.5, hpct_threshold_pct: 1.5, general_qm_pass: true, is_hpct: true, qm_status: 'general_qm_rebuttable_presumption', headroom_pct: 0.0001, flags: ['HPCT_LOAN', 'QM_REBUTTABLE_PRESUMPTION'], basis: 'manufactured_housing_first_lien_6.5pp', cite: FIRST_CIT }],
+  ['manufactured housing small loan, spread 3.6 passes (MH 6.5 beats the small-loan 3.5)',
+    { apr_pct: 8.6, apor_pct: 5, loan_amount: 50000, is_manufactured_housing: true },
+    { spread_pct: 3.6, applicable_threshold_pct: 6.5, hpct_threshold_pct: 1.5, general_qm_pass: true, is_hpct: true, qm_status: 'general_qm_rebuttable_presumption', headroom_pct: 2.9, flags: ['HPCT_LOAN', 'QM_REBUTTABLE_PRESUMPTION'], basis: 'manufactured_housing_first_lien_6.5pp', cite: FIRST_CIT }],
+  ['subordinate lien, spread 3.4999: passes, below the 3.5 HPCT cutoff, safe harbor',
+    { apr_pct: 8.4999, apor_pct: 5, loan_amount: 200000, lien_type: 'subordinate' },
+    { spread_pct: 3.4999, applicable_threshold_pct: 3.5, hpct_threshold_pct: 3.5, general_qm_pass: true, is_hpct: false, qm_status: 'general_qm_safe_harbor', headroom_pct: 0.0001, flags: [], basis: 'subordinate_lien_3.5pp', cite: SUB_CIT, lien: 'subordinate' }],
+  ['subordinate lien, spread exactly 3.5: fails and HPCT',
+    { apr_pct: 8.5, apor_pct: 5, loan_amount: 200000, lien_type: 'subordinate' },
+    { spread_pct: 3.5, applicable_threshold_pct: 3.5, hpct_threshold_pct: 3.5, general_qm_pass: false, is_hpct: true, qm_status: 'general_qm_fail', headroom_pct: 0, flags: ['QM_APR_SPREAD_FAIL', 'HPCT_LOAN'], basis: 'subordinate_lien_3.5pp', cite: SUB_CIT, lien: 'subordinate' }],
+  ['subordinate lien large loan, spread 2.3 passes (first lien would fail at 2.25), safe harbor',
+    { apr_pct: 7.3, apor_pct: 5, loan_amount: 200000, lien_type: 'subordinate' },
+    { spread_pct: 2.3, applicable_threshold_pct: 3.5, hpct_threshold_pct: 3.5, general_qm_pass: true, is_hpct: false, qm_status: 'general_qm_safe_harbor', headroom_pct: 1.2, flags: [], basis: 'subordinate_lien_3.5pp', cite: SUB_CIT, lien: 'subordinate' }],
+  ['subordinate beats manufactured: spread 4 fails at 3.5, not 6.5',
+    { apr_pct: 9, apor_pct: 5, loan_amount: 200000, lien_type: 'subordinate', is_manufactured_housing: true },
+    { spread_pct: 4, applicable_threshold_pct: 3.5, hpct_threshold_pct: 3.5, general_qm_pass: false, is_hpct: true, qm_status: 'general_qm_fail', headroom_pct: -0.5, flags: ['QM_APR_SPREAD_FAIL', 'HPCT_LOAN'], basis: 'subordinate_lien_3.5pp', cite: SUB_CIT, lien: 'subordinate', mh: true }],
+  ['unrecognised lien_type is treated as first lien: spread 3 fails at 2.25',
+    { apr_pct: 8, apor_pct: 5, loan_amount: 200000, lien_type: 'second' },
+    { spread_pct: 3, applicable_threshold_pct: 2.25, hpct_threshold_pct: 1.5, general_qm_pass: false, is_hpct: true, qm_status: 'general_qm_fail', headroom_pct: -0.75, flags: ['QM_APR_SPREAD_FAIL', 'HPCT_LOAN'], basis: 'first_lien_standard_2.25pp', cite: FIRST_CIT }],
+];
+
+function checkP5_ruleTable() {
+  const failures = [];
+  for (const [label, pp, ex] of RULE_CASES) {
+    const r = compute({ year: 2026, ...pp });
+    const o = r.output_payload;
+    const bad = [];
+    for (const k of ['spread_pct', 'applicable_threshold_pct', 'hpct_threshold_pct', 'general_qm_pass', 'is_hpct', 'qm_status', 'headroom_pct']) {
+      if (o[k] !== ex[k]) bad.push(`${k}: expected ${ex[k]} got ${o[k]}`);
+    }
+    if (o.threshold_basis !== ex.basis) bad.push(`threshold_basis: expected ${ex.basis} got ${o.threshold_basis}`);
+    if (o.lien_type !== (ex.lien ?? 'first')) bad.push(`lien_type: expected ${ex.lien ?? 'first'} got ${o.lien_type}`);
+    if (o.is_manufactured_housing !== Boolean(ex.mh || pp.is_manufactured_housing)) bad.push('is_manufactured_housing echo');
+    if (!String(o.fr_citation).includes(ex.cite)) bad.push(`fr_citation lacks ${ex.cite}`);
+    if (ex.cite === FIRST_CIT && String(o.fr_citation).includes(SUB_CIT)) bad.push('first-lien citation shows subordinate cite');
+    if (JSON.stringify(r.compliance_flags) !== JSON.stringify(ex.flags)) bad.push(`flags: expected ${JSON.stringify(ex.flags)} got ${JSON.stringify(r.compliance_flags)}`);
+    if (bad.length) failures.push({ label, bad });
+  }
+  // Year rule: any year outside the table gets no verdict.
+  for (const year of [2025, 2027]) {
+    const r = compute({ apr_pct: 7, apor_pct: 5, loan_amount: 200000, year });
+    const o = r.output_payload;
+    const bad = [];
+    if (o.error !== 'year_not_in_table') bad.push('error');
+    if (o.year !== year) bad.push('year echo');
+    if (JSON.stringify(o.available_years) !== '[2026]') bad.push('available_years');
+    if (o.qm_status !== undefined || o.general_qm_pass !== undefined) bad.push('verdict present for unlisted year');
+    if (JSON.stringify(r.compliance_flags) !== '["LOOKUP_YEAR_UNAVAILABLE"]') bad.push('flags');
+    if (bad.length) failures.push({ label: `year ${year} refused`, bad });
+  }
+  return { name: 'P5_rule_table_oracle', trials: RULE_CASES.length + 2, violations: failures.length, failures };
+}
+
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
   console.error('FIXTURE ORACLE FAILED — spec/harness not trusted. Failures:', JSON.stringify(results.fixture_oracle.failures, null, 2));
@@ -136,6 +222,7 @@ if (!oracleOk) {
 results.properties.push(checkP1_monotonePass());
 results.properties.push(checkP2_hpctAgreement());
 results.properties.push(checkP3_headroomIdentity());
+results.properties.push(checkP5_ruleTable());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
