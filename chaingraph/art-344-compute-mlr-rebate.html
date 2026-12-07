@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>MLR Rebate Calculator &middot; ART-344 &middot; OpenChainGraph &middot; AINumbers.co</title>
-<meta name="description" content="Medical Loss Ratio numerator/denominator, credibility adjustment, 3-year averaging, and rebate calculation per 45 CFR 158 (ACA MLR rule).">
+<meta name="description" content="Medical Loss Ratio numerator/denominator, credibility adjustment from the 45 CFR 158.232 Tables 1 and 2 on 3-year aggregate life-years (zeroed under 158.232(d)), 3-year averaging with three-decimal MLR rounding per 158.221(a), per-recipient de minimis per 158.243, State higher standard per 158.211(a), and rebate calculation per 158.240.">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-344-compute-mlr-rebate.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-344-compute-mlr-rebate.md">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
@@ -100,7 +100,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 </style>
 <style>.generated-at{font-family:'JetBrains Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.06em;text-align:center;margin-bottom:10px}</style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-344-compute-mlr-rebate.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:cbfd7b14ca5eea94ba5e2f06b9b61ae2e75e52cb321068fd05eaad7b4969ee28">
+<meta name="kernel-digest" content="sha256:dc806e5db4441289d47dc160a3a3b48c60bd21365aac09b0f5f60d025f97f922">
 </head>
 <body>
 <nav>
@@ -138,15 +138,16 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <div class="wrap">
   <div class="eyebrow">OpenChainGraph Suite &middot; ART-344 &middot; US Health Insurance Compliance</div>
   <h1>MLR Rebate Calculator</h1>
-  <p class="sub">Medical Loss Ratio numerator/denominator, credibility-adjustment tier, 3-year premium-weighted averaging, and rebate math per 45 CFR 158 (ACA MLR rule). Classifies member life-years into non-credible / partially-credible / fully-credible bands, computes the current-year adjusted MLR and the 3-year average against the market threshold, and applies the de minimis payment floor.</p>
+  <p class="sub">Medical Loss Ratio numerator/denominator, credibility adjustment, 3-year aggregation, and rebate math per 45 CFR 158 (ACA MLR rule). Credibility is judged on 3-year aggregate life-years; a partially credible aggregation gets the Table 1 base credibility factor times the Table 2 deductible factor (158.232), zeroed when every year has at least 1,000 life-years and a preliminary MLR below the applicable standard (158.232(d)); the adjustment is added once to the 3-year aggregate MLR, rounded to three decimals (158.221(a)); de minimis is tested per policyholder or subscriber (158.243); a higher State standard is substituted (158.211(a)).</p>
   <div style="margin-bottom:6px">
     <span class="flag info">45 CFR 158</span>
     <span class="flag">Credibility-Adjusted</span>
     <span class="flag">3-Year Averaging</span>
     <span class="flag">Individual &middot; Small Group &middot; Large Group</span>
   </div>
-  <div class="pii-notice">&#128274; All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data &mdash; use synthetic or anonymised inputs only.</div>
+  <div class="pii-notice">&#128274; All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data &ndash; use synthetic or anonymised inputs only.</div>
 
+  <p class="q-help">Limits: risk adjustment, risk corridors and reinsurance placement, the 158.240(d) rebate liability limit, the student and merged markets, a Secretary-adjusted standard, and per-enrollee redistribution of unpaid de minimis rebates are not modelled; prior-year MLR inputs are pre-adjustment figures.</p>
   <div class="card">
     <div class="section-head">Market &amp; Reporting Year</div>
     <div class="row2">
@@ -200,27 +201,75 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       </div>
       <div class="q">
         <label class="q-label" for="lifeYears">Member life-years</label>
-        <div class="q-help">&lt;1,000 non-credible &middot; 1,000&ndash;74,999 partially credible &middot; &ge;75,000 fully credible.</div>
+        <div class="q-help">Judged on 3-year aggregate life-years (current plus prior years included in the average). Table 1 bands: &lt;1,000 non-credible &middot; 1,000 8.3% &middot; 2,500 5.2% &middot; 5,000 3.7% &middot; 10,000 2.6% &middot; 25,000 1.6% &middot; 50,000 1.2% &middot; &ge;75,000 fully credible.</div>
         <input type="number" id="lifeYears" value="38000" step="1" min="0">
       </div>
     </div>
     <div class="section-head">Prior Years (3-Year Averaging, Optional)</div>
     <div class="row2">
       <div class="q">
-        <label class="q-label" for="p1Mlr">Prior year 1 &mdash; adjusted MLR (%)</label>
+        <label class="q-label" for="p1Mlr">Prior year 1 &ndash; adjusted MLR (%)</label>
         <input type="number" id="p1Mlr" value="75" step="0.01">
       </div>
       <div class="q">
-        <label class="q-label" for="p1Prem">Prior year 1 &mdash; earned premium ($)</label>
+        <label class="q-label" for="p1Prem">Prior year 1 &ndash; earned premium ($)</label>
         <input type="number" id="p1Prem" value="18000000" step="1" min="0">
       </div>
       <div class="q">
-        <label class="q-label" for="p2Mlr">Prior year 2 &mdash; adjusted MLR (%)</label>
+        <label class="q-label" for="p2Mlr">Prior year 2 &ndash; adjusted MLR (%)</label>
         <input type="number" id="p2Mlr" value="78" step="0.01">
       </div>
       <div class="q">
-        <label class="q-label" for="p2Prem">Prior year 2 &mdash; earned premium ($)</label>
+        <label class="q-label" for="p2Prem">Prior year 2 &ndash; earned premium ($)</label>
         <input type="number" id="p2Prem" value="17000000" step="1" min="0">
+      </div>
+      <div class="q">
+        <label class="q-label" for="p1Ly">Prior year 1 &ndash; life-years</label>
+        <div class="q-help">Needed for the 158.232(d) zero-adjustment test; absent, the year counts 0 life-years.</div>
+        <input type="number" id="p1Ly" value="" step="1" min="0" placeholder="">
+      </div>
+      <div class="q">
+        <label class="q-label" for="p2Ly">Prior year 2 &ndash; life-years</label>
+        <input type="number" id="p2Ly" value="" step="1" min="0" placeholder="">
+      </div>
+      <div class="q">
+        <label class="q-label" for="p1Prelim">Prior year 1 &ndash; preliminary MLR (%)</label>
+        <div class="q-help">Defaults to the prior year's pre-adjustment MLR when absent.</div>
+        <input type="number" id="p1Prelim" value="" step="0.01" placeholder="">
+      </div>
+      <div class="q">
+        <label class="q-label" for="p2Prelim">Prior year 2 &ndash; preliminary MLR (%)</label>
+        <input type="number" id="p2Prelim" value="" step="0.01" placeholder="">
+      </div>
+    </div>
+    <div class="section-head">Credibility &amp; Standard (Optional)</div>
+    <div class="row2">
+      <div class="q">
+        <label class="q-label" for="avgDeductible">Average per person deductible ($)</label>
+        <div class="q-help">Table 2: &lt;$2,500 factor 1.000 &middot; $2,500 1.164 &middot; $5,000 1.402 &middot; &ge;$10,000 1.736. Absent = the 158.232(c)(2) election of 1.0.</div>
+        <input type="number" id="avgDeductible" value="" step="1" min="0" placeholder="">
+      </div>
+      <div class="q">
+        <label class="q-label" for="prelimMlr">Current year preliminary MLR (%)</label>
+        <div class="q-help">March 31 cut, no credibility adjustment (158.232(f)); defaults to this year's raw MLR.</div>
+        <input type="number" id="prelimMlr" value="" step="0.01" placeholder="">
+      </div>
+      <div class="q">
+        <label class="q-label" for="stateStd">State MLR standard (%)</label>
+        <div class="q-help">Used only when higher than the federal 80/80/85 figure (158.211(a)).</div>
+        <input type="number" id="stateStd" value="" step="0.01" min="0" max="100" placeholder="">
+      </div>
+      <div class="q">
+        <label class="q-label" for="recipientCount">Rebate recipient count</label>
+        <div class="q-help">Policyholders or subscribers receiving the rebate (158.243); absent, a life-year proxy is used.</div>
+        <input type="number" id="recipientCount" value="" step="1" min="0" placeholder="">
+      </div>
+      <div class="q">
+        <label class="q-label" for="groupRecipient">Group rebate recipient</label>
+        <select id="groupRecipient">
+          <option value="policyholder" selected>Policyholder ($20 floor)</option>
+          <option value="subscriber">Subscriber ($5 floor)</option>
+        </select>
       </div>
     </div>
     <div style="margin-top:20px">
@@ -395,16 +444,16 @@ Open the tool with the sample prefilled: https://ainumbers.co/chaingraph/art-344
 <script>
 var MANIFEST = {
   tool_id: 'art-344-compute-mlr-rebate',
-  version: '1.0.0',
+  version: '1.1.0',
   mcp_name: 'compute_mlr_rebate',
   title: 'MLR Rebate Calculator',
-  description: 'Medical Loss Ratio numerator/denominator, credibility adjustment, 3-year averaging, and rebate calculation per 45 CFR 158. Returns credibility_tier, three_yr_average_mlr_pct, rebate_owed, rebate_amount.',
+  description: 'Medical Loss Ratio numerator/denominator, credibility adjustment from the 45 CFR 158.232 Tables 1 and 2 on 3-year aggregate life-years (zeroed under 158.232(d)), 3-year aggregation per 158.220(b) with three-decimal MLR rounding per 158.221(a), per-recipient de minimis per 158.243, State higher standard per 158.211(a), and rebate calculation per 158.240. Returns credibility_tier, three_yr_average_mlr_pct, credibility_adjustment_zeroed, threshold_basis, rebate_owed, rebate_amount.',
   spec_version: '0.8.0',
   chaingraph_version: '0.4.0',
   regulation: '45 CFR 158 (ACA Medical Loss Ratio rule)',
   mcp_tool_definition: {
     name: 'compute_mlr_rebate',
-    description: 'Compute MLR numerator/denominator, credibility-adjustment tier, 3-year premium-weighted average MLR, and rebate owed against the market threshold.',
+    description: 'Compute MLR numerator/denominator, credibility adjustment from Tables 1 and 2 on 3-year aggregate life-years (zeroed under 158.232(d)), 3-year aggregate MLR rounded to three decimals, and rebate owed against the market or State threshold.',
     inputSchema: {
       type: 'object',
       required: ['market', 'earned_premium', 'incurred_claims'],
@@ -423,7 +472,16 @@ var MANIFEST = {
         prior_year_1_adjusted_mlr_pct: { type: ['number', 'null'] },
         prior_year_1_earned_premium: { type: 'number' },
         prior_year_2_adjusted_mlr_pct: { type: ['number', 'null'] },
-        prior_year_2_earned_premium: { type: 'number' }
+        prior_year_2_earned_premium: { type: 'number' },
+        prior_year_1_life_years: { type: ['number', 'null'] },
+        prior_year_2_life_years: { type: ['number', 'null'] },
+        average_deductible: { type: ['number', 'null'] },
+        preliminary_mlr_pct: { type: ['number', 'null'] },
+        prior_year_1_preliminary_mlr_pct: { type: ['number', 'null'] },
+        prior_year_2_preliminary_mlr_pct: { type: ['number', 'null'] },
+        state_mlr_standard_pct: { type: ['number', 'null'] },
+        rebate_recipient_count: { type: ['number', 'null'] },
+        group_rebate_recipient: { type: ['string', 'null'], enum: ['policyholder', 'subscriber', null] }
       }
     }
   }
@@ -435,7 +493,10 @@ var THRESHOLD_PCT = { individual: 80, small_group: 80, large_group: 85 };
 var DE_MINIMIS_USD = { individual: 5, small_group: 20, large_group: 20 };
 var NON_CREDIBLE_MAX_LIFE_YEARS = 1000;
 var FULLY_CREDIBLE_MIN_LIFE_YEARS = 75000;
-var MAX_CREDIBILITY_ADJUSTMENT_PCT = 8;
+var TABLE1_LIFE_YEARS = [1000, 2500, 5000, 10000, 25000, 50000, 75000];
+var TABLE1_BASE_FACTOR_PCT = [8.3, 5.2, 3.7, 2.6, 1.6, 1.2, 0];
+var TABLE2_DEDUCTIBLE_USD = [2500, 5000, 10000];
+var TABLE2_DEDUCTIBLE_FACTOR = [1.164, 1.402, 1.736];
 
 function cgCanon(v) { return Array.isArray(v) ? v.map(cgCanon) : (v && typeof v === 'object') ? Object.keys(v).sort().reduce(function(o,k){o[k]=cgCanon(v[k]);return o;},{}) : v; }
 async function computeExecHash(pp, op) {
@@ -446,8 +507,11 @@ async function computeExecHash(pp, op) {
 }
 
 function r2(v) { return isFinite(v) ? Math.round(v * 100) / 100 : 0; }
+function r3(v) { return Math.round(v * 1000) / 1000; }
+function r4(v) { return Math.round(v * 10000) / 10000; }
 function safe(v, d) { var n = Number(v); return Number.isFinite(n) ? n : d; }
 function safeOrNull(v) { var n = Number(v); return Number.isFinite(n) ? n : null; }
+function flag(list, name) { if (!list.includes(name)) list.push(name); return list; }
 
 function credibilityTier(lifeYears) {
   if (lifeYears < NON_CREDIBLE_MAX_LIFE_YEARS) return 'non_credible';
@@ -455,12 +519,25 @@ function credibilityTier(lifeYears) {
   return 'partially_credible';
 }
 
-function credibilityAdjustmentPct(tier, lifeYears) {
-  if (tier === 'fully_credible' || tier === 'non_credible') return 0;
-  var span = FULLY_CREDIBLE_MIN_LIFE_YEARS - NON_CREDIBLE_MAX_LIFE_YEARS;
-  var frac = (lifeYears - NON_CREDIBLE_MAX_LIFE_YEARS) / span;
-  var pct = MAX_CREDIBILITY_ADJUSTMENT_PCT * (1 - frac);
-  return r2(Math.max(0, Math.min(MAX_CREDIBILITY_ADJUSTMENT_PCT, pct)));
+function interp(x, xs, ys) {
+  var last = xs.length - 1;
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[last]) return ys[last];
+  for (var i = 0; i < last; i++) {
+    if (x >= xs[i] && x <= xs[i + 1]) return ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / (xs[i + 1] - xs[i]);
+  }
+  return ys[last];
+}
+
+function baseCredibilityFactor(lifeYears) {
+  if (lifeYears < NON_CREDIBLE_MAX_LIFE_YEARS) return null;
+  if (lifeYears >= FULLY_CREDIBLE_MIN_LIFE_YEARS) return 0;
+  return interp(lifeYears, TABLE1_LIFE_YEARS, TABLE1_BASE_FACTOR_PCT);
+}
+
+function deductibleFactorFor(avgDeductible) {
+  if (avgDeductible < TABLE2_DEDUCTIBLE_USD[0]) return 1;
+  return interp(avgDeductible, TABLE2_DEDUCTIBLE_USD, TABLE2_DEDUCTIBLE_FACTOR);
 }
 
 function runMlr() {
@@ -479,6 +556,15 @@ function runMlr() {
   var p1Prem = safe(document.getElementById('p1Prem').value, 0);
   var p2Mlr = safeOrNull(document.getElementById('p2Mlr').value);
   var p2Prem = safe(document.getElementById('p2Prem').value, 0);
+  var p1Ly = safeOrNull(document.getElementById('p1Ly').value);
+  var p2Ly = safeOrNull(document.getElementById('p2Ly').value);
+  var p1Prelim = safeOrNull(document.getElementById('p1Prelim').value);
+  var p2Prelim = safeOrNull(document.getElementById('p2Prelim').value);
+  var avgDeductible = safeOrNull(document.getElementById('avgDeductible').value);
+  var prelimMlr = safeOrNull(document.getElementById('prelimMlr').value);
+  var stateStd = safeOrNull(document.getElementById('stateStd').value);
+  var recipientCount = safeOrNull(document.getElementById('recipientCount').value);
+  var groupRecipient = document.getElementById('groupRecipient').value === 'subscriber' ? 'subscriber' : 'policyholder';
 
   var flags = [];
   var adjustedIncurredClaims = r2(incurredClaims + qie - reinsurance + riskAdj + riskCorr);
@@ -492,9 +578,45 @@ function runMlr() {
     rawMlrPct = r2((adjustedIncurredClaims / adjustedEarnedPremium) * 100);
   }
 
-  var tier = zeroPremium ? 'indeterminate' : credibilityTier(lifeYears);
-  var credAdjPct = tier === 'partially_credible' ? credibilityAdjustmentPct(tier, lifeYears) : 0;
+  // 158.220(b)/158.231(a): one aggregation over the reporting year plus prior years in the average.
+  var years = [];
+  if (!zeroPremium) {
+    years.push({ lifeYears: lifeYears, lifeYearsKnown: true, premium: adjustedEarnedPremium, claims: adjustedIncurredClaims });
+    if (p1Mlr !== null && p1Prem > 0) years.push({ lifeYears: p1Ly !== null ? p1Ly : 0, lifeYearsKnown: p1Ly !== null, premium: p1Prem, claims: r2((p1Mlr / 100) * p1Prem) });
+    if (p2Mlr !== null && p2Prem > 0) years.push({ lifeYears: p2Ly !== null ? p2Ly : 0, lifeYearsKnown: p2Ly !== null, premium: p2Prem, claims: r2((p2Mlr / 100) * p2Prem) });
+  }
+  var aggregateLifeYears = 0, aggregatePremium = 0, aggregateClaims = 0;
+  for (var yi = 0; yi < years.length; yi++) { aggregateLifeYears += years[yi].lifeYears; aggregatePremium += years[yi].premium; aggregateClaims += years[yi].claims; }
+  var aggregateRawMlrPct = aggregatePremium > 0 ? r4((aggregateClaims / aggregatePremium) * 100) : null;
+
+  var tier = zeroPremium ? 'indeterminate' : credibilityTier(aggregateLifeYears);
+
   var thresholdPct = THRESHOLD_PCT[market];
+  var thresholdBasis = 'federal';
+  if (stateStd !== null && stateStd > thresholdPct) { thresholdPct = stateStd; thresholdBasis = 'state_higher'; }
+  else if (stateStd !== null) flag(flags, 'MLR_STATE_STANDARD_NOT_HIGHER_IGNORED');
+
+  var baseFactor = null, dedFactor = null, dedBasis = null, zeroed = null, credAdjPct = 0;
+  if (!zeroPremium && tier === 'partially_credible') {
+    baseFactor = baseCredibilityFactor(aggregateLifeYears);
+    if (avgDeductible === null) { dedFactor = 1; dedBasis = 'elected_1.0'; }
+    else { dedFactor = deductibleFactorFor(avgDeductible); dedBasis = 'table_2'; }
+    credAdjPct = baseFactor * dedFactor;
+    zeroed = true;
+    for (var zi = 0; zi < years.length; zi++) {
+      var prelim;
+      if (zi === 0) prelim = prelimMlr !== null ? prelimMlr : (years[zi].claims / years[zi].premium) * 100;
+      else if (zi === 1) prelim = p1Prelim !== null ? p1Prelim : p1Mlr;
+      else prelim = p2Prelim !== null ? p2Prelim : p2Mlr;
+      if (!years[zi].lifeYearsKnown || years[zi].lifeYears < NON_CREDIBLE_MAX_LIFE_YEARS || prelim >= thresholdPct) zeroed = false;
+    }
+    if (prelimMlr === null) flag(flags, 'MLR_PRELIMINARY_MLR_ASSUMED_EQUAL_RAW');
+    if (years.length > 1 && p1Ly === null) flag(flags, 'MLR_PRIOR_LIFE_YEARS_MISSING');
+    if (years.length > 1 && p1Prelim === null) flag(flags, 'MLR_PRELIMINARY_MLR_ASSUMED_EQUAL_RAW');
+    if (years.length > 2 && p2Ly === null) flag(flags, 'MLR_PRIOR_LIFE_YEARS_MISSING');
+    if (years.length > 2 && p2Prelim === null) flag(flags, 'MLR_PRELIMINARY_MLR_ASSUMED_EQUAL_RAW');
+    if (zeroed) credAdjPct = 0;
+  }
 
   var currentYearAdjustedMlrPct = null;
   var threeYrAverageMlrPct = null;
@@ -503,29 +625,36 @@ function runMlr() {
   var rebatePctPoints = 0;
   var rebateAmount = 0;
   var deMinimis = false;
+  var deMinThreshold = null, perRecipient = null, unpaid = null;
 
   if (zeroPremium) {
     // no computable MLR
   } else if (tier === 'non_credible') {
-    flags.push('MLR_NON_CREDIBLE_DEFAULT_COMPLIANT');
+    flag(flags, 'MLR_NON_CREDIBLE_DEFAULT_COMPLIANT');
   } else {
-    currentYearAdjustedMlrPct = r2(rawMlrPct + credAdjPct);
-    var weightedSum = currentYearAdjustedMlrPct * adjustedEarnedPremium;
-    var weightSum = adjustedEarnedPremium;
-    yearsIncluded = 1;
-    if (p1Mlr !== null && p1Prem > 0) { weightedSum += p1Mlr * p1Prem; weightSum += p1Prem; yearsIncluded++; }
-    if (p2Mlr !== null && p2Prem > 0) { weightedSum += p2Mlr * p2Prem; weightSum += p2Prem; yearsIncluded++; }
-    threeYrAverageMlrPct = weightSum > 0 ? r2(weightedSum / weightSum) : currentYearAdjustedMlrPct;
+    yearsIncluded = years.length;
+    var regulatoryMlrFraction = r3((aggregateClaims / aggregatePremium) + credAdjPct / 100);
+    threeYrAverageMlrPct = Math.round(regulatoryMlrFraction * 1000) / 10;
+    currentYearAdjustedMlrPct = Math.round(r3(adjustedIncurredClaims / adjustedEarnedPremium) * 1000) / 10;
 
-    if (threeYrAverageMlrPct < thresholdPct) {
-      rebatePctPoints = r2(thresholdPct - threeYrAverageMlrPct);
-      rebateAmount = r2((rebatePctPoints / 100) * adjustedEarnedPremium);
+    if (regulatoryMlrFraction * 100 < thresholdPct) {
+      rebatePctPoints = r2(thresholdPct - regulatoryMlrFraction * 100);
+      rebateAmount = r2((thresholdPct / 100 - regulatoryMlrFraction) * adjustedEarnedPremium);
       rebateOwed = rebateAmount > 0;
     }
     if (rebateOwed) {
-      flags.push('MLR_BELOW_THRESHOLD_REBATE_OWED');
-      var perEnrollee = lifeYears > 0 ? rebateAmount / lifeYears : rebateAmount;
-      if (perEnrollee < DE_MINIMIS_USD[market]) { deMinimis = true; flags.push('MLR_DE_MINIMIS_NO_PAYMENT'); }
+      flag(flags, 'MLR_BELOW_THRESHOLD_REBATE_OWED');
+      deMinThreshold = groupRecipient === 'subscriber' ? 5 : DE_MINIMIS_USD[market];
+      var per;
+      if (recipientCount !== null && recipientCount > 0) per = rebateAmount / recipientCount;
+      else { per = lifeYears > 0 ? rebateAmount / lifeYears : rebateAmount; flag(flags, 'MLR_DE_MINIMIS_RECIPIENT_COUNT_MISSING'); }
+      perRecipient = r4(per);
+      if (per < deMinThreshold) {
+        deMinimis = true;
+        unpaid = rebateAmount;
+        flag(flags, 'MLR_DE_MINIMIS_NO_PAYMENT');
+        flag(flags, 'MLR_DE_MINIMIS_UNPAID_REDISTRIBUTION_REQUIRED');
+      }
     }
   }
 
@@ -536,7 +665,12 @@ function runMlr() {
     reinsurance_recoveries: reinsurance, risk_adjustment_net: riskAdj, risk_corridors_net: riskCorr,
     member_life_years: lifeYears,
     prior_year_1_adjusted_mlr_pct: p1Mlr, prior_year_1_earned_premium: p1Prem,
-    prior_year_2_adjusted_mlr_pct: p2Mlr, prior_year_2_earned_premium: p2Prem
+    prior_year_2_adjusted_mlr_pct: p2Mlr, prior_year_2_earned_premium: p2Prem,
+    prior_year_1_life_years: p1Ly, prior_year_2_life_years: p2Ly,
+    average_deductible: avgDeductible, preliminary_mlr_pct: prelimMlr,
+    prior_year_1_preliminary_mlr_pct: p1Prelim, prior_year_2_preliminary_mlr_pct: p2Prelim,
+    state_mlr_standard_pct: stateStd, rebate_recipient_count: recipientCount,
+    group_rebate_recipient: groupRecipient
   };
   var op = {
     market: market,
@@ -546,32 +680,42 @@ function runMlr() {
     adjusted_earned_premium: adjustedEarnedPremium,
     raw_mlr_pct: rawMlrPct,
     member_life_years: lifeYears,
+    aggregate_life_years: aggregateLifeYears,
+    aggregate_raw_mlr_pct: aggregateRawMlrPct,
     credibility_tier: tier,
-    credibility_adjustment_pct_points: credAdjPct,
+    credibility_adjustment_pct_points: r4(credAdjPct),
+    base_credibility_factor_pct: baseFactor === null ? null : r4(baseFactor),
+    deductible_factor: dedFactor === null ? null : r4(dedFactor),
+    deductible_factor_basis: dedBasis,
+    credibility_adjustment_zeroed: zeroed,
     current_year_adjusted_mlr_pct: currentYearAdjustedMlrPct,
     three_yr_average_mlr_pct: threeYrAverageMlrPct,
     years_included_in_average: yearsIncluded,
     threshold_pct: thresholdPct,
+    threshold_basis: thresholdBasis,
     rebate_owed: rebateOwed,
     rebate_pct_points: rebatePctPoints,
     rebate_amount: rebateAmount,
     de_minimis: deMinimis,
-    regulatory_basis: '45 CFR 158 (ACA Medical Loss Ratio rule): numerator/denominator 158.140-158.162, credibility adjustment 158.230-158.232, 3-year averaging 158.221, rebate calculation 158.240, de minimis 158.243.',
-    note: 'Credibility-adjustment table is a REPRESENTATIVE linear taper, not the exact CMS deductible-banded schedule -- confirm the precise add-on against the current CMS MLR credibility-adjustment table before filing. De minimis check approximates per-enrollee rebate using member_life_years as the enrollee-count proxy.'
+    de_minimis_threshold_usd: deMinThreshold,
+    rebate_per_recipient: perRecipient,
+    unpaid_de_minimis_rebate: unpaid,
+    regulatory_basis: '45 CFR 158 (ACA Medical Loss Ratio rule): numerator/denominator 158.140-158.162, 3-year aggregation 158.220(b), credibility on aggregate life-years 158.230-158.231, credibility adjustment 158.232 (Tables 1 and 2, zero adjustment under 158.232(d)), MLR rounding 158.221(a), rebate calculation 158.240, de minimis 158.243, State higher standard 158.211(a).',
+    note: 'Credibility is judged on 3-year aggregate life-years; the adjustment is the Table 1 base factor times the Table 2 deductible factor, zero when every year in the aggregation has at least 1,000 life-years and a preliminary MLR below the applicable standard (158.232(d)); it is added once to the 3-year aggregate MLR, rounded to three decimals (158.221(a)(2)). De minimis is tested on the average rebate per policyholder or subscriber; absent a recipient count the even-premium life-year proxy is used. Not modelled: risk adjustment, risk corridors and reinsurance placement, the 158.240(d) rebate liability limit, the student and merged markets, a Secretary-adjusted standard, and per-enrollee redistribution of unpaid de minimis rebates. Prior-year MLR inputs are pre-adjustment figures.'
   };
 
   _lastResult = { pp: pp, output_payload: op, compliance_flags: flags };
 
   var vColor = zeroPremium ? 'var(--red)' : tier === 'non_credible' ? 'var(--green)' : rebateOwed ? 'var(--red)' : 'var(--green)';
   var vBg = zeroPremium ? 'rgba(239,68,68,.08)' : tier === 'non_credible' ? 'rgba(34,197,94,.08)' : rebateOwed ? 'rgba(239,68,68,.08)' : 'rgba(34,197,94,.08)';
-  var verdictText = zeroPremium ? 'ZERO/NEGATIVE ADJUSTED PREMIUM' : tier === 'non_credible' ? 'NON-CREDIBLE — DEEMED COMPLIANT' : rebateOwed ? 'REBATE OWED' : 'MEETS THRESHOLD — NO REBATE';
+  var verdictText = zeroPremium ? 'ZERO/NEGATIVE ADJUSTED PREMIUM' : tier === 'non_credible' ? 'NON-CREDIBLE - DEEMED COMPLIANT' : rebateOwed ? 'REBATE OWED' : 'MEETS THRESHOLD - NO REBATE';
   var vBox = document.getElementById('verdictBox');
   vBox.style.color = vColor; vBox.style.background = vBg; vBox.style.border = '1px solid ' + vColor;
   vBox.textContent = verdictText;
 
   document.getElementById('statRow').innerHTML =
     '<div class="stat"><span class="stat-val">'+rawMlrPct+'%</span><span class="stat-key">Raw MLR</span></div>'+
-    '<div class="stat"><span class="stat-val">'+(threeYrAverageMlrPct===null?'—':threeYrAverageMlrPct+'%')+'</span><span class="stat-key">3-Yr Avg MLR</span></div>'+
+    '<div class="stat"><span class="stat-val">'+(threeYrAverageMlrPct===null?'-':threeYrAverageMlrPct+'%')+'</span><span class="stat-key">3-Yr Avg MLR</span></div>'+
     '<div class="stat"><span class="stat-val">'+thresholdPct+'%</span><span class="stat-key">Threshold</span></div>'+
     '<div class="stat"><span class="stat-val" style="color:'+(rebateOwed?'var(--red)':'var(--text)')+'">$'+rebateAmount.toLocaleString()+'</span><span class="stat-key">Rebate</span></div>';
 
@@ -586,15 +730,23 @@ function runMlr() {
     ['Adjusted earned premium', '$' + adjustedEarnedPremium.toLocaleString()],
     ['Raw MLR', rawMlrPct + '%'],
     ['Member life-years', lifeYears.toLocaleString()],
+    ['Aggregate life-years', aggregateLifeYears.toLocaleString()],
+    ['Aggregate raw MLR', aggregateRawMlrPct===null?'-':aggregateRawMlrPct+'%'],
     ['Credibility tier', tier],
-    ['Credibility adjustment', credAdjPct + 'pp'],
-    ['Current-year adjusted MLR', currentYearAdjustedMlrPct===null?'—':currentYearAdjustedMlrPct+'%'],
-    ['3-year average MLR', threeYrAverageMlrPct===null?'—':threeYrAverageMlrPct+'%'],
+    ['Table 1 base factor', baseFactor===null?'-':r4(baseFactor)+'%'],
+    ['Table 2 deductible factor', dedFactor===null?'-':r4(dedFactor)+(dedBasis?' ('+dedBasis+')':'')],
+    ['Credibility adjustment', r4(credAdjPct) + 'pp'],
+    ['158.232(d) zeroed the adjustment', zeroed===null?'-':(zeroed?'Yes':'No')],
+    ['Current-year MLR', currentYearAdjustedMlrPct===null?'-':currentYearAdjustedMlrPct+'%'],
+    ['3-year average MLR (regulatory)', threeYrAverageMlrPct===null?'-':threeYrAverageMlrPct+'%'],
     ['Years in average', yearsIncluded],
-    ['Threshold', thresholdPct + '%'],
+    ['Threshold', thresholdPct + '%' + (thresholdBasis==='state_higher'?' (State higher standard)':' (federal)')],
     ['Rebate owed', rebateOwed ? 'Yes' : 'No'],
     ['Rebate amount', '$' + rebateAmount.toLocaleString()],
+    ['Rebate per recipient', perRecipient===null?'-':'$'+perRecipient],
+    ['De minimis floor', deMinThreshold===null?'-':'$'+deMinThreshold],
     ['De minimis (no payment)', deMinimis ? 'Yes' : 'No'],
+    ['Unpaid de minimis rebate (158.243(b))', unpaid===null?'-':'$'+unpaid.toLocaleString()],
   ].map(function(x){return '<div class="kv"><span class="kv-k">'+x[0]+'</span><span class="kv-v">'+x[1]+'</span></div>';}).join('');
 
   document.getElementById('resultsPanel').classList.add('show');
@@ -626,7 +778,7 @@ function exportArtifact() {
     chaingraph_version: '0.4.0',
     mandate_type: 'compliance_mandate',
     tool_id: 'art-344-compute-mlr-rebate',
-    tool_version: '1.0.0',
+    tool_version: '1.1.0',
     generated_at: __generatedAtCapture,
     execution_hash: hash,
     chain: { parent_hashes: [], parent_tool_ids: [], chain_depth: 0 },
