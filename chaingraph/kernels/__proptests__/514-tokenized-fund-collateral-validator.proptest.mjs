@@ -130,7 +130,13 @@ function checkP4_forced() {
 
 // ---------- P5: buildArtifact never throws, one fixture per unhashable class ----------
 const VALID_PP = { fund_type: 'sec_govt_mmf', total_fund_value: 1000000, daily_liquid_assets_pct: 30, weekly_liquid_assets_pct: 60, nav: 1, collateral_use: 'lender_collateral', platform: 'other' };
-function deepObj(n) { let o = 1; for (let i = 0; i < n; i++) o = { a: o }; return o; }
+/** @param {number} n @returns {any} */
+function deepObj(n) {
+  /** @type {any} */
+  let o = 1;
+  for (let i = 0; i < n; i++) o = { a: o };
+  return o;
+}
 const UNHASHABLE_CASES = [
   ['junk 1e300 extra field', { ...VALID_PP, junk: 1e300 }, true],
   ['NaN total_fund_value', { ...VALID_PP, total_fund_value: NaN }, true],
@@ -146,7 +152,7 @@ async function checkP5_buildArtifactNeverThrows() {
   for (const [label, pp, expectRefusal] of UNHASHABLE_CASES) {
     let ok = false, hashNull = false, refusal = false;
     try {
-      const a = await buildArtifact(pp, { now: null });
+      const a = await buildArtifact(pp);
       ok = true;
       hashNull = a.execution_hash === null;
       refusal = !!a.hash_refusal;
