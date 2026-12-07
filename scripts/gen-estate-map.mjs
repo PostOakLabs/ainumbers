@@ -172,10 +172,15 @@ function loadRules() {
 
 export function renderAgentTasks() {
   const lines = [];
-  lines.push('Task -> tool/chain -> verify surface, one line per showcase task. Connect to `https://mcp.ainumbers.co/mcp`; browser pages expose the same tools via WebMCP.');
+  lines.push('One line per showcase task: [task](the page or endpoint to open): what to run. Connect to `https://mcp.ainumbers.co/mcp`; browser pages expose the same tools via WebMCP. Re-verify any result at https://ledger.ainumbers.co/.');
   lines.push('');
   loadTasks().forEach((t) => {
-    lines.push(`- **${t.task}** -> ${t.path} -> Verify: ${t.verify}.`);
+    // ORA-STATIC-FIXES-1: markdown-link list lines. Link target = the most
+    // specific verify-surface URL (a chaingraph page when one is named), else
+    // the first URL, else the MCP endpoint.
+    const urls = (String(t.verify).match(/https?:\/\/[^\s;,)]+/g) || []).map((u) => u.replace(/[.]+$/, ''));
+    const url = urls.find((u) => u.includes('/chaingraph/')) || urls[0] || 'https://mcp.ainumbers.co/mcp';
+    lines.push(`- [${t.task}](${url}): ${t.path}`);
   });
   lines.push('');
   lines.push(`Discovery: \`find_chain(query)\` for a named workflow, \`find_tool(query)\` for a single calculator, \`tools/list\` on the MCP endpoint for the live catalog.`);
@@ -217,6 +222,61 @@ export function renderEvidenceRegister() {
   lines.push('');
   lines.push('If a page drifts from its snapshot, the register gate stays red until the claim is re-reviewed -- the register is reviewed forward, never silently rewritten.');
   return lines.join('\n');
+}
+
+// PRIVCLAIM-SITEWIDE-GENERATOR-SSOT-1: the privacy-stance sentences in llms.txt
+// come from ONE exported table, so the font qualifier is edited in one PR-
+// authorable place. Each entry is an inline marker region on its own line,
+// `<!--PRIVACY-STANCE-<id>:start-->text<!--PRIVACY-STANCE-<id>:end-->`. The
+// legacy sentence (still unmarked on main) is healed in place on first run,
+// so the PR never touches llms.txt: main's regen writes the markers.
+export const FONT_QUALIFIER = 'apart from the font request on page load';
+export const PRIVACY_STANCE = [
+  {
+    id: 'OFFLINE',
+    legacy: 'Zero PII. Zero server calls. Zero install.',
+    text: `Zero PII. Zero server calls, ${FONT_QUALIFIER}. Zero install.`,
+  },
+  {
+    id: 'CLIENT-ONLY',
+    legacy: "No data leaves the user's tab.",
+    text: `No tool data leaves the user's tab, ${FONT_QUALIFIER}.`,
+  },
+  {
+    id: 'ZERO-PII',
+    legacy: 'No tracking, no cookies, no analytics, no API calls after initial page load.',
+    text: 'No tracking, no cookies, no analytics, no API calls after initial page load (fonts are fetched from Google on load, see https://ainumbers.co/privacy.html).',
+  },
+  {
+    id: 'LEDGER',
+    legacy: 'Zero transmission except user-initiated anchor call to anchor.ainumbers.co. No analytics, no tracking, no server.',
+    text: `Zero transmission of artifact data except the user-initiated anchor call to anchor.ainumbers.co and the font request on page load. No analytics, no tracking, no server.`,
+  },
+];
+
+const psStart = (id) => `<!--PRIVACY-STANCE-${id}:start-->`;
+const psEnd = (id) => `<!--PRIVACY-STANCE-${id}:end-->`;
+
+// Pure: returns the text with every privacy-stance region present and fresh.
+// Throws when a region has neither markers nor its exact legacy sentence.
+export function applyPrivacyStance(src) {
+  let out = src;
+  for (const e of PRIVACY_STANCE) {
+    const s = psStart(e.id);
+    const en = psEnd(e.id);
+    assertMarkerRegion(out, s, en, `gen-estate-map (llms.txt PRIVACY-STANCE-${e.id})`, { allowZero: true });
+    const block = `${s}${e.text}${en}`;
+    const i = out.indexOf(s);
+    if (i !== -1) {
+      const j = out.indexOf(en, i) + en.length;
+      out = out.slice(0, i) + block + out.slice(j);
+    } else if (out.includes(e.legacy)) {
+      out = out.replace(e.legacy, () => block);
+    } else {
+      throw new Error(`gen-estate-map: PRIVACY-STANCE-${e.id} has neither markers nor its legacy sentence in llms.txt`);
+    }
+  }
+  return out;
 }
 
 function main() {
@@ -288,6 +348,13 @@ function main() {
     next = next.slice(0, at) + '\n\n' + evidenceBlock + next.slice(at);
   }
 
+  try {
+    next = applyPrivacyStance(next);
+  } catch (e) {
+    console.error('gen-estate-map: ' + e.message);
+    process.exit(1);
+  }
+
   if (check) {
     if (next !== src) {
       console.error('gen-estate-map --check: llms.txt is stale (estate map, agent tasks, infra map or evidence register). Run `node scripts/gen-estate-map.mjs`.');
@@ -301,4 +368,4 @@ function main() {
   console.log('gen-estate-map: llms.txt estate map, agent tasks, infra map and evidence register regenerated.');
 }
 
-main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
