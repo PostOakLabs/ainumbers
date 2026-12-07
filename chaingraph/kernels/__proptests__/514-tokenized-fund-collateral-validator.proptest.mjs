@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:50741b9d96f28fae793b5612ef94aa0a7d4d82c7caee633d71ef57ed9a5430fe
+// kernel_digest_at_authoring: sha256:56caaf9ee20992c431787128c32c72cae490488dc976af53fb9a3c5c872d9bfb
 //
 // FV-PROPFLOOR-SHARD-B1-1 — property-test floor for 514-tokenized-fund-collateral-validator.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (DLA/WLA %, NAV collar arithmetic, haircut) — ULP-
@@ -9,7 +9,7 @@
 //
 // Run: node chaingraph/kernels/__proptests__/514-tokenized-fund-collateral-validator.proptest.mjs
 
-import { compute } from '../514-tokenized-fund-collateral-validator.kernel.mjs';
+import { compute, buildArtifact } from '../514-tokenized-fund-collateral-validator.kernel.mjs';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -128,6 +128,38 @@ function checkP4_forced() {
   return rows;
 }
 
+// ---------- P5: buildArtifact never throws, one fixture per unhashable class ----------
+const VALID_PP = { fund_type: 'sec_govt_mmf', total_fund_value: 1000000, daily_liquid_assets_pct: 30, weekly_liquid_assets_pct: 60, nav: 1, collateral_use: 'lender_collateral', platform: 'other' };
+function deepObj(n) { let o = 1; for (let i = 0; i < n; i++) o = { a: o }; return o; }
+const UNHASHABLE_CASES = [
+  ['junk 1e300 extra field', { ...VALID_PP, junk: 1e300 }, true],
+  ['NaN total_fund_value', { ...VALID_PP, total_fund_value: NaN }, true],
+  ['-Infinity nav', { ...VALID_PP, nav: -Infinity }, true],
+  ['depth 511 extra field', { ...VALID_PP, junk: deepObj(511) }, true],
+  ['more than 1e6 values', { ...VALID_PP, junk: new Array(1000001).fill(0) }, true],
+  ['null policy_parameters', null, false],
+  ['array policy_parameters', [], false],
+];
+async function checkP5_buildArtifactNeverThrows() {
+  let violations = 0;
+  const rows = [];
+  for (const [label, pp, expectRefusal] of UNHASHABLE_CASES) {
+    let ok = false, hashNull = false, refusal = false;
+    try {
+      const a = await buildArtifact(pp, { now: null });
+      ok = true;
+      hashNull = a.execution_hash === null;
+      refusal = !!a.hash_refusal;
+    } catch (e) { ok = false; }
+    // classes that cannot be hashed must mint execution_hash null plus hash_refusal; a refused
+    // (non-object) pp is hashable (null/[] canonicalize), so it must carry a real hash.
+    const good = ok && (expectRefusal ? hashNull && refusal : !hashNull && !refusal);
+    if (!good) violations++;
+    rows.push({ label, threw: !ok, execution_hash_null: hashNull, hash_refusal: refusal });
+  }
+  return { name: 'buildArtifact_never_throws', trials: UNHASHABLE_CASES.length, violations, rows };
+}
+
 // ---------- run ----------
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
@@ -138,6 +170,7 @@ if (!oracleOk) {
 results.properties.push(checkP1_monotoneValue());
 results.properties.push(checkP2_boundedness());
 results.properties.push(checkP3_repoAlwaysIneligible());
+results.properties.push(await checkP5_buildArtifactNeverThrows());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
