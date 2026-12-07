@@ -6,20 +6,6 @@ Recomputes the conventional transfer fee for a Zcash transaction from a DECLARED
 - Markdown twin: https://ainumbers.co/chaingraph/824-zip317-transfer-fee.md
 - MCP tool: recompute_zip317_transfer_fee (endpoint https://mcp.ainumbers.co/mcp)
 
-## Inputs
-
-- revision (any, optional)
-
-## Outputs
-
-- applied (object, required)
-- contributions (object, required)
-- conventional_fee_zatoshi (number, required)
-- evidence (object, required)
-- logical_actions (number, required)
-- manual_review_required (boolean, required)
-- verdict (string, required)
-
 ## Sample
 
 ```json
