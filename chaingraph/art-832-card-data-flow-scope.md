@@ -6,6 +6,26 @@ A worksheet over declared inputs rather than a scope determination. You list sys
 - Markdown twin: https://ainumbers.co/chaingraph/art-832-card-data-flow-scope.md
 - MCP tool: map_card_data_flow_scope (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- components (array, optional)
+
+## Outputs
+
+- capture_leaks (array, optional)
+- detail (string, optional)
+- input_conflicts (array, optional)
+- not_placed_by_declared_inputs (array, optional)
+- pan_storage_declared (array, optional)
+- reason (string, optional)
+- security_impacting_placed (array, optional)
+- segmentation_adequacy_evaluated (boolean, optional)
+- status (string, required)
+- stores_processes_transmits_placed (array, optional)
+- token_only_with_declared_path (array, optional)
+- unrestricted_connectivity_placed (array, optional)
+- warnings (array, required)
+
 ## Sample
 
 ```json
