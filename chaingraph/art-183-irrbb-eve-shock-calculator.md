@@ -1,6 +1,6 @@
 # IRRBB EVE Shock Calculator
 
-Calculate Delta Economic Value of Equity (EVE) under the 6 BCBS d368 / EBA standardised IRRBB shock scenarios (parallel up, parallel down, short up, short down, steepener, flattener), recalibrated effective 1 Jan 2026. Duration-based sensitivity over 6 standardised repricing time buckets using a 200bp reference parallel shock and the BCBS d368 Annex 2 short/long tenor scalars. Returns per-scenario delta_eve, worst_scenario, and worst_delta_eve. Root node of the irrbb-supervisory-outlier-test chain. BCBS d368 (2024 recalibration). NaN-safe. Zero network, zero PII.
+Calculate Delta Economic Value of Equity (EVE) under the 6 BCBS d368 / EBA standardised IRRBB shock scenarios (parallel up, parallel down, short up, short down, steepener, flattener), recalibrated effective 1 Jan 2026. Duration-based sensitivity over 6 standardised repricing time buckets using the currency-specific BCBS SRP31.90 Table 2 shock sizes with the SRP31.91 exponential short/long shapes (x = 4). Returns per-scenario delta_eve, worst_scenario, and worst_delta_eve. Root node of the irrbb-supervisory-outlier-test chain. BCBS d368 (2024 recalibration). NaN-safe. Zero network, zero PII.
 
 - Page: https://ainumbers.co/chaingraph/art-183-irrbb-eve-shock-calculator.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-183-irrbb-eve-shock-calculator.md
@@ -8,7 +8,9 @@ Calculate Delta Economic Value of Equity (EVE) under the 6 BCBS d368 / EBA stand
 
 ## Inputs
 
-- repricing_gaps (any, optional): type not evidenced by kernel source
+- currency (string, optional): BCBS SRP31.90 Table 2 currency code; case and surrounding spaces are ignored. Required unless declared_shock_sizes_bps is given.
+- declared_shock_sizes_bps (object, optional): Shock sizes in bps (parallel, short, long); needed only when currency is not one of the 21 in BCBS SRP31.90 Table 2.
+- repricing_gaps (object, optional): Net repricing gap per time bucket (on_1m to y10_plus). Missing or non-finite buckets are read as 0; other keys are ignored.
 
 ## Outputs
 
@@ -23,6 +25,7 @@ Calculate Delta Economic Value of Equity (EVE) under the 6 BCBS d368 / EBA stand
 
 ```json
 {
+  "currency": "USD",
   "repricing_gaps": {
     "on_1m": 500,
     "m1_y1": 800,

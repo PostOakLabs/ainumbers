@@ -23,7 +23,7 @@ Counts drift as tools ship. Never trust a hardcoded number here or anywhere else
 A privacy-first, deterministic tool suite spanning 32 fintech categories: AML/KYC, cross-border payments, DLT/tokenization, treasury, embedded finance, e-invoicing, DORA/PSD3/MiCA compliance, and more. Plus ChainGraph, an open standard for verifiable, hash-chained decision artifacts (the standard's formal name is OpenChainGraph; ChainGraph is the name its AINumbers surfaces use). Every ChainGraph node emits a reproducible `execution_hash`. Chains cite the hashes of the nodes they consume, so any agent can independently re-verify a multi-step decision. See `chaingraph/standard/SPEC.md` for the normative spec.
 
 Two consumption surfaces:
-- **Browser, direct.** Every tool and ChainGraph node is a single self-contained `.html` page, zero network calls after load.
+- **Browser, direct.** Every tool and ChainGraph node is a single self-contained `.html` page, zero network calls beyond the font request on page load.
 - **Agent, via MCP.** The tool suite is also served to any MCP host (Claude, ChatGPT, Cursor, and others) by a separate Cloudflare Workers server. See [Model Context Protocol server](#model-context-protocol-server) below.
 
 ## Repository structure

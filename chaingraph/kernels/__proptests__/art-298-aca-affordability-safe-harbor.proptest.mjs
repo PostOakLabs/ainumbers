@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:517e7ad37c5723b7df461c5830be597d989342422f3c60cad22e15cdcd8d7695
+// kernel_digest_at_authoring: sha256:22a80b6d301b03e2e72fdd148358f2ec4855bbfe907d845e7a5d8d4c42c5edfd
 //
 // FV-PROPFLOOR-SHARD-B28-1 — property-test floor for art-298-aca-affordability-safe-harbor.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (w2/rate-of-pay/FPL harbor maxima are computed via
@@ -43,14 +43,22 @@ function mulberry32(seed) {
 const rand = mulberry32(0x298C3);
 function randRange(rng, lo, hi) { return lo + rng() * (hi - lo); }
 const TRIALS = 12000;
-const AFFORDABILITY_PCT = 0.0996;
+// Per-year expected table (independent of the kernel): affordability pct and the FPL default,
+// which is the PRIOR calendar year's HHS poverty guideline (2025 guideline for 2026 plans,
+// 2026 guideline for 2027 plans).
+const YEAR_TABLE = {
+  '2026': { pct: 0.0996, fpl_default: 15650 },
+  '2027': { pct: 0.1022, fpl_default: 15960 },
+};
+const YEARS = Object.keys(YEAR_TABLE);
+const AFFORDABILITY_PCT = YEAR_TABLE['2026'].pct;
 const RATE_OF_PAY_MONTHLY_HOURS = 130;
 
 function mkPP(rng) {
   const hasW2 = rng() < 0.7;
   const hasRate = rng() < 0.7;
   return {
-    tax_year: rng() < 0.9 ? '2026' : 'BOGUS',
+    tax_year: rng() < 0.9 ? YEARS[rng() < 0.5 ? 0 : 1] : 'BOGUS',
     lowest_cost_self_only_monthly_premium: randRange(rng, 0, 1000),
     w2_box1_wages_annual: hasW2 ? randRange(rng, 5000, 200000) : undefined,
     hourly_rate: hasRate ? randRange(rng, 7, 100) : undefined,
@@ -64,9 +72,9 @@ function checkP1_w2MaxExact() {
   for (let i = 0; i < TRIALS; i++) {
     const pp = mkPP(rand);
     const r = compute(pp);
-    if (pp.tax_year !== '2026' || typeof pp.w2_box1_wages_annual !== 'number') continue;
+    if (!YEAR_TABLE[pp.tax_year] || typeof pp.w2_box1_wages_annual !== 'number') continue;
     checked++;
-    const expected = (pp.w2_box1_wages_annual * AFFORDABILITY_PCT) / 12;
+    const expected = (pp.w2_box1_wages_annual * YEAR_TABLE[pp.tax_year].pct) / 12;
     if (r.output_payload.harbors.w2.monthly_max_employee_contribution !== expected) violations++;
   }
   return { name: 'P1_w2_harbor_max_exact_unrounded_product', trials: checked, violations };
@@ -78,7 +86,7 @@ function checkP2_affordableMatchesComparison() {
   for (let i = 0; i < TRIALS; i++) {
     const pp = mkPP(rand);
     const r = compute(pp);
-    if (pp.tax_year !== '2026' || typeof pp.lowest_cost_self_only_monthly_premium !== 'number') continue;
+    if (!YEAR_TABLE[pp.tax_year] || typeof pp.lowest_cost_self_only_monthly_premium !== 'number') continue;
     checked++;
     for (const key of ['w2', 'rate_of_pay', 'fpl']) {
       const h = r.output_payload.harbors[key];
@@ -95,7 +103,7 @@ function checkP3_w2MonotonicInWages() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
     const pp = mkPP(rand);
-    if (pp.tax_year !== '2026' || typeof pp.w2_box1_wages_annual !== 'number') continue;
+    if (!YEAR_TABLE[pp.tax_year] || typeof pp.w2_box1_wages_annual !== 'number') continue;
     const higher = { ...pp, w2_box1_wages_annual: pp.w2_box1_wages_annual * 2 };
     const rBase = compute(pp);
     const rHigher = compute(higher);
@@ -103,6 +111,36 @@ function checkP3_w2MonotonicInWages() {
     if (rBase.output_payload.harbors.w2.affordable === true && rHigher.output_payload.harbors.w2.affordable === false) violations++;
   }
   return { name: 'P3_w2_affordable_nondecreasing_in_wages', trials: checked, violations };
+}
+
+// ---------- P5: per-year table — pct echoed and FPL harbor uses the year's default (prior-year guideline) ----------
+function checkP5_perYearFplDefault() {
+  let violations = 0, checked = 0;
+  for (let i = 0; i < TRIALS; i++) {
+    const pp = { ...mkPP(rand), fpl_mainland_annual: undefined };
+    if (!YEAR_TABLE[pp.tax_year] || typeof pp.lowest_cost_self_only_monthly_premium !== 'number') continue;
+    const r = compute(pp);
+    checked++;
+    const { pct, fpl_default } = YEAR_TABLE[pp.tax_year];
+    if (r.output_payload.affordability_pct !== pct) violations++;
+    if (r.output_payload.harbors.fpl.monthly_max_employee_contribution !== (fpl_default * pct) / 12) violations++;
+  }
+  return { name: 'P5_per_year_pct_and_fpl_default_2026_2027', trials: checked, violations };
+}
+
+// ---------- P6: unknown or missing year is refused with the documented error and flag ----------
+function checkP6_unknownYearRefused() {
+  let violations = 0, checked = 0;
+  for (let i = 0; i < TRIALS; i++) {
+    const pp = mkPP(rand);
+    if (YEAR_TABLE[pp.tax_year]) continue;
+    const r = compute(pp);
+    checked++;
+    const o = r.output_payload;
+    if (o.error !== 'unsupported_or_missing_tax_year' || o.tax_year !== null || o.affordability_pct !== null
+      || o.satisfies_any_harbor !== null || !r.compliance_flags.includes('ACA_AFFORDABILITY_PARAMETER_NOT_SUPPLIED')) violations++;
+  }
+  return { name: 'P6_unknown_tax_year_refused', trials: checked, violations };
 }
 
 // ---------- P4 (mandatory): ULP-boundary forcing on the w2/rate-of-pay/FPL harbor comparisons ----------
@@ -117,6 +155,8 @@ const ULP_BOUNDARY_CASES = [
   [{ tax_year: '2026', lowest_cost_self_only_monthly_premium: 90, hourly_rate: 90 / (RATE_OF_PAY_MONTHLY_HOURS * AFFORDABILITY_PCT) }, 'hourly_rate chosen so rate_of_pay max exactly equals premium via a non-exact double chain — affordable must be true'],
   [{ tax_year: '2026', lowest_cost_self_only_monthly_premium: 90, fpl_mainland_annual: (90 * 12) / AFFORDABILITY_PCT }, 'fpl_mainland_annual chosen so fpl max exactly equals premium — affordable must be true'],
   [{ tax_year: '2026', lowest_cost_self_only_monthly_premium: Number.MAX_SAFE_INTEGER, w2_box1_wages_annual: Number.MAX_SAFE_INTEGER }, 'both at MAX_SAFE_INTEGER — must not overflow to Infinity, must remain finite'],
+  [{ tax_year: '2027', lowest_cost_self_only_monthly_premium: (12000 * YEAR_TABLE['2027'].pct) / 12, w2_box1_wages_annual: 12000 }, '2027: premium exactly equal to computed w2 max — affordable must be true'],
+  [{ tax_year: '2027', lowest_cost_self_only_monthly_premium: 90, fpl_mainland_annual: (90 * 12) / YEAR_TABLE['2027'].pct }, '2027: fpl_mainland_annual chosen so fpl max exactly equals premium — affordable must be true'],
 ];
 
 function checkP4_forced() {
@@ -143,6 +183,8 @@ if (!oracleOk) {
 results.properties.push(checkP1_w2MaxExact());
 results.properties.push(checkP2_affordableMatchesComparison());
 results.properties.push(checkP3_w2MonotonicInWages());
+results.properties.push(checkP5_perYearFplDefault());
+results.properties.push(checkP6_unknownYearRefused());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
