@@ -6,6 +6,18 @@ Maps the blast radius of a changed component across caller-declared pack-to-comp
 - Markdown twin: https://ainumbers.co/chaingraph/art-689-pack-dependency-map.md
 - MCP tool: compute_pack_dependency_map (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- packs (array, optional)
+- changed_component (string, optional)
+
+## Outputs
+
+- impact_count (number, required)
+- impacted (array, required)
+- overall (string, required)
+- trace (string, required)
+
 ## Sample
 
 ```json

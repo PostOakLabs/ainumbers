@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (784 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (785 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -8668,6 +8668,16 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "compliance_control",
     "url": "https://ainumbers.co/chaingraph/art-857-average-price-allocation.html",
     "description": "Average-price allocation for one block order executed in several fills. Given an ISO 4217 currency, a side (buy labels amounts as cost, sell",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "art-859-verify-document-span",
+    "display_name": "Verify Document Span",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/art-859-verify-document-span.html",
+    "description": "Checks that one input value is bound to a stated place in a supplied document, using a span record of profile ocg-document-span@1. It runs f",
     "consumes": [],
     "feeds": [],
     "status": "live"
