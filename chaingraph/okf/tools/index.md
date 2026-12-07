@@ -34,6 +34,7 @@ status: stable
 - [Payment System MI Pack](./796-payment-system-mi-pack.md) — `compute_payment_system_mi_pack`
 - [Stablecoin Cash Equivalent Test (FASB Proposed 2026-08)](./797-stablecoin-cash-equivalent-test.md) — `check_stablecoin_cash_equiv`
 - [Assess Sandbox Application Readiness](./798-assess-sandbox-application-readiness.md) — `assess_sandbox_readiness`
+- [IVMS101 Skeleton Validator](./804-ivms101-skeleton-validator.md) — `validate_ivms101_skeleton`
 - [Event Contract Terms Lint](./806-event-contract-terms-lint.md) — `lint_event_contract_terms`
 - [Liquid-Staking Share Rate Reconciler](./808-lst-share-rate-reconciler.md) — `reconcile_lst_share_rate`
 - [Contract Bytecode Identity Verifier](./810-contract-bytecode-identity-verifier.md) — `verify_contract_bytecode_identity`
