@@ -444,7 +444,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
               <button class="bool-btn" data-val="true" onclick="setBool('groupExempt',true,this)">Yes</button>
               <button class="bool-btn active-no" data-val="false" onclick="setBool('groupExempt',false,this)">No</button>
             </div>
-            <span class="field-hint">When a group is declared, the threshold inputs above carry the COLLECTIVE assessment across its occurrences.</span>
+            <span class="field-hint">When a group is declared, the threshold inputs above carry the COLLECTIVE assessment across its occurrences, so the 2024/1772 Art. 8(2) exemption applies to that declared group. A blank or absent threshold input counts as not met; only an absent critical-services answer gives not_evaluable. Negative numbers, non-numeric values and percentages above 100 are reported as malformed.</span>
           </div>
         </div>
       </div>
@@ -757,10 +757,12 @@ function parseDeclared(s) {
   const t = Date.parse(s);
   return Number.isFinite(t) ? t : 'malformed';
 }
-function numOrNull(v) {
+function numOrNull(v, max) {
   if (v == null || v === '') return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : 'malformed';
+  let n = NaN;
+  if (typeof v === 'number') n = v;
+  else if (typeof v === 'string' && v.trim() !== '') n = Number(v);
+  return (Number.isFinite(n) && n >= 0 && (max == null || n <= max)) ? n : 'malformed';
 }
 
 function compute(pp) {
@@ -771,11 +773,11 @@ function compute(pp) {
   const gatewayRaw = typeof pp.critical_services_affected === 'boolean' ? pp.critical_services_affected : null;
   if (pp.critical_services_affected != null && gatewayRaw === null) malformed.push('critical_services_affected');
 
-  const clientsPct = numOrNull(pp.clients_affected_pct);
+  const clientsPct = numOrNull(pp.clients_affected_pct, 100);
   const clientsCount = numOrNull(pp.clients_affected_count);
-  const counterpartsPct = numOrNull(pp.financial_counterparts_affected_pct);
-  const txNumberPct = numOrNull(pp.transactions_affected_number_pct);
-  const txValuePct = numOrNull(pp.transactions_affected_value_pct);
+  const counterpartsPct = numOrNull(pp.financial_counterparts_affected_pct, 100);
+  const txNumberPct = numOrNull(pp.transactions_affected_number_pct, 100);
+  const txValuePct = numOrNull(pp.transactions_affected_value_pct, 100);
   const relevantParties = typeof pp.art_1_3_relevant_parties_affected === 'boolean' ? pp.art_1_3_relevant_parties_affected : (pp.art_1_3_relevant_parties_affected == null ? null : 'malformed');
   const reputational = typeof pp.reputational_impact === 'boolean' ? pp.reputational_impact : (pp.reputational_impact == null ? null : 'malformed');
   const durationHours = numOrNull(pp.duration_hours);
@@ -791,6 +793,7 @@ function compute(pp) {
     if (b === 'malformed') malformed.push(k);
   }
 
+  if (pp.recurring_incident_group_ref != null && typeof pp.recurring_incident_group_ref !== 'string') malformed.push('recurring_incident_group_ref');
   const groupRef = typeof pp.recurring_incident_group_ref === 'string' && pp.recurring_incident_group_ref !== '' ? pp.recurring_incident_group_ref : null;
   const groupCount = numOrNull(pp.recurring_occurrences_within_6_months);
   const groupRootCause = typeof pp.recurring_same_root_cause === 'boolean' ? pp.recurring_same_root_cause : (pp.recurring_same_root_cause == null ? null : 'malformed');
