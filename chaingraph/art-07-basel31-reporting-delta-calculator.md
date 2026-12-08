@@ -6,6 +6,29 @@ Per-asset-class RWA delta (current vs Basel 3.1), output-floor binding analysis 
 - Markdown twin: https://ainumbers.co/chaingraph/art-07-basel31-reporting-delta-calculator.md
 - MCP tool: compute_basel31_delta (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- preset (any, optional)
+- ead_bn (any, optional)
+- approach (any, optional)
+- cet1_ratio (any, optional)
+- mix (any, optional)
+
+## Outputs
+
+- asset_class_summary (array, required)
+- basel31_rwa_bn (number, required)
+- capital_shortfall_bn (number, required)
+- cet1_ratio_basel31_pct (number, required)
+- cet1_ratio_current_pct (number, required)
+- compliance_flags (array, required)
+- current_rwa_bn (number, required)
+- floor_rwa_bn (number, required)
+- output_floor_binding (boolean, required)
+- rwa_delta_bn (number, required)
+- rwa_delta_pct (number, required)
+- verdict (string, required)
+
 ## Sample
 
 ```json
