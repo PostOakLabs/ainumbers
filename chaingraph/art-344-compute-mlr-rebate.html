@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>MLR Rebate Calculator &middot; ART-344 &middot; OpenChainGraph &middot; AINumbers.co</title>
-<meta name="description" content="Medical Loss Ratio numerator/denominator, credibility adjustment from the 45 CFR 158.232 Tables 1 and 2 on 3-year aggregate life-years (zeroed under 158.232(d)), 3-year averaging with three-decimal MLR rounding per 158.221(a), per-recipient de minimis per 158.243, State higher standard per 158.211(a), and rebate calculation per 158.240.">
+<meta name="description" content="Medical Loss Ratio numerator/denominator, credibility adjustment from the 45 CFR 158.232 Tables 1 and 2 on 3-year aggregate life-years (zeroed under 158.232(d)), 3-year averaging with three-decimal MLR rounding per 158.221(a), de minimis per 158.243 (per group policy on the policyholder path, per subscriber otherwise), State higher standard per 158.211(a), and rebate calculation per 158.240.">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-344-compute-mlr-rebate.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-344-compute-mlr-rebate.md">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
@@ -447,7 +447,7 @@ var MANIFEST = {
   version: '1.1.0',
   mcp_name: 'compute_mlr_rebate',
   title: 'MLR Rebate Calculator',
-  description: 'Medical Loss Ratio numerator/denominator, credibility adjustment from the 45 CFR 158.232 Tables 1 and 2 on 3-year aggregate life-years (zeroed under 158.232(d)), 3-year aggregation per 158.220(b) with three-decimal MLR rounding per 158.221(a), per-recipient de minimis per 158.243, State higher standard per 158.211(a), and rebate calculation per 158.240. Returns credibility_tier, three_yr_average_mlr_pct, credibility_adjustment_zeroed, threshold_basis, rebate_owed, rebate_amount.',
+  description: 'Medical Loss Ratio numerator/denominator, credibility adjustment from the 45 CFR 158.232 Tables 1 and 2 on 3-year aggregate life-years (zeroed under 158.232(d)), 3-year aggregation per 158.220(b) with three-decimal MLR rounding per 158.221(a), de minimis per 158.243 (per group policy on the policyholder path, per subscriber otherwise), State higher standard per 158.211(a), and rebate calculation per 158.240. Returns credibility_tier, three_yr_average_mlr_pct, credibility_adjustment_zeroed, threshold_basis, rebate_owed, rebate_amount.',
   spec_version: '0.8.0',
   chaingraph_version: '0.4.0',
   regulation: '45 CFR 158 (ACA Medical Loss Ratio rule)',
@@ -475,7 +475,7 @@ var MANIFEST = {
         prior_year_2_life_years: { type: ['number', 'null'], default: null, description: 'Prior year 2 member life-years; omitted or null counts as 0 and is flagged' },
         prior_year_2_preliminary_mlr_pct: { type: ['number', 'null'], default: null, description: 'Percentage value; prior year 2 preliminary MLR; omitted or null uses prior_year_2_adjusted_mlr_pct' },
         quality_improvement_expenditures: { type: 'number', default: 0 },
-        rebate_recipient_count: { type: ['number', 'null'], default: null, description: 'Count of policyholders or subscribers receiving the rebate, for the per-recipient de minimis test; omitted, null or 0 uses member_life_years as a flagged proxy' },
+        rebate_recipient_count: { type: ['number', 'null'], default: null, description: 'Count of policyholders or subscribers receiving the rebate, for the de minimis test (per group policy on the policyholder path, per subscriber otherwise); omitted, null or 0 uses member_life_years as a flagged proxy on the individual and subscriber paths; on the group policyholder path the de minimis test is left indeterminate and flagged' },
         reinsurance_recoveries: { type: 'number', default: 0 },
         reporting_year: { type: 'number', default: 0 },
         risk_adjustment_net: { type: 'number', default: 0 },
@@ -645,15 +645,21 @@ function runMlr() {
     if (rebateOwed) {
       flag(flags, 'MLR_BELOW_THRESHOLD_REBATE_OWED');
       deMinThreshold = groupRecipient === 'subscriber' ? 5 : DE_MINIMIS_USD[market];
-      var per;
+      var per = null;
       if (recipientCount !== null && recipientCount > 0) per = rebateAmount / recipientCount;
+      else if (market !== 'individual' && groupRecipient === 'policyholder') {
+        flag(flags, 'MLR_DE_MINIMIS_RECIPIENT_COUNT_MISSING');
+        flag(flags, 'MLR_DE_MINIMIS_INDETERMINATE_POLICYHOLDER_COUNT_MISSING');
+      }
       else { per = lifeYears > 0 ? rebateAmount / lifeYears : rebateAmount; flag(flags, 'MLR_DE_MINIMIS_RECIPIENT_COUNT_MISSING'); }
-      perRecipient = r4(per);
-      if (per < deMinThreshold) {
-        deMinimis = true;
-        unpaid = rebateAmount;
-        flag(flags, 'MLR_DE_MINIMIS_NO_PAYMENT');
-        flag(flags, 'MLR_DE_MINIMIS_UNPAID_REDISTRIBUTION_REQUIRED');
+      if (per !== null) {
+        perRecipient = r4(per);
+        if (per < deMinThreshold) {
+          deMinimis = true;
+          unpaid = rebateAmount;
+          flag(flags, 'MLR_DE_MINIMIS_NO_PAYMENT');
+          flag(flags, 'MLR_DE_MINIMIS_UNPAID_REDISTRIBUTION_REQUIRED');
+        }
       }
     }
   }
@@ -701,7 +707,7 @@ function runMlr() {
     rebate_per_recipient: perRecipient,
     unpaid_de_minimis_rebate: unpaid,
     regulatory_basis: '45 CFR 158 (ACA Medical Loss Ratio rule): numerator/denominator 158.140-158.162, 3-year aggregation 158.220(b), credibility on aggregate life-years 158.230-158.231, credibility adjustment 158.232 (Tables 1 and 2, zero adjustment under 158.232(d)), MLR rounding 158.221(a), rebate calculation 158.240, de minimis 158.243, State higher standard 158.211(a).',
-    note: 'Credibility is judged on 3-year aggregate life-years; the adjustment is the Table 1 base factor times the Table 2 deductible factor, zero when every year in the aggregation has at least 1,000 life-years and a preliminary MLR below the applicable standard (158.232(d)); it is added once to the 3-year aggregate MLR, rounded to three decimals (158.221(a)(2)). De minimis is tested on the average rebate per policyholder or subscriber; absent a recipient count the even-premium life-year proxy is used. Not modelled: risk adjustment, risk corridors and reinsurance placement, the 158.240(d) rebate liability limit, the student and merged markets, a Secretary-adjusted standard, and per-enrollee redistribution of unpaid de minimis rebates. Prior-year MLR inputs are pre-adjustment figures.'
+    note: 'Credibility is judged on 3-year aggregate life-years; the adjustment is the Table 1 base factor times the Table 2 deductible factor, zero when every year in the aggregation has at least 1,000 life-years and a preliminary MLR below the applicable standard (158.232(d)); it is added once to the 3-year aggregate MLR, rounded to three decimals (158.221(a)(2)). De minimis is tested on the average rebate per group policy (policyholder path) or per subscriber; absent a recipient count the even-premium life-year proxy is used on the individual and subscriber paths, and the group policyholder path is left indeterminate and flagged. Not modelled: risk adjustment, risk corridors and reinsurance placement, the 158.240(d) rebate liability limit, the student and merged markets, a Secretary-adjusted standard, and per-enrollee redistribution of unpaid de minimis rebates. Prior-year MLR inputs are pre-adjustment figures.'
   };
 
   _lastResult = { pp: pp, output_payload: op, compliance_flags: flags };

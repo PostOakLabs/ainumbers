@@ -29,10 +29,11 @@ export const meta = {
 // decimal places (158.221(a)(2)). Rebate per 158.240: (threshold - MLR) x current
 // year adjusted earned premium, when positive; the threshold is the 158.210 figure
 // or a higher State standard substituted per 158.211(a). De minimis per 158.243:
-// no payment required when the average rebate per recipient is below $5 in the
-// individual market or for group rebates paid to subscribers, or $20 for group
-// rebates paid to policyholders; absent a recipient count the even-premium
-// life-year proxy stands in for the recipient count.
+// no payment required when the average rebate is below $5 per recipient in the
+// individual market or per subscriber for group rebates paid to subscribers, or
+// below $20 per group policy for group rebates paid to policyholders; absent a
+// recipient count the even-premium life-year proxy stands in on the individual
+// and subscriber paths, while the group policyholder path is indeterminate.
 //
 // Pure ECMA-262 arithmetic only -- no Math.pow, no Date.now/new Date(), no
 // Math.random.
@@ -266,21 +267,32 @@ export function compute(pp) {
       deMinimisThresholdUsd = groupRebateRecipient === 'subscriber'
         ? 5
         : DE_MINIMIS_USD[market];
-      // 158.243 tested per policyholder or subscriber; absent a recipient count
-      // the even-premium life-year proxy stands in, flagged.
-      let perRecipient;
+      // 158.243 tested per group policy (policyholder path) or per subscriber;
+      // absent a recipient count the subscriber and individual paths use the
+      // even-premium life-year proxy, flagged; the group policyholder path is
+      // indeterminate (flagged), never proxied.
+      let perRecipient = null;
       if (rebateRecipientCount !== null && rebateRecipientCount > 0) {
         perRecipient = rebateAmount / rebateRecipientCount;
+      } else if (market !== 'individual' && groupRebateRecipient === 'policyholder') {
+        // 158.243(a)(1): the $20 test is per group policy. A life-year count is a
+        // subscriber-scale denominator and would over-suppress the rebate, so with
+        // no policyholder count the test is indeterminate: no per-recipient figure,
+        // no de minimis finding, flagged.
+        flag(compliance_flags, 'MLR_DE_MINIMIS_RECIPIENT_COUNT_MISSING');
+        flag(compliance_flags, 'MLR_DE_MINIMIS_INDETERMINATE_POLICYHOLDER_COUNT_MISSING');
       } else {
         perRecipient = memberLifeYears > 0 ? rebateAmount / memberLifeYears : rebateAmount;
         flag(compliance_flags, 'MLR_DE_MINIMIS_RECIPIENT_COUNT_MISSING');
       }
-      rebatePerRecipient = r4(perRecipient);
-      if (perRecipient < deMinimisThresholdUsd) {
-        deMinimis = true;
-        unpaidDeMinimisRebate = rebateAmount;
-        flag(compliance_flags, 'MLR_DE_MINIMIS_NO_PAYMENT');
-        flag(compliance_flags, 'MLR_DE_MINIMIS_UNPAID_REDISTRIBUTION_REQUIRED');
+      if (perRecipient !== null) {
+        rebatePerRecipient = r4(perRecipient);
+        if (perRecipient < deMinimisThresholdUsd) {
+          deMinimis = true;
+          unpaidDeMinimisRebate = rebateAmount;
+          flag(compliance_flags, 'MLR_DE_MINIMIS_NO_PAYMENT');
+          flag(compliance_flags, 'MLR_DE_MINIMIS_UNPAID_REDISTRIBUTION_REQUIRED');
+        }
       }
     }
   }
@@ -314,7 +326,7 @@ export function compute(pp) {
     rebate_per_recipient: rebatePerRecipient,
     unpaid_de_minimis_rebate: unpaidDeMinimisRebate,
     regulatory_basis: '45 CFR 158 (ACA Medical Loss Ratio rule): numerator/denominator 158.140-158.162, 3-year aggregation 158.220(b), credibility on aggregate life-years 158.230-158.231, credibility adjustment 158.232 (Tables 1 and 2, zero adjustment under 158.232(d)), MLR rounding 158.221(a), rebate calculation 158.240, de minimis 158.243, State higher standard 158.211(a).',
-    note: 'Credibility is judged on 3-year aggregate life-years; the adjustment is the Table 1 base factor times the Table 2 deductible factor, zero when every year in the aggregation has at least 1,000 life-years and a preliminary MLR below the applicable standard (158.232(d)); it is added once to the 3-year aggregate MLR, rounded to three decimals (158.221(a)(2)). De minimis is tested on the average rebate per policyholder or subscriber; absent a recipient count the even-premium life-year proxy is used. Not modelled: risk adjustment, risk corridors and reinsurance placement, the 158.240(d) rebate liability limit, the student and merged markets, a Secretary-adjusted standard, and per-enrollee redistribution of unpaid de minimis rebates. Prior-year MLR inputs are pre-adjustment figures.',
+    note: 'Credibility is judged on 3-year aggregate life-years; the adjustment is the Table 1 base factor times the Table 2 deductible factor, zero when every year in the aggregation has at least 1,000 life-years and a preliminary MLR below the applicable standard (158.232(d)); it is added once to the 3-year aggregate MLR, rounded to three decimals (158.221(a)(2)). De minimis is tested on the average rebate per group policy (policyholder path) or per subscriber; absent a recipient count the even-premium life-year proxy is used on the individual and subscriber paths, and the group policyholder path is left indeterminate and flagged. Not modelled: risk adjustment, risk corridors and reinsurance placement, the 158.240(d) rebate liability limit, the student and merged markets, a Secretary-adjusted standard, and per-enrollee redistribution of unpaid de minimis rebates. Prior-year MLR inputs are pre-adjustment figures.',
   };
 
   return { output_payload, compliance_flags };
