@@ -6,7 +6,7 @@
 // WINDOW is bounded and its paths are enumerated exhaustively below. The MONEY AXIS is not
 // bounded and NO totality claim is made over it.
 //
-// kernel_digest_at_authoring: sha256:f15d513b3387a912f17ff6e10150595086fb1cb79cc8e858e25fcf457844db54
+// kernel_digest_at_authoring: sha256:467c5697ccbc236cc63dd296a5688f07b68114d07b4790a7826eed6a2e180cc7
 // spec: research/PILLAR2-DEMINIMIS-K-1.spec.md (Art 5.5, OECD GloBE Model Rules Dec 2021)
 // human_sign_off: PENDING
 //

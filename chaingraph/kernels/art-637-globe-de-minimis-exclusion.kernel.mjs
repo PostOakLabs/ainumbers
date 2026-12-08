@@ -255,10 +255,11 @@ export function compute(pp) {
   }
 
   // ---- 4b. Window MEMBERSHIP -------------------------------------------------------------
-  // Art 5.5.2 averages "the current and the two preceding Fiscal Years". Every supplied row
-  // must therefore be a distinct Fiscal Year inside [current - window + 1, current]. A row
-  // outside it, a repeated year, an overfilled window or a row with no year at all would
-  // otherwise be averaged silently. Each is held for review, never repaired or dropped.
+  // The average runs over the current Fiscal Year and the preceding ones of the declared
+  // window. Every supplied row must therefore be a distinct Fiscal Year inside
+  // [current - window + 1, current]. A row outside it, a repeated year, an overfilled
+  // window or a row with no year at all would otherwise be averaged silently. Each is held
+  // for review, never repaired or dropped.
   let yearlessRows = 0;
   let outsideWindowRows = 0;
   let duplicateRows = 0;
