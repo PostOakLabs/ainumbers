@@ -1,0 +1,122 @@
+{
+  "tool_id": "844-workload-identity-claims",
+  "version": "1.0.0",
+  "title": "Workload Identity Claims Lint",
+  "description": "Lints the DECODED claims of a workload-identity token and, optionally, of a token produced by an exchange, against a policy you declare: a maximum lifetime in seconds, a maximum actor-chain depth, required audience values, an allowed trust-domain list, and whether the exchanged scope must narrow. Checks that the subject is a well-formed SPIFFE identifier in an allowed trust domain, that the audience is present and matches, that expiry is present and the lifetime stays within the declared maximum, that issued-at and not-before are sane against a clock you supply, that every actor in the actor chain is an identifier and the chain is not deeper than allowed, that a may-act claim is consistent with the first actor of the exchanged token, and that an exchanged scope is a subset of the subject scope and the exchanged audience or resource is not wider. The verdict is within policy, outside policy, or indeterminate when a claim the policy needs is absent; an absent claim is never guessed. Values only: names, e-mail addresses, free text, unknown claims, signature material and anything shaped like a compact signed token are refused with an explicit code and never echoed, as are claim values of the wrong type, negative numeric dates, and a may-act claim that is not one well-formed actor object. Lints claims you paste against a policy you declare. It does not verify signatures, does not contact an identity provider and does not prove the token is genuine.",
+  "category": "chaingraph",
+  "tags": [
+    "workload-identity",
+    "spiffe",
+    "token-exchange",
+    "rfc-8693",
+    "mcp:lint_workload_identity_token_claims"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "policy": {
+        "type": "object"
+      },
+      "subject_claims": {
+        "type": "object"
+      },
+      "exchanged_claims": {
+        "type": "object"
+      }
+    }
+  },
+  "mcp_tool_definition": {
+    "name": "lint_workload_identity_token_claims",
+    "description": "Lints the decoded claims of a workload-identity token and an optional exchanged token against a caller-declared policy, refusing values-only violations with explicit codes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "policy": {
+          "type": "object"
+        },
+        "subject_claims": {
+          "type": "object"
+        },
+        "exchanged_claims": {
+          "type": "object"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/844-workload-identity-claims.html",
+    "function_name": "compute",
+    "timeout_ms": 5000
+  },
+  "ap2_export": true,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "exchange_checked": {
+        "type": "boolean",
+        "enum": [
+          false,
+          true
+        ]
+      },
+      "indeterminate_findings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "outside_findings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "refusal_codes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "signature_verified": {
+        "type": "boolean"
+      },
+      "verdict": {
+        "type": "string",
+        "enum": [
+          "INDETERMINATE",
+          "INPUT_REFUSED",
+          "OUTSIDE_POLICY",
+          "WITHIN_POLICY"
+        ]
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "INDETERMINATE",
+            "INPUT_REFUSED",
+            "OUTSIDE_POLICY"
+          ]
+        }
+      }
+    },
+    "required": [
+      "indeterminate_findings",
+      "outside_findings",
+      "refusal_codes",
+      "signature_verified",
+      "verdict",
+      "warnings"
+    ],
+    "additionalProperties": false
+  },
+  "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); category sourced from inline MANIFEST; output_schema derived from every fixture output_payload (union typing incl. null, MANIFEST-OUTPUTSCHEMA-ALL-FIXTURES-1) — review before treating as authoritative"
+}

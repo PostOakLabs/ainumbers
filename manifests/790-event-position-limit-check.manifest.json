@@ -1,0 +1,536 @@
+{
+  "tool_id": "790-event-position-limit-check",
+  "version": "1.0.0",
+  "title": "Event Contract Position Limit Check",
+  "description": "Checks a book of event-contract positions, stated as quantities and prices only, against caller-declared position accountability levels and position limits, per contract, per event or per series: computes each position maximum loss from the side (yes loses its full cost, no loses payout minus price), rounded up to the next minor unit (ceiling, conservative toward finding); nets yes and no quantities on the same contract only when the caller declares per_contract_net; applies market-maker treatment as data (accountability multiplier default 10x and limit exemption on program contracts under the pinned Kalshi rulebook profile, all values caller-overridable, no defaults on the generic profile); and reports accountability breaches and limit breaches each with the profile rule cite, verdict WITHIN, ACCOUNTABILITY_REVIEW or LIMIT_BREACH. Every limit figure is caller-supplied -- the node hard-codes no venue figure -- and aggregation across similar contracts is venue-specific: CFTC staff guidance on that question (staff advisory and advance notice, 2026) sets no numeric levels. Under per_contract_net the node refuses (CROSS_EVENT_LABEL_REFUSED under per_event, CROSS_SERIES_LABEL_REFUSED under per_series) when a single contract's legs disagree on the label its aggregation groups by, rather than inherit the first leg's label; this is order-independent and invents no convention the venue rulebook does not state, so callers must split or relabel such books. The node reports arithmetic against declared levels; it never states that a participant violated a rule. Declared domain exclusions: identifier-like labels (account ids, member ids, addresses, emails, hashes) are refused and never echoed; unknown profiles, malformed dates, out-of-window as_of, out-of-enum aggregation, netting, participant class, side and limit basis are refused with structured non-verdicts; no fee or pricing arithmetic (fee and pricing nodes art-211 and art-212 cover that); no trading or legal advice.",
+  "category": "chaingraph",
+  "tags": [
+    "event-contracts",
+    "position-limits",
+    "position-accountability",
+    "prediction-markets",
+    "mcp:check_event_contract_position_limits"
+  ],
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "profile",
+      "as_of",
+      "aggregation",
+      "participant_class",
+      "positions"
+    ],
+    "properties": {
+      "profile": {
+        "type": "string",
+        "enum": [
+          "kalshi_rulebook_v1_29",
+          "generic"
+        ]
+      },
+      "as_of": {
+        "type": "string"
+      },
+      "aggregation": {
+        "type": "string",
+        "enum": [
+          "per_contract",
+          "per_event",
+          "per_series"
+        ]
+      },
+      "netting": {
+        "type": "string",
+        "enum": [
+          "gross",
+          "per_contract_net"
+        ]
+      },
+      "participant_class": {
+        "type": "string",
+        "enum": [
+          "standard",
+          "market_maker"
+        ]
+      },
+      "mm_accountability_multiplier": {
+        "type": "integer"
+      },
+      "mm_limit_exempt": {
+        "type": "boolean"
+      },
+      "positions": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "mcp_tool_definition": {
+    "name": "check_event_contract_position_limits",
+    "description": "Checks a book of event-contract positions against caller-declared position accountability levels and position limits, per contract, per event or per series, with market-maker treatment as data; verdict WITHIN, ACCOUNTABILITY_REVIEW or LIMIT_BREACH. Every limit figure is caller-supplied.",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "profile",
+        "as_of",
+        "aggregation",
+        "participant_class",
+        "positions"
+      ],
+      "properties": {
+        "profile": {
+          "type": "string",
+          "enum": [
+            "kalshi_rulebook_v1_29",
+            "generic"
+          ]
+        },
+        "as_of": {
+          "type": "string"
+        },
+        "aggregation": {
+          "type": "string",
+          "enum": [
+            "per_contract",
+            "per_event",
+            "per_series"
+          ]
+        },
+        "netting": {
+          "type": "string",
+          "enum": [
+            "gross",
+            "per_contract_net"
+          ]
+        },
+        "participant_class": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "market_maker"
+          ]
+        },
+        "mm_accountability_multiplier": {
+          "type": "integer"
+        },
+        "mm_limit_exempt": {
+          "type": "boolean"
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/790-event-position-limit-check.html",
+    "function_name": "runCompute",
+    "timeout_ms": 5000
+  },
+  "ap2_export": true,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "accountability_breaches": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "cite": {
+              "type": "string"
+            },
+            "declared_level_minor": {
+              "type": "number"
+            },
+            "effective_level_minor": {
+              "type": "number"
+            },
+            "group_key": {
+              "type": "string"
+            },
+            "market_maker_multiplier_applied": {
+              "type": "null"
+            },
+            "max_loss_minor": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "cite",
+            "declared_level_minor",
+            "effective_level_minor",
+            "group_key",
+            "market_maker_multiplier_applied",
+            "max_loss_minor"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "aggregation": {
+        "type": "string",
+        "enum": [
+          "per_contract",
+          "per_event"
+        ]
+      },
+      "aggregation_scope_note": {
+        "type": "string"
+      },
+      "as_of": {
+        "type": "string"
+      },
+      "cite_accountability": {
+        "type": "string"
+      },
+      "cite_limit": {
+        "type": "string"
+      },
+      "compliance_note": {
+        "type": "string"
+      },
+      "error_direction": {
+        "type": "string"
+      },
+      "groups": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "accountability_exceeded": {
+              "type": "boolean",
+              "enum": [
+                false,
+                true
+              ]
+            },
+            "accountability_level_minor": {
+              "type": "number"
+            },
+            "aggregation": {
+              "type": "string",
+              "enum": [
+                "per_contract",
+                "per_event"
+              ]
+            },
+            "effective_accountability_level_minor": {
+              "type": "number"
+            },
+            "group_key": {
+              "type": "string"
+            },
+            "limit_applies": {
+              "type": "boolean",
+              "enum": [
+                false,
+                true
+              ]
+            },
+            "limit_basis": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "limit_exceeded": {
+              "type": "boolean",
+              "enum": [
+                false,
+                true
+              ]
+            },
+            "limit_minor": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "max_loss_minor": {
+              "type": "number"
+            },
+            "position_count": {
+              "type": "number"
+            },
+            "quantity": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "accountability_exceeded",
+            "accountability_level_minor",
+            "aggregation",
+            "effective_accountability_level_minor",
+            "group_key",
+            "limit_applies",
+            "limit_basis",
+            "limit_exceeded",
+            "limit_minor",
+            "max_loss_minor",
+            "position_count",
+            "quantity"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "limit_breaches": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "cite": {
+              "type": "string"
+            },
+            "group_key": {
+              "type": "string"
+            },
+            "limit_basis": {
+              "type": "string"
+            },
+            "limit_minor": {
+              "type": "number"
+            },
+            "market_maker_exemption_applied": {
+              "type": "boolean"
+            },
+            "max_loss_minor": {
+              "type": "number"
+            },
+            "quantity": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "cite",
+            "group_key",
+            "limit_basis",
+            "limit_minor",
+            "market_maker_exemption_applied",
+            "max_loss_minor",
+            "quantity"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "manual_review_required": {
+        "type": "boolean",
+        "enum": [
+          false,
+          true
+        ]
+      },
+      "market_maker_treatment": {
+        "type": "object",
+        "properties": {
+          "accountability_multiplier": {
+            "type": "number"
+          },
+          "cite": {
+            "type": "string"
+          },
+          "limit_exempt": {
+            "type": "boolean",
+            "enum": [
+              false,
+              true
+            ]
+          },
+          "multiplier_source": {
+            "type": "string",
+            "enum": [
+              "profile_default",
+              "standard_1x"
+            ]
+          }
+        },
+        "required": [
+          "accountability_multiplier",
+          "cite",
+          "limit_exempt",
+          "multiplier_source"
+        ],
+        "additionalProperties": false
+      },
+      "netting_declared": {
+        "type": "string",
+        "enum": [
+          "gross",
+          "per_contract_net"
+        ]
+      },
+      "netting_rule_note": {
+        "type": "string"
+      },
+      "participant_class": {
+        "type": "string",
+        "enum": [
+          "market_maker",
+          "standard"
+        ]
+      },
+      "positions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "accountability_level_minor": {
+              "type": "number"
+            },
+            "avg_price_micro": {
+              "type": "number"
+            },
+            "contract_label": {
+              "type": "string"
+            },
+            "declared_max_loss_minor": {
+              "type": "null"
+            },
+            "effective_accountability_level_minor": {
+              "type": "number"
+            },
+            "event_label": {
+              "type": "string"
+            },
+            "group_key": {
+              "type": "string"
+            },
+            "limit_applies": {
+              "type": "boolean",
+              "enum": [
+                false,
+                true
+              ]
+            },
+            "limit_basis": {
+              "type": "string"
+            },
+            "limit_minor": {
+              "type": "number"
+            },
+            "max_loss_minor": {
+              "type": "number"
+            },
+            "netted": {
+              "type": "boolean",
+              "enum": [
+                false,
+                true
+              ]
+            },
+            "quantity": {
+              "type": "number"
+            },
+            "rounding": {
+              "type": "string"
+            },
+            "series_label": {
+              "type": "string"
+            },
+            "side": {
+              "type": "string",
+              "enum": [
+                "no",
+                "yes"
+              ]
+            }
+          },
+          "required": [
+            "accountability_level_minor",
+            "avg_price_micro",
+            "contract_label",
+            "declared_max_loss_minor",
+            "effective_accountability_level_minor",
+            "event_label",
+            "group_key",
+            "limit_applies",
+            "limit_basis",
+            "limit_minor",
+            "max_loss_minor",
+            "netted",
+            "quantity",
+            "rounding",
+            "series_label",
+            "side"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "profile_id": {
+        "type": "string"
+      },
+      "refusal": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "event_label",
+              "profile",
+              "series_label"
+            ]
+          },
+          "flag": {
+            "type": "string",
+            "enum": [
+              "CROSS_EVENT_LABEL_REFUSED",
+              "CROSS_SERIES_LABEL_REFUSED",
+              "PROFILE_REFUSED"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "flag",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "refusal_flag": {
+        "type": "string",
+        "enum": [
+          "CROSS_EVENT_LABEL_REFUSED",
+          "CROSS_SERIES_LABEL_REFUSED",
+          "PROFILE_REFUSED"
+        ]
+      },
+      "rounding_rule": {
+        "type": "string"
+      },
+      "source_pin": {
+        "type": "string"
+      },
+      "venue_label": {
+        "type": "string"
+      },
+      "verdict": {
+        "type": "string",
+        "enum": [
+          "ACCOUNTABILITY_REVIEW",
+          "LIMIT_BREACH",
+          "REFUSED",
+          "WITHIN"
+        ]
+      }
+    },
+    "required": [
+      "manual_review_required",
+      "verdict"
+    ],
+    "additionalProperties": false
+  },
+  "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); category sourced from inline MANIFEST; output_schema derived from every fixture output_payload (union typing incl. null, MANIFEST-OUTPUTSCHEMA-ALL-FIXTURES-1) — review before treating as authoritative"
+}

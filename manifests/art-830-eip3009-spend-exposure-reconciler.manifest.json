@@ -1,0 +1,403 @@
+{
+  "tool_id": "art-830-eip3009-spend-exposure-reconciler",
+  "version": "1.0.0",
+  "title": "EIP-3009 Spend Exposure Reconciler",
+  "description": "Reconciles a caller-pasted EIP-3009 (ERC-3009, Draft) authorization ledger against caller-pasted AuthorizationUsed and AuthorizationCanceled event rows on a caller-supplied clock, totaling outstanding spend exposure and listing every disagreement with the ledger's own status. Each entry is classified into exactly one class: settled (a used event row matches the identity), canceled (a canceled event row matches), not_yet_valid (no event row matches and the caller clock is at or before the entry's validAfter; excluded from total_outstanding and disclosed beside it), expired_unspent (no event row matches and the strict upper validity bound is at or before the caller clock), outstanding (window open, meaning validAfter is before the clock and the clock is before validBefore, value counted in total_outstanding), or not_evaluated (the identity carries both a used and a canceled row, the clock is absent for a signed entry, or the entry repeats the authorizer, token, chain and nonce of an earlier ledger entry and is flagged DUPLICATE_NONCE_LEDGER, so only the first in canonical order is counted). Event rows match ledger identities by authorizer and nonce, with optional per-row token and chain_id narrowing; an unscoped row spanning more than one token or chain identity is flagged AMBIGUOUS_EVENT_SCOPE and applied to none, a repeated identical row is flagged and applied once, and a row matching no ledger entry is flagged EVENT_WITHOUT_LEDGER_ENTRY. Every applied event row that contradicts the ledger's status claim is itemized under one of four LEDGER_SAYS discrepancy codes. A used and a canceled row on the same identity is EVENT_CONFLICT: the entry is not_evaluated, its value is excluded from the total and disclosed separately in unresolved_conflict_value. An absent event list or absent clock marks that aspect not_evaluated rather than treating it as empty, and total_outstanding is null whenever any signed entry lacks a clock verdict. Arithmetic is integer-only decimal-string uint256 with fixed scan bounds. Zero network calls, no chain reads, no signature recovery: all rows are caller-attested pasted evidence, the cited standard is a Draft, and the output is a reconciliation over pasted records, not a conformance verdict about any token implementation, not an authorization to move funds and not proof that funds moved.",
+  "category": "x402-crypto-core-verification",
+  "tags": [
+    "TODO_TAGS_REVIEW",
+    "TODO_AP2_EXPORT_REVIEW"
+  ],
+  "input_schema": {
+    "type": "object"
+  },
+  "mcp_tool_definition": {
+    "name": "reconcile_eip3009_spend_exposure",
+    "description": "Reconciles a caller-pasted EIP-3009 (ERC-3009, Draft) authorization ledger against caller-pasted AuthorizationUsed and AuthorizationCanceled event rows on a caller-supplied clock, totaling outstanding spend exposure and listing every disagreement with the ledger's own status. Each entry is classified into exactly one class: settled (a used event row matches the identity), canceled (a canceled event row matches), not_yet_valid (no event row matches and the caller clock is at or before the entry's validAfter; excluded from total_outstanding and disclosed beside it), expired_unspent (no event row matches and the strict upper validity bound is at or before the caller clock), outstanding (window open, meaning validAfter is before the clock and the clock is before validBefore, value counted in total_outstanding), or not_evaluated (the identity carries both a used and a canceled row, the clock is absent for a signed entry, or the entry repeats the authorizer, token, chain and nonce of an earlier ledger entry and is flagged DUPLICATE_NONCE_LEDGER, so only the first in canonical order is counted). Event rows match ledger identities by authorizer and nonce, with optional per-row token and chain_id narrowing; an unscoped row spanning more than one token or chain identity is flagged AMBIGUOUS_EVENT_SCOPE and applied to none, a repeated identical row is flagged and applied once, and a row matching no ledger entry is flagged EVENT_WITHOUT_LEDGER_ENTRY. Every applied event row that contradicts the ledger's status claim is itemized under one of four LEDGER_SAYS discrepancy codes. A used and a canceled row on the same identity is EVENT_CONFLICT: the entry is not_evaluated, its value is excluded from the total and disclosed separately in unresolved_conflict_value. An absent event list or absent clock marks that aspect not_evaluated rather than treating it as empty, and total_outstanding is null whenever any signed entry lacks a clock verdict. Arithmetic is integer-only decimal-string uint256 with fixed scan bounds. Zero network calls, no chain reads, no signature recovery: all rows are caller-attested pasted evidence, the cited standard is a Draft, and the output is a reconciliation over pasted records, not a conformance verdict about any token implementation, not an authorization to move funds and not proof that funds moved.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/art-830-eip3009-spend-exposure-reconciler.html",
+    "function_name": "TODO_FUNCTION_NAME_REVIEW",
+    "timeout_ms": 5000
+  },
+  "ap2_export": false,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "class_counts": {
+        "type": "object",
+        "properties": {
+          "canceled": {
+            "type": "number"
+          },
+          "expired_unspent": {
+            "type": "number"
+          },
+          "not_evaluated": {
+            "type": "number"
+          },
+          "not_yet_valid": {
+            "type": "number"
+          },
+          "outstanding": {
+            "type": "number"
+          },
+          "settled": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "canceled",
+          "expired_unspent",
+          "not_evaluated",
+          "not_yet_valid",
+          "outstanding",
+          "settled"
+        ],
+        "additionalProperties": false
+      },
+      "discrepancies": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "authorizer": {
+              "type": "string"
+            },
+            "chain_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "code": {
+              "type": "string"
+            },
+            "ledger_status": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "canceled",
+                "settled",
+                "signed",
+                null
+              ]
+            },
+            "nonce": {
+              "type": "string"
+            },
+            "observed": {
+              "type": "string"
+            },
+            "token": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "authorizer",
+            "chain_id",
+            "code",
+            "ledger_status",
+            "nonce",
+            "observed",
+            "token"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "entries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "canceled_event_applied": {
+              "type": "boolean",
+              "enum": [
+                false,
+                true
+              ]
+            },
+            "chain_id": {
+              "type": "string"
+            },
+            "class": {
+              "type": "string",
+              "enum": [
+                "canceled",
+                "expired_unspent",
+                "not_evaluated",
+                "not_yet_valid",
+                "outstanding",
+                "settled"
+              ]
+            },
+            "discrepancies": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "from": {
+              "type": "string"
+            },
+            "intent_ref": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "ledger_status": {
+              "type": "string",
+              "enum": [
+                "canceled",
+                "settled",
+                "signed"
+              ]
+            },
+            "nonce": {
+              "type": "string"
+            },
+            "not_evaluated_because": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "signed_at": {
+              "type": "number"
+            },
+            "to": {
+              "type": "string"
+            },
+            "token": {
+              "type": "string"
+            },
+            "used_event_applied": {
+              "type": "boolean",
+              "enum": [
+                false,
+                true
+              ]
+            },
+            "validAfter": {
+              "type": "string"
+            },
+            "validBefore": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "canceled_event_applied",
+            "chain_id",
+            "class",
+            "discrepancies",
+            "from",
+            "intent_ref",
+            "ledger_status",
+            "nonce",
+            "not_evaluated_because",
+            "signed_at",
+            "to",
+            "token",
+            "used_event_applied",
+            "validAfter",
+            "validBefore",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "exposure": {
+        "type": "object",
+        "properties": {
+          "duplicate_nonce_entries": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "entries_in_total": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "not_yet_valid_entries": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "not_yet_valid_value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total_outstanding": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unresolved_conflict_entries": {
+            "type": "number"
+          },
+          "unresolved_conflict_value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "duplicate_nonce_entries",
+          "entries_in_total",
+          "not_yet_valid_entries",
+          "not_yet_valid_value",
+          "total_outstanding",
+          "unresolved_conflict_entries",
+          "unresolved_conflict_value"
+        ],
+        "additionalProperties": false
+      },
+      "not_evaluated": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "aspect": {
+              "type": "string",
+              "enum": [
+                "canceled_events",
+                "now_unix",
+                "used_events"
+              ]
+            },
+            "because": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "aspect",
+            "because"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "receipt": {
+        "type": "object",
+        "properties": {
+          "canceled_events_applied": {
+            "type": "number"
+          },
+          "canceled_events_pasted": {
+            "type": "number"
+          },
+          "discrepancies_total": {
+            "type": "number"
+          },
+          "ledger_entries": {
+            "type": "number"
+          },
+          "now_unix": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reconciler": {
+            "type": "string"
+          },
+          "scope_note": {
+            "type": "string"
+          },
+          "used_events_applied": {
+            "type": "number"
+          },
+          "used_events_pasted": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "canceled_events_applied",
+          "canceled_events_pasted",
+          "discrepancies_total",
+          "ledger_entries",
+          "now_unix",
+          "reconciler",
+          "scope_note",
+          "used_events_applied",
+          "used_events_pasted"
+        ],
+        "additionalProperties": false
+      },
+      "refusals": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "detail": {
+              "type": "string"
+            },
+            "field": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "detail",
+            "field"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "EVENT_DATA_CONFLICT",
+            "INPUT_ASPECT_NOT_EVALUATED",
+            "INPUT_REFUSED",
+            "LEDGER_EVENT_DISCREPANCY",
+            "OUTSTANDING_EXPOSURE_PRESENT"
+          ]
+        }
+      }
+    },
+    "required": [
+      "class_counts",
+      "discrepancies",
+      "entries",
+      "exposure",
+      "not_evaluated",
+      "receipt",
+      "refusals",
+      "warnings"
+    ],
+    "additionalProperties": false
+  },
+  "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); tags, execution.function_name, ap2_export are TODO markers, no source found; category sourced from hub-categories.json cluster; output_schema derived from every fixture output_payload (union typing incl. null, MANIFEST-OUTPUTSCHEMA-ALL-FIXTURES-1) — review before treating as authoritative"
+}
