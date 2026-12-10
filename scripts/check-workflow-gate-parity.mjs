@@ -1354,6 +1354,7 @@ const PREFLIGHT_ONLY = new Map([
   ["checklist-selftest.test.mjs", SELF_TEST],
   ["mutation-tier-split.test.mjs", SELF_TEST],
   ["run-mutation-tier.test.mjs", SELF_TEST],
+  ["run-mutation-tier-shards.test.mjs", SELF_TEST],
   ["art-27-agentic-readiness-diagnostic.exhaustive.mjs", SELF_TEST],
   ["ratchet-baseline.test.mjs", SELF_TEST],
   ["denominator-sentinel.test.mjs", SELF_TEST],
