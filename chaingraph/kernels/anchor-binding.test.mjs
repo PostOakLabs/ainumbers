@@ -173,6 +173,7 @@ ok(rfcRes.ok, `(a) REAL TST verifies offline against the pinned FreeTSA root${rf
 
 // (a) the FREETSA_ROOT_PEM constant exported by _rfc3161.mjs self-verifies and matches FreeTSA's published SHA-256
 {
+  // @ts-ignore -- checkjs gate runs without @types/node (same as the node:* imports above)
   const { X509Certificate } = await import('node:crypto');
   const root = new X509Certificate(FREETSA_ROOT_PEM);
   ok(root.verify(root.publicKey), '(a) FREETSA_ROOT_PEM self-verifies (root signature checks against its own key)');
