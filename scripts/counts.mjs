@@ -8,6 +8,7 @@
  * Keys returned:
  *   tools.browser      tools/*.html count
  *   manifests          manifests/*.manifest.json count (excluding DELETE ME)
+ *   catalog.entries    manifests minus deprecated-node shards (== mcp/catalog.json tool_count)
  *   guides.hubs        guides/*-hub.html count
  *   categories         cat-heading spans in tools.html
  *   chains             chaingraph.json chains[] length
@@ -347,6 +348,31 @@ export function stripHubCountNumeral(desc) {
   return desc.replace(makeNumericCountProseRegex(), '').replace(/\s{2,}/g, ' ').trim()
 }
 
+/**
+ * catalog.entries: the number of entries scripts/regen_catalog.py writes to
+ * mcp/catalog.json (its tool_count). Same rule: every non-DELETE manifest, except
+ * one whose ChainGraph node shard (chaingraph/graph/nodes/<tool_id>.json) is
+ * status "deprecated" (a missing or unreadable shard keeps the entry).
+ * `manifests` stays the raw file count.
+ */
+export function countCatalogEntries(root = repoRoot) {
+  let n = 0
+  for (const f of readdirSync(resolve(root, 'manifests'))) {
+    if (!f.endsWith('.manifest.json') || f.includes('DELETE')) continue
+    const slug = f.slice(0, -'.manifest.json'.length)
+    let man
+    try { man = JSON.parse(readFileSync(resolve(root, 'manifests', f), 'utf8')) } catch { continue }
+    const shard = resolve(root, 'chaingraph', 'graph', 'nodes', `${(man && man.tool_id) || slug}.json`)
+    if (existsSync(shard)) {
+      try {
+        if (JSON.parse(readFileSync(shard, 'utf8')).status === 'deprecated') continue
+      } catch { /* unreadable shard: keep the entry */ }
+    }
+    n++
+  }
+  return n
+}
+
 export async function deriveCounts() {
   // tools.browser
   const toolsBrowser = readdirSync(resolve(repoRoot, 'tools'))
@@ -575,6 +601,7 @@ export async function deriveCounts() {
   return {
     'tools.browser':     toolsBrowser,
     'manifests':         manifests,
+    'catalog.entries':   countCatalogEntries(),
     'guides.hubs':       guidesHubs,
     'categories':        categories,
     'chains':            chains,

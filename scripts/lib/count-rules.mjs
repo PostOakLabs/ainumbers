@@ -116,7 +116,7 @@ export const ATTR_RULES = [
   },
 
   // ── mcp.html (head meta/title/JSON-LD/hero — S4 count-drift fix) ─────────
-  { file: 'mcp.html', key: 'manifests', label: 'title',
+  { file: 'mcp.html', key: 'catalog.entries', label: 'title',
     regex: /(<title>MCP Server \| AINumbers\.co: Connect )(\d+)(\+ Fintech Tools)/,
   },
   { file: 'mcp.html', key: 'mcp.live', label: 'meta description',
@@ -125,7 +125,7 @@ export const ATTR_RULES = [
   { file: 'mcp.html', key: 'mcp.widgets', label: 'meta description (widgets)',
     regex: /(content="Official documentation for the AINumbers MCP server at mcp\.ainumbers\.co\/mcp: \d+ tools, )(\d+)( interactive widgets, catalog search across )/,
   },
-  { file: 'mcp.html', key: 'manifests', label: 'meta description (catalog)',
+  { file: 'mcp.html', key: 'catalog.entries', label: 'meta description (catalog)',
     regex: /(content="Official documentation for the AINumbers MCP server at mcp\.ainumbers\.co\/mcp: \d+ tools, \d+ interactive widgets, catalog search across )(\d+)( deterministic client-side fintech tools)/,
   },
   { file: 'mcp.html', key: 'mcp.live', label: 'og:description',
@@ -134,7 +134,7 @@ export const ATTR_RULES = [
   { file: 'mcp.html', key: 'mcp.widgets', label: 'og:description (widgets)',
     regex: /(content="Connect https:\/\/mcp\.ainumbers\.co\/mcp to Claude, ChatGPT, or any MCP host: \d+ read-only tools, )(\d+)( interactive widgets, catalog search across )/,
   },
-  { file: 'mcp.html', key: 'manifests', label: 'og:description (catalog)',
+  { file: 'mcp.html', key: 'catalog.entries', label: 'og:description (catalog)',
     regex: /(content="Connect https:\/\/mcp\.ainumbers\.co\/mcp to Claude, ChatGPT, or any MCP host: \d+ read-only tools, \d+ interactive widgets, catalog search across )(\d+)( fintech tools\. No auth)/,
   },
   { file: 'mcp.html', key: 'mcp.live', label: 'twitter:description',
@@ -149,7 +149,7 @@ export const ATTR_RULES = [
   { file: 'mcp.html', key: 'mcp.widgets', label: 'JSON-LD description (widgets)',
     regex: /(\"description\": \"Model Context Protocol server exposing \d+ read-only fintech tools: )(\d+)( interactive MCP Apps widgets)/,
   },
-  { file: 'mcp.html', key: 'manifests', label: 'JSON-LD description (catalog)',
+  { file: 'mcp.html', key: 'catalog.entries', label: 'JSON-LD description (catalog)',
     regex: /(MCP developer tooling\) plus catalog search across )(\d+)( deterministic, client-side tools)/,
   },
   { file: 'mcp.html', key: 'mcp.live', label: 'hero-badge tool count',
@@ -171,7 +171,7 @@ export const ATTR_RULES = [
   },
 
   // ── mcp.html (stat table prose — hardcoded, not comment-sentinel) ────────
-  { file: 'mcp.html', key: 'manifests', label: 'list_ainumbers_tools table cell',
+  { file: 'mcp.html', key: 'catalog.entries', label: 'list_ainumbers_tools table cell',
     regex: /(<td>Search the full AINumbers catalog \()(\d+)(\+ client-side fintech tools\)\. Returns deep-links)/,
   },
 
@@ -275,9 +275,10 @@ export const ATTR_RULES = [
   // client-side fintech tools" is the CATALOG ENTRY count — regen_catalog.py
   // builds n = len(entries) from manifests/*.manifest.json (its `tool_count`
   // field is the same n), NOT the browser-tool count. Decision recorded on the
-  // row: pin to the `manifests` key (== catalog tool_count; measured equal,
-  // 1185 == 1185 on origin/main @ 69f8622d).
-  { file: 'mcp/catalog.json', key: 'manifests', label: 'description',
+  // row: pin to the `catalog.entries` key (CATALOG-DESC-COUNT-ALIGN-1: raw
+  // `manifests` includes manifests whose node shard is deprecated, which
+  // regen_catalog.py skips, so only `catalog.entries` equals tool_count).
+  { file: 'mcp/catalog.json', key: 'catalog.entries', label: 'description',
     regex: /(\"description\": \")(\d+)( client-side fintech tools covering)/,
   },
   { file: '.well-known/mcp.json', key: 'tools.browser', label: 'ainumbers-fintech-suite tool_count',
