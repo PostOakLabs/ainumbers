@@ -1,5 +1,5 @@
 // art-759-iso-amt-exposure-modeler.proptest.mjs — class-K property-test FLOOR
-// kernel_digest_at_authoring: sha256:ca6aae702afb676f7736a5e1e754cb2c58885eb4117eb3d4dfe93d85f5747941
+// kernel_digest_at_authoring: sha256:1abde60672d3410a69fc97573fff66d92c4f2d32220f74af73322db8c75e4727
 // (FV-PBT-FLOOR-BUILD-SPEC.md). Authored against the APEXPORT-109 porting payload
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV
 // 2026-10-09T02:05Z, Builder-verifies-at-land 15/15 pre-build, Tim extend ruling
@@ -277,6 +277,46 @@ function checkP7StandardDeduction() {
   return { name: 'P7 standard-deduction contract (63(b)(1) regular leg, 56(b)(1)(D) AMTI leg)', checked, violations };
 }
 
+// P8 — tax_year contract (ART759-TAX-YEAR-FAILCLOSED-1): a tax_year that is given but is not
+// 2026 or 2027 is always refused with year_not_in_table (never answered from other law);
+// an explicit 2026 equals the omitted/null default except for the tax_year label; and 2027
+// is restated from Rev. Proc. 2026-35 secs. 3.11 and 3.15(1) written independently here.
+function checkP8TaxYear() {
+  let checked = 0, violations = 0;
+  const rng = mulberry32(75908);
+  const badYears = [2025, 2028, 2030, 1999, 0, -2026, 2026.5, 2027.0001, '2027', '2026', true, [], {}, NaN, Infinity];
+  for (let i = 0; i < 60; i++) {
+    const pp = { ...basePP(), filing_status: pick(rng, STATUSES), tax_year: pick(rng, badYears) };
+    const r = compute(pp);
+    checked += 2;
+    if (!r.output_payload || r.output_payload.error !== 'year_not_in_table' || r.output_payload.refused !== 'year_not_in_table') {
+      violations++; console.log('P8 violation: unknown tax_year not refused year_not_in_table: ' + String(pp.tax_year));
+    }
+    if (!r.compliance_flags.includes('LOOKUP_YEAR_UNAVAILABLE')) { violations++; console.log('P8 violation: missing LOOKUP_YEAR_UNAVAILABLE flag'); }
+  }
+  const ex27 = { single: [93000, 515950], mfj: [144700, 1031900] };
+  const ded27 = { single: 16600, mfj: 33200 };
+  for (let i = 0; i < 60; i++) {
+    const status = pick(rng, STATUSES);
+    const pp = { ...basePP(), filing_status: status };
+    pp.shares = 1 + Math.floor(rng() * 400000);
+    pp.ordinary_income = Math.floor(rng() * 1200000);
+    const plain = compute(pp).output_payload;
+    const y26 = compute({ ...pp, tax_year: 2026 }).output_payload;
+    const nul = compute({ ...pp, tax_year: null }).output_payload;
+    const { tax_year, ...y26rest } = y26;
+    checked += 4;
+    if (tax_year !== 2026 || JSON.stringify(y26rest) !== JSON.stringify(plain)) { violations++; console.log('P8 violation: explicit 2026 differs from the default'); }
+    if (JSON.stringify(nul) !== JSON.stringify(plain) || 'tax_year' in plain) { violations++; console.log('P8 violation: null/omitted year is not the unlabelled 2026 default'); }
+    const y27 = compute({ ...pp, tax_year: 2027 }).output_payload;
+    const [ex, po] = ex27[status];
+    const wantEff = Math.max(0, ex - 0.50 * Math.max(0, y27.amti - po));
+    if (y27.tax_year !== 2027 || y27.effective_exemption !== wantEff) { violations++; console.log('P8 violation: 2027 effective_exemption != restated phase-out'); }
+    if (y27.standard_deduction !== ded27[status] || y27.taxable_income !== Math.max(0, pp.ordinary_income - ded27[status])) { violations++; console.log('P8 violation: 2027 standard deduction / taxable income'); }
+  }
+  return { name: 'P8 tax_year: unknown refused, explicit 2026 = default, 2027 restated', checked, violations };
+}
+
 // ---------- run ----------
 let oracle;
 try {
@@ -292,6 +332,7 @@ const properties = [
   checkP5MaxShares(),
   checkP6PhaseoutRestated(),
   checkP7StandardDeduction(),
+  checkP8TaxYear(),
 ];
 console.log(`[${KERNEL_ID}] class-K floor property test`);
 const ok = summarize(KERNEL_ID, oracle, properties);
