@@ -2,7 +2,7 @@
 type: MandateTypeGroup
 title: "compliance_control"
 description: "OpenChainGraph tools whose decisions carry mandate_type \"compliance_control\"."
-tags: ["compliance_control", "count-167"]
+tags: ["compliance_control", "count-169"]
 timestamp: 2026-07-14
 generated: { by: "ainumbers/generate-okf", at: "2026-07-14" }
 status: stable
@@ -10,7 +10,7 @@ status: stable
 
 # compliance_control
 
-167 tool(s) in this mandate-type group:
+169 tool(s) in this mandate-type group:
 
 - [EMV MPM QR Payload Validator](../tools/783-emv-mpm-qr-validator.md)
 - [QR Go-Live Readiness Assessor](../tools/785-qr-golive-readiness.md)
@@ -22,6 +22,7 @@ status: stable
 - [Payment System MI Pack](../tools/796-payment-system-mi-pack.md)
 - [Stablecoin Cash Equivalent Test (FASB Proposed 2026-08)](../tools/797-stablecoin-cash-equivalent-test.md)
 - [Assess Sandbox Application Readiness](../tools/798-assess-sandbox-application-readiness.md)
+- [IVMS101 Skeleton Validator](../tools/804-ivms101-skeleton-validator.md)
 - [Event Contract Terms Lint](../tools/806-event-contract-terms-lint.md)
 - [Liquid-Staking Share Rate Reconciler](../tools/808-lst-share-rate-reconciler.md)
 - [Contract Bytecode Identity Verifier](../tools/810-contract-bytecode-identity-verifier.md)
@@ -178,4 +179,5 @@ status: stable
 - [Murabahah Tawarruq Sequence Check](../tools/art-855-murabahah-tawarruq-sequence.md)
 - [Ijarah IMBT Rental Schedule](../tools/art-856-ijarah-imbt-schedule.md)
 - [Average Price Allocation](../tools/art-857-average-price-allocation.md)
+- [Verify Document Span](../tools/art-859-verify-document-span.md)
 - [UK Crypto Application Clock](../tools/art-864-uk-crypto-application-clock.md)
