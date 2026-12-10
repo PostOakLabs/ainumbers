@@ -88,10 +88,6 @@ function rreRiskWeight(rules, ltv) {
 }
 
 function corporateRiskWeight(rules, exp) {
-  const rating = typeof exp.external_rating === 'string' ? exp.external_rating.toUpperCase() : '';
-  if (rules.corporate_ecra_by_rating && rating && rules.corporate_ecra_by_rating[rating] != null) {
-    return { risk_weight: rules.corporate_ecra_by_rating[rating], basis: 'ecra_external_rating' };
-  }
   const igGateOk = !rules.ig_requires_publicly_traded || exp.publicly_traded === true;
   if (exp.investment_grade_unrated === true && igGateOk) {
     return { risk_weight: rules.corporate_risk_weight.investment_grade_unrated, basis: 'scra_investment_grade_unrated' };
