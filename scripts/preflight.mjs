@@ -2028,6 +2028,7 @@ const GATES = [
   // ADVISORY_ON_PR categorisation downgrades it on a PR (the tree is written on
   // main after merge, SO #35) and keeps it blocking on main.
   ['Agent Skills export freshness (AGENT-SKILLS-EXPORT-1)', 'node scripts/gen-agent-skills.mjs --check'],
+  ['Agent Skills discovery index selftest (RED mutations + GREEN control)', 'node scripts/gen-agent-skills.mjs --selftest'],
   // CHANGELOG-1 (CONTRACT Amendment A12): the public changelog is generated
   // from LOCAL git history + the committed seed, fail-closed forward, with an
   // in-generator internal-language leak gate (check-copy-hallmarks scans .html
