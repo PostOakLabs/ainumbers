@@ -58,7 +58,7 @@ const isTabledYear  = (year) => Object.prototype.hasOwnProperty.call(CBAM_FACTOR
 // complex goods add the precursor term (Eq 4/5); default values: CBAM_y x CSCF_y x BM_g (Eq 6).
 // CBAM_y is the legal CBAM factor = 1 minus the unabated share held in CBAM_FACTOR above.
 // The benchmark is a caller-supplied value from Annex pt 5.3 of that regulation and is
-// never embedded here. CSCF defaults to 100% for 2026-2030 only (Impl. Decision (EU) 2026/1862 Art 1).
+// never embedded here. CSCF defaults to 100% for 2026-2030 only (the 2026 uniform-factor Implementing Decision).
 const CSCF_DEFAULT_FROM_YEAR = 2026;
 const CSCF_DEFAULT_TO_YEAR   = 2030;
 const CSCF_DEFAULT_VALUE     = 1.0;
@@ -129,7 +129,7 @@ export function compute(pp) {
     cn_code                       = null, // CN code of the good, e.g. '2523 10 00'; electricity (2716 00 00) takes FAA = 0
     import_mass_t                 = null, // M_g: tonnes of this good imported in the declaration year
     benchmark_tco2e_per_t         = null, // BM* (actual data) or BM (default values), Annex pt 5.3, caller-supplied
-    use_default_values            = false,// true: default values declared (Art 3), benchmark is the column B value
+    use_default_values            = false,// true: default values declared, benchmark is the column B value
     cscf                          = null, // CSCF_y; null means 1.0 for 2026-2030 and unavailable otherwise
     precursor_sefa_sum_tco2e_per_t = 0,   // complex goods: SUM of m_i x SEFA_i (Eq 4/5), caller-supplied
   } = pp;
@@ -187,7 +187,7 @@ export function compute(pp) {
   if (de_minimis_exemption) {
     free_allocation_status = 'NOT_APPLICABLE_DE_MINIMIS';
   } else if (is_electricity) {
-    // Art 1(2): the adjustment for electricity (CN 2716 00 00) shall be zero.
+    // The adjustment for electricity (CN 2716 00 00) is zero by rule.
     free_allocation_status = 'ZERO_ELECTRICITY';
     compliance_flags.push('FREE_ALLOCATION_ZERO_ELECTRICITY');
   } else if (!isFiniteNum(benchmark_tco2e_per_t) || benchmark_tco2e_per_t < 0) {
@@ -208,8 +208,8 @@ export function compute(pp) {
   const refused = free_allocation_refusal !== null;
 
   // ── 4. Net CBAM liability: embedded emissions minus the free allocation adjustment ──
-  // No floor or cap is applied to the signed figure: neither Reg. (EU) 2023/956 Art 31 nor
-  // CIR (EU) 2025/2620 states one. A surplus is reported by flag; the certificate count
+  // No floor or cap is applied to the signed figure: neither the CBAM Regulation's free
+  // allocation article nor the implementing regulation states one. A surplus is reported by flag; the certificate count
   // itself never goes below zero.
   const signed_liability_tco2e = de_minimis_exemption
     ? 0

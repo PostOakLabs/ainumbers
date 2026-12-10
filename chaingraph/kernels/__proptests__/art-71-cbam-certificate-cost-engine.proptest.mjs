@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:b17a4d4c2d75fa70d54b818c6fad1e1d5fac3413d1ed2bd5e7b0e3ee36bbf8db
+// kernel_digest_at_authoring: sha256:8820e2d15846795ee4cfabec1cf09b6b89c65576bc6204ab9ec25cffa701ae14
 //
 // FV-PROPFLOOR-SHARD-B16-1 — property-test floor for art-71-cbam-certificate-cost-engine.
 // Class B (bounded-numeric), FLOAT-SENSITIVE — net_liability_eur / eua_reference_price feeds
