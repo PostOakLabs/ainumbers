@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:158c08f81f73f0a5f2aeb761865ccf307215f7a4d453fdc58025d54eaa7a587c
+// kernel_digest_at_authoring: sha256:bf37714c5a30fe627a448d1fcdb270bcff4747a1cb3df43856d54e11e0d4e896
 //
 // FV-PROPFLOOR-SHARD-B6-1 — property-test floor for art-219-qm-apr-apor-spread.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (general_qm_pass and is_hpct are continuous
