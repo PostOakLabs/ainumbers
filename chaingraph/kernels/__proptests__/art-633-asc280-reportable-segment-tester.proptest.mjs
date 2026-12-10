@@ -1,6 +1,6 @@
 // art-633-asc280-reportable-segment-tester — class-B PROPERTY-TEST harness (DISE-SEG-K-1).
-// kernel_digest_at_authoring: sha256:861ca3919713e8e7e4d57042aa48f9399e5094c1f1abc550d686ea8c9fcc8487
-// spec: research/DISE-SEG-K-1.spec.md
+// kernel_digest_at_authoring: sha256:52ef37c36350ed774f3033fde708eb318e5b57497a4e82786aebe9c2e4d52df0
+// source: FASB ASU 2023-07, Segment Reporting (Topic 280), page 9 amendment instruction
 // human_sign_off: PENDING
 //
 // FORMALVERIF-BUILD-SPEC.md §6.B shape: the inputs are unbounded real currency amounts, so
