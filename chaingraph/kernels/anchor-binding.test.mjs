@@ -28,7 +28,7 @@ import {
 } from './_anchor-testutil.mjs';
 // §20/§23 SINGLE SOURCE OF TRUTH for rfc3161-tst verification — reused unchanged by
 // validate_input_attestations' rfc3161-snapshot type (SPEC.md §23.1: "no second RFC 3161 impl").
-import { verifyRfc3161 } from './_rfc3161.mjs';
+import { verifyRfc3161, FREETSA_ROOT_PEM } from './_rfc3161.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIX = JSON.parse(readFileSync(join(HERE, 'fixtures', 'anchor-binding.fixture.json'), 'utf8'));
@@ -170,6 +170,14 @@ const rfc = bindings['rfc3161-tst'];
 ok(await bindingHashOk(rfc, A), '(a) rfc3161 binding anchored_hash == recomputed execution_hash');
 const rfcRes = attempt(() => verifyRfc3161(rfc, { rootPem: FIX.pinned.freetsa_root_pem, expectHashHex: bareHash(rfc.anchored_hash) }));
 ok(rfcRes.ok, `(a) REAL TST verifies offline against the pinned FreeTSA root${rfcRes.ok ? ` (policy ${rfcRes.value.policyOid}, genTime ${rfcRes.value.genTime})` : ` [${rfcRes.error}]`}`);
+
+// (a) the FREETSA_ROOT_PEM constant exported by _rfc3161.mjs self-verifies and matches FreeTSA's published SHA-256
+{
+  const { X509Certificate } = await import('node:crypto');
+  const root = new X509Certificate(FREETSA_ROOT_PEM);
+  ok(root.verify(root.publicKey), '(a) FREETSA_ROOT_PEM self-verifies (root signature checks against its own key)');
+  ok(root.fingerprint256 === 'A6:37:9E:7C:EC:C0:5F:AA:3C:BF:07:60:13:D7:45:E3:27:BB:BA:A3:8C:0B:9A:F2:24:69:D4:70:1D:18:AA:BC', '(a) FREETSA_ROOT_PEM SHA-256 equals the published FreeTSA root fingerprint');
+}
 
 // (e) rfc3161 tamper: flip a byte in the CMS signature value (trailing bytes of SignerInfo)
 {
