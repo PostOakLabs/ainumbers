@@ -6,6 +6,25 @@ Recomputes the share rate of a rebasing liquid-staking token from caller-declare
 - Markdown twin: https://ainumbers.co/chaingraph/808-lst-share-rate-reconciler.md
 - MCP tool: reconcile_lst_share_rate (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- holder_shares (string, optional)
+- snapshots (array, optional)
+- wrap_ops (array, optional)
+- unwrap_ops (any, optional)
+- network_label (any, optional)
+
+## Outputs
+
+- fee_accrual_between_snapshots (array, required)
+- issues (array, required)
+- network_label (null, optional)
+- note (string, required)
+- reasons (array, required)
+- snapshots (array, required)
+- unwraps (array, required)
+- wraps (array, required)
+
 ## Sample
 
 ```json

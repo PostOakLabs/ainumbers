@@ -1,0 +1,553 @@
+{
+  "tool_id": "817-eth-l2-stage-classifier",
+  "version": "1.0.0",
+  "title": "Ethereum L2 Stage Criteria Classifier",
+  "description": "Classifies the properties a caller declares for one Ethereum layer-2 against the L2BEAT stages framework text, and reports for each criterion whether the declared property meets it, fails it, leaves it unresolved or does not engage it. The caller declares whether the project calls itself a rollup, posts state roots and data availability on layer 1, publishes state-reconstruction software and has a proper proof system; the proof system type (fraud or validity), the number of external actors who can submit a fraud proof and whether fraud proofs are permissionless; whether a Security Council exists, the smallest share of it that must be compromised to block or push an invalid withdrawal, whether upgrades outside the Council are possible and their exit window in days; the exit window in days for unwanted upgrades; and whether the Council is restricted to errors detected on chain. Eleven criteria are evaluated: six for the first stage, two for the second and three for the third, using the thresholds in the framework text (five external fraud-proof actors, a 75 percent Council share, a 7 day exit window for upgrades outside the Council, a 30 day exit window for unwanted upgrades). The two fraud-proof criteria are not engaged for a validity-proof system. The Council share criterion is not engaged when no Council exists, and the Council restriction criterion likewise. A property the caller leaves out is reported as indeterminate and is never guessed. The stages are read in order: a failed criterion fixes the reading at the stage below, and an unresolved criterion before any failure leaves the reading indeterminate. This node classifies declared inputs against the framework text as retrieved on 2026-11-03. It never asserts the stage of any live project, because stages change and the framework itself is expected to change. It does not evaluate the edge cases the framework lists as open (the liveness failure upper bound, the forced transaction delay upper bound, frontrunning risk and based preconfirmations) and says so in its output. It reads no chain and checks no contract. For the finality and withdrawal timing of a layer-2 bridge, see the separate layer-2 finality node art-290.",
+  "category": "evm-token-standard-recomputation",
+  "tags": [
+    "TODO_TAGS_REVIEW",
+    "TODO_AP2_EXPORT_REVIEW"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "self_identifies_as_rollup": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "state_roots_posted_on_l1": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "da_on_l1": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "reconstruction_software_available": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "has_proper_proof_system": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "proof_system_type": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "fraud",
+          "validity",
+          "none",
+          null
+        ]
+      },
+      "fraud_proof_external_actors": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 1000000
+      },
+      "fraud_proof_permissionless": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "security_council_present": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "council_min_share_to_compromise_pct": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 100
+      },
+      "non_council_upgrades_possible": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "non_council_upgrade_exit_window_days": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 36500
+      },
+      "unwanted_upgrade_exit_window_days": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 36500
+      },
+      "council_restricted_to_onchain_detected_errors": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      }
+    }
+  },
+  "mcp_tool_definition": {
+    "name": "classify_l2_stage_criteria",
+    "description": "Classifies the properties a caller declares for one Ethereum layer-2 against the L2BEAT stages framework text, and reports for each criterion whether the declared property meets it, fails it, leaves it unresolved or does not engage it. The caller declares whether the project calls itself a rollup, posts state roots and data availability on layer 1, publishes state-reconstruction software and has a proper proof system; the proof system type (fraud or validity), the number of external actors who can submit a fraud proof and whether fraud proofs are permissionless; whether a Security Council exists, the smallest share of it that must be compromised to block or push an invalid withdrawal, whether upgrades outside the Council are possible and their exit window in days; the exit window in days for unwanted upgrades; and whether the Council is restricted to errors detected on chain. Eleven criteria are evaluated: six for the first stage, two for the second and three for the third, using the thresholds in the framework text (five external fraud-proof actors, a 75 percent Council share, a 7 day exit window for upgrades outside the Council, a 30 day exit window for unwanted upgrades). The two fraud-proof criteria are not engaged for a validity-proof system. The Council share criterion is not engaged when no Council exists, and the Council restriction criterion likewise. A property the caller leaves out is reported as indeterminate and is never guessed. The stages are read in order: a failed criterion fixes the reading at the stage below, and an unresolved criterion before any failure leaves the reading indeterminate. This node classifies declared inputs against the framework text as retrieved on 2026-11-03. It never asserts the stage of any live project, because stages change and the framework itself is expected to change. It does not evaluate the edge cases the framework lists as open (the liveness failure upper bound, the forced transaction delay upper bound, frontrunning risk and based preconfirmations) and says so in its output. It reads no chain and checks no contract. For the finality and withdrawal timing of a layer-2 bridge, see the separate layer-2 finality node art-290.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "self_identifies_as_rollup": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "state_roots_posted_on_l1": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "da_on_l1": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "reconstruction_software_available": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "has_proper_proof_system": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "proof_system_type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "fraud",
+            "validity",
+            "none",
+            null
+          ]
+        },
+        "fraud_proof_external_actors": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "fraud_proof_permissionless": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "security_council_present": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "council_min_share_to_compromise_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "non_council_upgrades_possible": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "non_council_upgrade_exit_window_days": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 36500
+        },
+        "unwanted_upgrade_exit_window_days": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 36500
+        },
+        "council_restricted_to_onchain_detected_errors": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/817-eth-l2-stage-classifier.html",
+    "function_name": "runClassify",
+    "timeout_ms": 5000
+  },
+  "ap2_export": false,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "criteria": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "basis": {
+              "type": "string"
+            },
+            "declared": {
+              "type": [
+                "boolean",
+                "number",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "stage": {
+              "type": "number"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "FAILED",
+                "INDETERMINATE",
+                "MET",
+                "NOT_APPLICABLE"
+              ]
+            },
+            "threshold": {
+              "type": [
+                "boolean",
+                "number"
+              ]
+            }
+          },
+          "required": [
+            "basis",
+            "declared",
+            "id",
+            "stage",
+            "status",
+            "threshold"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "declared_level": {
+        "type": "string",
+        "enum": [
+          "BELOW_STAGE_0",
+          "INDETERMINATE",
+          "STAGE_0",
+          "STAGE_1",
+          "STAGE_2"
+        ]
+      },
+      "edge_cases_not_evaluated": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "failed_criteria": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "first_unresolved_stage": {
+        "type": [
+          "null",
+          "number"
+        ]
+      },
+      "highest_confirmed_stage": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "indeterminate_criteria": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "INPUT_NOT_AN_OBJECT",
+            "BOOLEAN_FIELD_NOT_BOOLEAN",
+            "PROOF_SYSTEM_TYPE_UNKNOWN",
+            "FRAUD_PROOF_ACTORS_OUT_OF_RANGE",
+            "COUNCIL_SHARE_OUT_OF_RANGE",
+            "EXIT_WINDOW_OUT_OF_RANGE",
+            "PROOF_SYSTEM_DECLARATIONS_CONTRADICT",
+            "COUNCIL_SHARE_DECLARED_WITHOUT_COUNCIL",
+            "CRITERIA_FAILED",
+            "DECLARATION_MISSING"
+          ]
+        }
+      },
+      "live_stage_asserted": {
+        "type": "boolean"
+      },
+      "refusal_code": {
+        "type": "string",
+        "enum": [
+          "INPUT_NOT_AN_OBJECT",
+          "BOOLEAN_FIELD_NOT_BOOLEAN",
+          "PROOF_SYSTEM_TYPE_UNKNOWN",
+          "FRAUD_PROOF_ACTORS_OUT_OF_RANGE",
+          "COUNCIL_SHARE_OUT_OF_RANGE",
+          "EXIT_WINDOW_OUT_OF_RANGE",
+          "PROOF_SYSTEM_DECLARATIONS_CONTRADICT",
+          "COUNCIL_SHARE_DECLARED_WITHOUT_COUNCIL"
+        ]
+      },
+      "refused": {
+        "type": "boolean",
+        "enum": [
+          false,
+          true
+        ]
+      },
+      "stage_tallies": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "failed": {
+              "type": "number"
+            },
+            "indeterminate": {
+              "type": "number"
+            },
+            "met": {
+              "type": "number"
+            },
+            "not_applicable": {
+              "type": "number"
+            },
+            "stage": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "failed",
+            "indeterminate",
+            "met",
+            "not_applicable",
+            "stage"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "issues",
+      "refused"
+    ],
+    "additionalProperties": false
+  },
+  "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); tags, execution.function_name, ap2_export are TODO markers, no source found; category sourced from hub-categories.json cluster; output_schema derived from every fixture output_payload (union typing incl. null, MANIFEST-OUTPUTSCHEMA-ALL-FIXTURES-1) — review before treating as authoritative",
+  "author": "PostOakLabs",
+  "license": "CC-BY-4.0",
+  "input_example": {
+    "self_identifies_as_rollup": true,
+    "state_roots_posted_on_l1": true,
+    "da_on_l1": true,
+    "reconstruction_software_available": true,
+    "has_proper_proof_system": true,
+    "proof_system_type": "fraud",
+    "fraud_proof_external_actors": 8,
+    "fraud_proof_permissionless": true,
+    "security_council_present": true,
+    "council_min_share_to_compromise_pct": 80,
+    "non_council_upgrades_possible": true,
+    "non_council_upgrade_exit_window_days": 10,
+    "unwanted_upgrade_exit_window_days": 45,
+    "council_restricted_to_onchain_detected_errors": true
+  },
+  "output_example": {
+    "refused": false,
+    "declared_level": "STAGE_2",
+    "highest_confirmed_stage": 2,
+    "first_unresolved_stage": null,
+    "live_stage_asserted": false,
+    "criteria": [
+      {
+        "id": "S0-1",
+        "stage": 0,
+        "status": "MET",
+        "declared": true,
+        "threshold": true,
+        "basis": "S0a"
+      },
+      {
+        "id": "S0-2",
+        "stage": 0,
+        "status": "MET",
+        "declared": true,
+        "threshold": true,
+        "basis": "S0a"
+      },
+      {
+        "id": "S0-3",
+        "stage": 0,
+        "status": "MET",
+        "declared": true,
+        "threshold": true,
+        "basis": "S0a"
+      },
+      {
+        "id": "S0-4",
+        "stage": 0,
+        "status": "MET",
+        "declared": true,
+        "threshold": true,
+        "basis": "S0a"
+      },
+      {
+        "id": "S0-5",
+        "stage": 0,
+        "status": "MET",
+        "declared": true,
+        "threshold": true,
+        "basis": "S0a"
+      },
+      {
+        "id": "S0-6",
+        "stage": 0,
+        "status": "MET",
+        "declared": 8,
+        "threshold": 5,
+        "basis": "S0b"
+      },
+      {
+        "id": "S1-1",
+        "stage": 1,
+        "status": "MET",
+        "declared": 80,
+        "threshold": 75,
+        "basis": "S1"
+      },
+      {
+        "id": "S1-2",
+        "stage": 1,
+        "status": "MET",
+        "declared": 10,
+        "threshold": 7,
+        "basis": "S1"
+      },
+      {
+        "id": "S2-1",
+        "stage": 2,
+        "status": "MET",
+        "declared": true,
+        "threshold": true,
+        "basis": "S2a"
+      },
+      {
+        "id": "S2-2",
+        "stage": 2,
+        "status": "MET",
+        "declared": 45,
+        "threshold": 30,
+        "basis": "S2b"
+      },
+      {
+        "id": "S2-3",
+        "stage": 2,
+        "status": "MET",
+        "declared": true,
+        "threshold": true,
+        "basis": "S2c"
+      }
+    ],
+    "stage_tallies": [
+      {
+        "stage": 0,
+        "met": 6,
+        "failed": 0,
+        "indeterminate": 0,
+        "not_applicable": 0
+      },
+      {
+        "stage": 1,
+        "met": 2,
+        "failed": 0,
+        "indeterminate": 0,
+        "not_applicable": 0
+      },
+      {
+        "stage": 2,
+        "met": 3,
+        "failed": 0,
+        "indeterminate": 0,
+        "not_applicable": 0
+      }
+    ],
+    "failed_criteria": [],
+    "indeterminate_criteria": [],
+    "edge_cases_not_evaluated": [
+      "liveness_failure_upper_bound",
+      "forced_transaction_delay_upper_bound",
+      "frontrunning_risk",
+      "based_preconfs"
+    ],
+    "issues": []
+  },
+  "example_execution_hash": "35ab0c3144a7f0aa27da06aabdc879f4d4f73bebc26dd380b1161afcdca65bb0"
+}
