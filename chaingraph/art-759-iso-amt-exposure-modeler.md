@@ -14,6 +14,7 @@ AMT liability from an ISO exercise spread using the 2026 exemption amounts and p
 - ordinary_income (number, required): Gross W-2 and other ordinary income for the year in USD, before the standard deduction; min 0.
 - other_amt_adjustments (number, optional): Other AMT preference items in USD; min 0. Optional; defaults to 0.
 - filing_status (string, required): Filing status: 'single' (Single / MFS) or 'mfj' (Married Filing Jointly).
+- tax_year (number, optional): Tax year of the law applied: 2026 or 2027. Optional; omitted means 2026. Any other year is refused with year_not_in_table.
 
 ## Sample
 
