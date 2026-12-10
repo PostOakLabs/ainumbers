@@ -1,5 +1,5 @@
 // art-349-fedwire-structured-address-linter.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C14-1).
-// kernel_digest_at_authoring: sha256:501fd66cf4de8f8e836ded3fdfd780c5311c5351a188307e66d68f79da44456a
+// kernel_digest_at_authoring: sha256:02b5d92ec334f3264724b40cc72f9a2cbe69b4e46d3b404578d60b4c71acc878
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
