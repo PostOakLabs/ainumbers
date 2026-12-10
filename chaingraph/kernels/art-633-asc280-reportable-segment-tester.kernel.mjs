@@ -12,8 +12,8 @@ export const meta = {
 // ASC 280-10-50-12 (quantitative thresholds) and 280-10-50-14 (75 percent coverage),
 // with 280-10-50-11 aggregation criteria echoed back as management judgments.
 //
-// SOURCE OF THE RULE, and why it is not the obvious one (FASB ASU 2023-07,
-// page 9 amendment instruction):  ASU 2023-07 (Segment Reporting, Topic 280, November 2023) is this
+// SOURCE OF THE RULE, and why it is not the obvious one (the public
+// Update named in the note, page 9):  the Update (Segment Reporting, Topic 280, November 2023) is this
 // pack's Update, and it does NOT amend the paragraphs tested here. Its own amendment
 // instruction lists 280-10-50-17, 50-20 through 50-22, 50-24, 50-28 through 50-30 and
 // 50-32 through 50-36, plus added 50-26A through 50-26C and 50-28A through 50-28C, all

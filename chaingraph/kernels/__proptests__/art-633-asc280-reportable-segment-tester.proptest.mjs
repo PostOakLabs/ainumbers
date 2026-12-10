@@ -1,5 +1,5 @@
 // art-633-asc280-reportable-segment-tester — class-B PROPERTY-TEST harness (DISE-SEG-K-1).
-// kernel_digest_at_authoring: sha256:52ef37c36350ed774f3033fde708eb318e5b57497a4e82786aebe9c2e4d52df0
+// kernel_digest_at_authoring: sha256:44a9934427f2c1a2c1f1d34638496b97aefe665942e0aeabfd901f0f3d9bc0b0
 // source: FASB ASU 2023-07, Segment Reporting (Topic 280), page 9 amendment instruction
 // human_sign_off: PENDING
 //
