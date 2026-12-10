@@ -15,7 +15,7 @@ export const meta = {
 // Year rule: the loan-size cutoff is keyed by year (2026 only today). Any other year returns
 // error `year_not_in_table` with flag LOOKUP_YEAR_UNAVAILABLE and no QM verdict. Omitted year = 2026.
 //
-// Spread tiers per §1026.43(e)(2)(vi)(A)-(F). Two indexed loan-amount limits per year (2026:
+// Spread tiers (A)-(F) of the QM spread rule. Two indexed loan-amount limits per year (2026:
 // large 137,958 and small 82,775, FR 2025-22773). The QM spread must be < the tier's amount:
 //   (A) first lien, loan >= large limit: < 2.25 pp
 //   (B) first lien, loan >= small limit and < large limit: < 3.5 pp
