@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>CBAM Certificate Cost & Free-Allocation Engine · ART-71 · OpenChainGraph · AINumbers.co</title>
-<meta name="description" content="Converts embedded emissions into a CBAM certificate liability: applies CBAM factor (free-allocation phase-out 2.5% 2026 → 100% 2034), deducts origin carbon price, prices certificates against EUA reference, projects quarterly holding schedule. CBAM Reg. (EU) 2023/956.">
+<meta name="description" content="Converts embedded emissions into a CBAM certificate liability: deducts the free allocation adjustment (CBAM factor × CSCF × your Annex benchmark × imported mass, Implementing Regulation (EU) 2025/2620), deducts origin carbon price, prices certificates against EUA reference, projects quarterly holding schedule. CBAM Reg. (EU) 2023/956.">
 <meta name="robots" content="index, follow">
 <meta name="author" content="Post Oak Labs">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-71-cbam-certificate-cost-engine.html">
@@ -164,7 +164,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <div class="wrap">
   <div class="eyebrow">ART-71 · Wave 16 · Carbon Compliance · CBAM Certificate Cost Engine</div>
   <h1>CBAM Certificate Cost &amp; Free-Allocation Engine</h1>
-  <p class="sub">Converts embedded emissions into a CBAM certificate liability: applies the CBAM factor (free-allocation phase-out 2.5% in 2026 rising to 100% in 2034), deducts any carbon price already paid in the country of origin, prices certificates against the EUA reference, and projects the quarterly holding and surrender schedule. Part of the cbam-liability chain.</p>
+  <p class="sub">Converts embedded emissions into a CBAM certificate liability: deducts the free allocation adjustment (CBAM factor, which phases out free allocation from 2.5% in 2026 to 100% in 2034, times the cross-sectoral correction factor, your benchmark and the imported mass), deducts any carbon price already paid in the country of origin, prices certificates against the EUA reference, and projects the quarterly holding and surrender schedule. Part of the cbam-liability chain.</p>
   <div>
     <span class="flag">CBAM factor 2.5% (2026) → 100% (2034)</span>
     <span class="flag">Surrender deadline 30 Sep each year</span>
@@ -185,6 +185,22 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
         <input type="number" id="embedded_emissions_tco2e" value="1000" min="0" step="any"></div>
       <div class="q"><label><span class="dim">CBAM</span>CBAM factor year</label>
         <input type="number" id="cbam_factor_year" value="2026" min="2026" max="2034" step="1"></div>
+    </div>
+    <div class="section-head">Free allocation adjustment</div>
+    <p class="muted" style="margin:0 0 10px">The adjustment follows Implementing Regulation (EU) 2025/2620: CBAM factor × CSCF × benchmark × imported mass. The benchmark is your own value from Annex point 5.3 for the CN code and year band (column A for actual data, column B for default values); this page embeds no benchmark table. The 2026 benchmarks are due an update for goods imported from 1 January 2027. Source: <a href="https://eur-lex.europa.eu/eli/reg_impl/2025/2620/oj" rel="noopener">eur-lex.europa.eu/eli/reg_impl/2025/2620/oj</a>. Without a benchmark the calculator withholds the liability figures.</p>
+    <div class="grid">
+      <div class="q"><label><span class="dim">Good</span>CN code (electricity 2716 00 00 takes an adjustment of zero)</label>
+        <input type="text" id="cn_code" value="" maxlength="12" autocomplete="off"></div>
+      <div class="q"><label><span class="dim">Mass</span>Imported mass of this good (t)</label>
+        <input type="number" id="import_mass_t" value="" min="0" step="any"></div>
+      <div class="q"><label><span class="dim">Annex 5.3</span>Benchmark (tCO₂e per t), your Annex point 5.3 value</label>
+        <input type="number" id="benchmark_tco2e_per_t" value="" min="0" step="any"></div>
+      <div class="q"><label><span class="dim">Basis</span>Default values declared (benchmark is column B)</label>
+        <input type="checkbox" id="use_default_values"></div>
+      <div class="q"><label><span class="dim">CSCF</span>Cross-sectoral correction factor (blank: 1.0 for 2026 to 2030)</label>
+        <input type="number" id="cscf" value="" min="0" step="any"></div>
+      <div class="q"><label><span class="dim">Complex goods</span>Precursor SEFA sum (tCO₂e per t, optional)</label>
+        <input type="number" id="precursor_sefa_sum_tco2e_per_t" value="" min="0" step="any"></div>
     </div>
     <div class="section-head">Pricing</div>
     <div class="grid">
@@ -251,7 +267,13 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       "embedded_emissions_tco2e": {"type": "number", "exclusiveMinimum": 0},
       "cbam_factor_year": {"type": "integer", "minimum": 2026, "maximum": 2034},
       "origin_carbon_price_eur_per_t": {"type": "number", "minimum": 0, "default": 0},
-      "eua_reference_price_eur": {"type": "number", "exclusiveMinimum": 0}
+      "eua_reference_price_eur": {"type": "number", "exclusiveMinimum": 0},
+      "cn_code": {"type": "string"},
+      "import_mass_t": {"type": "number", "minimum": 0},
+      "benchmark_tco2e_per_t": {"type": "number", "minimum": 0},
+      "use_default_values": {"type": "boolean", "default": false},
+      "cscf": {"type": "number", "minimum": 0},
+      "precursor_sefa_sum_tco2e_per_t": {"type": "number", "minimum": 0, "default": 0}
     }
   }
 }
@@ -267,6 +289,12 @@ function getpp() {
     cbam_factor_year: parseInt(document.getElementById('cbam_factor_year').value) || 2026,
     origin_carbon_price_eur_per_t: parseFloat(document.getElementById('origin_carbon_price_eur_per_t').value) || 0,
     eua_reference_price_eur: parseFloat(document.getElementById('eua_reference_price_eur').value) || 50,
+    cn_code: document.getElementById('cn_code').value.trim(),
+    import_mass_t: parseFloat(document.getElementById('import_mass_t').value),
+    benchmark_tco2e_per_t: parseFloat(document.getElementById('benchmark_tco2e_per_t').value),
+    use_default_values: document.getElementById('use_default_values').checked,
+    cscf: parseFloat(document.getElementById('cscf').value),
+    precursor_sefa_sum_tco2e_per_t: parseFloat(document.getElementById('precursor_sefa_sum_tco2e_per_t').value) || 0,
   };
 }
 
@@ -285,10 +313,23 @@ function compute(pp) {
   const freeAllocationPct = +(100 - factor * 100).toFixed(1);
   const euaPrice = +(pp.eua_reference_price_eur ?? 50);
   const originCredit = Math.min(+(pp.origin_carbon_price_eur_per_t ?? 0), euaPrice);
-  const liabilityEmissions = +(emissions * factor).toFixed(3);
-  const originCreditTotal = +(originCredit * liabilityEmissions).toFixed(2);
-  const certificateLiabilityEur = Math.max(0, +(euaPrice * liabilityEmissions - originCreditTotal)).toFixed(2);
-  const certificatesRequired = +(liabilityEmissions).toFixed(3);
+  // Free allocation adjustment, Implementing Regulation (EU) 2025/2620 Eq 1/2/4/6:
+  // (1 - unabated share) x CSCF x caller-supplied benchmark x imported mass.
+  const num = v => (typeof v === 'number' && Number.isFinite(v)) ? v : null;
+  const isElectricity = String(pp.cn_code || '').replace(/\s+/g, '') === '27160000';
+  const cscf = num(pp.cscf) ?? ((year >= 2026 && year <= 2030) ? 1 : null);
+  const bm = num(pp.benchmark_tco2e_per_t), mass = num(pp.import_mass_t);
+  const precursor = pp.use_default_values ? 0 : (num(pp.precursor_sefa_sum_tco2e_per_t) ?? 0);
+  let faa = 0, refusal = null;
+  if (isElectricity) { faa = 0; }
+  else if (bm === null || bm < 0) refusal = 'FREE_ALLOCATION_BENCHMARK_MISSING';
+  else if (mass === null || mass < 0) refusal = 'FREE_ALLOCATION_IMPORT_MASS_MISSING';
+  else if (cscf === null) refusal = 'FREE_ALLOCATION_CSCF_UNAVAILABLE';
+  else faa = +((+(1 - factor).toFixed(3) * cscf * bm + precursor) * mass).toFixed(3);
+  const liabilityEmissions = refusal ? 0 : +(emissions - faa).toFixed(3);
+  const originCreditTotal = refusal ? 0 : +(originCredit * Math.max(0, liabilityEmissions)).toFixed(2);
+  const certificateLiabilityEur = refusal ? '0.00' : Math.max(0, +(euaPrice * liabilityEmissions - originCreditTotal)).toFixed(2);
+  const certificatesRequired = refusal ? 0 : +Math.max(0, liabilityEmissions).toFixed(3);
 
   const quarters = ['Q1','Q2','Q3','Q4'];
   const quarterlyHolding = quarters.map((q, i) => ({
@@ -299,6 +340,9 @@ function compute(pp) {
   const compliance_flags = [];
   if (+(pp.origin_carbon_price_eur_per_t ?? 0) > euaPrice) compliance_flags.push('ORIGIN_PRICE_UNVERIFIED');
   if (factor < 1) compliance_flags.push('FREE_ALLOCATION_STILL_ACTIVE');
+  if (refusal) compliance_flags.push(refusal);
+  if (isElectricity) compliance_flags.push('FREE_ALLOCATION_ZERO_ELECTRICITY');
+  if (!refusal && faa > emissions) compliance_flags.push('FREE_ALLOCATION_EXCEEDS_EMBEDDED');
 
   const output_payload = {
     certificate_liability_eur: +certificateLiabilityEur,
@@ -308,12 +352,14 @@ function compute(pp) {
     free_allocation_remaining_pct: freeAllocationPct,
     origin_price_credit_eur: +originCreditTotal,
     embedded_emissions_tco2e: emissions,
-    liability_emissions_tco2e: +liabilityEmissions,
+    free_allocation_adjustment_tco2e: refusal ? null : faa,
+    free_allocation_status: refusal ? 'REFUSED' : (isElectricity ? 'ZERO_ELECTRICITY' : 'COMPUTED'),
+    liability_emissions_tco2e: refusal ? null : +liabilityEmissions,
     eua_reference_price: euaPrice,
     quarterly_holding_schedule: quarterlyHolding,
     surrender_deadline: `30 Sep ${year + 1}`,
     reference: {
-      regulation: 'CBAM Reg. (EU) 2023/956 Arts 21-22 (certificates); EU-ETS free-allocation phase-out schedule',
+      regulation: 'CBAM Reg. (EU) 2023/956 Arts 21-22 (certificates) and Art 31; Implementing Regulation (EU) 2025/2620 (free allocation adjustment): https://eur-lex.europa.eu/eli/reg_impl/2025/2620/oj',
       cbam_factor_note: 'CBAM factor schedule: 2.5% (2026), 5% (2027), 10% (2028), 22.5% (2029), 48.5% (2030), 61% (2031), 73.5% (2032), 86% (2033), 100% (2034). Verify against current EU-ETS free-allocation acts.',
     },
     note: 'DECISION-SUPPORT DRAFT — not a filed CBAM declaration. Certificate prices are inputs; verify EUA reference price against CBAM authority pricing methodology.',

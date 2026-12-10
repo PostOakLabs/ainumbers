@@ -47,13 +47,18 @@ const TRIALS = 10000;
 
 const YEARS = [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034];
 
+// Caller-supplied free allocation inputs (CIR (EU) 2025/2620): benchmark, mass and CSCF.
+// Without a benchmark the kernel refuses, so every property below that expects figures supplies them.
+const FAA_INPUTS = { cn_code: "7201 10 11", import_mass_t: 1000, benchmark_tco2e_per_t: 1.089, cscf: 1 };
+const withFaa = (pp) => ({ ...FAA_INPUTS, ...pp });
+
 function mkPP(rng, embedded_emissions_tco2e) {
-  return {
+  return withFaa({
     embedded_emissions_tco2e,
     cbam_factor_year: YEARS[Math.floor(rng() * YEARS.length)],
     origin_carbon_price_eur_per_t: randRange(rng, 0, 50),
     eua_reference_price: randRange(rng, 1, 200),
-  };
+  });
 }
 
 // ---------- P1: boundedness — certificates_required is a non-negative integer ----------
@@ -109,7 +114,7 @@ function checkP4_holdingRequirementYearKeyed() {
   ];
   for (let i = 0; i < TRIALS; i++) {
     const year = YEARS[Math.floor(rand() * YEARS.length)];
-    const pp = {
+    const pp = withFaa({
       embedded_emissions_tco2e: randRange(rand, 0, 100000),
       cbam_factor_year: year,
       origin_carbon_price_eur_per_t: randRange(rand, 0, 50),
@@ -117,7 +122,7 @@ function checkP4_holdingRequirementYearKeyed() {
       import_schedule: SCHED,
       annual_imported_net_mass_t: randRange(rand, 51, 100000), // above de minimis: obligations live
       cbam_sector: 'iron_steel',
-    };
+    });
     const r = compute(pp);
     checked++;
     const rows = r.output_payload.quarterly_holding_schedule;
@@ -134,7 +139,7 @@ function checkP4_holdingRequirementYearKeyed() {
 function checkP5_holdingShareIsFiftyPercent() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
-    const pp = {
+    const pp = withFaa({
       embedded_emissions_tco2e: randRange(rand, 0, 100000),
       cbam_factor_year: 2027 + Math.floor(rand() * 8),
       origin_carbon_price_eur_per_t: randRange(rand, 0, 50),
@@ -142,7 +147,7 @@ function checkP5_holdingShareIsFiftyPercent() {
       import_schedule: [{ quarter: 'Q1', emissions: randRange(rand, 0, 50000) }],
       annual_imported_net_mass_t: randRange(rand, 51, 100000),
       cbam_sector: 'cement',
-    };
+    });
     const r = compute(pp);
     checked++;
     const share = r.output_payload.quarterly_holding_minimum_share;
@@ -166,13 +171,13 @@ function checkP6_deMinimisExemptionZeroesLiability() {
   for (let i = 0; i < TRIALS; i++) {
     const mass = rand() < 0.25 ? EXACT[Math.floor(rand() * EXACT.length)] : randRange(rand, 0, 120);
     const sector = SECTORS[Math.floor(rand() * SECTORS.length)];
-    const pp = {
+    const pp = withFaa({
       embedded_emissions_tco2e: randRange(rand, 1, 100000),
       cbam_factor_year: YEARS[Math.floor(rand() * YEARS.length)],
       eua_reference_price: randRange(rand, 1, 200),
       annual_imported_net_mass_t: mass,
       cbam_sector: sector,
-    };
+    });
     const r = compute(pp);
     checked++;
     const o = r.output_payload;
@@ -184,6 +189,57 @@ function checkP6_deMinimisExemptionZeroesLiability() {
     }
   }
   return { name: 'P6_de_minimis_exemption_iff_below_threshold_and_in_scope_sector_and_zeroes_liability', trials: checked, violations };
+}
+
+// ---------- P8: a missing benchmark is a named refusal, never a default number ----------
+function checkP8_missingBenchmarkRefuses() {
+  let violations = 0, checked = 0;
+  for (let i = 0; i < TRIALS; i++) {
+    const pp = {
+      embedded_emissions_tco2e: randRange(rand, 0, 100000),
+      cbam_factor_year: YEARS[Math.floor(rand() * YEARS.length)],
+      eua_reference_price: randRange(rand, 1, 200),
+      annual_imported_net_mass_t: randRange(rand, 51, 100000),
+      cbam_sector: 'cement', import_mass_t: 1000, cscf: 1,
+    };
+    const r = compute(pp);
+    const o = r.output_payload;
+    checked++;
+    const nulled = [o.gross_liability_tco2e, o.net_liability_eur, o.certificates_required, o.certificate_liability_eur, o.origin_price_credit, o.free_allocation_adjustment_tco2e];
+    if (!nulled.every((v) => v === null) || !r.compliance_flags.includes('FREE_ALLOCATION_BENCHMARK_MISSING') || o.free_allocation_status !== 'REFUSED') violations++;
+  }
+  return { name: 'P8_missing_benchmark_is_named_refusal_with_all_liability_figures_null', trials: checked, violations };
+}
+
+// ---------- P9: FAA = (1 - unabated share) x CSCF x benchmark x mass; liability = embedded - FAA, unclamped ----------
+function checkP9_faaIdentity() {
+  let violations = 0, checked = 0;
+  const UNABATED = { 2026: 0.025, 2027: 0.05, 2028: 0.1, 2029: 0.225, 2030: 0.485, 2031: 0.61, 2032: 0.735, 2033: 0.86, 2034: 1 };
+  for (let i = 0; i < TRIALS; i++) {
+    const year = YEARS[Math.floor(rand() * YEARS.length)];
+    const cscf = randRange(rand, 0, 1);
+    const bm = randRange(rand, 0, 10);
+    const mass = randRange(rand, 0, 5000);
+    const e = randRange(rand, 0, 50000);
+    const o = compute({ embedded_emissions_tco2e: e, cbam_factor_year: year, eua_reference_price: 65, annual_imported_net_mass_t: 5000, cbam_sector: 'iron_steel', cn_code: '7201 10 11', import_mass_t: mass, benchmark_tco2e_per_t: bm, cscf }).output_payload;
+    checked++;
+    const faa = +((+(1 - UNABATED[year]).toFixed(3)) * cscf * bm * mass).toFixed(3);
+    if (Math.abs(o.free_allocation_adjustment_tco2e - faa) > 1e-6) { violations++; continue; }
+    if (Math.abs(o.gross_liability_tco2e - (e - faa)) > 2e-3) violations++;
+  }
+  return { name: 'P9_faa_equals_legal_factor_x_cscf_x_benchmark_x_mass_and_liability_is_embedded_minus_faa', trials: checked, violations };
+}
+
+// ---------- P10: electricity takes a zero adjustment whatever benchmark or mass is supplied ----------
+function checkP10_electricityZero() {
+  let violations = 0, checked = 0;
+  for (let i = 0; i < TRIALS; i++) {
+    const e = randRange(rand, 0, 50000);
+    const o = compute({ embedded_emissions_tco2e: e, cbam_factor_year: YEARS[Math.floor(rand() * YEARS.length)], eua_reference_price: 65, annual_imported_net_mass_t: 100, cn_code: '2716 00 00', import_mass_t: randRange(rand, 0, 1000), benchmark_tco2e_per_t: randRange(rand, 0, 10), cscf: 1 }).output_payload;
+    checked++;
+    if (o.free_allocation_adjustment_tco2e !== 0 || o.free_allocation_status !== 'ZERO_ELECTRICITY' || o.gross_liability_tco2e !== +e.toFixed(3)) violations++;
+  }
+  return { name: 'P10_electricity_free_allocation_adjustment_is_zero', trials: checked, violations };
 }
 
 // ---------- P7 (mandatory): ULP-boundary forcing ----------
@@ -209,7 +265,8 @@ const ULP_BOUNDARY_CASES = [
 
 function checkP7_forced() {
   const rows = [];
-  for (const [pp, label] of ULP_BOUNDARY_CASES) {
+  for (const [pp0, label] of ULP_BOUNDARY_CASES) {
+    const pp = withFaa(pp0);
     const r = compute(pp);
     const { certificate_liability_eur, certificates_required, net_liability_eur, gross_liability_tco2e, origin_price_credit } = r.output_payload;
     const plausible = [certificate_liability_eur, certificates_required, net_liability_eur, gross_liability_tco2e, origin_price_credit].every(Number.isFinite);
@@ -230,6 +287,9 @@ results.properties.push(checkP3_certsIdentity());
 results.properties.push(checkP4_holdingRequirementYearKeyed());
 results.properties.push(checkP5_holdingShareIsFiftyPercent());
 results.properties.push(checkP6_deMinimisExemptionZeroesLiability());
+results.properties.push(checkP8_missingBenchmarkRefuses());
+results.properties.push(checkP9_faaIdentity());
+results.properties.push(checkP10_electricityZero());
 results.boundary_forced = checkP7_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
