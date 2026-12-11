@@ -1,0 +1,67 @@
+{
+  "tool_id": "art-390-tip20-memo-commitment-validator",
+  "kernel_path": "chaingraph/kernels/art-390-tip20-memo-commitment-validator.kernel.mjs",
+  "kernel_digest": "sha256:674c4beec75fed25496ab6ea99dffe58a860e683e6c82485de35ac65bcff7fce",
+  "model_path": "chaingraph/fv/dafny/art-390-tip20-memo-commitment-validator/model.dfy",
+  "model_digest": "sha256:864c25aba5abf4731f95c32e15a7960744c29f8366404fd79b3241afa4dbe875",
+  "spec_digest": "sha256:d81fececd9d6634159d81d4862fe2c57d73fab0810d62486d097442b509b4e3b",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "5 verified, 0 errors",
+    "z3_seconds": 1.954
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 1
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 10,
+    "executed": 10,
+    "kill_rate": 1,
+    "by_family": {
+      "S1": [
+        9,
+        9
+      ],
+      "S2": [
+        0,
+        0
+      ],
+      "S3": [
+        1,
+        1
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 14,
+    "excluded_wrapper_or_lemma": 18,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "4/4",
+    "max_divergence": 0,
+    "tolerance": "exact match on all replayed fields; no numeric tolerance fields"
+  },
+  "properties": [
+    "The model guarantees `o.memo_length_valid == (|memo_in| == 64)`. Pins memo_length_valid; TIP-20 memo is 32 bytes, so 64 lowercase hex characters.",
+    "The model guarantees `o.memo_hex_valid == memoHexValid(memo_in)`. Pins memo_hex_valid; correct length and every character in 0-9 or a-f.",
+    "The model guarantees `o.memo_hex == optFrom(memo_out_present, memo_in)`. Pins memo_hex; the driver applies trim, strips a leading 0x and lowercases.",
+    "The model guarantees `o.payload_match == matchOf(payload_present, o.memo_hex_valid, payload_commitment_in, memo_in)`. Pins payload_commitment_match; null without a supplied payload, else the recomputed digest equals the memo.",
+    "The model guarantees `o.invoice_match == matchOf(invoice_present, o.memo_hex_valid, invoice_commitment_in, memo_in)`. Pins invoice_locator_match with the same equality rule.",
+    "The model guarantees `o.source_supplied == (payload_present || invoice_present)`. Pins commitment_source_supplied.",
+    "The model guarantees `o.overall_valid == overallOf(o.memo_hex_valid, o.source_supplied, o.payload_match, o.invoice_match)`. Pins overall_valid; with a source it is enough that either commitment matches.",
+    "The model guarantees `o.payload_commitment == optFrom(payload_present, payload_commitment_in)`. Pins the echoed payload digest.",
+    "The model guarantees `o.invoice_locator == optFrom(invoice_present, invoice_locator_in) && o.invoice_commitment == optFrom(invoice_present, invoice_commitment_in)`.",
+    "The model guarantees `!o.memo_hex_valid ==> o.overall_valid == false`. An invalid memo hex can never produce an overall valid result."
+  ],
+  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 4 golden vectors.",
+  "produced_at": "2026-12-04T18:29:04Z"
+}
