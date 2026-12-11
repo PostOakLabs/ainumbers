@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (785 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (786 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -8211,6 +8211,16 @@ window.CHAINBUILDER_CATALOG = [
     "consumes": [
       "art-346-compute-experience-mod"
     ],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "art-786-qr-interop-uat-pack",
+    "display_name": "Qr Interop Uat Pack",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/art-786-qr-interop-uat-pack.html",
+    "description": "Generates a QR payment scheme participant user-acceptance test pack from a declared participant list (pseudonymous codes and issuer/acquirer",
+    "consumes": [],
     "feeds": [],
     "status": "live"
   },
