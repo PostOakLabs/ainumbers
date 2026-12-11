@@ -440,9 +440,16 @@ function checkVersionedParametersDriveTheMath() {
   try {
     shard = JSON.parse(fs.readFileSync(shardPath, 'utf8'));
   } catch (e) {
-    checked++;
-    violations++;
-    detail.push(`could not read the node shard to check rounding_steps parity: ${String((e && e.message) || e)}`);
+    // The mutation-tier sandbox copies only the kernel/proptest import closure + fixtures, never
+    // graph/nodes/. Inside that sandbox (path carries .stryker-tmp) the shard parity check is not
+    // runnable; the normal proptest run (CI, preflight) still reads the shard and fails hard on a
+    // missing or unreadable file, so the check is not weakened outside the sandbox.
+    const inMutationSandbox = e && e.code === 'ENOENT' && shardPath.includes('.stryker-tmp');
+    if (!inMutationSandbox) {
+      checked++;
+      violations++;
+      detail.push(`could not read the node shard to check rounding_steps parity: ${String((e && e.message) || e)}`);
+    }
   }
   if (shard) {
     const steps = Array.isArray(shard.rounding_steps) ? shard.rounding_steps : [];
