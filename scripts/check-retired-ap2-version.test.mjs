@@ -12,7 +12,7 @@
 // Usage: node scripts/check-retired-ap2-version.test.mjs
 // Exit 0 = every assertion passed. Exit 1 = a fixture assertion failed.
 
-import { lineHits, EMIT_SHAPE } from './check-retired-ap2-version.mjs';
+import { lineHits, fileHits, EMIT_SHAPE } from './check-retired-ap2-version.mjs';
 
 let failures = 0;
 function assert(cond, msg) {
@@ -37,6 +37,36 @@ console.log('  [quotable] GREEN — lineHits(`if (obj.ap2_version === ...`) => f
 // ── CONTROLS ─────────────────────────────────────────────────────────────
 assert(EMIT_SHAPE.source === "['\"]?ap2_version['\"]?\\s*:", 'CONTROL: the emit-shape regex is exactly the quoted-or-bare object-key form');
 assert(lineHits(`const row={ 'ap2_version' : "1.0" }`), 'CONTROL: spaced JSON spelling also trips (whitespace tolerance)');
+
+// ── input_example scope (AP2-TOMBSTONE-GATE-SCOPE-FIX-1) ─────────────────
+// Fixture: art-17's manifest shape (input_example = a Policy Mandate under validation).
+const art17Example = {
+  payload: {
+    ap2_version: '1.0', mandate_id: 'google-ap2-mandate-builder-2026-07-31T00-00-00',
+    issued_at: '2026-07-31T00:00:00Z', jurisdiction: ['BR', 'US'],
+    payload: { vdc_type: 'CheckoutMandate' }, audit_metadata: { deterministic_run: true },
+  },
+};
+const mk = (extra) => JSON.stringify({
+  tool_id: 'art-17-ap2-mcp-policy-validator', version: '1.0.0',
+  input_schema: { type: 'object' },
+  input_example: art17Example,
+  output_example: { compliance_score: 93, field_results: [{ field: 'ap2_version', status: 'PASS' }] },
+  example_execution_hash: 'c71da85a',
+  ...extra,
+}, null, 2);
+
+const base = mk({});
+assert(base.split('\n').some(lineHits), 'CONTROL: unpatched per-line scan DOES flag the input_example ap2_version line (the original red)');
+assert(fileHits(base, true).length === 0, '(i) GREEN: manifest input_example payload carrying ap2_version passes');
+assert(fileHits(base, false).length > 0, 'CONTROL: same text in a non-manifest surface (kernel/exporter) still fails');
+assert(fileHits(mk({ ap2_version: '1.0' }), true).length === 1, '(iii) RED: top-level ap2_version key in a manifest still fails');
+assert(fileHits(mk({ output_example: { ap2_version: '1.0', compliance_score: 1 } }), true).length === 1, '(iii) RED: ap2_version in output_example envelope still fails');
+assert(fileHits(mk({ input_schema: { properties: { ap2_version: { type: 'string' } } } }), true).length === 1, '(iii) RED: ap2_version key in input_schema (outside input_example) still fails');
+assert(fileHits(mk({ input_example: { payload: { x: 1 } }, output_example: { a: 1 }, zz: { "ap2_version": "1.0" } }), true).length === 1, '(iii) RED: key AFTER a clean input_example still fails (range ends at the value close)');
+assert(fileHits(`const env={ap2_version:'1.0'};`, false).length === 1, '(ii) RED: emitted envelope literal in a kernel/exporter still fails');
+assert(fileHits(`{ "ap2_version": "1.0"`, true).length === 1, 'CONTROL: unparseable manifest gets no exemption');
+assert(fileHits(mk({ input_example: { note: 'brace } " in string', payload: { ap2_version: '1.0' } } }), true).length === 0, 'GREEN: braces/quotes inside strings do not confuse the range walk');
 
 if (failures) {
   console.error(`\n✗ check-retired-ap2-version.test.mjs: ${failures} assertion(s) failed.`);
