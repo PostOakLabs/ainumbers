@@ -48,8 +48,7 @@ export function compute(pp) {
     classification_basis = 'automatic_essential_carve_out';
     annex = 'I';
   } else if (ANNEX_I.has(sector_code)) {
-    // Recommendation 2003/361/EC Annex Art. 2: SME = fewer than 250 staff and turnover NOT EXCEEDING EUR 50m;
-    // small = fewer than 50 staff and turnover NOT EXCEEDING EUR 10m. An entity exactly at a ceiling stays in the smaller class.
+    // Turnover ceilings are "not exceeding" (SME definition Recommendation): an entity exactly at EUR 10m or EUR 50m stays in the smaller class.
     const is_large = safe_emp >= 250 || safe_turnover > 50_000_000;
     const is_medium = (safe_emp >= 50 && safe_emp < 250) || (safe_turnover > 10_000_000 && safe_turnover <= 50_000_000);
     if (is_large) {
