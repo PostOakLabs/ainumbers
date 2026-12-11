@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:f5cdbd302bc819281ca45b0324490e3843d98a3ff0912db8177a323a66c79336
+// kernel_digest_at_authoring: sha256:fcd196e48b1851a46f0bf346015a28f782743426ec69ecc7964e1ad34c6056d8
 //
 // FV-PROPFLOOR-SHARD-B2-1 — property-test floor for art-141-nis2-entity-scope-classifier.
 // Class B (bounded-numeric/tier), FLOAT-SENSITIVE (employee_count/annual_turnover_eur
