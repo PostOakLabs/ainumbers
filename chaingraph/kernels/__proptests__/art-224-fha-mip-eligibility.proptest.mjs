@@ -213,7 +213,7 @@ function checkP5_mipTable() {
   for (const [term, base, ltv, rate, dur, label] of MIP_TABLE_CASES) {
     const op = compute({ base_loan_amount: base, ltv_pct: ltv, term_years: term, fico_score: 700 }).output_payload;
     checked++;
-    if (Math.abs(op.annual_mip.rate_pct - rate) > 1e-9 || op.annual_mip.duration !== dur) {
+    if (Math.abs(op.annual_mip.rate_pct - Number(rate)) > 1e-9 || op.annual_mip.duration !== dur) {
       failures.push({ label, got: { rate_pct: op.annual_mip.rate_pct, duration: op.annual_mip.duration }, want: { rate_pct: rate, duration: dur } });
     }
   }
