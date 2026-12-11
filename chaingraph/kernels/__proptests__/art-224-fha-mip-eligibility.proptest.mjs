@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:0188afefdc40d10dd5d1058b02fdf32126f50994c6cdfc0389f7e1cf93cfe295
+// kernel_digest_at_authoring: sha256:8257ae604d436206da388e25f36c23b402f261513261e8b6aff18251e40d6006
 //
 // FV-PROPFLOOR-SHARD-B6-1 — property-test floor for art-224-fha-mip-eligibility.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (UFMIP/annual-MIP amounts are continuous rate
