@@ -7,7 +7,7 @@
 // OCC, Implementing the GENIUS Act final rule, 91 FR 67000 (FR Doc. 2026-21706), published 2026-10-23,
 // effective 2027-01-18, https://www.federalregister.gov/documents/2026/10/23/2026-21706/implementing-the-guiding-and-establishing-national-innovation-for-us-stablecoins-act-for-the,
 // sha256 3ac37341e003fb21c3382ab577c4172ecd076dca93dc9bd7aafe2a4fa242b147.
-// The FDIC, NCUA, FinCEN and Treasury rules are still proposed or interim. This kernel checks 1:1
+// Only the OCC rule is evaluated; other regulators' rules are not evaluated here. This kernel checks 1:1
 // reserve coverage arithmetic and attestation presence/timeliness for every issuer. For
 // issuer_regulator = 'OCC' it applies the rule's monthly-report deadline (last day of the month
 // following period_end_date; date-only, the rule's noon cut-off is not evaluated) and, when
@@ -52,7 +52,7 @@ const ELIGIBLE_CATEGORIES = ['coins_currency', 'fed_reserve_balance', 'insured_d
   'treasury_bill', 'treasury_note', 'treasury_bond', 'repo_money', 'reverse_repo', 'mmf_securities', 'tokenized_eligible'];
 const OCC_APPROVAL_CATEGORIES = ['other_occ_approved', 'agency_security'];
 const MATURITY_LIMIT_DAYS = 93;
-const SCOPE_NOTE = 'NARROWED 2026-08-07, UPDATED 2026-12-11: checks 1:1 coverage arithmetic and attestation presence/timeliness; for issuer_regulator OCC it also applies the 12 CFR 15.11(f)(1) month-end deadline and, when reserve_lines are supplied, the reserve composition checks of 12 CFR 15.11(b) and (c)(2) (eligible categories, 93-day maturity, 5% demand-deposit floor, 40% per-counterparty limit), as adopted in OCC, Implementing the GENIUS Act final rule, 91 FR 67000 (FR Doc. 2026-21706), published 2026-10-23, effective 2027-01-18, https://www.federalregister.gov/documents/2026/10/23/2026-21706/implementing-the-guiding-and-establishing-national-innovation-for-us-stablecoins-act-for-the, sha256 3ac37341e003fb21c3382ab577c4172ecd076dca93dc9bd7aafe2a4fa242b147. The FDIC, NCUA, FinCEN and Treasury rules are still proposed or interim, so other regulators are not evaluated. Never treated as compliance certification.';
+const SCOPE_NOTE = 'NARROWED 2026-08-07, UPDATED 2026-12-11: checks 1:1 coverage arithmetic and attestation presence/timeliness; for issuer_regulator OCC it also applies the 12 CFR 15.11(f)(1) month-end deadline and, when reserve_lines are supplied, the reserve composition checks of 12 CFR 15.11(b) and (c)(2) (eligible categories, 93-day maturity, 5% demand-deposit floor, 40% per-counterparty limit), as adopted in OCC, Implementing the GENIUS Act final rule, 91 FR 67000 (FR Doc. 2026-21706), published 2026-10-23, effective 2027-01-18, https://www.federalregister.gov/documents/2026/10/23/2026-21706/implementing-the-guiding-and-establishing-national-innovation-for-us-stablecoins-act-for-the, sha256 3ac37341e003fb21c3382ab577c4172ecd076dca93dc9bd7aafe2a4fa242b147. Only the OCC rule is evaluated; issuers of other regulators (FDIC, NCUA, FinCEN, Treasury) are not evaluated here, and this note makes no claim about the status of their rules. Never treated as compliance certification.';
 
 function parseIsoDate(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s));
@@ -78,7 +78,7 @@ function composition(regulator, lines) {
   const refs = [COMPOSITION_REFS.eligible, COMPOSITION_REFS.maturity, COMPOSITION_REFS.cash, COMPOSITION_REFS.counterparty];
   const allIndet = (why) => ({ inOverall: false, total: null, verdicts: names.map((n, i) => ({ requirement: n, verdict: 'INDETERMINATE', detail: why, ref: refs[i] })) });
   if (regulator !== null && regulator !== OCC) {
-    return allIndet('issuer_regulator is ' + regulator + ', not OCC: only the OCC final rule (12 CFR 15.11) is final, so reserve composition is not evaluated.');
+    return allIndet('issuer_regulator is ' + regulator + ', not OCC: only the OCC rule (12 CFR 15.11) is evaluated here, so reserve composition is not evaluated.');
   }
   if (regulator === null) {
     return allIndet('issuer_regulator is not supplied: reserve composition is evaluated only for issuer_regulator OCC.');
@@ -236,7 +236,7 @@ export function compute(pp) {
       attestationDetail = `Attestation published ${daysAfterPeriodEnd} day(s) after period end, but no registered public accounting firm is named as examiner.`;
     } else if (issuerRegulator !== null && issuerRegulator !== OCC) {
       attestationVerdict = 'INDETERMINATE';
-      attestationDetail = `issuer_regulator is ${issuerRegulator}, not OCC: only the OCC final rule is final, so the filing deadline is not evaluated.`;
+      attestationDetail = `issuer_regulator is ${issuerRegulator}, not OCC: only the OCC rule is evaluated here, so the filing deadline is not evaluated.`;
     } else if (issuerRegulator === OCC) {
       const pe = parseIsoDate(periodEndDate);
       if (pe === null) {
