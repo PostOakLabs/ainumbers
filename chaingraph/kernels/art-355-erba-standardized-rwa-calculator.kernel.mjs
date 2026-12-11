@@ -16,35 +16,44 @@ export const meta = {
 // text) -- so a caller can run the SAME exposure book through both and see the delta
 // (feeds BT-3 compare_basel_2023_vs_2026). rule_status stays 'proposed' until the rule
 // finalizes; re-pin WU pre-authorized at finalization. BASEL-TAKE2-BUILD-SPEC.md §BT-1.
-// Constants are an illustrative approximation of the published bucket structure, NOT a
-// verbatim regulatory-text transcription -- verify against the final rule at finalization.
+// Constants are transcribed from the cited Federal Register proposals (see TABLE_SOURCE
+// for the table and FR page of each constant). Both texts are proposals; verify against
+// the final rule at finalization.
+//   2023 = 88 FR 64028 (18 Sep 2023, https://www.govinfo.gov/link/fr/88/64028)
+//   2026 = 91 FR 14952 (27 Mar 2026, https://www.govinfo.gov/link/fr/91/14952)
+// Residential RE uses Table 2 (exposures NOT dependent on the cash flows of the real
+// estate); Table 3 (cash-flow-dependent) is not modelled by this calculator.
 
 const RULE_STATUS = 'proposed';
 
 const RULE_SETS = {
-  // Original 2023 US Basel III Endgame NPR: coarser residential-RE bands, no external-
-  // ratings recognition (ECRA barred by Dodd-Frank §939A), flat unrated-corporate
-  // treatment, zero CCF on unconditionally-cancellable commitments.
+  // Original 2023 US Basel III Endgame NPR (88 FR 64028). RRE Table 2 at 64048; retail
+  // at 64052 (transactor 55, not-transactor 85, other retail 110); IG corporate 65 only
+  // when the company (or a controlling parent) has a publicly traded security at
+  // 64053-64054; flat 40 CCF with UCC 10 at 64056; CCF table at 64193 (note issuance
+  // 50, guarantees 100). No external-ratings table in the credit-risk sections.
   '2023': {
     label: 'Basel III Endgame -- original 2023 US NPR',
     rre_ltv_bands: [
-      { max_ltv: 50, risk_weight: 35 },
-      { max_ltv: 60, risk_weight: 40 },
-      { max_ltv: 80, risk_weight: 45 },
+      { max_ltv: 50, risk_weight: 40 },
+      { max_ltv: 60, risk_weight: 45 },
+      { max_ltv: 80, risk_weight: 50 },
       { max_ltv: 90, risk_weight: 60 },
-      { max_ltv: 100, risk_weight: 75 },
+      { max_ltv: 100, risk_weight: 70 },
       { max_ltv: Infinity, risk_weight: 90 },
     ],
-    retail_risk_weight: { qrre_transactor: 75, qrre_revolver: 75, other_retail: 75 },
-    corporate_risk_weight: { unrated: 100, investment_grade_unrated: 100 },
-    corporate_ecra_by_rating: null, // SCRA-only regime; external ratings not recognised
+    retail_risk_weight: { qrre_transactor: 55, qrre_revolver: 85, other_retail: 110 },
+    corporate_risk_weight: { unrated: 100, investment_grade_unrated: 65 },
+    ig_requires_publicly_traded: true, // 88 FR 64053-64054
+    corporate_ecra_by_rating: null, // no external-ratings table in the credit-risk sections
     sme_support_factor: 1.0,
-    ccf: { under_1y: 20, over_1y: 50, direct_credit_substitute: 100, note_issuance_uw: 50, unconditionally_cancellable: 0 },
+    ccf: { under_1y: 40, over_1y: 40, direct_credit_substitute: 100, note_issuance_uw: 50, unconditionally_cancellable: 10 },
   },
-  // 2026 reproposal: expanded residential-RE granularity, QRRE transactor relief,
-  // ECRA external-ratings recognition restored for corporates, SME support factor,
-  // and the notable UCC CCF increase 0%->10% (a relief-reversal item within the
-  // broader net-relief headline).
+  // 2026 reproposal (91 FR 14952). RRE Table 2 at 14971; retail at 14974 (transactor
+  // 45, not-transactor 75, other retail 100); IG corporate 65 on the bank's internal
+  // rating, no publicly-traded gate, at 14974-14975; flat 40 CCF and UCC 10 at 14978.
+  // External ratings are not a risk-weight input: 14975 fn 119 ties the investment-grade
+  // alternatives to section 939A of the Dodd Frank Act; no ratings-grade table exists.
   '2026': {
     label: 'Basel III Endgame -- 2026 reproposal (BCBS/US NPR, comments closed 2026-06-18)',
     rre_ltv_bands: [
@@ -55,16 +64,17 @@ const RULE_SETS = {
       { max_ltv: 100, risk_weight: 50 },
       { max_ltv: Infinity, risk_weight: 70 },
     ],
-    retail_risk_weight: { qrre_transactor: 45, qrre_revolver: 75, other_retail: 75 },
+    retail_risk_weight: { qrre_transactor: 45, qrre_revolver: 75, other_retail: 100 },
     corporate_risk_weight: { unrated: 100, investment_grade_unrated: 65 },
-    corporate_ecra_by_rating: { AAA: 20, AA: 20, A: 50, BBB: 75, BB: 100, B: 100, CCC: 150 },
-    sme_support_factor: 0.85,
-    ccf: { under_1y: 20, over_1y: 50, direct_credit_substitute: 100, note_issuance_uw: 50, unconditionally_cancellable: 10 },
+    ig_requires_publicly_traded: false,
+    corporate_ecra_by_rating: null, // 91 FR 14975 fn 119
+    sme_support_factor: 1.0, // no SME supporting factor in the text
+    ccf: { under_1y: 40, over_1y: 40, direct_credit_substitute: 100, note_issuance_uw: 50, unconditionally_cancellable: 10 },
   },
 };
 
-const CONSTANTS_VERSION = 'BASEL-TAKE2-ERBA-2026-07-17-V1';
-const TABLE_SOURCE = 'Illustrative approximation of BCBS/US Basel III Endgame reproposal (2026-03-19) standardized/ERBA risk-weight bucket structure, contrasted against the original 2023 US NPR. NOT a verbatim regulatory-text transcription -- verify against the final published rule (~Q4 2026).';
+const CONSTANTS_VERSION = 'BASEL-ART355-FR-TRANSCRIPTION-2026-12-07-V2';
+const TABLE_SOURCE = '2023: 88 FR 64028 -- Table 2 (RRE not cash-flow dependent) p 64048; retail 55/85/110 p 64052; IG corporate 65 with publicly-traded gate pp 64053-64054; CCF 40 flat and UCC 10 p 64056; CCF list (note issuance 50, guarantees 100) p 64193. 2026: 91 FR 14952 -- Table 2 p 14971; retail 45/75/100 p 14974; IG corporate 65 on internal ratings pp 14974-14975; no external-ratings table, fn 119 p 14975; CCF 40 flat, UCC 10, note issuance 50 pp 14978. https://www.govinfo.gov/link/fr/88/64028 and https://www.govinfo.gov/link/fr/91/14952. Both texts are proposals: verify against the final rule.';
 
 function finiteNum(v, fallback) {
   const n = Number(v);
@@ -78,11 +88,8 @@ function rreRiskWeight(rules, ltv) {
 }
 
 function corporateRiskWeight(rules, exp) {
-  const rating = typeof exp.external_rating === 'string' ? exp.external_rating.toUpperCase() : '';
-  if (rules.corporate_ecra_by_rating && rating && rules.corporate_ecra_by_rating[rating] != null) {
-    return { risk_weight: rules.corporate_ecra_by_rating[rating], basis: 'ecra_external_rating' };
-  }
-  if (exp.investment_grade_unrated === true) {
+  const igGateOk = !rules.ig_requires_publicly_traded || exp.publicly_traded === true;
+  if (exp.investment_grade_unrated === true && igGateOk) {
     return { risk_weight: rules.corporate_risk_weight.investment_grade_unrated, basis: 'scra_investment_grade_unrated' };
   }
   return { risk_weight: rules.corporate_risk_weight.unrated, basis: 'scra_unrated' };
