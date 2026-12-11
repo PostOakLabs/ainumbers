@@ -9,9 +9,9 @@
 // sha256 3ac37341e003fb21c3382ab577c4172ecd076dca93dc9bd7aafe2a4fa242b147.
 // The FDIC, NCUA, FinCEN and Treasury rules are still proposed or interim. This kernel checks 1:1
 // reserve coverage arithmetic and attestation presence/timeliness for every issuer. For
-// issuer_regulator = 'OCC' it applies the 12 CFR 15.11(e)(1)/(f)(1) deadline (last day of the month
+// issuer_regulator = 'OCC' it applies the rule's monthly-report deadline (last day of the month
 // following period_end_date; date-only, the rule's noon cut-off is not evaluated) and, when
-// reserve_lines are supplied, the reserve composition checks of 12 CFR 15.11(b) and (c)(2).
+// reserve_lines are supplied, the reserve composition checks of the rule's reserve-asset section.
 // With issuer_regulator absent the legacy 30-day window is kept so old inputs keep their result;
 // an explicit non-OCC regulator reads INDETERMINATE for timeliness and composition.
 // Re-verify this scope decision at any future build touching this file.
@@ -34,7 +34,7 @@ export const meta = {
 
 // Statutory monthly cadence — GENIUS Act, Pub. L. 119-27 (S.1582), Section 4(a)(3) requires a monthly reserve-composition
 // report with independent examination. Legacy path (issuer_regulator absent): a 30-day monthly-cadence
-// window as the statute-derived interpretation. OCC path: 12 CFR 15.11(f)(1), the last day of the month
+// window as the statute-derived interpretation. OCC path: the final rule's monthly-report deadline, the last day of the month
 // following the period end (a calendar-month deadline, not a fixed day count, so
 // statutory_attestation_window_days is null on that path and attestation_deadline_date carries the value).
 const STATUTORY_ATTESTATION_WINDOW_DAYS = 30;
@@ -71,7 +71,7 @@ function worst(vs) {
   return 'MET';
 }
 
-// Reserve composition for an OCC issuer (12 CFR 15.11(b), (c)(2)). Pure; returns four verdicts.
+// Reserve composition for an OCC issuer (the final rule's eligible-asset and concentration limits). Pure; returns four verdicts.
 function composition(regulator, lines) {
   const names = ['composition_eligible_categories_15_11_b', 'composition_maturity_93d_15_11_b3_b4',
     'composition_cash_floor_5pct_15_11_c2i', 'composition_counterparty_40pct_15_11_c2ii'];

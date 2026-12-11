@@ -1,6 +1,6 @@
 # GENIUS Act Reserve-Disclosure Conformance Monitor
 
-Checks a monthly PPSI reserve disclosure against two statute-derived GENIUS Act S.394 §4 requirements: 1:1 reserve coverage arithmetic and attestation presence/timeliness against the statutory monthly cadence. Verdict per requirement (MET/NOT_MET/INDETERMINATE). NARROWED 2026-08-07: the permitted-asset composition check is out of scope because no final GENIUS Act implementing regulation exists as of that date (all OCC/FDIC/Treasury/FinCEN/NCUA instruments remain NPRM/ANPRM). Never claims final-rule attribution or compliance certification. Cross-links the shipped pre-issuance precheck_reserve_attestation (art-06) and the fuller check_genius_reserve_disclosure (art-275).
+Checks a monthly PPSI reserve disclosure against statute-derived GENIUS Act S.394 §4 requirements: 1:1 reserve coverage arithmetic and attestation presence/timeliness. For issuer_regulator OCC it applies the OCC final rule (12 CFR 15.11, 91 FR 67000, effective 2027-01-18): the attestation deadline is the last day of the month following the period end (date-only; the rule noon cut-off is not evaluated) and, when reserve_lines are supplied, four composition verdicts (eligible categories, 93-day maturity, 5% demand-deposit floor, 40% per-counterparty limit). With issuer_regulator absent the legacy 30-day window applies and composition reads INDETERMINATE without affecting the overall result. Verdict per requirement (MET/NOT_MET/INDETERMINATE). The FDIC, NCUA, FinCEN and Treasury rules are still proposed or interim and are not evaluated. Never claims compliance certification. Cross-links the shipped pre-issuance precheck_reserve_attestation (art-06) and the fuller check_genius_reserve_disclosure (art-275).
 
 - Page: https://ainumbers.co/chaingraph/art-582-genius-reserve-disclosure-conformance-monitor.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-582-genius-reserve-disclosure-conformance-monitor.md
@@ -12,10 +12,12 @@ Checks a monthly PPSI reserve disclosure against two statute-derived GENIUS Act 
 - attestation_present (boolean, required)
 - examiner_name (any, optional): type not evidenced by kernel source
 - examiner_registered (boolean, required)
+- issuer_regulator (any, required): type not evidenced by kernel source
 - onchain_supply_check (any, optional): type not evidenced by kernel source
 - outstanding_tokens_reported (number, optional)
 - period_end_date (any, optional): type not evidenced by kernel source
 - report_period (any, optional): type not evidenced by kernel source
+- reserve_lines (any, optional): type not evidenced by kernel source
 - token_price (number, optional)
 - total_reserves_usd (number, optional): Amount in US dollars
 
@@ -37,6 +39,11 @@ Checks a monthly PPSI reserve disclosure against two statute-derived GENIUS Act 
 - statutory_attestation_window_days (integer, optional)
 - total_liabilities_usd (integer, optional)
 - total_reserves_usd (integer, optional)
+- issuer_regulator (string, optional)
+- attestation_deadline_date (string, optional)
+- attestation_deadline_span_days (integer, optional)
+- composition_in_overall (boolean, optional)
+- reserve_lines_total_usd (number, optional)
 
 ## Sample
 
