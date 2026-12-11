@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:14ea9bd63b23f21c4d3ce626767316cd5a1793607fe03f9037113ded0bb5c554
+// kernel_digest_at_authoring: sha256:be9fba15dd54178b6a67a49bd257ac0bd67e06d23ea57c9271d14fcf9b4cca1d
 //
 // FV-PROPFLOOR-SHARD-B7-1 — property-test floor for art-227-validate-adverse-action-notice.
 // Class B (bounded-numeric), stated float:no exception — inputs are booleans/small arrays/
