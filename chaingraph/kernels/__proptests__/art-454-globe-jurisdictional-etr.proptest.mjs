@@ -159,6 +159,68 @@ function checkP4_ulp_forcing() {
   return { name: 'P4_ulp_boundary_forcing_income_divisor_and_rate_boundary', trials: checked, violations };
 }
 
+// ---------- P5: exact-value controls — defaults, flags, elections, entity filtering ----------
+// Pins the observable contract the random properties above do not: default jurisdiction name,
+// default/negative/non-numeric minimum_rate, the compliance-flag set per branch, election flags,
+// nameless-entity filtering and non-array entities.
+function checkP5_exact_controls() {
+  let violations = 0, checked = 0;
+  const eq = (a, b) => { checked++; if (JSON.stringify(a) !== JSON.stringify(b)) violations++; };
+  const ent = [{ entity_name: 'A', net_income_or_loss: 1000, covered_taxes: 100 }];
+
+  // empty / missing parameters: default name, default 15% rate, no entities, loss branch
+  const d0 = compute(undefined).output_payload;
+  eq(d0.jurisdiction_name, 'Unnamed Jurisdiction');
+  eq(d0.minimum_rate, 0.15);
+  eq(d0.entity_count, 0);
+  eq(d0.etr, null);
+  eq(d0.no_etr_computed, true);
+  eq(d0.top_up_tax_amount, 0);
+  eq(compute({ entities: 'nope' }).output_payload.entity_count, 0);
+  eq(compute({ jurisdiction_name: '  Padded  ', entities: ent }).output_payload.jurisdiction_name, 'Padded');
+  eq(compute({ jurisdiction_name: null, entities: ent }).output_payload.jurisdiction_name, 'Unnamed Jurisdiction');
+  eq(compute({}).compliance_flags, ['ETR_JURISDICTION_EVALUATED', 'ETR_NO_ETR_COMPUTED_GLOBE_LOSS', 'ETR_NO_ENTITIES_DECLARED']);
+  eq(compute({ minimum_rate: 0.15, entities: ent }).compliance_flags, ['ETR_JURISDICTION_EVALUATED', 'ETR_BELOW_MINIMUM_TOPUP_OWED']);
+  eq(compute({ minimum_rate: 0.1, entities: ent }).compliance_flags, ['ETR_JURISDICTION_EVALUATED', 'ETR_AT_OR_ABOVE_MINIMUM']);
+  eq(compute({ entities: ent, de_minimis_election: true, stock_based_comp_election: true, aggregate_deferred_tax_adjustment: true }).compliance_flags,
+    ['ETR_JURISDICTION_EVALUATED', 'ETR_BELOW_MINIMUM_TOPUP_OWED', 'ETR_DE_MINIMIS_ELECTION_DECLARED', 'ETR_SBC_ELECTION_DECLARED', 'ETR_AGGREGATE_DTA_ELECTION_DECLARED']);
+
+  // minimum_rate: negative / non-finite / missing fall back to 0.15; 0 is kept
+  eq(compute({ minimum_rate: -0.1, entities: ent }).output_payload.minimum_rate, 0.15);
+  eq(compute({ minimum_rate: 'abc', entities: ent }).output_payload.minimum_rate, 0.15);
+  eq(compute({ minimum_rate: Infinity, entities: ent }).output_payload.minimum_rate, 0.15);
+  eq(compute({ minimum_rate: 0, entities: ent }).output_payload.minimum_rate, 0);
+  eq(compute({ minimum_rate: 0.2, entities: ent }).output_payload.minimum_rate, 0.2);
+
+  // nameless entities dropped; missing/NaN numbers read as 0
+  const f = compute({ entities: [{ entity_name: '  ', net_income_or_loss: 5 }, null, { entity_name: 'Z', net_income_or_loss: 'x', covered_taxes: undefined }] }).output_payload;
+  eq(f.entity_count, 1);
+  eq(f.entities, [{ entity_name: 'Z', net_income_or_loss: 0, covered_taxes: 0 }]);
+
+  // amounts: 1000 income, 100 tax, rate 0.15 -> etr 0.1, top-up 5% = 50
+  const t = compute({ minimum_rate: 0.15, entities: ent }).output_payload;
+  eq(t.etr, 0.1);
+  eq(t.top_up_tax_percentage, 0.05);
+  eq(t.top_up_tax_amount, 50);
+  eq(t.jurisdictional_globe_income, 1000);
+  eq(t.adjusted_covered_taxes, 100);
+  // at/above minimum: zero top-up
+  eq(compute({ minimum_rate: 0.1, entities: ent }).output_payload.top_up_tax_amount, 0);
+  eq(compute({ minimum_rate: 0.05, entities: ent }).output_payload.top_up_tax_percentage, 0);
+  // loss branch: etr null, jurisdictional income 0
+  const l = compute({ entities: [{ entity_name: 'L', net_income_or_loss: -50, covered_taxes: 10 }] }).output_payload;
+  eq(l.etr, null);
+  eq(l.jurisdictional_globe_income, 0);
+  eq(l.net_globe_income_or_loss, -50);
+  eq(l.top_up_tax_amount, 0);
+
+  // elections declared as booleans
+  const el = compute({ entities: ent, de_minimis_election: 1, stock_based_comp_election: 'y', aggregate_deferred_tax_adjustment: true }).output_payload;
+  eq(el.declared_elections, { de_minimis_election: true, stock_based_comp_election: true, aggregate_deferred_tax_adjustment: true });
+  eq(compute({ entities: ent }).output_payload.declared_elections, { de_minimis_election: false, stock_based_comp_election: false, aggregate_deferred_tax_adjustment: false });
+  return { name: 'P5_exact_value_controls_defaults_elections_entity_filter', trials: checked, violations };
+}
+
 // ---------- run ----------
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
@@ -170,6 +232,7 @@ results.properties.push(checkP1_termination());
 results.properties.push(checkP2_boundedness());
 results.properties.push(checkP3_scale_invariance());
 results.properties.push(checkP4_ulp_forcing());
+results.properties.push(checkP5_exact_controls());
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
 
