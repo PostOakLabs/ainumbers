@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:41700ba84727c6ac4cb1f9fb130ed565723c48eb48cd03b94b3f3ac31e4d6f00
+// kernel_digest_at_authoring: sha256:d14dce995de7998cf02de8c9bdae67c858fcfc45ac9b6beab8c062cc5bacd712
 //
 // FV-PROPFLOOR-SHARD-B16-1 — property-test floor for art-69-cbam-embedded-emissions-calculator.
 // Class B (bounded-numeric), FLOAT-SENSITIVE — see_direct/see_indirect/quantity_tonnes/
