@@ -6,7 +6,7 @@
 // totality claim is made over it. Properties below run over a committed
 // mulberry32 seed (deterministic) plus a fixed corpus of structural cases.
 //
-// kernel_digest_at_authoring: sha256:e7eac9a4322542b6e39434f60df84cdc6eb24ceee9887b282aadc16f319bb4ea
+// kernel_digest_at_authoring: sha256:e0d9717a05f71958da63f2950f2dcfbc49463bd47a7849307780a7c6b58c3b32
 // spec: VALON reduction map §B2 item 1 (research/VALON-AI-INVENTORY-AND-AINUMBERS-REDUCTION-MAP-2026-10-05.md)
 //   — servicing-compliance timeline checker: per-rule due dates and clock states
 //   from event dates + values, every output carrying its paragraph citation;
