@@ -102,7 +102,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 </style>
 <style>.generated-at{font-family:'JetBrains Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.06em;text-align:center;margin-bottom:10px}</style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-454-globe-jurisdictional-etr.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:b6c161f165c164256e1d59d3de2d7b967aa272e972f8ad8d17648dbb1066ab78">
+<meta name="kernel-digest" content="sha256:332014c51834229a06b8071132f213c1973227beabd7a8ddcf05aae507214360">
 </head>
 <body>
 <nav>
@@ -229,7 +229,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-454-globe-jurisdictional-etr.kernel.mjs">art-454-globe-jurisdictional-etr.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:b6c161f165c164256e1d59d3de2d7b967aa272e972f8ad8d17648dbb1066ab78</li>
+  <li>Kernel digest: sha256:332014c51834229a06b8071132f213c1973227beabd7a8ddcf05aae507214360</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-454-globe-jurisdictional-etr.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-454-globe-jurisdictional-etr.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-454-globe-jurisdictional-etr.json">art-454-globe-jurisdictional-etr.json</a></li>
@@ -239,7 +239,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/b6c161f165c164256e1d59d3de2d7b967aa272e972f8ad8d17648dbb1066ab78.json">b6c161f165c164256e1d59d3de2d7b967aa272e972f8ad8d17648dbb1066ab78</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/332014c51834229a06b8071132f213c1973227beabd7a8ddcf05aae507214360.json">332014c51834229a06b8071132f213c1973227beabd7a8ddcf05aae507214360</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=44e137a70a36ebeefe6b927b1ed2200d76c17d01761a87144fbe831e2f75c13c">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -448,14 +448,20 @@ function computeGlobeEtr(pp) {
   var etr = null;
   var no_etr_computed = true;
   var top_up_tax_percentage = 0;
+  // Exact (unrounded) ETR and Top-up Tax Percentage drive the 15% test and the amount;
+  // the 6 dp values are the displayed fields only (Model Rules Art 5.1.1 / 5.2.1 state no rounding).
+  var etrExact = null;
+  var topUpPctExact = 0;
 
   if (has_globe_income) {
-    etr = round6(adjusted_covered_taxes / jurisdictional_globe_income);
+    etrExact = adjusted_covered_taxes / jurisdictional_globe_income;
+    etr = round6(etrExact);
     no_etr_computed = false;
-    top_up_tax_percentage = round6(Math.max(0, minimum_rate - etr));
+    topUpPctExact = Math.max(0, minimum_rate - etrExact);
+    top_up_tax_percentage = round6(topUpPctExact);
   }
 
-  var top_up_tax_amount = round2(jurisdictional_globe_income * top_up_tax_percentage);
+  var top_up_tax_amount = round2(jurisdictional_globe_income * topUpPctExact);
 
   var declared_elections = {
     de_minimis_election: !!pp.de_minimis_election,
@@ -466,7 +472,7 @@ function computeGlobeEtr(pp) {
   var compliance_flags = ['ETR_JURISDICTION_EVALUATED'];
   if (no_etr_computed) {
     compliance_flags.push('ETR_NO_ETR_COMPUTED_GLOBE_LOSS');
-  } else if (etr < minimum_rate) {
+  } else if (etrExact < minimum_rate) {
     compliance_flags.push('ETR_BELOW_MINIMUM_TOPUP_OWED');
   } else {
     compliance_flags.push('ETR_AT_OR_ABOVE_MINIMUM');

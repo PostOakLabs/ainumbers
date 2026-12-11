@@ -1,5 +1,5 @@
 // art-332-build-amortization-schedule.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C14-1).
-// kernel_digest_at_authoring: sha256:c43a019193d999e9f93930a4bf793f51192c11245151211f1c26f038629caef9
+// kernel_digest_at_authoring: sha256:5e44b7139faffe29bda84dd6be1c4cb88c1411f436553fbcc7e60365c4c93f2f
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.

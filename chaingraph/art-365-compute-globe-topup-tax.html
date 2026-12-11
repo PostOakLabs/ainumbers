@@ -204,7 +204,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-365-compute-globe-topup-tax.kernel.mjs">art-365-compute-globe-topup-tax.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:00345a29d08e888a3d52f4c6b836d8b0cdd7354058044e517c7bb94e7c4bace4</li>
+  <li>Kernel digest: sha256:e483d2c85ba685dc34b354bc8b96ae9982c2864becb31957c88163f897be36d4</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-365-compute-globe-topup-tax.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-365-compute-globe-topup-tax.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-365-compute-globe-topup-tax.json">art-365-compute-globe-topup-tax.json</a></li>
@@ -214,7 +214,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/00345a29d08e888a3d52f4c6b836d8b0cdd7354058044e517c7bb94e7c4bace4.json">00345a29d08e888a3d52f4c6b836d8b0cdd7354058044e517c7bb94e7c4bace4</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/e483d2c85ba685dc34b354bc8b96ae9982c2864becb31957c88163f897be36d4.json">e483d2c85ba685dc34b354bc8b96ae9982c2864becb31957c88163f897be36d4</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=2cd160d131d02e6dbe4318416c9ec23af7b162cbfac6b84b124f45410f52af8b">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -454,8 +454,11 @@ function runGlobeTopup() {
     var incomeNetSbie = r6(Math.max(income - sbie, 0));
     var etr = income > 0 ? taxes / income : 0;
     var belowMin = etr < GLOBE_MIN_RATE;
-    var topUpRate = belowMin ? r6(GLOBE_MIN_RATE - etr) : 0;
-    var topUpAmount = r6(incomeNetSbie * topUpRate);
+    // Art 5.2.3: Top-up Tax = Top-up Tax Percentage x Excess Profit, no rounding of the percentage; the
+    // 6 dp top_up_rate is the displayed field only, the amount multiplies the exact percentage.
+    var topUpRateExact = belowMin ? GLOBE_MIN_RATE - etr : 0;
+    var topUpRate = r6(topUpRateExact);
+    var topUpAmount = r6(incomeNetSbie * topUpRateExact);
     var qdmttCollected = qdmttEnacted ? r6(Math.min(topUpAmount, incomeNetSbie * qdmttRate)) : 0;
     var afterQdmtt = r6(Math.max(topUpAmount - qdmttCollected, 0));
     var iirCollected = usExempt ? 0 : afterQdmtt;

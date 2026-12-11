@@ -93,7 +93,9 @@ export function compute(pp) {
     const limitPct = gsibToGsib ? 15 : 25;
     const limitMusd = r2(tier1CapitalMusd * limitPct / 100);
     const exposurePct = tier1CapitalMusd > 0 ? r2((g.net_exposure_total_musd / tier1CapitalMusd) * 100) : null;
-    const breached = exposurePct === null ? false : exposurePct > limitPct;
+    // Limit test on the exact exposure (Reg YY 252.72: "exceeds 25 percent of the tier 1 capital"; no rounding
+    // is set). exposure_pct_of_tier1 stays the 2 dp display value only.
+    const breached = tier1CapitalMusd > 0 && g.net_exposure_total_musd * 100 > limitPct * tier1CapitalMusd;
 
     const result = {
       group_id: g.group_id,

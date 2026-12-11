@@ -108,7 +108,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
 </style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-431-fdic-assessment-rate-calculator.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:b1df1b03484fa6c52ac635f0e59f3d0c3f8d2fade923f4ad223a7d39202d1e26">
+<meta name="kernel-digest" content="sha256:388efce2e08c2d838c0e7570abd2772a86b779d3843088b2e9f893b34290542e">
 </head>
 <body>
 <nav>
@@ -228,7 +228,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-431-fdic-assessment-rate-calculator.kernel.mjs">art-431-fdic-assessment-rate-calculator.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:b1df1b03484fa6c52ac635f0e59f3d0c3f8d2fade923f4ad223a7d39202d1e26</li>
+  <li>Kernel digest: sha256:388efce2e08c2d838c0e7570abd2772a86b779d3843088b2e9f893b34290542e</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-431-fdic-assessment-rate-calculator.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-431-fdic-assessment-rate-calculator.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-431-fdic-assessment-rate-calculator.json">art-431-fdic-assessment-rate-calculator.json</a></li>
@@ -238,7 +238,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/b1df1b03484fa6c52ac635f0e59f3d0c3f8d2fade923f4ad223a7d39202d1e26.json">b1df1b03484fa6c52ac635f0e59f3d0c3f8d2fade923f4ad223a7d39202d1e26</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/388efce2e08c2d838c0e7570abd2772a86b779d3843088b2e9f893b34290542e.json">388efce2e08c2d838c0e7570abd2772a86b779d3843088b2e9f893b34290542e</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=8ff8ea5a88d11ed54254be1ab42d3e417dfa5a27e8d3986f2674fa52094bbd17">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -367,7 +367,7 @@ var MANIFEST = {
   version: '1.0.0',
   mcp_name: 'compute_fdic_assessment_rate',
   title: 'FDIC Deposit-Insurance Assessment Rate Calculator',
-  description: 'Looks up the FDIC base assessment rate for a composite score against a caller-supplied rate-bracket schedule, applies unsecured-debt and brokered-deposit adjustments, floors/caps the result, and estimates the quarterly assessment. Does not compute the composite score itself.',
+  description: 'Looks up the FDIC base assessment rate for a composite score against a caller-supplied rate-bracket schedule, applies the unsecured-debt adjustment (limited to the lesser of 5 bp or half the initial rate) and the brokered-deposit adjustment, floors/caps the result, and estimates the quarterly assessment. Does not compute the composite score itself.',
   spec_version: '0.8.0',
   chaingraph_version: '0.4.0',
   regulation: '12 CFR 327 (FDIC deposit-insurance assessments)',
@@ -464,12 +464,16 @@ function compute(pp) {
   const rateScheduleVersion = (typeof pp.rate_schedule_version === 'string' && pp.rate_schedule_version) || null;
   const totalScore = clamp(safeNum(pp.total_score, 0), 0, 100);
   const assessmentBaseMusd = Math.max(0, safeNum(pp.assessment_base_musd, 0));
-  const unsecuredDebtAdjBp = safeNum(pp.unsecured_debt_adjustment_bp, 0);
+  const requestedUnsecuredAdjBp = safeNum(pp.unsecured_debt_adjustment_bp, 0);
   const brokeredDepositAdjBp = safeNum(pp.brokered_deposit_adjustment_bp, 0);
   const rateFloorBp = safeNum(pp.rate_floor_bp, 0);
   const rateCapBp = safeNum(pp.rate_cap_bp, Infinity);
 
   const baseRateBp = lookupBaseRate(totalScore, pp.rate_brackets);
+  // 12 CFR 327.16(e)(1)(ii): "No unsecured debt adjustment for any institution shall exceed the lesser of
+  // 5 basis points or 50 percent of the institution's initial base assessment rate."
+  const unsecuredLimitBp = baseRateBp === null ? 0 : Math.min(5, Math.max(0, baseRateBp) * 0.5);
+  const unsecuredDebtAdjBp = clamp(requestedUnsecuredAdjBp, -unsecuredLimitBp, unsecuredLimitBp);
   const preClampRateBp = baseRateBp === null ? null : baseRateBp + unsecuredDebtAdjBp + brokeredDepositAdjBp;
   const totalRateBp = preClampRateBp === null ? null : clamp(preClampRateBp, rateFloorBp, rateCapBp);
   const rateClamped = preClampRateBp !== null && totalRateBp !== null && totalRateBp !== preClampRateBp;
@@ -495,7 +499,7 @@ function compute(pp) {
     assessment_base_musd: r2(assessmentBaseMusd),
     estimated_quarterly_assessment_musd: quarterlyAssessmentMusd,
     npr_banner: 'A pending FDIC assessments rulemaking (NPR, June 2026) may revise this rate schedule -- verify the current published schedule at fdic.gov before relying on this output for any live filing decision.',
-    note: 'Base rate = lookup of the supplied composite CAMELS + financial-ratio score against a caller-supplied rate-bracket schedule (policy input, not hardcoded), then adjusted for unsecured debt and brokered deposits and floored/capped to the caller-supplied statutory range. Does NOT compute the composite score itself and is NOT a filing-ready assessment invoice.',
+    note: 'Base rate = lookup of the supplied composite CAMELS + financial-ratio score against a caller-supplied rate-bracket schedule (policy input, not hardcoded), then adjusted for unsecured debt (the adjustment limited to the lesser of 5 basis points or 50 percent of the initial base rate) and brokered deposits and floored/capped to the caller-supplied statutory range. Does NOT compute the composite score itself and is NOT a filing-ready assessment invoice.',
   };
 
   return { output_payload, compliance_flags };

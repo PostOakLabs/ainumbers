@@ -128,8 +128,11 @@ export function compute(pp) {
     const incomeNetSbie = r6(Math.max(income - sbie, 0));
     const etr = income > 0 ? taxes / income : 0;
     const belowMin = etr < GLOBE_MIN_RATE;
-    const topUpRate = belowMin ? r6(GLOBE_MIN_RATE - etr) : 0;
-    const topUpAmount = r6(incomeNetSbie * topUpRate);
+    // Art 5.2.3: Top-up Tax = Top-up Tax Percentage x Excess Profit, no rounding of the percentage; the
+    // 6 dp top_up_rate is the displayed field only, the amount multiplies the exact percentage.
+    const topUpRateExact = belowMin ? GLOBE_MIN_RATE - etr : 0;
+    const topUpRate = r6(topUpRateExact);
+    const topUpAmount = r6(incomeNetSbie * topUpRateExact);
     const qdmttCollected = qdmttEnacted ? r6(Math.min(topUpAmount, incomeNetSbie * qdmttRate)) : 0;
     const afterQdmtt = r6(Math.max(topUpAmount - qdmttCollected, 0));
     // Ch5 box item 1 + para 8: when the safe harbour applies, Top-up Tax is deemed ZERO for BOTH

@@ -1,5 +1,5 @@
 // art-454-globe-jurisdictional-etr.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C21-1).
-// kernel_digest_at_authoring: sha256:b6c161f165c164256e1d59d3de2d7b967aa272e972f8ad8d17648dbb1066ab78
+// kernel_digest_at_authoring: sha256:332014c51834229a06b8071132f213c1973227beabd7a8ddcf05aae507214360
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.

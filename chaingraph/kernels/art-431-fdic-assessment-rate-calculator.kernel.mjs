@@ -11,8 +11,9 @@ export const meta = {
 
 // FDIC deposit-insurance assessment rate calculator (12 CFR 327): looks up the base assessment
 // rate for a supplied composite CAMELS + financial-ratio score against a caller-supplied rate
-// schedule, then applies the unsecured-debt and brokered-deposit adjustments and floors/caps the
-// result to a caller-supplied statutory range. The composite score itself (FDIC's proprietary
+// schedule, then applies the unsecured-debt adjustment (limited to the lesser of 5 bp or 50% of the
+// initial rate, 12 CFR 327.16(e)(1)(ii)) and the brokered-deposit adjustment and floors/caps the
+// result to a caller-supplied range. The composite score itself (FDIC's proprietary
 // CAMELS-component + financial-ratio regression) and the current published rate schedule are both
 // policy input, not hardcoded -- a future FDIC rate-schedule update (including the pending
 // assessments NPR) is a policy_parameters change, not a kernel change. BANKING-OCG-BUILD-SPEC.md
@@ -46,12 +47,16 @@ export function compute(pp) {
   const rateScheduleVersion = (typeof pp.rate_schedule_version === 'string' && pp.rate_schedule_version) || null;
   const totalScore = clamp(safeNum(pp.total_score, 0), 0, 100);
   const assessmentBaseMusd = Math.max(0, safeNum(pp.assessment_base_musd, 0));
-  const unsecuredDebtAdjBp = safeNum(pp.unsecured_debt_adjustment_bp, 0);
+  const requestedUnsecuredAdjBp = safeNum(pp.unsecured_debt_adjustment_bp, 0);
   const brokeredDepositAdjBp = safeNum(pp.brokered_deposit_adjustment_bp, 0);
   const rateFloorBp = safeNum(pp.rate_floor_bp, 0);
   const rateCapBp = safeNum(pp.rate_cap_bp, Infinity);
 
   const baseRateBp = lookupBaseRate(totalScore, pp.rate_brackets);
+  // 12 CFR 327.16(e)(1)(ii): "No unsecured debt adjustment for any institution shall exceed the lesser of
+  // 5 basis points or 50 percent of the institution's initial base assessment rate."
+  const unsecuredLimitBp = baseRateBp === null ? 0 : Math.min(5, Math.max(0, baseRateBp) * 0.5);
+  const unsecuredDebtAdjBp = clamp(requestedUnsecuredAdjBp, -unsecuredLimitBp, unsecuredLimitBp);
   const preClampRateBp = baseRateBp === null ? null : baseRateBp + unsecuredDebtAdjBp + brokeredDepositAdjBp;
   const totalRateBp = preClampRateBp === null ? null : clamp(preClampRateBp, rateFloorBp, rateCapBp);
   const rateClamped = preClampRateBp !== null && totalRateBp !== null && totalRateBp !== preClampRateBp;
@@ -77,7 +82,7 @@ export function compute(pp) {
     assessment_base_musd: r2(assessmentBaseMusd),
     estimated_quarterly_assessment_musd: quarterlyAssessmentMusd,
     npr_banner: 'A pending FDIC assessments rulemaking (NPR, June 2026) may revise this rate schedule -- verify the current published schedule at fdic.gov before relying on this output for any live filing decision.',
-    note: 'Base rate = lookup of the supplied composite CAMELS + financial-ratio score against a caller-supplied rate-bracket schedule (policy input, not hardcoded), then adjusted for unsecured debt and brokered deposits and floored/capped to the caller-supplied statutory range. Does NOT compute the composite score itself and is NOT a filing-ready assessment invoice.',
+    note: 'Base rate = lookup of the supplied composite CAMELS + financial-ratio score against a caller-supplied rate-bracket schedule (policy input, not hardcoded), then adjusted for unsecured debt (the adjustment limited to the lesser of 5 basis points or 50 percent of the initial base rate) and brokered deposits and floored/capped to the caller-supplied statutory range. Does NOT compute the composite score itself and is NOT a filing-ready assessment invoice.',
   };
 
   return { output_payload, compliance_flags };
