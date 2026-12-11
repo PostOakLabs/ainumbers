@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (785 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (786 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -8215,6 +8215,16 @@ window.CHAINBUILDER_CATALOG = [
     "status": "live"
   },
   {
+    "tool_id": "art-786-qr-interop-uat-pack",
+    "display_name": "Qr Interop Uat Pack",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/art-786-qr-interop-uat-pack.html",
+    "description": "Generates a QR payment scheme participant user-acceptance test pack from a declared participant list (pseudonymous codes and issuer/acquirer",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
     "tool_id": "art-788-csv-rfc4180-parser",
     "display_name": "RFC 4180 CSV Parser",
     "mandate_type": "compliance_mandate",
@@ -8907,7 +8917,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "MiCA Transitional-Deadline Router",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-99-mica-transitional-deadline-router.html",
-    "description": "Member-state transitional-deadline routing per Art 143(3) incl. the 30 Jun 2026 cliff (16 EU states). Emits exact end-date, window months, f",
+    "description": "Single-deadline router for the Art 143(3) MiCA transitional period. 1 July 2026 is the last permitted day, with no member-state routing. Emi",
     "consumes": [
       "art-98-mica-casp-fit-diagnostic"
     ],
