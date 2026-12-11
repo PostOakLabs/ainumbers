@@ -6825,7 +6825,9 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "payment_policy",
     "url": "https://ainumbers.co/chaingraph/art-613-erc4337-userop-math.html",
     "description": "Recomputes the ERC-4337 account-abstraction userOpHash from a caller-supplied UserOperation, computes the EntryPoint's required prefund from",
-    "consumes": [],
+    "consumes": [
+      "art-614-eip7702-authorization-tuple-decoder"
+    ],
     "feeds": [],
     "status": "live"
   },
@@ -6838,7 +6840,9 @@ window.CHAINBUILDER_CATALOG = [
     "consumes": [
       "art-700-authorization-payload-linter"
     ],
-    "feeds": [],
+    "feeds": [
+      "art-613-erc4337-userop-math"
+    ],
     "status": "live"
   },
   {
