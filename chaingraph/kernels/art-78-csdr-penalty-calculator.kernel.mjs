@@ -51,9 +51,9 @@ const RATE_TABLE_VERSION = 'CSDR-DR-2017-389-ANNEX';
 // A class outside the table is refused, never defaulted to the equity rate.
 function rateBpsFor(ac) {
   if (!Object.prototype.hasOwnProperty.call(PENALTY_RATES_BPS, ac)) {
-    const e = new Error('CSDR_UNKNOWN_ASSET_CLASS: "' + String(ac) + '" has no row in the Delegated Regulation (EU) 2017/389 Annex rate table; allowed: ' + Object.keys(PENALTY_RATES_BPS).join(', '));
-    e.code = 'CSDR_UNKNOWN_ASSET_CLASS';
-    throw e;
+    throw Object.assign(
+      new Error('CSDR_UNKNOWN_ASSET_CLASS: "' + String(ac) + '" has no row in the Delegated Regulation (EU) 2017/389 Annex rate table; allowed: ' + Object.keys(PENALTY_RATES_BPS).join(', ')),
+      { code: 'CSDR_UNKNOWN_ASSET_CLASS' });
   }
   return PENALTY_RATES_BPS[ac];
 }
@@ -66,18 +66,16 @@ function rateBpsFor(ac) {
 const PENALTY_TYPES = new Set(['sefp', 'lmfp']);
 
 export function compute(pp) {
-  const {
-    fail: {
-      asset_class      = 'equity',
-      notional         = 0,
-      reference_price  = notional,  // reference/transaction price — CSDR prices the penalty off this, not raw notional
-      fail_days        = 1,
-      partial_settled_pct = 0,
-      penalty_type     = 'sefp',    // 'sefp' (running settlement fail penalty) | 'lmfp' (late matching fail penalty)
-    } = {},
-    rate_table_version = RATE_TABLE_VERSION,
-    open_fails         = [],   // optional batch: [{ asset_class, notional, reference_price, fail_days, partial_settled_pct, penalty_type }]
-  } = pp;
+  // An explicit null is treated exactly like an absent field (null-equals-absent).
+  const fl = pp.fail ?? {};
+  const asset_class         = fl.asset_class ?? 'equity';
+  const notional            = fl.notional ?? 0;
+  const reference_price     = fl.reference_price ?? notional;  // reference/transaction price — CSDR prices the penalty off this, not raw notional
+  const fail_days           = fl.fail_days ?? 1;
+  const partial_settled_pct = fl.partial_settled_pct ?? 0;
+  const penalty_type        = fl.penalty_type ?? 'sefp';       // 'sefp' (running settlement fail penalty) | 'lmfp' (late matching fail penalty)
+  const rate_table_version  = pp.rate_table_version ?? RATE_TABLE_VERSION;
+  const open_fails          = pp.open_fails ?? [];   // optional batch: [{ asset_class, notional, reference_price, fail_days, partial_settled_pct, penalty_type }]
 
   const calcPenalty = (ac, price, days, partial_pct) => {
     const rate      = rateBpsFor(ac) / 10000;
@@ -123,6 +121,7 @@ export function compute(pp) {
     batch_total_exposure: +batch_total_exposure.toFixed(2),
     batch_detail:     batch_detail.length > 0 ? batch_detail : null,
     rate_table_version: RATE_TABLE_VERSION,
+    warnings:         [...compliance_flags],   // output mirror of the conditional compliance flags (AUTHORING-STANDARD §2)
     reference: {
       regulation:     'CSDR Reg. (EU) 909/2014 Art 7; Commission Delegated Reg. (EU) 2017/389 Annex (penalty rates applicable to settlement fails)',
       rts:            'Rates are the Annex of Delegated Reg. (EU) 2017/389, original text, https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32017R0389',
