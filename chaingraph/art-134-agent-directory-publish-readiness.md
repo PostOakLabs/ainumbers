@@ -6,6 +6,20 @@ Diagnostic: is the operator ready to publish a verifiable Web Bot Auth identity?
 - Markdown twin: https://ainumbers.co/chaingraph/art-134-agent-directory-publish-readiness.md
 - MCP tool: assess_agent_directory_publish_readiness (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- well_known_path_ok (boolean, required)
+- jwks_reachable (boolean, required)
+- card_complete (boolean, required)
+- rotation_posture_ok (boolean, required)
+- alg_ed25519 (boolean, required)
+
+## Outputs
+
+- ready (boolean, optional)
+- gaps (array, optional)
+- checks (object, optional)
+
 ## Sample
 
 ```json

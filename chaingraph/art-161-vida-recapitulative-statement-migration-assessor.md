@@ -6,6 +6,20 @@ Assess an entity's readiness to migrate from EC Sales List (recapitulative state
 - Markdown twin: https://ainumbers.co/chaingraph/art-161-vida-recapitulative-statement-migration-assessor.md
 - MCP tool: assess_vida_recapitulative_migration (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- regime (object, optional)
+
+## Outputs
+
+- harmonize_deadline (string, optional)
+- pre2024_domestic (boolean, optional)
+- esl_fields_assessed (number, optional)
+- drr_gap_fields (array, optional)
+- gap_count (number, optional)
+- migration_ready (boolean, optional)
+- transaction_value (number, optional)
+
 ## Sample
 
 ```json
