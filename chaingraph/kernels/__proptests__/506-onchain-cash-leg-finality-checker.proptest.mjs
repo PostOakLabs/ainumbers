@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:a8dc570f0262a6be9c06dc3b094353f70b4e87b7b379e93f7113086935456dbc
+// kernel_digest_at_authoring: sha256:36bc5845f1d4145317ac6da5ffd6c4dc52b171c8e0653b2e5c9d92a35719fa92
 //
 // FV-PROPFLOOR-SHARD-B1-1 — property-test floor for 506-onchain-cash-leg-finality-checker.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (pct sums, depeg_bps ratio) — ULP-boundary forcing
