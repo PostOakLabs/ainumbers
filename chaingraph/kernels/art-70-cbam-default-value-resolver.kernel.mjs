@@ -16,9 +16,12 @@
  *     chemical supply chains.
  *   EDUCATIONAL: outputs are decision-support drafts, not official declarations.
  *
- * reference_version: "CIR-EU-2025-2621-ANNEX-I" — Commission Implementing
- *   Regulation (EU) 2025/2621, Annex I (country-specific default values for
- *   specific embedded emissions of non-electricity CBAM goods, 31 Dec 2025).
+ * reference_version: "CIR-EU-2026-1740-ANNEX-I" — Annex I to Commission
+ *   Implementing Regulation (EU) 2025/2621 (country-specific default values
+ *   for specific embedded emissions of non-electricity CBAM goods), as replaced
+ *   by Annex I to Commission Implementing Regulation (EU) 2026/1740 from
+ *   1 January 2026 (Art 1(1) and Art 2 of 2026/1740, a correcting act;
+ *   http://data.europa.eu/eli/reg_impl/2026/1740/oj).
  *   Update when the Commission revises the Annex.
  */
 import { executionHash } from './_hash.mjs';
@@ -36,7 +39,7 @@ export const meta = {
 
 // ─── Default-value table (tCO₂e per tonne) ───────────────────────────────────
 // Source: CBAM Implementing Regulation, Annex with default embedded-emission values.
-// reference_version: "CIR-EU-2025-2621-ANNEX-I" — verify current edition.
+// reference_version: "CIR-EU-2026-1740-ANNEX-I" — verify current edition.
 // Countries not listed use the world-average default for the sector.
 // Values are illustrative approximations; always verify against the current
 // Commission Implementing Regulation before use in any official filing.
@@ -76,7 +79,7 @@ const getMarkup = (year, good_category) => good_category === 'fertiliser'
   ? FERTILISER_MARKUP
   : (year >= 2028 ? 0.30 : (MARKUP_BY_YEAR[year] ?? 0.10));
 
-const REFERENCE_VERSION = 'CIR-EU-2025-2621-ANNEX-I';
+const REFERENCE_VERSION = 'CIR-EU-2026-1740-ANNEX-I';
 
 export function compute(pp) {
   const {
@@ -103,7 +106,7 @@ export function compute(pp) {
     cn_code,
     country_of_origin,
     reporting_year: +reporting_year,
-    provenance: `Default embedded-emission value for ${good_category} (${country_of_origin || 'world-average'}). Reference instrument: Commission Implementing Regulation (EU) 2025/2621 Annex I (country-specific default values for non-electricity CBAM goods, 31 Dec 2025), reference_version ${REFERENCE_VERSION}. The values shipped in this node are illustrative placeholders, not the Annex I figures. Markup +${(markup * 100).toFixed(0)}% applied for ${reporting_year} reporting year.`,
+    provenance: `Default embedded-emission value for ${good_category} (${country_of_origin || 'world-average'}). Reference instrument: Annex I to Commission Implementing Regulation (EU) 2025/2621 (country-specific default values for non-electricity CBAM goods), replaced by Annex I to Commission Implementing Regulation (EU) 2026/1740 from 1 January 2026, reference_version ${REFERENCE_VERSION}. The values shipped in this node are illustrative placeholders, not the Annex I figures. Markup +${(markup * 100).toFixed(0)}% applied for ${reporting_year} reporting year.`,
     reference_version: REFERENCE_VERSION,
     note: 'DECISION-SUPPORT DRAFT — values are approximate. Verify against the current Commission CBAM Implementing Regulation edition (https://taxation-customs.ec.europa.eu/) before use in any official declaration. Default markup rates: +10% 2026, +20% 2027, +30% 2028+ for cement, iron and steel, aluminium and hydrogen; fertilisers carry a flat +1% in every year.',
   };
