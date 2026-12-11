@@ -46,8 +46,9 @@ function randRange(rng, lo, hi) { return lo + rng() * (hi - lo); }
 function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
 const TRIALS = 10000;
 
-const ASSET_CLASSES = ['equity', 'ssa_bond', 'non_ssa_bond', 'etf', 'illiquid'];
-const RATES = { equity: 1.00, ssa_bond: 0.50, non_ssa_bond: 0.50, etf: 0.50, illiquid: 1.00 };
+const ASSET_CLASSES = ['equity', 'illiquid', 'sme_growth_equity', 'ssa_bond', 'non_ssa_bond', 'sme_growth_bond', 'etf', 'other'];
+// Delegated Reg. (EU) 2017/389 Annex rows 1 to 7, bp per day.
+const RATES = { equity: 1.00, illiquid: 0.50, sme_growth_equity: 0.25, ssa_bond: 0.10, non_ssa_bond: 0.20, sme_growth_bond: 0.15, etf: 0.50, other: 0.50 };
 
 function mkFail(rng) {
   const asset_class = pick(rng, ASSET_CLASSES);
@@ -96,7 +97,7 @@ function checkP3_penaltyExactFormula() {
     const fail = mkFail(rand);
     const r = compute({ fail });
     checked++;
-    const rate = (RATES[fail.asset_class] ?? RATES.equity) / 10000;
+    const rate = RATES[fail.asset_class] / 10000;
     const adj_price = fail.reference_price * (1 - Math.min(1, Math.max(0, fail.partial_settled_pct)));
     const expected = +(rate * adj_price * fail.fail_days).toFixed(2);
     if (r.output_payload.penalty_amount !== expected) violations++;
@@ -114,7 +115,6 @@ const ULP_BOUNDARY_CASES = [
   [{ fail: { asset_class: 'equity', reference_price: 0, fail_days: 5, partial_settled_pct: 0 } }, 'reference_price exactly zero — penalty_amount must be exactly 0'],
   [{ fail: { asset_class: 'equity', reference_price: -0, fail_days: 5, partial_settled_pct: 0 } }, 'reference_price negative zero — penalty_amount must be exactly 0, no NaN'],
   [{ fail: { asset_class: 'equity', reference_price: Number.MIN_VALUE, fail_days: 5, partial_settled_pct: 0 } }, 'reference_price at smallest positive denormal — penalty_amount must remain finite, non-NaN (rounds to 0.00 at 2dp)'],
-  [{ fail: { asset_class: 'unknown_class', reference_price: 100000, fail_days: 5, partial_settled_pct: 0 } }, 'unrecognized asset_class — rate must fall back to the documented equity default (?? PENALTY_RATES_BPS.equity), never NaN'],
   [{ fail: { asset_class: 'equity', reference_price: (1 / 3) * 3 * 100000, fail_days: 5, partial_settled_pct: 0 } }, 'reference_price = (1/3)*3*100000, x/y*y!==x style rounding artifact — penalty_amount must use the exact double product, not a naively-reconstructed value'],
   [{ fail: { asset_class: 'equity', reference_price: 100000, fail_days: 5, partial_settled_pct: 0 }, open_fails: [{ asset_class: 'ssa_bond', reference_price: 50000, fail_days: 3, partial_settled_pct: 0 }, { asset_class: 'illiquid', reference_price: 25000, fail_days: 10, partial_settled_pct: 0.5 }] }, 'batch mode with two open_fails entries — batch_total_exposure must be the sum of the two independently-rounded per-fail penalties, within 1-cent chained-rounding tolerance'],
 ];
@@ -130,6 +130,18 @@ function checkP4_forced() {
   return rows;
 }
 
+// ---------- P5: an unrecognized asset_class is refused with a named error, never defaulted to the equity rate ----------
+function checkP5_unknownClassRefused() {
+  const bad = ['unknown_class', 'cash', '', 'EQUITY', '__proto__', 'constructor', 'toString'];
+  let violations = 0;
+  for (const ac of bad) {
+    for (const pp of [{ fail: { asset_class: ac, reference_price: 100000, fail_days: 5 } }, { open_fails: [{ asset_class: ac, reference_price: 1, fail_days: 1 }] }]) {
+      try { compute(pp); violations++; } catch (e) { if (e.code !== 'CSDR_UNKNOWN_ASSET_CLASS') violations++; }
+    }
+  }
+  return { name: 'P5_unknown_asset_class_refused_with_named_error', trials: bad.length * 2, violations };
+}
+
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
   console.error('FIXTURE ORACLE FAILED — spec/harness not trusted. Failures:', JSON.stringify(results.fixture_oracle.failures, null, 2));
@@ -139,6 +151,7 @@ if (!oracleOk) {
 results.properties.push(checkP1_penaltyNonNegative());
 results.properties.push(checkP2_penaltyMonotonicInFailDays());
 results.properties.push(checkP3_penaltyExactFormula());
+results.properties.push(checkP5_unknownClassRefused());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
