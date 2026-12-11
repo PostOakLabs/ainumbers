@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:74463b7230ff069a46ee9b8a95e5269e5219fa45604666a28c6e277a5d4595ad
+// kernel_digest_at_authoring: sha256:14ea9bd63b23f21c4d3ce626767316cd5a1793607fe03f9037113ded0bb5c554
 //
 // FV-PROPFLOOR-SHARD-B7-1 — property-test floor for art-227-validate-adverse-action-notice.
 // Class B (bounded-numeric), stated float:no exception — inputs are booleans/small arrays/
@@ -119,7 +119,7 @@ function checkP4_fcraViolationsGatedByRequired() {
 // ---------- P5 (float:no exception): forced categorical boundary cases ----------
 const CATEGORICAL_BOUNDARY_CASES = [
   [{ reasons: [] }, 'zero reasons — REGB_NO_REASONS must fire, reason_count 0'],
-  [{ reasons: [{ code: '01' }, { code: '02' }, { code: '03' }, { code: '04' }, { code: '05' }] }, 'exactly 5 reasons (one over the 4-max) — REGB_REASON_COUNT_EXCEEDED must fire'],
+  [{ reasons: [{ code: '01' }, { code: '02' }, { code: '03' }, { code: '04' }, { code: '05' }] }, 'exactly 5 reasons (one over comment 9(b)(2)-1 guidance of four) — REGB_REASON_COUNT_EXCEEDED fires as a warning, compliant stays true'],
   [{ reasons: [{ code: '01' }, { code: '02' }, { code: '03' }, { code: '04' }] }, 'exactly 4 reasons (at the max) — REGB_REASON_COUNT_EXCEEDED must NOT fire'],
   [{ reasons: [{ code: 'z_other' }] }, 'prohibited vague code z_other — CFPB_CIRC_2023_03_VAGUE_REASON must fire'],
   [{ reasons: [{ code: '01' }], credit_score_used: true, notice_includes_credit_bureau_info: false, notice_includes_right_to_copy: false, notice_includes_dispute_right: false }, 'credit_score_used with all 3 FCRA disclosures missing — fcra_violations must equal exactly 3'],
