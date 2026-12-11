@@ -128,7 +128,7 @@ export function compute(pp) {
     const incomeNetSbie = r6(Math.max(income - sbie, 0));
     const etr = income > 0 ? taxes / income : 0;
     const belowMin = etr < GLOBE_MIN_RATE;
-    // Art 5.2.3: Top-up Tax = Top-up Tax Percentage x Excess Profit, no rounding of the percentage; the
+    // Top-up Tax = Top-up Tax Percentage x Excess Profit with no rounding of the percentage; the
     // 6 dp top_up_rate is the displayed field only, the amount multiplies the exact percentage.
     const topUpRateExact = belowMin ? GLOBE_MIN_RATE - etr : 0;
     const topUpRate = r6(topUpRateExact);

@@ -12,7 +12,7 @@ export const meta = {
 // FDIC deposit-insurance assessment rate calculator (12 CFR 327): looks up the base assessment
 // rate for a supplied composite CAMELS + financial-ratio score against a caller-supplied rate
 // schedule, then applies the unsecured-debt adjustment (limited to the lesser of 5 bp or 50% of the
-// initial rate, 12 CFR 327.16(e)(1)(ii)) and the brokered-deposit adjustment and floors/caps the
+// initial rate) and the brokered-deposit adjustment and floors/caps the
 // result to a caller-supplied range. The composite score itself (FDIC's proprietary
 // CAMELS-component + financial-ratio regression) and the current published rate schedule are both
 // policy input, not hardcoded -- a future FDIC rate-schedule update (including the pending
@@ -53,8 +53,8 @@ export function compute(pp) {
   const rateCapBp = safeNum(pp.rate_cap_bp, Infinity);
 
   const baseRateBp = lookupBaseRate(totalScore, pp.rate_brackets);
-  // 12 CFR 327.16(e)(1)(ii): "No unsecured debt adjustment for any institution shall exceed the lesser of
-  // 5 basis points or 50 percent of the institution's initial base assessment rate."
+  // No unsecured debt adjustment for any institution may exceed the lesser of 5 basis points or 50 percent
+  // of the institution's initial base assessment rate.
   const unsecuredLimitBp = baseRateBp === null ? 0 : Math.min(5, Math.max(0, baseRateBp) * 0.5);
   const unsecuredDebtAdjBp = clamp(requestedUnsecuredAdjBp, -unsecuredLimitBp, unsecuredLimitBp);
   const preClampRateBp = baseRateBp === null ? null : baseRateBp + unsecuredDebtAdjBp + brokeredDepositAdjBp;

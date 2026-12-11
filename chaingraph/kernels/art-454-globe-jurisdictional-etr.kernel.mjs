@@ -67,7 +67,7 @@ export function compute(pp) {
   let no_etr_computed = true;
   let top_up_tax_percentage = 0;
   // Exact (unrounded) ETR and Top-up Tax Percentage drive the 15% test and the amount;
-  // the 6 dp values are the displayed fields only (Model Rules Art 5.1.1 / 5.2.1 state no rounding).
+  // the 6 dp values are the displayed fields only (the Model Rules state no rounding of either).
   let etrExact = null;
   let topUpPctExact = 0;
 

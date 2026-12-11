@@ -1,5 +1,5 @@
 // art-431-fdic-assessment-rate-calculator.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C20-1).
-// kernel_digest_at_authoring: sha256:388efce2e08c2d838c0e7570abd2772a86b779d3843088b2e9f893b34290542e
+// kernel_digest_at_authoring: sha256:fe57c70fd31f3b381c9d3199ea8ca50299348d5c29a74e3012ad0e8778530bf1
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.

@@ -1,5 +1,5 @@
 // art-365-compute-globe-topup-tax.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C17-1).
-// kernel_digest_at_authoring: sha256:e483d2c85ba685dc34b354bc8b96ae9982c2864becb31957c88163f897be36d4
+// kernel_digest_at_authoring: sha256:b657aadcbe91695502b41ef81cc62550cc948e3d89540041f98eba96948aeccd
 // (updated by ART365-SBIE-TRANSITION-RATES-FIX-1, 2026-10-27 -- prior digest sha256:13a66501... is
 // now stale, the SBIE rates were fixed to the OECD Article 9.2 transitional schedule 2023-2032,
 // 5% steady state from 2033, with a fail-closed refusal for fiscal years before 2023)
