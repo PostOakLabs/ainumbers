@@ -111,9 +111,10 @@ function checkP3_thresholdTierAgreement() {
 const ULP_BOUNDARY_CASES = [
   ['energy', 250, 0, 'employee_count exactly 250 — is_large boundary, must classify essential (>= is inclusive)'],
   ['energy', 249, 0, 'employee_count exactly 249 — 1 below boundary, must NOT be large via employee test alone'],
-  ['energy', 0, 50_000_000, 'turnover exactly 50,000,000 — is_large boundary, must classify essential'],
-  ['energy', 0, 49999999.999999, 'turnover 1 ULP below 50,000,000 boundary — must NOT be large via turnover alone'],
-  ['energy', 50, 10_000_000, 'employee=50 AND turnover=10,000,000 — both medium boundaries simultaneously, must be important'],
+  ['energy', 0, 50_000_000, 'turnover exactly 50,000,000 — "not exceeding" ceiling (Rec. 2003/361/EC), stays medium, important'],
+  ['energy', 0, 50_000_001, 'turnover just above 50,000,000 ceiling — large via turnover, must classify essential'],
+  ['energy', 0, 10_000_000, 'turnover exactly 10,000,000 — "not exceeding" small ceiling, stays small, out_of_scope'],
+  ['energy', 50, 10_000_000, 'employee=50 (medium by headcount) AND turnover=10,000,000 — must be important'],
   ['energy', 49, 9999999.999999, '1 below both medium boundaries — must be out_of_scope'],
   ['energy', -0, -0, 'negative-zero employee_count and turnover — must behave as zero, out_of_scope'],
   ['energy', Number.MIN_VALUE, Number.MIN_VALUE, 'smallest positive double for both — must floor/clamp cleanly, not error'],
