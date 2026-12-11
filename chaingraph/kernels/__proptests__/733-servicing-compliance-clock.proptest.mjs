@@ -50,6 +50,9 @@ const FED = (y) => {
 function isBD(dt) { const w = dt.getUTCDay(); if (w === 0 || w === 6) return false; return !FED(dt.getUTCFullYear()).has(dateToIso(dt)); }
 function addBD(iso, n) {
   const d = isoToDate(iso); let left = n;
+  // Independent statement of the rule: the first business day AFTER a weekend or
+  // holiday trigger is business day 1 (a business-day trigger is day 0).
+  if (n > 0 && !isBD(d)) left = n - 1;
   for (let g = 0; g < 400; g++) {
     if (!isBD(d)) { d.setUTCDate(d.getUTCDate() + 1); continue; }
     if (left === 0) return dateToIso(d);
