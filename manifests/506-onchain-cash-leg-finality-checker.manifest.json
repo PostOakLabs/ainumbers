@@ -2,7 +2,7 @@
   "tool_id": "506-onchain-cash-leg-finality-checker",
   "version": "1.0.0",
   "title": "On-Chain Cash-Leg Finality Checker",
-  "description": "Validate the cash leg of a Canton settlement: finality model (PFMI P8/P12), reserve attestation, GENIUS Act / MiCA regulatory classification, and depeg circuit-breaker. Returns verdict PASS / CONDITIONAL / FAIL with assurance memo.",
+  "description": "Validate the cash leg of a Canton settlement: finality model (PFMI P8/P12), GENIUS Act reserve coverage (enacted, not yet effective until 2027-01-18) and MiCA classification, and depeg circuit-breaker. Returns verdict PASS / CONDITIONAL / FAIL with assurance memo.",
   "category": "capital-markets",
   "tags": [
     "canton",
@@ -67,13 +67,80 @@
       "reserve_attestation_available": {
         "type": "boolean"
       },
-      "cash_pct": {
+      "outstanding_tokens": {
         "type": "number"
       },
-      "tbills_pct": {
+      "reserve_cash_usd": {
         "type": "number"
       },
-      "repo_pct": {
+      "reserve_deposits_usd": {
+        "type": "number"
+      },
+      "deposits_at_insured_institution": {
+        "type": "boolean"
+      },
+      "reserve_treasuries_usd": {
+        "type": "number"
+      },
+      "treasuries_max_maturity_days": {
+        "type": "number"
+      },
+      "reserve_repo_usd": {
+        "type": "number"
+      },
+      "repo_overnight": {
+        "type": "boolean"
+      },
+      "repo_collateral_max_maturity_days": {
+        "type": "number"
+      },
+      "reserve_reverse_repo_usd": {
+        "type": "number"
+      },
+      "reverse_repo_overnight": {
+        "type": "boolean"
+      },
+      "reverse_repo_overcollateralized": {
+        "type": "boolean"
+      },
+      "reverse_repo_structure": {
+        "type": "string",
+        "enum": [
+          "tri_party",
+          "centrally_cleared",
+          "bilateral_creditworthy",
+          "other"
+        ]
+      },
+      "reserve_mmf_usd": {
+        "type": "number"
+      },
+      "mmf_invested_solely_in_clauses_i_to_v": {
+        "type": "boolean"
+      },
+      "reserve_other_federal_usd": {
+        "type": "number"
+      },
+      "other_federal_regulator_approved": {
+        "type": "boolean"
+      },
+      "reserve_tokenized_usd": {
+        "type": "number"
+      },
+      "tokenized_complies_with_law": {
+        "type": "boolean"
+      },
+      "tokenized_underlying_clause": {
+        "type": "string",
+        "enum": [
+          "clause_i",
+          "clause_ii",
+          "clause_iii",
+          "clause_vi",
+          "clause_vii"
+        ]
+      },
+      "reserve_other_usd": {
         "type": "number"
       },
       "depeg_defined": {
@@ -131,7 +198,7 @@
   },
   "mcp_tool_definition": {
     "name": "check_cash_leg_finality",
-    "description": "Validate the cash leg of a Canton settlement. Checks finality model (PFMI P8/P12): atomic_dvp_bound → FINALITY_ATOMIC (principal risk eliminated), standard_blockchain → warn on legal finality gap, traditional_wire → FAIL (Herstatt risk). GENIUS Act: cash+tbills+repo ≥ 95% and attestation required. MiCA: redemption_window T+2+ and EU jurisdiction → MICA_REDEMPTION_WINDOW_GAP. Depeg threshold >1% → DEPEG_THRESHOLD_WIDE. Verdict: PASS (atomic + reserve OK), CONDITIONAL (gaps, clear remediation), FAIL (critical).",
+    "description": "Validate the cash leg of a Canton settlement. Checks finality model (PFMI P8/P12): atomic_dvp_bound → FINALITY_ATOMIC (principal risk eliminated), standard_blockchain → warn on legal finality gap, traditional_wire → FAIL (Herstatt risk). GENIUS Act (Pub. L. 119-27 sec. 4(a)(1)(A); enacted, not yet effective until 2027-01-18): US reserves must be at least 1:1 against outstanding_tokens AND every holding must sit in an eligible class (i)-(viii) with its per-class conditions; an ineligible holding fails with GENIUS_RESERVE_INELIGIBLE_ASSET, and reserve_attestation_available never bypasses the test. MiCA: redemption_window T+2+ and EU jurisdiction → MICA_REDEMPTION_WINDOW_GAP. Depeg threshold >1% → DEPEG_THRESHOLD_WIDE. Verdict: PASS (atomic + reserve OK), CONDITIONAL (gaps, clear remediation), FAIL (critical).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -179,22 +246,120 @@
             "sg",
             "other"
           ],
-          "description": "Regulatory jurisdiction. us → GENIUS Act check; eu → MiCA Title III check."
+          "description": "Regulatory jurisdiction. us → GENIUS Act reserve test (enacted, not yet effective until 2027-01-18); eu → MiCA Title III check."
         },
         "reserve_attestation_available": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Reported only. Never relaxes the reserve test."
         },
-        "cash_pct": {
+        "outstanding_tokens": {
           "type": "number",
-          "description": "Cash / FDIC-insured deposit % of reserves."
+          "minimum": 0,
+          "description": "Payment stablecoins outstanding, in USD. Required for the US reserve test: reserves must be at least 1 to 1 against this figure."
         },
-        "tbills_pct": {
+        "reserve_cash_usd": {
           "type": "number",
-          "description": "T-bills ≤93 days % of reserves."
+          "minimum": 0,
+          "description": "Clause (i): US coins and currency, or money in a Federal Reserve Bank account, in USD."
         },
-        "repo_pct": {
+        "reserve_deposits_usd": {
           "type": "number",
-          "description": "Fed overnight repo % of reserves."
+          "minimum": 0,
+          "description": "Clause (ii): demand or withdrawable-on-request deposits or insured shares at an insured depository institution, in USD."
+        },
+        "deposits_at_insured_institution": {
+          "type": "boolean",
+          "description": "Clause (ii) condition: the deposits sit at an insured depository institution. Required for clause (ii) amounts to count."
+        },
+        "reserve_treasuries_usd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Clause (iii): Treasury bills, notes or bonds, in USD."
+        },
+        "treasuries_max_maturity_days": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Clause (iii) condition: longest remaining (or at-issue) maturity held, in days. Must be 93 or less for the amount to count."
+        },
+        "reserve_repo_usd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Clause (iv): money received under overnight repurchase agreements with the issuer as seller, in USD."
+        },
+        "repo_overnight": {
+          "type": "boolean",
+          "description": "Clause (iv) condition: the repurchase agreements have an overnight maturity."
+        },
+        "repo_collateral_max_maturity_days": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Clause (iv) condition: longest maturity of the backing Treasury bills, in days. Must be 93 or less."
+        },
+        "reserve_reverse_repo_usd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Clause (v): overnight reverse repurchase agreements with the issuer as purchaser, in USD."
+        },
+        "reverse_repo_overnight": {
+          "type": "boolean",
+          "description": "Clause (v) condition: overnight maturity, collateralised by Treasuries on an overnight basis."
+        },
+        "reverse_repo_overcollateralized": {
+          "type": "boolean",
+          "description": "Clause (v) condition: overcollateralised in line with standard market terms."
+        },
+        "reverse_repo_structure": {
+          "type": "string",
+          "enum": [
+            "tri_party",
+            "centrally_cleared",
+            "bilateral_creditworthy",
+            "other"
+          ],
+          "description": "Clause (v) condition: tri-party, centrally cleared through an SEC-registered clearing agency, or bilateral with a counterparty the issuer has determined creditworthy under severe market stress. other does not count."
+        },
+        "reserve_mmf_usd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Clause (vi): registered investment company or registered Government money market fund shares, in USD."
+        },
+        "mmf_invested_solely_in_clauses_i_to_v": {
+          "type": "boolean",
+          "description": "Clause (vi) condition: invested solely in assets described in clauses (i) through (v)."
+        },
+        "reserve_other_federal_usd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Clause (vii): any other similarly liquid Federal Government-issued asset, in USD."
+        },
+        "other_federal_regulator_approved": {
+          "type": "boolean",
+          "description": "Clause (vii) condition: approved by the primary Federal payment stablecoin regulator."
+        },
+        "reserve_tokenized_usd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Clause (viii): a reserve described in clause (i), (ii), (iii), (vi) or (vii) held in tokenized form, in USD."
+        },
+        "tokenized_complies_with_law": {
+          "type": "boolean",
+          "description": "Clause (viii) condition: the tokenized reserve complies with all applicable laws and regulations."
+        },
+        "tokenized_underlying_clause": {
+          "type": "string",
+          "enum": [
+            "clause_i",
+            "clause_ii",
+            "clause_iii",
+            "clause_vi",
+            "clause_vii"
+          ],
+          "description": "Clause (viii) condition: which underlying clause the tokenized reserve represents. Clauses (iv) and (v) are not tokenizable under (viii)."
+        },
+        "reserve_other_usd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Holdings outside clauses (i) through (viii). Any amount here fails the reserve test with a named finding."
         },
         "depeg_defined": {
           "type": "boolean"
@@ -259,8 +424,8 @@
       "url": "https://www.bis.org/cpmi/publ/d101a.htm"
     },
     {
-      "ref": "GENIUS Act (US stablecoin legislation, pending enactment)",
-      "url": "https://www.congress.gov"
+      "ref": "GENIUS Act, Pub. L. 119-27 sec. 4(a)(1)(A) (enacted 2025-07-18; effective 2027-01-18 at the earliest)",
+      "url": "https://www.govinfo.gov/content/pkg/PLAW-119publ27/html/PLAW-119publ27.htm"
     },
     {
       "ref": "Regulation (EU) 2023/1114 (MiCA) Title III — E-money tokens",
@@ -272,10 +437,28 @@
   "input_example": {
     "finality_model": "atomic_dvp_bound",
     "jurisdiction": "us",
-    "reserve_attestation": true,
-    "cash_pct": 60,
-    "tbills_pct": 35,
-    "repo_pct": 5,
+    "reserve_attestation_available": true,
+    "outstanding_tokens": 1000000,
+    "reserve_cash_usd": 600000,
+    "reserve_deposits_usd": 0,
+    "deposits_at_insured_institution": true,
+    "reserve_treasuries_usd": 350000,
+    "treasuries_max_maturity_days": 93,
+    "reserve_repo_usd": 50000,
+    "repo_overnight": true,
+    "repo_collateral_max_maturity_days": 90,
+    "reserve_reverse_repo_usd": 0,
+    "reverse_repo_overnight": true,
+    "reverse_repo_overcollateralized": true,
+    "reverse_repo_structure": "tri_party",
+    "reserve_mmf_usd": 0,
+    "mmf_invested_solely_in_clauses_i_to_v": true,
+    "reserve_other_federal_usd": 0,
+    "other_federal_regulator_approved": false,
+    "reserve_tokenized_usd": 0,
+    "tokenized_complies_with_law": true,
+    "tokenized_underlying_clause": "clause_iii",
+    "reserve_other_usd": 0,
     "depeg_bps": 2,
     "redemption_window": "t0"
   },
@@ -285,9 +468,14 @@
     "finality_pass": true,
     "has_critical": false,
     "has_gaps": false,
-    "genius_sum": 100,
+    "eligible_reserves_usd": 1000000,
+    "outstanding_tokens": 1000000,
+    "reserve_shortfall_usd": 0,
+    "ineligible_classes": [],
+    "genius_fail": false,
+    "attestation_available": true,
     "depeg_wide": false,
     "mica_gap": false
   },
-  "example_execution_hash": "2627f55378357d42db7149cc73c595486525387f9e3aa6a5aa5c30bbabf5f4df"
+  "example_execution_hash": "b283a8feb616a99baf71b92eb51d453dd618c6f4136960e27f772bac4c180ba1"
 }

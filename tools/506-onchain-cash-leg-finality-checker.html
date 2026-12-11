@@ -246,20 +246,60 @@ footer{border-top:1px solid var(--border);padding:1.75rem 1.5rem;margin-top:1.5r
     <div style="margin-bottom:.85rem">
       <label class="checkbox-row"><input type="checkbox" id="reserveAttestation" checked> Reserve attestation available</label>
     </div>
-    <div style="font-family:'JetBrains Mono',monospace;font-size:.48rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem">Reserve Composition (must sum ≤ 100%)</div>
+    <div style="font-family:'JetBrains Mono',monospace;font-size:.48rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem">Reserves by permitted class, Pub. L. 119-27 §4(a)(1)(A) (enacted, not yet effective until 2027-01-18)</div>
     <div class="reserve-grid">
       <div class="field">
-        <span class="field-label">Cash / Deposits (%)</span>
-        <input type="number" class="f-input" id="cashPct" value="85" min="0" max="100" oninput="checkReserveSum()">
+        <span class="field-label">Stablecoins outstanding (USD)</span>
+        <input type="number" class="f-input" id="outstandingTokens" value="50000000" min="0" oninput="checkReserveSum()">
       </div>
-      <div class="field">
-        <span class="field-label">T-Bills ≤93d (%)</span>
-        <input type="number" class="f-input" id="tbillsPct" value="15" min="0" max="100" oninput="checkReserveSum()">
-      </div>
-      <div class="field">
-        <span class="field-label">Overnight Repo (%)</span>
-        <input type="number" class="f-input" id="repoPct" value="0" min="0" max="100" oninput="checkReserveSum()">
-      </div>
+    </div>
+    <div class="reserve-grid">
+      <div class="field"><span class="field-label">(i) Cash and Fed account (USD)</span>
+        <input type="number" class="f-input" id="resCash" value="0" min="0" oninput="checkReserveSum()"></div>
+      <div class="field"><span class="field-label">(ii) Insured-bank deposits (USD)</span>
+        <input type="number" class="f-input" id="resDeposits" value="0" min="0" oninput="checkReserveSum()">
+        <label class="checkbox-row"><input type="checkbox" id="depositsInsured" checked onchange="checkReserveSum()"> At an insured depository institution</label></div>
+      <div class="field"><span class="field-label">(iii) Treasuries (USD)</span>
+        <input type="number" class="f-input" id="resTreasuries" value="0" min="0" oninput="checkReserveSum()">
+        <span class="field-label">Longest maturity (days, 93 or less)</span>
+        <input type="number" class="f-input" id="treasuriesDays" value="90" min="0" oninput="checkReserveSum()"></div>
+    </div>
+    <div class="reserve-grid">
+      <div class="field"><span class="field-label">(iv) Overnight repo, issuer sells (USD)</span>
+        <input type="number" class="f-input" id="resRepo" value="0" min="0" oninput="checkReserveSum()">
+        <label class="checkbox-row"><input type="checkbox" id="repoOvernight" checked onchange="checkReserveSum()"> Overnight maturity</label>
+        <span class="field-label">Collateral bill maturity (days, 93 or less)</span>
+        <input type="number" class="f-input" id="repoDays" value="90" min="0" oninput="checkReserveSum()"></div>
+      <div class="field"><span class="field-label">(v) Overnight reverse repo, issuer buys (USD)</span>
+        <input type="number" class="f-input" id="resReverseRepo" value="0" min="0" oninput="checkReserveSum()">
+        <label class="checkbox-row"><input type="checkbox" id="rrOvernight" checked onchange="checkReserveSum()"> Overnight, Treasury collateral</label>
+        <label class="checkbox-row"><input type="checkbox" id="rrOvercoll" checked onchange="checkReserveSum()"> Overcollateralized at market terms</label>
+        <select class="f-select" id="rrStructure" onchange="checkReserveSum()">
+          <option value="tri_party">Tri-party</option>
+          <option value="centrally_cleared">Centrally cleared (SEC-registered agency)</option>
+          <option value="bilateral_creditworthy">Bilateral, counterparty judged creditworthy</option>
+          <option value="other">Other</option>
+        </select></div>
+      <div class="field"><span class="field-label">(vi) Government money market fund (USD)</span>
+        <input type="number" class="f-input" id="resMmf" value="0" min="0" oninput="checkReserveSum()">
+        <label class="checkbox-row"><input type="checkbox" id="mmfSolely" checked onchange="checkReserveSum()"> Invested solely in clauses (i) to (v)</label></div>
+    </div>
+    <div class="reserve-grid">
+      <div class="field"><span class="field-label">(vii) Other federal asset (USD)</span>
+        <input type="number" class="f-input" id="resOtherFed" value="0" min="0" oninput="checkReserveSum()">
+        <label class="checkbox-row"><input type="checkbox" id="otherFedApproved" onchange="checkReserveSum()"> Approved by the primary federal regulator</label></div>
+      <div class="field"><span class="field-label">(viii) Tokenized reserve (USD)</span>
+        <input type="number" class="f-input" id="resTokenized" value="0" min="0" oninput="checkReserveSum()">
+        <label class="checkbox-row"><input type="checkbox" id="tokLawful" checked onchange="checkReserveSum()"> Complies with applicable law</label>
+        <select class="f-select" id="tokClause" onchange="checkReserveSum()">
+          <option value="clause_i">Represents clause (i)</option>
+          <option value="clause_ii">Represents clause (ii)</option>
+          <option value="clause_iii">Represents clause (iii)</option>
+          <option value="clause_vi">Represents clause (vi)</option>
+          <option value="clause_vii">Represents clause (vii)</option>
+        </select></div>
+      <div class="field"><span class="field-label">Holdings outside (i) to (viii) (USD)</span>
+        <input type="number" class="f-input" id="resOther" value="0" min="0" oninput="checkReserveSum()"></div>
     </div>
     <div class="reserve-hint" id="reserveSumHint"></div>
 
@@ -316,7 +356,7 @@ footer{border-top:1px solid var(--border);padding:1.75rem 1.5rem;margin-top:1.5r
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
   <li>On-chain registry record: <a href="../registry/kernel/a8dc570f0262a6be9c06dc3b094353f70b4e87b7b379e93f7113086935456dbc.json">a8dc570f0262a6be9c06dc3b094353f70b4e87b7b379e93f7113086935456dbc</a></li>
-  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=2627f55378357d42db7149cc73c595486525387f9e3aa6a5aa5c30bbabf5f4df">record this example execution hash</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=b283a8feb616a99baf71b92eb51d453dd618c6f4136960e27f772bac4c180ba1">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="../chaingraph/anchors-explainer.html">timestamp explainer</a></li>
   </ul>
 </details>
@@ -370,7 +410,7 @@ var PRESETS = {
     amount:50000000, currency:'USD',
     finalityModel:'atomic_dvp_bound', jurisdiction:'us',
     redemptionWindow:'instant', reserveAttestation:true,
-    cashPct:85, tbillsPct:15, repoPct:0,
+    reserves:{outstandingTokens:50000000, resCash:42500000, resTreasuries:7500000, treasuriesDays:90},
     depegDefined:true, depegThreshold:0.3
   },
   jpmd_kinexys_usd:{
@@ -378,7 +418,7 @@ var PRESETS = {
     amount:100000000, currency:'USD',
     finalityModel:'atomic_dvp_bound', jurisdiction:'us',
     redemptionWindow:'instant', reserveAttestation:true,
-    cashPct:100, tbillsPct:0, repoPct:0,
+    reserves:{outstandingTokens:100000000, resCash:100000000},
     depegDefined:true, depegThreshold:0.1
   },
   hsbc_eur_deposit:{
@@ -386,7 +426,7 @@ var PRESETS = {
     amount:40000000, currency:'EUR',
     finalityModel:'conditional_irrevocable', jurisdiction:'eu',
     redemptionWindow:'same_day', reserveAttestation:true,
-    cashPct:100, tbillsPct:0, repoPct:0,
+    reserves:{outstandingTokens:40000000, resCash:40000000},
     depegDefined:false, depegThreshold:0.5
   }
 };
@@ -401,28 +441,51 @@ function loadPreset(key) {
   document.getElementById('jurisdiction').value = p.jurisdiction;
   document.getElementById('redemptionWindow').value = p.redemptionWindow;
   document.getElementById('reserveAttestation').checked = !!p.reserveAttestation;
-  document.getElementById('cashPct').value = p.cashPct;
-  document.getElementById('tbillsPct').value = p.tbillsPct;
-  document.getElementById('repoPct').value = p.repoPct;
+  var amountIds = ['outstandingTokens','resCash','resDeposits','resTreasuries','resRepo','resReverseRepo','resMmf','resOtherFed','resTokenized','resOther'];
+  amountIds.forEach(function(id){ document.getElementById(id).value = (p.reserves && p.reserves[id]) || 0; });
+  document.getElementById('treasuriesDays').value = (p.reserves && p.reserves.treasuriesDays) || 90;
   document.getElementById('depegDefined').checked = !!p.depegDefined;
   document.getElementById('depegThreshold').value = p.depegThreshold;
   checkReserveSum();
 }
 
-function checkReserveSum() {
-  var c = parseFloat(document.getElementById('cashPct').value)||0;
-  var t = parseFloat(document.getElementById('tbillsPct').value)||0;
-  var r = parseFloat(document.getElementById('repoPct').value)||0;
-  var sum = c + t + r;
-  var hint = document.getElementById('reserveSumHint');
-  if (sum > 100) {
-    hint.textContent = '⚠ Sum exceeds 100% (currently ' + sum.toFixed(1) + '%) — reduce one component.';
-    hint.style.color = 'var(--red)';
-  } else {
-    hint.textContent = 'Sum: ' + sum.toFixed(1) + '% of stated reserves';
-    hint.style.color = 'var(--muted)';
-  }
+/* Reserve classes per Pub. L. 119-27 sec. 4(a)(1)(A) clauses (i)-(viii); mirrors the proven kernel. */
+var TBILL_MAX_DAYS = 93;
+function posNum(v){ return (typeof v === 'number' && isFinite(v) && v > 0) ? v : 0; }
+function daysOk(v){ return typeof v === 'number' && isFinite(v) && v >= 0 && v <= TBILL_MAX_DAYS; }
+function reserveClasses(pp) {
+  return [
+    {id:'CLAUSE_I_CASH', amount:posNum(pp.reserve_cash_usd), eligible:true},
+    {id:'CLAUSE_II_DEPOSITS', amount:posNum(pp.reserve_deposits_usd), eligible:pp.deposits_at_insured_institution === true},
+    {id:'CLAUSE_III_TREASURIES', amount:posNum(pp.reserve_treasuries_usd), eligible:daysOk(pp.treasuries_max_maturity_days)},
+    {id:'CLAUSE_IV_REPO', amount:posNum(pp.reserve_repo_usd), eligible:pp.repo_overnight === true && daysOk(pp.repo_collateral_max_maturity_days)},
+    {id:'CLAUSE_V_REVERSE_REPO', amount:posNum(pp.reserve_reverse_repo_usd), eligible:pp.reverse_repo_overnight === true && pp.reverse_repo_overcollateralized === true && ['tri_party','centrally_cleared','bilateral_creditworthy'].indexOf(pp.reverse_repo_structure) >= 0},
+    {id:'CLAUSE_VI_MMF', amount:posNum(pp.reserve_mmf_usd), eligible:pp.mmf_invested_solely_in_clauses_i_to_v === true},
+    {id:'CLAUSE_VII_OTHER_FEDERAL', amount:posNum(pp.reserve_other_federal_usd), eligible:pp.other_federal_regulator_approved === true},
+    {id:'CLAUSE_VIII_TOKENIZED', amount:posNum(pp.reserve_tokenized_usd), eligible:pp.tokenized_complies_with_law === true && ['clause_i','clause_ii','clause_iii','clause_vi','clause_vii'].indexOf(pp.tokenized_underlying_clause) >= 0},
+    {id:'NOT_A_PERMITTED_CLASS', amount:posNum(pp.reserve_other_usd), eligible:false}
+  ];
 }
+function reserveTest(pp) {
+  var outstanding = posNum(pp.outstanding_tokens);
+  var classes = reserveClasses(pp);
+  var eligible = classes.filter(function(c){ return c.eligible; }).reduce(function(s,c){ return s + c.amount; }, 0);
+  var ineligible = classes.filter(function(c){ return !c.eligible && c.amount > 0; }).map(function(c){ return c.id; });
+  var coverage_fail = !(outstanding > 0 && eligible >= outstanding);
+  return {outstanding:outstanding, eligible:eligible, ineligible:ineligible, coverage_fail:coverage_fail, fail:coverage_fail || ineligible.length > 0,
+          shortfall:Math.round(Math.max(0, outstanding - eligible) * 100) / 100};
+}
+
+function checkReserveSum() {
+  var t = reserveTest(getInputs());
+  var hint = document.getElementById('reserveSumHint');
+  var ratio = t.outstanding > 0 ? (t.eligible / t.outstanding * 100).toFixed(2) + '% of outstanding' : 'enter stablecoins outstanding';
+  hint.textContent = 'Eligible reserves: ' + t.eligible.toLocaleString() + ' USD (' + ratio + '; at least 100% required)' +
+    (t.ineligible.length ? ' · Ineligible holdings: ' + t.ineligible.join(', ') : '');
+  hint.style.color = t.fail ? 'var(--red)' : 'var(--muted)';
+}
+
+function numVal(id) { return parseFloat(document.getElementById(id).value)||0; }
 
 function getInputs() {
   return {
@@ -433,10 +496,28 @@ function getInputs() {
     finality_model: document.getElementById('finalityModel').value,
     jurisdiction: document.getElementById('jurisdiction').value,
     redemption_window: document.getElementById('redemptionWindow').value,
-    reserve_attestation: document.getElementById('reserveAttestation').checked,
-    cash_pct: parseFloat(document.getElementById('cashPct').value)||0,
-    tbills_pct: parseFloat(document.getElementById('tbillsPct').value)||0,
-    repo_pct: parseFloat(document.getElementById('repoPct').value)||0,
+    reserve_attestation_available: document.getElementById('reserveAttestation').checked,
+    outstanding_tokens: numVal('outstandingTokens'),
+    reserve_cash_usd: numVal('resCash'),
+    reserve_deposits_usd: numVal('resDeposits'),
+    deposits_at_insured_institution: document.getElementById('depositsInsured').checked,
+    reserve_treasuries_usd: numVal('resTreasuries'),
+    treasuries_max_maturity_days: numVal('treasuriesDays'),
+    reserve_repo_usd: numVal('resRepo'),
+    repo_overnight: document.getElementById('repoOvernight').checked,
+    repo_collateral_max_maturity_days: numVal('repoDays'),
+    reserve_reverse_repo_usd: numVal('resReverseRepo'),
+    reverse_repo_overnight: document.getElementById('rrOvernight').checked,
+    reverse_repo_overcollateralized: document.getElementById('rrOvercoll').checked,
+    reverse_repo_structure: document.getElementById('rrStructure').value,
+    reserve_mmf_usd: numVal('resMmf'),
+    mmf_invested_solely_in_clauses_i_to_v: document.getElementById('mmfSolely').checked,
+    reserve_other_federal_usd: numVal('resOtherFed'),
+    other_federal_regulator_approved: document.getElementById('otherFedApproved').checked,
+    reserve_tokenized_usd: numVal('resTokenized'),
+    tokenized_complies_with_law: document.getElementById('tokLawful').checked,
+    tokenized_underlying_clause: document.getElementById('tokClause').value,
+    reserve_other_usd: numVal('resOther'),
     depeg_defined: document.getElementById('depegDefined').checked,
     depeg_threshold: parseFloat(document.getElementById('depegThreshold').value)||0.5
   };
@@ -447,7 +528,8 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 function computeFinality(inp) {
   var flags = {};
   var notes = [];
-  var reserve_sum = inp.cash_pct + inp.tbills_pct + inp.repo_pct;
+  var rt = reserveTest(inp);
+  var reserve_sum = rt.outstanding > 0 ? rt.eligible / rt.outstanding * 100 : 0;
 
   /* ── Base flag ── */
   flags['CASH_LEG_FINALITY_ASSESSED'] = {pass:true, desc:'Cash-leg finality assessment completed per CPMI-IOSCO PFMI Principles 8 and 12.'};
@@ -487,17 +569,22 @@ function computeFinality(inp) {
   /* ── GENIUS Act (US) ── */
   var genius_status = 'N/A';
   if (inp.jurisdiction === 'us') {
-    var reserve_compliant = (inp.cash_pct + inp.tbills_pct + inp.repo_pct) >= 95;
-    if (!inp.reserve_attestation) {
-      flags['RESERVE_ATTESTATION_MISSING'] = {pass:false, desc:'Reserve attestation not available. GENIUS Act requires monthly reserve reports and annual PCAOB audit for issuers >$50B. Obtain attestation before accepting settlement.'};
-      notes.push({type:'warn', title:'GENIUS Act — Reserve Attestation Missing', text:'Reserve attestation not provided. The GENIUS Act (enacted [pending signature — model as effective within 12 months of publication]) requires 1:1 reserve against eligible assets (USD cash, FDIC-insured deposits, T-bills ≤93 days, Fed overnight repo, Fed Funds), monthly reporting, and annual PCAOB audit for issuers above $50B. Obtain attestation before accepting settlement.'});
+    /* Attestation is reported only; it never relaxes the reserve test. */
+    if (!inp.reserve_attestation_available) {
+      flags['RESERVE_ATTESTATION_MISSING'] = {pass:false, desc:'Reserve attestation not available. Obtain the issuer reserve report before accepting settlement. This does not change the reserve test below.'};
     }
-    if (!reserve_compliant) {
-      flags['GENIUS_RESERVE_SHORTFALL'] = {pass:false, desc:'Stated reserves (cash + T-bills + repo) sum to ' + reserve_sum.toFixed(1) + '% — below GENIUS Act 95% eligible-asset threshold. Verify reserve composition with issuer.'};
-      notes.push({type:'warn', title:'GENIUS Act — Reserve Shortfall', text:'Stated eligible reserve composition (' + reserve_sum.toFixed(1) + '%) is below the 95% GENIUS Act threshold. Eligible assets: USD cash/FDIC-insured deposits, T-bills ≤93 days, Fed overnight repo, Fed Funds. Verify with issuer attestation.'});
+    if (rt.coverage_fail) {
+      flags['GENIUS_RESERVE_SHORTFALL'] = {pass:false, desc:'Eligible reserves of ' + rt.eligible.toLocaleString() + ' USD are below the at least 1 to 1 requirement against ' + rt.outstanding.toLocaleString() + ' outstanding (shortfall ' + rt.shortfall.toLocaleString() + ' USD). Pub. L. 119-27 §4(a)(1)(A).'};
+      notes.push({type:'warn', title:'GENIUS Act — Reserve Shortfall', text:'Eligible reserves cover ' + reserve_sum.toFixed(2) + '% of stablecoins outstanding; §4(a)(1)(A) requires at least 100% (1 to 1). Only holdings in permitted classes (i) to (viii) that meet their per-class conditions count. The Act is enacted but not yet effective until 2027-01-18.'});
+    }
+    if (rt.ineligible.length) {
+      flags['GENIUS_RESERVE_INELIGIBLE_ASSET'] = {pass:false, desc:'Holdings outside the permitted classes or failing a per-class condition: ' + rt.ineligible.join(', ') + '. Excluded from eligible reserves.'};
+      notes.push({type:'warn', title:'GENIUS Act — Ineligible Reserve Holding', text:'Ineligible: ' + rt.ineligible.join(', ') + '. Each class must meet its §4(a)(1)(A) conditions (for example Treasuries of 93 days or less, overnight repo backed by bills of 93 days or less).'});
+    }
+    if (rt.fail) {
       genius_status = 'SHORTFALL';
     } else {
-      flags['GENIUS_RESERVE_COMPLIANT'] = {pass:true, desc:'Stated reserve composition meets GENIUS Act 1:1 eligible-asset requirement (' + reserve_sum.toFixed(1) + '% eligible).'};
+      flags['GENIUS_RESERVE_COMPLIANT'] = {pass:true, desc:'Eligible reserves of ' + rt.eligible.toLocaleString() + ' USD meet the at least 1 to 1 requirement against ' + rt.outstanding.toLocaleString() + ' outstanding, with every holding in a permitted class.'};
       genius_status = 'COMPLIANT';
     }
   }
@@ -529,7 +616,7 @@ function computeFinality(inp) {
 
   /* ── Overall verdict ── */
   var has_critical = (inp.finality_model === 'traditional_wire') ||
-    (!inp.reserve_attestation && inp.jurisdiction === 'us' && (inp.cash_pct + inp.tbills_pct + inp.repo_pct) < 95);
+    (inp.jurisdiction === 'us' && rt.fail);
   var has_gaps = Object.keys(flags).some(function(k){ return !flags[k].pass; });
 
   var verdict, verdict_cls, verdict_label;
@@ -592,10 +679,28 @@ function computeHashAndFinalize(inp, result, pacs008, ts) {
     jurisdiction: inp.jurisdiction,
     amount: inp.amount,
     currency: inp.currency,
-    reserve_attestation: inp.reserve_attestation,
-    cash_pct: inp.cash_pct,
-    tbills_pct: inp.tbills_pct,
-    repo_pct: inp.repo_pct,
+    reserve_attestation_available: inp.reserve_attestation_available,
+    outstanding_tokens: inp.outstanding_tokens,
+    reserve_cash_usd: inp.reserve_cash_usd,
+    reserve_deposits_usd: inp.reserve_deposits_usd,
+    deposits_at_insured_institution: inp.deposits_at_insured_institution,
+    reserve_treasuries_usd: inp.reserve_treasuries_usd,
+    treasuries_max_maturity_days: inp.treasuries_max_maturity_days,
+    reserve_repo_usd: inp.reserve_repo_usd,
+    repo_overnight: inp.repo_overnight,
+    repo_collateral_max_maturity_days: inp.repo_collateral_max_maturity_days,
+    reserve_reverse_repo_usd: inp.reserve_reverse_repo_usd,
+    reverse_repo_overnight: inp.reverse_repo_overnight,
+    reverse_repo_overcollateralized: inp.reverse_repo_overcollateralized,
+    reverse_repo_structure: inp.reverse_repo_structure,
+    reserve_mmf_usd: inp.reserve_mmf_usd,
+    mmf_invested_solely_in_clauses_i_to_v: inp.mmf_invested_solely_in_clauses_i_to_v,
+    reserve_other_federal_usd: inp.reserve_other_federal_usd,
+    other_federal_regulator_approved: inp.other_federal_regulator_approved,
+    reserve_tokenized_usd: inp.reserve_tokenized_usd,
+    tokenized_complies_with_law: inp.tokenized_complies_with_law,
+    tokenized_underlying_clause: inp.tokenized_underlying_clause,
+    reserve_other_usd: inp.reserve_other_usd,
     depeg_defined: inp.depeg_defined,
     depeg_threshold: inp.depeg_threshold
   };
@@ -628,7 +733,8 @@ function computeHashAndFinalize(inp, result, pacs008, ts) {
 function renderOutput(inp, result, pacs008, ts, execution_hash) {
   /* Reserve bar */
   var res_sum = Math.min(result.reserve_sum, 100);
-  var res_color = res_sum >= 95 ? 'var(--green)' : res_sum >= 70 ? 'var(--warn)' : 'var(--red)';
+  var res_color = res_sum >= 100 ? 'var(--green)' : res_sum >= 70 ? 'var(--warn)' : 'var(--red)';
+  var rtOut = reserveTest(inp);
 
   /* Regulatory badges */
   var genius_badge = '', mica_badge = '';
@@ -649,7 +755,7 @@ function renderOutput(inp, result, pacs008, ts, execution_hash) {
   var memo = 'ON-CHAIN CASH-LEG FINALITY ASSESSMENT\n' +
     'Generated: ' + ts + '\n' +
     'Standards: CPMI-IOSCO PFMI Principle 8 (settlement finality), Principle 12 (exchange-of-value);\n' +
-    '           GENIUS Act (US stablecoin legislation, pending enactment);\n' +
+    '           GENIUS Act, Pub. L. 119-27 sec. 4(a)(1)(A) (enacted, not yet effective until 2027-01-18);\n' +
     '           Regulation (EU) 2023/1114 (MiCA) Title III\n\n' +
     'CASH LEG\n' +
     '  Type:           ' + (CASH_LEG_LABELS[inp.cash_leg_type]||inp.cash_leg_type) + '\n' +
@@ -658,12 +764,12 @@ function renderOutput(inp, result, pacs008, ts, execution_hash) {
     '  Finality Model: ' + (FINALITY_LABELS[inp.finality_model]||inp.finality_model) + '\n' +
     '  Jurisdiction:   ' + (JURISDICTION_LABELS[inp.jurisdiction]||inp.jurisdiction) + '\n' +
     '  Redemption:     ' + (REDEMPTION_LABELS[inp.redemption_window]||inp.redemption_window) + '\n\n' +
-    'RESERVE COMPOSITION\n' +
-    '  Cash / Deposits: ' + inp.cash_pct + '%\n' +
-    '  T-Bills ≤93d:    ' + inp.tbills_pct + '%\n' +
-    '  Overnight Repo:  ' + inp.repo_pct + '%\n' +
-    '  Total Eligible:  ' + result.reserve_sum.toFixed(1) + '%\n' +
-    '  Attestation:     ' + (inp.reserve_attestation ? 'Available' : 'NOT AVAILABLE') + '\n\n' +
+    'RESERVES (Pub. L. 119-27 sec. 4(a)(1)(A))\n' +
+    '  Outstanding (USD):       ' + rtOut.outstanding.toLocaleString() + '\n' +
+    '  Eligible reserves (USD): ' + rtOut.eligible.toLocaleString() + '\n' +
+    '  Eligible / outstanding:  ' + result.reserve_sum.toFixed(2) + '% (at least 100% required)\n' +
+    '  Ineligible holdings:     ' + (rtOut.ineligible.join(', ') || 'None') + '\n' +
+    '  Attestation:             ' + (inp.reserve_attestation_available ? 'Available (reported only, never relaxes the test)' : 'NOT AVAILABLE') + '\n\n' +
     'DEPEG\n' +
     '  Circuit-breaker: ' + (inp.depeg_defined ? 'Defined at ' + inp.depeg_threshold + '%' : 'NOT DEFINED') + '\n\n' +
     'VERDICT: ' + result.verdict_label + '\n\n' +
@@ -674,7 +780,7 @@ function renderOutput(inp, result, pacs008, ts, execution_hash) {
     Object.keys(result.flags).map(function(k){ var f=result.flags[k]; return '  ['+(f.pass?'✓':'✗')+'] '+k; }).join('\n') + '\n\n' +
     'REGULATORY REFERENCES\n' +
     '  CPMI-IOSCO PFMI: https://www.bis.org/cpmi/publ/d101a.htm\n' +
-    '  GENIUS Act: https://www.congress.gov (pending enactment)\n' +
+    '  GENIUS Act, Pub. L. 119-27: https://www.govinfo.gov/content/pkg/PLAW-119publ27/html/PLAW-119publ27.htm (enacted, not yet effective until 2027-01-18)\n' +
     '  MiCA (EU) 2023/1114: https://eur-lex.europa.eu\n\n' +
     'Execution hash (SHA-256): ' + execution_hash + '\n' +
     'DISCLAIMER: Decision-support only. Verify with legal counsel and prudential supervisor.';
@@ -693,11 +799,11 @@ function renderOutput(inp, result, pacs008, ts, execution_hash) {
           '<div class="stat-chip">' + genius_badge + mica_badge + '<span class="stat-lbl" style="margin-top:.3rem">Regulatory Status</span></div>' +
         '</div>' +
         /* Reserve bar */
-        '<div style="margin-top:.85rem"><div style="font-family:\'JetBrains Mono\',monospace;font-size:.48rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:.3rem">Reserve Composition — ' + result.reserve_sum.toFixed(1) + '% Eligible</div>' +
+        '<div style="margin-top:.85rem"><div style="font-family:\'JetBrains Mono\',monospace;font-size:.48rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:.3rem">Eligible Reserves — ' + result.reserve_sum.toFixed(2) + '% of Outstanding (100% required)</div>' +
           '<div class="finality-bar-wrap"><div class="finality-bar" style="width:' + res_sum + '%;background:' + res_color + '"></div></div>' +
           '<div style="display:flex;gap:1rem;font-family:\'JetBrains Mono\',monospace;font-size:.48rem;color:var(--muted);margin-top:.25rem">' +
-            '<span>Cash: ' + inp.cash_pct + '%</span><span>T-Bills: ' + inp.tbills_pct + '%</span><span>Repo: ' + inp.repo_pct + '%</span>' +
-            (inp.reserve_attestation ? '<span style="color:var(--teal)">Attestation: Available</span>' : '<span style="color:var(--red)">Attestation: MISSING</span>') +
+            '<span>Eligible: ' + rtOut.eligible.toLocaleString() + ' USD</span><span>Outstanding: ' + rtOut.outstanding.toLocaleString() + ' USD</span><span>Ineligible: ' + esc(rtOut.ineligible.join(', ') || 'none') + '</span>' +
+            (inp.reserve_attestation_available ?'<span style="color:var(--teal)">Attestation: Available</span>' : '<span style="color:var(--red)">Attestation: MISSING</span>') +
           '</div>' +
         '</div>' +
         /* Depeg */
@@ -761,11 +867,11 @@ function downloadCSV() {
     ['Currency', inp.currency],
     ['Finality Model', FINALITY_LABELS[inp.finality_model]||inp.finality_model],
     ['Jurisdiction', JURISDICTION_LABELS[inp.jurisdiction]||inp.jurisdiction],
-    ['Reserve Attestation', inp.reserve_attestation ? 'Available' : 'Missing'],
-    ['Cash Pct', inp.cash_pct],
-    ['T-Bills Pct', inp.tbills_pct],
-    ['Repo Pct', inp.repo_pct],
-    ['Reserve Sum Eligible', r.reserve_sum.toFixed(1)+'%'],
+    ['Reserve Attestation', inp.reserve_attestation_available ? 'Available' : 'Missing'],
+    ['Stablecoins Outstanding (USD)', inp.outstanding_tokens],
+    ['Eligible Reserves (USD)', reserveTest(inp).eligible],
+    ['Ineligible Classes', reserveTest(inp).ineligible.join(' ') || 'None'],
+    ['Eligible Reserves vs Outstanding', r.reserve_sum.toFixed(2)+'% (at least 100% required)'],
     ['Depeg Defined', inp.depeg_defined ? 'Yes' : 'No'],
     ['Depeg Threshold', inp.depeg_threshold+'%'],
     ['Finality Flag', r.finality_flag],
@@ -812,10 +918,28 @@ function buildMandate(inp, result, pacs008, ts, execution_hash) {
       jurisdiction: inp.jurisdiction,
       amount: inp.amount,
       currency: inp.currency,
-      reserve_attestation: inp.reserve_attestation,
-      cash_pct: inp.cash_pct,
-      tbills_pct: inp.tbills_pct,
-      repo_pct: inp.repo_pct,
+      reserve_attestation_available: inp.reserve_attestation_available,
+      outstanding_tokens: inp.outstanding_tokens,
+      reserve_cash_usd: inp.reserve_cash_usd,
+      reserve_deposits_usd: inp.reserve_deposits_usd,
+      deposits_at_insured_institution: inp.deposits_at_insured_institution,
+      reserve_treasuries_usd: inp.reserve_treasuries_usd,
+      treasuries_max_maturity_days: inp.treasuries_max_maturity_days,
+      reserve_repo_usd: inp.reserve_repo_usd,
+      repo_overnight: inp.repo_overnight,
+      repo_collateral_max_maturity_days: inp.repo_collateral_max_maturity_days,
+      reserve_reverse_repo_usd: inp.reserve_reverse_repo_usd,
+      reverse_repo_overnight: inp.reverse_repo_overnight,
+      reverse_repo_overcollateralized: inp.reverse_repo_overcollateralized,
+      reverse_repo_structure: inp.reverse_repo_structure,
+      reserve_mmf_usd: inp.reserve_mmf_usd,
+      mmf_invested_solely_in_clauses_i_to_v: inp.mmf_invested_solely_in_clauses_i_to_v,
+      reserve_other_federal_usd: inp.reserve_other_federal_usd,
+      other_federal_regulator_approved: inp.other_federal_regulator_approved,
+      reserve_tokenized_usd: inp.reserve_tokenized_usd,
+      tokenized_complies_with_law: inp.tokenized_complies_with_law,
+      tokenized_underlying_clause: inp.tokenized_underlying_clause,
+      reserve_other_usd: inp.reserve_other_usd,
       depeg_defined: inp.depeg_defined,
       depeg_threshold: inp.depeg_threshold
     },
@@ -842,7 +966,7 @@ function buildMandate(inp, result, pacs008, ts, execution_hash) {
     regulatory_citations: [
       { ref: 'CPMI-IOSCO PFMI Principle 8 (settlement finality)', url: 'https://www.bis.org/cpmi/publ/d101a.htm' },
       { ref: 'CPMI-IOSCO PFMI Principle 12 (exchange-of-value)', url: 'https://www.bis.org/cpmi/publ/d101a.htm' },
-      { ref: 'GENIUS Act (US stablecoin legislation, pending enactment)', url: 'https://www.congress.gov' },
+      { ref: 'GENIUS Act, Pub. L. 119-27 sec. 4(a)(1)(A) (enacted 2025-07-18; effective 2027-01-18 at the earliest)', url: 'https://www.govinfo.gov/content/pkg/PLAW-119publ27/html/PLAW-119publ27.htm' },
       { ref: 'Regulation (EU) 2023/1114 (MiCA) Title III', url: 'https://eur-lex.europa.eu' }
     ],
     audit_metadata: { client_side_executed: true, zero_pii_verified: true, deterministic_run: true }
@@ -881,7 +1005,7 @@ loadPreset('usdc_circle_atomic');
 
 <!-- PHASE12-MFST-SCRIPT (canonical §11.2) -->
 <script>
-var MANIFEST = {"tool_id":"506-onchain-cash-leg-finality-checker","version":"1.0.0","title":"On-Chain Cash-Leg Finality Checker","description":"Validate the cash leg of a Canton settlement: finality model, reserve attestation, regulatory classification (GENIUS / MiCA), and depeg circuit-breaker. Produces a cash-leg assurance memo for the desk accepting tokenized cash settlement.","category":"capital-markets","tags":["canton","cash-leg","finality","stablecoin","genius","mica","pfmi"],"audience":["treasury","counterparty-risk","settlement-ops","compliance"],"mcp_tool_definition":{"name":"check_cash_leg_finality","description":"Validate the cash leg of a Canton settlement. Checks finality model (PFMI P8/P12), reserve attestation, GENIUS/MiCA regulatory classification, and depeg circuit-breaker. Returns verdict PASS/CONDITIONAL/FAIL.","inputSchema":{"type":"object","properties":{"cash_leg_type":{"type":"string","enum":["usdc","jpmd","hsbc_deposit","eur_emt","custom"]},"amount":{"type":"number"},"currency":{"type":"string","enum":["USD","EUR","GBP","HKD","SGD"]},"finality_model":{"type":"string","enum":["atomic_dvp_bound","conditional_irrevocable","standard_blockchain","traditional_wire"]},"reserve_attestation_available":{"type":"boolean"},"jurisdiction":{"type":"string","enum":["us","eu","hk","sg","other"]},"redemption_window":{"type":"string","enum":["instant","same_day","t1","t2_plus"]},"cash_pct":{"type":"number"},"tbills_pct":{"type":"number"},"repo_pct":{"type":"number"},"depeg_defined":{"type":"boolean"},"depeg_threshold":{"type":"number"}},"required":["cash_leg_type","amount","currency","finality_model","jurisdiction"]}},"execution":{"type":"browser-javascript","entry":"tools/506-onchain-cash-leg-finality-checker.html","function_name":"runCashLegFinality","timeout_ms":3000},"ap2_export":true,"mandate_type":"attestation_mandate","pii_transmitted":false,"execution_context":"client_side_browser","prefill":true,"bridge_version":"1.3","intake":true};
+var MANIFEST = {"tool_id":"506-onchain-cash-leg-finality-checker","version":"1.0.0","title":"On-Chain Cash-Leg Finality Checker","description":"Validate the cash leg of a Canton settlement: finality model, reserve attestation, regulatory classification (GENIUS / MiCA), and depeg circuit-breaker. Produces a cash-leg assurance memo for the desk accepting tokenized cash settlement.","category":"capital-markets","tags":["canton","cash-leg","finality","stablecoin","genius","mica","pfmi"],"audience":["treasury","counterparty-risk","settlement-ops","compliance"],"mcp_tool_definition":{"name":"check_cash_leg_finality","description":"Validate the cash leg of a Canton settlement. Checks finality model (PFMI P8/P12), reserve attestation, GENIUS/MiCA regulatory classification, and depeg circuit-breaker. Returns verdict PASS/CONDITIONAL/FAIL.","inputSchema":{"type":"object","properties":{"cash_leg_type":{"type":"string","enum":["usdc","jpmd","hsbc_deposit","eur_emt","custom"]},"amount":{"type":"number"},"currency":{"type":"string","enum":["USD","EUR","GBP","HKD","SGD"]},"finality_model":{"type":"string","enum":["atomic_dvp_bound","conditional_irrevocable","standard_blockchain","traditional_wire"]},"reserve_attestation_available":{"type":"boolean"},"jurisdiction":{"type":"string","enum":["us","eu","hk","sg","other"]},"redemption_window":{"type":"string","enum":["instant","same_day","t1","t2_plus"]},"outstanding_tokens":{"type":"number"},"reserve_cash_usd":{"type":"number"},"reserve_deposits_usd":{"type":"number"},"deposits_at_insured_institution":{"type":"boolean"},"reserve_treasuries_usd":{"type":"number"},"treasuries_max_maturity_days":{"type":"number"},"reserve_repo_usd":{"type":"number"},"repo_overnight":{"type":"boolean"},"repo_collateral_max_maturity_days":{"type":"number"},"reserve_reverse_repo_usd":{"type":"number"},"reverse_repo_overnight":{"type":"boolean"},"reverse_repo_overcollateralized":{"type":"boolean"},"reverse_repo_structure":{"type":"string","enum":["tri_party","centrally_cleared","bilateral_creditworthy","other"]},"reserve_mmf_usd":{"type":"number"},"mmf_invested_solely_in_clauses_i_to_v":{"type":"boolean"},"reserve_other_federal_usd":{"type":"number"},"other_federal_regulator_approved":{"type":"boolean"},"reserve_tokenized_usd":{"type":"number"},"tokenized_complies_with_law":{"type":"boolean"},"tokenized_underlying_clause":{"type":"string","enum":["clause_i","clause_ii","clause_iii","clause_vi","clause_vii"]},"reserve_other_usd":{"type":"number"},"depeg_defined":{"type":"boolean"},"depeg_threshold":{"type":"number"}},"required":["cash_leg_type","amount","currency","finality_model","jurisdiction"]}},"execution":{"type":"browser-javascript","entry":"tools/506-onchain-cash-leg-finality-checker.html","function_name":"runCashLegFinality","timeout_ms":3000},"ap2_export":true,"mandate_type":"attestation_mandate","pii_transmitted":false,"execution_context":"client_side_browser","prefill":true,"bridge_version":"1.3","intake":true};
 function toggleMfst(){var b=document.getElementById('mfstBody'),a=document.getElementById('mfstArr');if(b.style.display==='none'||b.style.display===''){b.style.display='block';if(a)a.textContent='▲';document.getElementById('mfstCode').textContent=JSON.stringify(MANIFEST,null,2);}else{b.style.display='none';if(a)a.textContent='▼';}}
 </script>
 
