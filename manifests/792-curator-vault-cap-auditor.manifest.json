@@ -1,0 +1,717 @@
+{
+  "tool_id": "792-curator-vault-cap-auditor",
+  "version": "1.0.0",
+  "title": "Curator Vault Cap Auditor",
+  "description": "Audits a vault curator's point-in-time allocation snapshot against per-market caps and a declared mandate, from caller-declared minor-unit values only. Caps follow the pinned Morpho curation documentation semantics: an absolute cap is a fixed maximum amount per market and a relative cap is a maximum share of the vault's total assets, compared by exact integer cross-multiplication with no division; caps are allocation-time constraints, so an audit legitimately reports observed breaches on a snapshot. The kernel also checks the declared mandate (per-market, per-asset-class, idle floor, RWA floor, DeFi ceiling), reports concentration (largest market share and a Herfindahl index in basis points), idle-plus-withdrawable coverage of pending redemptions, and conservation (idle plus allocations equals total assets). Verdicts: WITHIN_MANDATE, WITHIN_MANDATE_WITH_WARNINGS or BREACH. Scope limits: no on-chain reads and no pricing: share pricing is the art-610 (ERC-4626 share math) domain and async redemption state is the art-611 (ERC-7540 request accounting) domain; asset classes are a fixed declared enum; relative-cap on-chain rounding and id-granularity encoding are code details shipped caller-declared, excluded here; profiles are morpho_vault_v2 (documented semantics) or generic (caller-declared); no curator or platform is named.",
+  "category": "evm-token-standard-recomputation",
+  "tags": [
+    "TODO_TAGS_REVIEW"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "profile": {
+        "type": "string",
+        "enum": [
+          "morpho_vault_v2",
+          "generic"
+        ],
+        "description": "morpho_vault_v2 uses the pinned Morpho curation documentation cap semantics; generic carries caller-declared cap semantics."
+      },
+      "snapshot": {
+        "type": "object",
+        "properties": {
+          "total_assets_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "idle_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "markets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "market_label": {
+                  "type": "string",
+                  "maxLength": 120,
+                  "description": "declared label, not an on-chain selector",
+                  "minLength": 1
+                },
+                "asset_class": {
+                  "type": "string",
+                  "enum": [
+                    "rwa_treasury",
+                    "rwa_credit",
+                    "defi_lending",
+                    "other"
+                  ]
+                },
+                "allocated_minor": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "abs_cap_minor": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Optional; null or absent means not declared."
+                },
+                "rel_cap_bp": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 1000000,
+                  "description": "Optional; null or absent means not declared."
+                },
+                "withdrawable_minor": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "Optional; null or absent means not declared."
+                }
+              },
+              "required": [
+                "market_label",
+                "asset_class",
+                "allocated_minor"
+              ]
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "total_assets_minor",
+          "idle_minor",
+          "markets"
+        ]
+      },
+      "mandate": {
+        "type": "object",
+        "properties": {
+          "max_per_market_bp": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "max_per_asset_class_bp": {
+            "type": "object",
+            "description": "Optional map of asset_class to cap in basis points; a key outside the four-value asset_class enum refuses, and null refuses.",
+            "properties": {
+              "rwa_treasury": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "rwa_credit": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "defi_lending": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "other": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "additionalProperties": false
+          },
+          "min_idle_bp": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "min_rwa_bp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "max_defi_bp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "max_per_market_bp",
+          "min_idle_bp"
+        ]
+      },
+      "redemptions": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "pending_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "horizon_hours": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "pending_minor",
+          "horizon_hours"
+        ]
+      }
+    },
+    "required": [
+      "profile",
+      "snapshot",
+      "mandate"
+    ]
+  },
+  "mcp_tool_definition": {
+    "name": "audit_curator_vault_caps",
+    "description": "Audits a vault curator's point-in-time allocation snapshot against per-market absolute and relative caps and a declared mandate (per-market, per-asset-class, idle floor, RWA floor, DeFi ceiling), reporting cap breaches, mandate breaches, concentration (largest market share and Herfindahl index in basis points), idle-plus-withdrawable coverage of pending redemptions, conservation, and a WITHIN_MANDATE / WITHIN_MANDATE_WITH_WARNINGS / BREACH verdict. Declared minor-unit values only; caps follow the pinned Morpho curation documentation semantics compared by exact integer cross-multiplication; no on-chain reads and no pricing (share pricing is the art-610 domain, async redemption state the art-611 domain).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "type": "string",
+          "enum": [
+            "morpho_vault_v2",
+            "generic"
+          ],
+          "description": "morpho_vault_v2 uses the pinned Morpho curation documentation cap semantics; generic carries caller-declared cap semantics."
+        },
+        "snapshot": {
+          "type": "object",
+          "properties": {
+            "total_assets_minor": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "idle_minor": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "markets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "market_label": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "description": "declared label, not an on-chain selector",
+                    "minLength": 1
+                  },
+                  "asset_class": {
+                    "type": "string",
+                    "enum": [
+                      "rwa_treasury",
+                      "rwa_credit",
+                      "defi_lending",
+                      "other"
+                    ]
+                  },
+                  "allocated_minor": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "abs_cap_minor": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "description": "Optional; null or absent means not declared."
+                  },
+                  "rel_cap_bp": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 1000000,
+                    "description": "Optional; null or absent means not declared."
+                  },
+                  "withdrawable_minor": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "description": "Optional; null or absent means not declared."
+                  }
+                },
+                "required": [
+                  "market_label",
+                  "asset_class",
+                  "allocated_minor"
+                ]
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "total_assets_minor",
+            "idle_minor",
+            "markets"
+          ]
+        },
+        "mandate": {
+          "type": "object",
+          "properties": {
+            "max_per_market_bp": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "max_per_asset_class_bp": {
+              "type": "object",
+              "description": "Optional map of asset_class to cap in basis points; a key outside the four-value asset_class enum refuses, and null refuses.",
+              "properties": {
+                "rwa_treasury": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "rwa_credit": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "defi_lending": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "other": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                }
+              },
+              "additionalProperties": false
+            },
+            "min_idle_bp": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "min_rwa_bp": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "max_defi_bp": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          },
+          "required": [
+            "max_per_market_bp",
+            "min_idle_bp"
+          ]
+        },
+        "redemptions": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "pending_minor": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "horizon_hours": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "pending_minor",
+            "horizon_hours"
+          ]
+        }
+      },
+      "required": [
+        "profile",
+        "snapshot",
+        "mandate"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/792-curator-vault-cap-auditor.html",
+    "function_name": "runAudit",
+    "timeout_ms": 5000
+  },
+  "ap2_export": true,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "cap_breaches": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "allocated_minor": {
+              "type": "number"
+            },
+            "cap_bp": {
+              "type": "number"
+            },
+            "cap_minor": {
+              "type": "number"
+            },
+            "excess_minor": {
+              "type": "number"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "absolute",
+                "relative"
+              ]
+            },
+            "market_label": {
+              "type": "string"
+            },
+            "observed_bp": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "allocated_minor",
+            "kind",
+            "market_label"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "concentration": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "herfindahl_bp2": {
+            "type": "integer"
+          },
+          "largest_market": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "market_label": {
+                "type": "string"
+              },
+              "share_bp": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "market_label",
+              "share_bp"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "herfindahl_bp2",
+          "largest_market"
+        ],
+        "additionalProperties": false
+      },
+      "conservation": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "conserved": {
+            "type": "boolean"
+          },
+          "delta_minor": {
+            "type": "integer"
+          },
+          "idle_plus_allocations_minor": {
+            "type": "integer"
+          },
+          "reported_total_assets_minor": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "conserved",
+          "delta_minor",
+          "idle_plus_allocations_minor",
+          "reported_total_assets_minor"
+        ],
+        "additionalProperties": false
+      },
+      "coverage": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "available_is_floor": {
+            "type": "boolean"
+          },
+          "available_minor": {
+            "type": "integer"
+          },
+          "covered": {
+            "type": "boolean"
+          },
+          "horizon_hours": {
+            "type": "integer"
+          },
+          "pending_minor": {
+            "type": "integer"
+          },
+          "shortfall_minor": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available_is_floor",
+          "available_minor",
+          "covered",
+          "horizon_hours",
+          "pending_minor",
+          "shortfall_minor"
+        ],
+        "additionalProperties": false
+      },
+      "declared_context": {
+        "type": "object",
+        "properties": {
+          "basis_points": {
+            "type": "boolean"
+          },
+          "rounding_rule": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "basis_points",
+          "rounding_rule",
+          "unit"
+        ],
+        "additionalProperties": false
+      },
+      "mandate_breaches": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "direction": {
+              "type": "string",
+              "enum": [
+                "above_max",
+                "below_min"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "limit_bp": {
+              "type": "number"
+            },
+            "observed_bp": {
+              "type": "number"
+            },
+            "scope": {
+              "type": "string",
+              "enum": [
+                "asset_class",
+                "idle",
+                "market"
+              ]
+            }
+          },
+          "required": [
+            "label",
+            "limit_bp",
+            "observed_bp",
+            "scope"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "primary_text": {
+        "type": "string"
+      },
+      "profile": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "generic",
+          "morpho_vault_v2",
+          null
+        ]
+      },
+      "reasons": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "scope_note": {
+        "type": "string"
+      },
+      "verdict": {
+        "type": "string",
+        "enum": [
+          "BREACH",
+          "INDETERMINATE",
+          "WITHIN_MANDATE",
+          "WITHIN_MANDATE_WITH_WARNINGS"
+        ]
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "cap_breaches",
+      "concentration",
+      "conservation",
+      "coverage",
+      "mandate_breaches",
+      "profile",
+      "scope_note",
+      "verdict",
+      "warnings"
+    ],
+    "additionalProperties": false
+  },
+  "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); tags, execution.function_name are TODO markers, no source found; category sourced from hub-categories.json cluster; output_schema derived from every fixture output_payload (union typing incl. null, MANIFEST-OUTPUTSCHEMA-ALL-FIXTURES-1) — review before treating as authoritative",
+  "author": "PostOakLabs",
+  "license": "CC-BY-4.0",
+  "input_example": {
+    "profile": "morpho_vault_v2",
+    "snapshot": {
+      "total_assets_minor": 100000000,
+      "idle_minor": 10000000,
+      "markets": [
+        {
+          "market_label": "synthetic-market-A",
+          "asset_class": "rwa_treasury",
+          "allocated_minor": 30000000,
+          "abs_cap_minor": 40000000,
+          "rel_cap_bp": 4000,
+          "withdrawable_minor": 25000000
+        },
+        {
+          "market_label": "synthetic-market-B",
+          "asset_class": "rwa_credit",
+          "allocated_minor": 20000000,
+          "abs_cap_minor": 35000000,
+          "rel_cap_bp": 3500,
+          "withdrawable_minor": 15000000
+        },
+        {
+          "market_label": "synthetic-market-C",
+          "asset_class": "defi_lending",
+          "allocated_minor": 40000000,
+          "abs_cap_minor": 50000000,
+          "rel_cap_bp": 4500,
+          "withdrawable_minor": 40000000
+        }
+      ]
+    },
+    "mandate": {
+      "max_per_market_bp": 5000,
+      "max_per_asset_class_bp": {
+        "rwa_treasury": 4000,
+        "defi_lending": 4500
+      },
+      "min_idle_bp": 800,
+      "min_rwa_bp": 4000,
+      "max_defi_bp": 5000
+    },
+    "redemptions": {
+      "pending_minor": 5000000,
+      "horizon_hours": 24
+    }
+  },
+  "output_example": {
+    "profile": "morpho_vault_v2",
+    "declared_context": {
+      "unit": "minor",
+      "basis_points": true,
+      "rounding_rule": "no division: relative comparisons are exact integer cross-multiplications (value * 10000 vs bp * total_assets_minor); reported shares are floored to integer basis points"
+    },
+    "conservation": {
+      "reported_total_assets_minor": 100000000,
+      "idle_plus_allocations_minor": 100000000,
+      "delta_minor": 0,
+      "conserved": true
+    },
+    "cap_breaches": [],
+    "mandate_breaches": [],
+    "concentration": {
+      "largest_market": {
+        "market_label": "synthetic-market-C",
+        "share_bp": 4000
+      },
+      "herfindahl_bp2": 29000000
+    },
+    "coverage": {
+      "horizon_hours": 24,
+      "pending_minor": 5000000,
+      "available_minor": 90000000,
+      "available_is_floor": false,
+      "shortfall_minor": 0,
+      "covered": true
+    },
+    "verdict": "WITHIN_MANDATE",
+    "warnings": [
+      "CURATOR_VAULT_CAPS_WITHIN_MANDATE"
+    ],
+    "scope_note": "Values-only audit of a declared curator allocation snapshot against per-market caps (absolute + relative) and a caller-declared mandate. No on-chain reads, no pricing: share pricing is the art-610 (ERC-4626 share math) domain and async redemption state is the art-611 (ERC-7540 request accounting) domain — this node reads declaredminor-unit values only. Asset classes are a fixed declared enum. No curator or platform is named by this node.",
+    "primary_text": "Morpho docs, Liquidity curation concepts page, pinned edition 2026-10-30 (sha256 in research/CURATOR-VAULT-CAP-PIN-2026-10-30.md)"
+  },
+  "example_execution_hash": "05cb24264cc84e0d90a3089154b50dd7c2e67e32a2d639e86179d5f3eb5a88c7"
+}
