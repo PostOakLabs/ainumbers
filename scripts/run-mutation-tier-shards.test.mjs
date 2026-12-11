@@ -22,7 +22,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { binPackShards, loadConfig, kernelTimeoutSecondsForKernel } from './run-mutation-tier.mjs';
+import { binPackShards, SOLO_OVERLIMIT, loadConfig, kernelTimeoutSecondsForKernel } from './run-mutation-tier.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHARD_COUNT = 35; // must equal the workflow's matrix length
@@ -52,26 +52,41 @@ for (const id of ids) live[id] = Object.prototype.hasOwnProperty.call(excluded, 
 const raised = { ...live };
 for (const [id, s] of Object.entries(RAISED)) if (id in raised && raised[id] !== 0) raised[id] = Math.max(raised[id], s);
 
+// The solo over-330 kernels are excluded from the bin-pack (the same
+// filter run-mutation-tier.mjs applies) and run in their own job.
+const packIds = ids.filter((id) => !SOLO_OVERLIMIT.includes(id));
+const SOLO_MIN = Math.min(Math.ceil((live['art-703-mandate-authorization-gate'] / 60) * 1.1), 360);
+
+test('SOLO_OVERLIMIT is exactly art-703 (sim-01 parked: 500 min > 360 hosted ceiling)', () => {
+  assert(JSON.stringify(SOLO_OVERLIMIT) === JSON.stringify(['art-703-mandate-authorization-gate']), JSON.stringify(SOLO_OVERLIMIT));
+  assert(ids.includes('art-703-mandate-authorization-gate'), 'art-703 kernel missing from the estate');
+  assert(live['art-703-mandate-authorization-gate'] > LIMIT_S, 'art-703 bound no longer exceeds 330 min; the solo job is unneeded');
+});
+
 for (const [label, weights] of [['live set', live], ['raised set (#3627)', raised]]) {
-  const a = binPackShards(ids, weights, SHARD_COUNT);
+  const a = binPackShards(packIds, weights, SHARD_COUNT);
   const loads = a.map((l) => l.reduce((s, id) => s + weights[id], 0));
   console.log(`  ${label}: per-shard kernels=[${a.map((l) => l.length).join(' ')}] loadMin=[${loads.map((s) => Math.round(s / 60)).join(' ')}]`);
-  test(`${label}: disjoint complete cover`, () => {
-    const flat = a.flat();
+  test(`${label}: art-703 never in a normal shard`, () => {
+    for (const id of SOLO_OVERLIMIT) assert(!a.flat().includes(id), `${id} is in a normal shard`);
+  });
+  test(`${label}: every kernel (sim-01 included) covered exactly once, shards + solo`, () => {
+    const flat = [...a.flat(), ...SOLO_OVERLIMIT];
     assert(flat.length === ids.length, `assigned ${flat.length} of ${ids.length}`);
-    assert(new Set(flat).size === flat.length, 'a kernel is assigned to two shards');
+    assert(new Set(flat).size === flat.length, 'a kernel is assigned twice');
     assert([...flat].sort().join() === ids.join(), 'assigned set differs from the kernel set');
+    assert(a.flat().includes('sim-01-lcr-nsfr-liquidity-stress-test'), 'sim-01 lost its normal-shard assignment');
   });
   test(`${label}: deterministic`, () => {
-    assert(JSON.stringify(a) === JSON.stringify(binPackShards([...ids].reverse(), weights, SHARD_COUNT)), 'assignment depends on input order');
-    assert(JSON.stringify(a) === JSON.stringify(binPackShards(ids, weights, SHARD_COUNT)), 'two runs differ');
+    assert(JSON.stringify(a) === JSON.stringify(binPackShards([...packIds].reverse(), weights, SHARD_COUNT)), 'assignment depends on input order');
+    assert(JSON.stringify(a) === JSON.stringify(binPackShards(packIds, weights, SHARD_COUNT)), 'two runs differ');
   });
   test(`${label}: every shard fits under 330 min (oversized singletons alone)`, () => {
     a.forEach((list, i) => {
       if (loads[i] <= LIMIT_S) return;
       assert(list.length === 1 && weights[list[0]] > LIMIT_S, `shard ${i} load ${Math.round(loads[i] / 60)} min over 330 with ${list.length} kernel(s)`);
     });
-    for (const id of ids) if (weights[id] > LIMIT_S) assert(a.some((l) => l.length === 1 && l[0] === id), `${id} bound over 330 min must be alone on its shard`);
+    for (const id of packIds) if (weights[id] > LIMIT_S) assert(a.some((l) => l.length === 1 && l[0] === id), `${id} bound over 330 min must be alone on its shard`);
   });
 }
 
@@ -94,8 +109,21 @@ test('workflow matrix, names, --shard N and --shard-count N agree with SHARD_COU
   const ns = [...y.matchAll(/matrix\.shard \}\}\/(\d+)/g)].map((x) => Number(x[1]));
   assert(ns.length >= 2 && ns.every((n) => n === SHARD_COUNT), `"/N" names: ${ns.join(',')}`);
   assert(new RegExp(`--shard \\$\\{\\{ matrix\\.shard \\}\\} ${SHARD_COUNT} `).test(y), '--shard i N mismatch');
-  assert(new RegExp(`--shard-count ${SHARD_COUNT}(\\s|$)`).test(y), '--shard-count mismatch');
+  assert(new RegExp(`--shard-count ${SHARD_COUNT + SOLO_OVERLIMIT.length}(\\s|$)`).test(y), '--shard-count mismatch (shards + solo jobs)');
   assert(/timeout-minutes: 330/.test(y), 'timeout-minutes 330 missing');
+});
+
+test('workflow carries ONE solo over-330 job for art-703 with timeout min(ceil(bound*1.1),360); sim-01 has none', () => {
+  const y = readFileSync(path.join(ROOT, '.github', 'workflows', 'mutation-full-scheduled.yml'), 'utf8');
+  const jobs = [...y.matchAll(/^  ([a-z0-9-]*over-330[a-z0-9-]*):\n([\s\S]*?)(?=^  [a-z0-9-]+:\n)/gm)];
+  assert(jobs.length === SOLO_OVERLIMIT.length, `over-330 jobs: ${jobs.length}`);
+  const [, , body] = [null, jobs[0][1], jobs[0][2]];
+  assert(/name: .*over-330/.test(body), 'job display name lacks "over-330"');
+  assert(body.includes('--kernel art-703-mandate-authorization-gate'), 'solo job does not run art-703');
+  assert(!/sim-01/.test(body), 'sim-01 must not have a solo job');
+  const t = /timeout-minutes: (\d+)/.exec(body);
+  assert(t && Number(t[1]) === SOLO_MIN && SOLO_MIN <= 360, `solo timeout ${t && t[1]} != ${SOLO_MIN}`);
+  assert(/needs: \[mutation-shard, mutation-solo-over-330\]/.test(y), 'summarize must need the solo job');
 });
 
 // The CLI is only driven with INVALID shard values here (refused before any Stryker work), so
