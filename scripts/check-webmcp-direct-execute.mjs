@@ -468,6 +468,68 @@ const RUN_PATH_ADAPTERS = {
       // fixture 0 carries {}; the form's default controls are that same path.
     },
   },
+  // WEBMCP-FN-SHAPE-LEG-7I-1: the ten eligible pages of leg 7I. Each drives its
+  // own run() from the form's default controls (fixture 0 carries {}).
+  'art-87-iso20022-pqc-readiness-checker': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-88-fido-pqc-conformance-checker': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-89-blockchain-quantum-risk-classifier': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-90-sanctions-screening-fit-diagnostic': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-92-screening-list-coverage-checker': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-94-eccn-dual-use-classifier': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-95-circumvention-diligence-assessor': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-96-no-russia-clause-pack-builder': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-97-sanctions-screening-quality-scorer': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
+  'art-98-mica-casp-fit-diagnostic': {
+    run: 'run',
+    prefill(sandbox) {
+      // fixture 0 carries {}; the form's default controls are that same path.
+    },
+  },
   'art-62-ap2-payment-receipt-verifier': {
     run: 'run',
     prefill(sandbox) {
@@ -2287,6 +2349,19 @@ const RUN_PATH_ADAPTERS = {
       }
     },
   },
+  'art-780-solana-pda-ata-audit': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'program_id', pp.program_id ?? '');
+      setVal(sandbox, 'seeds', JSON.stringify(pp.seeds ?? [], null, 2));
+      setVal(sandbox, 'bump', pp.bump === undefined || pp.bump === null ? '' : String(pp.bump));
+      setVal(sandbox, 'claimed_address', pp.claimed_address ?? '');
+      setVal(sandbox, 'wallet', pp.wallet ?? '');
+      setVal(sandbox, 'mint', pp.mint ?? '');
+      setVal(sandbox, 'token_program_id', pp.token_program_id ?? '');
+    },
+  },
   'art-612-erc2612-permit-binding-verifier': {
     run: 'runCheck',
     prefill(sandbox, fx) {
@@ -2295,6 +2370,28 @@ const RUN_PATH_ADAPTERS = {
       for (const [id, key] of Object.entries(ids)) {
         setVal(sandbox, id, pp[key] === undefined || pp[key] === null ? '' : String(pp[key]));
       }
+    },
+  },
+  // art-809 (ocg-private-input@1): the fixture's policy_parameters hold only the
+  // two commitments, so the run path is prefilled from the TEST-ONLY out-of-band
+  // disclosure row (pointer /witness) of the same-named vector, the way a human
+  // would type the private witness into the form.
+  'art-809-check-reserves-cover-outstanding-private': {
+    run: 'runCompute',
+    prefill(sandbox, fx) {
+      const disc = JSON.parse(readFileSync(join(REPO, 'chaingraph', 'kernels', 'fixtures', 'art-809-check-reserves-cover-outstanding-private.disclosure.json'), 'utf8'));
+      const row = disc.vectors.find((r) => r.name === fx.name && r.pointer === '/witness');
+      if (!row) throw new Error(`no /witness disclosure row for vector '${fx.name}'`);
+      const w = row.input_value;
+      w.reserves.forEach((r, i) => {
+        setVal(sandbox, 'cat' + i, r.category);
+        setVal(sandbox, 'amt' + i, r.amount_minor);
+      });
+      setVal(sandbox, 'outstanding', w.outstanding.outstanding_minor);
+      setVal(sandbox, 'saltR', w.reserves_salt);
+      setVal(sandbox, 'saltO', w.outstanding_salt);
+      setVal(sandbox, 'unit', w.unit);
+      setVal(sandbox, 'asOf', w.as_of);
     },
   },
 };

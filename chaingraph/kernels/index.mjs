@@ -31,6 +31,7 @@ import * as t795      from './795-stablecoin-refund-dispute.kernel.mjs';
 import * as t796      from './796-payment-system-mi-pack.kernel.mjs';
 import * as t797      from './797-stablecoin-cash-equivalent-test.kernel.mjs';
 import * as t798      from './798-assess-sandbox-application-readiness.kernel.mjs';
+import * as t804      from './804-ivms101-skeleton-validator.kernel.mjs';
 import * as t806      from './806-event-contract-terms-lint.kernel.mjs';
 import * as t808      from './808-lst-share-rate-reconciler.kernel.mjs';
 import * as t810      from './810-contract-bytecode-identity-verifier.kernel.mjs';
@@ -753,8 +754,10 @@ import * as art854    from './art-854-sukuk-tradability-composition.kernel.mjs';
 import * as art855    from './art-855-murabahah-tawarruq-sequence.kernel.mjs';
 import * as art856    from './art-856-ijarah-imbt-schedule.kernel.mjs';
 import * as art857    from './art-857-average-price-allocation.kernel.mjs';
+import * as art859    from './art-859-verify-document-span.kernel.mjs';
 import * as art86     from './art-86-tls-pki-migration-planner.kernel.mjs';
 import * as art862    from './art-862-recompute-book-mtm.kernel.mjs';
+import * as art864    from './art-864-uk-crypto-application-clock.kernel.mjs';
 import * as art87     from './art-87-iso20022-pqc-readiness-checker.kernel.mjs';
 import * as art88     from './art-88-fido-pqc-conformance-checker.kernel.mjs';
 import * as art89     from './art-89-blockchain-quantum-risk-classifier.kernel.mjs';
@@ -815,6 +818,7 @@ export const KERNELS = {
   '796-payment-system-mi-pack':                                 t796,
   '797-stablecoin-cash-equivalent-test':                        t797,
   '798-assess-sandbox-application-readiness':                   t798,
+  '804-ivms101-skeleton-validator':                             t804,
   '806-event-contract-terms-lint':                              t806,
   '808-lst-share-rate-reconciler':                              t808,
   '810-contract-bytecode-identity-verifier':                    t810,
@@ -1537,8 +1541,10 @@ export const KERNELS = {
   'art-855-murabahah-tawarruq-sequence':                        art855,
   'art-856-ijarah-imbt-schedule':                               art856,
   'art-857-average-price-allocation':                           art857,
+  'art-859-verify-document-span':                               art859,
   'art-86-tls-pki-migration-planner':                           art86,
   'art-862-recompute-book-mtm':                                 art862,
+  'art-864-uk-crypto-application-clock':                        art864,
   'art-87-iso20022-pqc-readiness-checker':                      art87,
   'art-88-fido-pqc-conformance-checker':                        art88,
   'art-89-blockchain-quantum-risk-classifier':                  art89,

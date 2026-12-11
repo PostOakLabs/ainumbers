@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (782 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (785 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -289,6 +289,16 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "compliance_control",
     "url": "https://ainumbers.co/chaingraph/798-assess-sandbox-application-readiness.html",
     "description": "Assesses a regulatory sandbox application against a declared regulator profile's eligibility criteria and test-parameter limits: the applica",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "804-ivms101-skeleton-validator",
+    "display_name": "IVMS101 Skeleton Validator",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/804-ivms101-skeleton-validator.html",
+    "description": "Structural and code-list validation of an IVMS 101.2023 travel-rule payload supplied as a ZERO-PII skeleton: every free-text leaf must be th",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -8663,6 +8673,16 @@ window.CHAINBUILDER_CATALOG = [
     "status": "live"
   },
   {
+    "tool_id": "art-859-verify-document-span",
+    "display_name": "Verify Document Span",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/art-859-verify-document-span.html",
+    "description": "Checks that one input value is bound to a stated place in a supplied document, using a span record of profile ocg-document-span@1. It runs f",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
     "tool_id": "art-86-tls-pki-migration-planner",
     "display_name": "TLS / X.509 PKI Migration Planner",
     "mandate_type": "compliance_mandate",
@@ -8684,6 +8704,16 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "attestation_mandate",
     "url": "https://ainumbers.co/chaingraph/art-862-recompute-book-mtm.html",
     "description": "Trading-book market value and unrealised P&L recomputed from marks the caller declares. For a declared book (currency, minor-unit exponent, ",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "art-864-uk-crypto-application-clock",
+    "display_name": "UK Crypto Application Clock",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/art-864-uk-crypto-application-clock.html",
+    "description": "Where a firm's own declared dates sit against the UK cryptoasset application window, and which saving or transitional path follows. Given a ",
     "consumes": [],
     "feeds": [],
     "status": "live"

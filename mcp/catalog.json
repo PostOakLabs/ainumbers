@@ -2,10 +2,10 @@
   "schema_version": "mcp-catalog-v1",
   "server_id": "ainumbers-fintech-suite",
   "name": "AINumbers Fintech Intelligence Suite",
-  "description": "1285 client-side fintech tools covering ISO 20022, A2A payments, CFPB \u00a71033, EU AI Act, DORA, AML/KYC, BaaS, DLT, agentic payments (AP2, ACP, x402, Visa TAP, Mastercard Agent Pay), and MCP developer tooling. All tools run in the browser \u2014 execution_type is browser-reference: provide the URL and inputs to the user for interactive use.",
+  "description": "1318 client-side fintech tools covering ISO 20022, A2A payments, CFPB \u00a71033, EU AI Act, DORA, AML/KYC, BaaS, DLT, agentic payments (AP2, ACP, x402, Visa TAP, Mastercard Agent Pay), and MCP developer tooling. All tools run in the browser \u2014 execution_type is browser-reference: provide the URL and inputs to the user for interactive use.",
   "base_url": "https://ainumbers.co",
-  "generated": "2026-12-04",
-  "tool_count": 1284,
+  "generated": "2026-12-10",
+  "tool_count": 1317,
   "tools": [
     {
       "name": "calculate_a2a_fee_route",
@@ -25681,6 +25681,198 @@
       }
     },
     {
+      "name": "audit_curator_vault_caps",
+      "description": "Audits a vault curator's point-in-time allocation snapshot against per-market absolute and relative caps and a declared mandate (per-market, per-asset-class, idle floor, RWA floor, DeFi ceiling), reporting cap breaches, mandate breaches, concentration (largest market share and Herfindahl index in basis points), idle-plus-withdrawable coverage of pending redemptions, conservation, and a WITHIN_MANDATE / WITHIN_MANDATE_WITH_WARNINGS / BREACH verdict. Declared minor-unit values only; caps follow the pinned Morpho curation documentation semantics compared by exact integer cross-multiplication; no on-chain reads and no pricing (share pricing is the art-610 domain, async redemption state the art-611 domain).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "enum": [
+              "morpho_vault_v2",
+              "generic"
+            ],
+            "description": "morpho_vault_v2 uses the pinned Morpho curation documentation cap semantics; generic carries caller-declared cap semantics."
+          },
+          "snapshot": {
+            "type": "object",
+            "properties": {
+              "total_assets_minor": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "idle_minor": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "markets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "market_label": {
+                      "type": "string",
+                      "maxLength": 120,
+                      "description": "declared label, not an on-chain selector",
+                      "minLength": 1
+                    },
+                    "asset_class": {
+                      "type": "string",
+                      "enum": [
+                        "rwa_treasury",
+                        "rwa_credit",
+                        "defi_lending",
+                        "other"
+                      ]
+                    },
+                    "allocated_minor": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "abs_cap_minor": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "description": "Optional; null or absent means not declared."
+                    },
+                    "rel_cap_bp": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 1000000,
+                      "description": "Optional; null or absent means not declared."
+                    },
+                    "withdrawable_minor": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "description": "Optional; null or absent means not declared."
+                    }
+                  },
+                  "required": [
+                    "market_label",
+                    "asset_class",
+                    "allocated_minor"
+                  ]
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "total_assets_minor",
+              "idle_minor",
+              "markets"
+            ]
+          },
+          "mandate": {
+            "type": "object",
+            "properties": {
+              "max_per_market_bp": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "max_per_asset_class_bp": {
+                "type": "object",
+                "description": "Optional map of asset_class to cap in basis points; a key outside the four-value asset_class enum refuses, and null refuses.",
+                "properties": {
+                  "rwa_treasury": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "rwa_credit": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "defi_lending": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "other": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "additionalProperties": false
+              },
+              "min_idle_bp": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "min_rwa_bp": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "max_defi_bp": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "max_per_market_bp",
+              "min_idle_bp"
+            ]
+          },
+          "redemptions": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "pending_minor": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "horizon_hours": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "pending_minor",
+              "horizon_hours"
+            ]
+          }
+        },
+        "required": [
+          "profile",
+          "snapshot",
+          "mandate"
+        ]
+      },
+      "metadata": {
+        "tool_id": "792-curator-vault-cap-auditor",
+        "category": "evm-token-standard-recomputation",
+        "tags": [
+          "TODO_TAGS_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/792-curator-vault-cap-auditor.html",
+        "ap2_export": true,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
       "name": "recompute_event_contract_fee",
       "description": "Recomputes event-contract trading fees per fill and per order from an effective-dated venue fee profile (Kalshi with the pinned rounding accumulator, Polymarket global category rates, Polymarket US CFTC 40.6(d) history, or caller-declared generic) and diffs against a reported fee: MATCH, OVERCHARGE or UNDERCHARGE. Integer BigInt arithmetic; no float in any fee path.",
       "inputSchema": {
@@ -25895,6 +26087,508 @@
       }
     },
     {
+      "name": "compute_payment_system_mi_pack",
+      "description": "Computes a payment system's management-information pack from declared AGGREGATE counts only (no transaction-level records, no personal data): a fixed KPI set covering speed (share of transactions credited within one hour and within one business day), average cost in basis points of transaction value, failure rate, availability from scheduled versus unplanned-downtime minutes, fraud value and count shares, complaint resolution within SLA, adoption (users per 1000 eligible population and accepting locations count), and transparency (share of services disclosing cost and speed). Each KPI carries its definition source in definition_ref: the speed percentage is compared against the pinned 75-percent-within-one-hour cross-border retail speed target on the g20_retail and fast_payment_scheme profiles; the cost, access and transparency KPI families are adapted from the pinned FSB retail KPI definitions; availability is anchored to the pinned operational-risk principle with the 99.9-percent reference level declared as a design convention; the remaining KPIs are declared design conventions. Missing-input KPIs are null with a reason code, never zero; channel totals that do not reconcile, credited counts above the declared total, negative declared values, fractional declared count fields and impossible declared relations (a part above its whole, such as resolved complaints above received, downtime above scheduled minutes, active users above the eligible population or disclosing services above total services) raise data-quality flags and the affected KPI is null with a named reason; inputs the artifact path cannot canonicalize (integers beyond 2 to the power 53, non-finite numbers), malformed channel or failure entries, wrong-typed period or prior-period values and dates that are not real calendar dates are refused; a prior period of the same shape yields per-KPI deltas. Profile-keyed (generic, g20_retail, fast_payment_scheme, gov_payments). Declared scope limit: this node produces KPIs, not verdicts, it does not reconcile individual records and does not audit statements (the reconciliation and audit nodes art-516 and art-517 do that), and it never presents real scheme figures: every figure is computed from caller-declared aggregates.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "enum": [
+              "generic",
+              "g20_retail",
+              "fast_payment_scheme",
+              "gov_payments"
+            ],
+            "description": "Closed four-value profile set; anything else is refused."
+          },
+          "transactions": {
+            "type": "object",
+            "description": "Declared aggregate counts and values. count is required (non-negative integer); a string in a numeric member is refused.",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Total transaction count; the denominator of every count-based rate."
+              },
+              "value": {
+                "type": "number",
+                "description": "Total transaction value in declared units; the denominator of cost and fraud-value rates."
+              },
+              "by_channel": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "description": "Optional channel split; counts and values are reconciled against the declared totals.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "channel": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "value": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "count"
+                  ]
+                }
+              },
+              "credited_within_1h_count": {
+                "type": "number",
+                "description": "Count credited within one hour; above count raises a data-quality flag."
+              },
+              "credited_within_1bd_count": {
+                "type": "number",
+                "description": "Count credited within one business day; above count raises a data-quality flag."
+              }
+            },
+            "required": [
+              "count"
+            ]
+          },
+          "failures": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Failed-transaction entries; the sum of count drives failure_rate_bps.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "reason_class": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "value": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "count"
+              ]
+            }
+          },
+          "availability": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Declared availability aggregates.",
+            "properties": {
+              "scheduled_minutes": {
+                "type": "number",
+                "description": "Scheduled operating minutes; must be an integer, and downtime above it is flagged IMPOSSIBLE_INPUT."
+              },
+              "unplanned_downtime_minutes": {
+                "type": "number",
+                "description": "Unplanned downtime minutes; must be an integer."
+              },
+              "incidents": {
+                "type": "number",
+                "description": "Incident count (declared, not used in a KPI)."
+              }
+            }
+          },
+          "fraud": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Declared fraud aggregates.",
+            "properties": {
+              "count": {
+                "type": "number",
+                "description": "Fraud transaction count."
+              },
+              "value": {
+                "type": "number",
+                "description": "Fraud value in declared units."
+              }
+            }
+          },
+          "complaints": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Declared complaint aggregates.",
+            "properties": {
+              "received": {
+                "type": "number",
+                "description": "Complaints received."
+              },
+              "resolved_within_sla": {
+                "type": "number",
+                "description": "Complaints resolved within SLA; above received is flagged IMPOSSIBLE_INPUT."
+              }
+            }
+          },
+          "adoption": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Declared adoption aggregates.",
+            "properties": {
+              "active_users": {
+                "type": "number",
+                "description": "Active users; above eligible_population is flagged IMPOSSIBLE_INPUT."
+              },
+              "eligible_population": {
+                "type": "number",
+                "description": "Eligible population."
+              },
+              "accepting_merchants_or_agencies": {
+                "type": "number",
+                "description": "Accepting locations count."
+              }
+            }
+          },
+          "cost": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Declared cost aggregate.",
+            "properties": {
+              "fee_value": {
+                "type": "number",
+                "description": "Total fee value in declared units."
+              }
+            }
+          },
+          "transparency": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Declared transparency aggregates.",
+            "properties": {
+              "services_disclosing_cost_and_speed": {
+                "type": "number",
+                "description": "Services disclosing cost and speed; above services_total is flagged IMPOSSIBLE_INPUT."
+              },
+              "services_total": {
+                "type": "number",
+                "description": "Total services."
+              }
+            }
+          },
+          "period": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Optional reporting period; an array or non-object is refused.",
+            "properties": {
+              "start": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "description": "Real calendar date YYYY-MM-DD (month 1-12, day within the month, leap-year aware); an impossible date is refused."
+              },
+              "end": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "description": "Real calendar date YYYY-MM-DD (month 1-12, day within the month, leap-year aware); an impossible date is refused."
+              }
+            }
+          },
+          "prior_period": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Optional prior period of the same aggregate shape plus start and end dates; yields per-KPI deltas. A non-object is refused.",
+            "properties": {
+              "transactions": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Total transaction count; the denominator of every count-based rate."
+                  },
+                  "value": {
+                    "type": "number",
+                    "description": "Total transaction value in declared units; the denominator of cost and fraud-value rates."
+                  },
+                  "by_channel": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "description": "Optional channel split; counts and values are reconciled against the declared totals.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "channel": {
+                          "type": "string"
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "count"
+                      ]
+                    }
+                  },
+                  "credited_within_1h_count": {
+                    "type": "number",
+                    "description": "Count credited within one hour; above count raises a data-quality flag."
+                  },
+                  "credited_within_1bd_count": {
+                    "type": "number",
+                    "description": "Count credited within one business day; above count raises a data-quality flag."
+                  }
+                },
+                "required": [
+                  "count"
+                ]
+              },
+              "failures": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "description": "Failed-transaction entries; the sum of count drives failure_rate_bps.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "reason_class": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "value": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "count"
+                  ]
+                }
+              },
+              "availability": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Declared availability aggregates.",
+                "properties": {
+                  "scheduled_minutes": {
+                    "type": "number",
+                    "description": "Scheduled operating minutes; must be an integer, and downtime above it is flagged IMPOSSIBLE_INPUT."
+                  },
+                  "unplanned_downtime_minutes": {
+                    "type": "number",
+                    "description": "Unplanned downtime minutes; must be an integer."
+                  },
+                  "incidents": {
+                    "type": "number",
+                    "description": "Incident count (declared, not used in a KPI)."
+                  }
+                }
+              },
+              "fraud": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Declared fraud aggregates.",
+                "properties": {
+                  "count": {
+                    "type": "number",
+                    "description": "Fraud transaction count."
+                  },
+                  "value": {
+                    "type": "number",
+                    "description": "Fraud value in declared units."
+                  }
+                }
+              },
+              "complaints": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Declared complaint aggregates.",
+                "properties": {
+                  "received": {
+                    "type": "number",
+                    "description": "Complaints received."
+                  },
+                  "resolved_within_sla": {
+                    "type": "number",
+                    "description": "Complaints resolved within SLA; above received is flagged IMPOSSIBLE_INPUT."
+                  }
+                }
+              },
+              "adoption": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Declared adoption aggregates.",
+                "properties": {
+                  "active_users": {
+                    "type": "number",
+                    "description": "Active users; above eligible_population is flagged IMPOSSIBLE_INPUT."
+                  },
+                  "eligible_population": {
+                    "type": "number",
+                    "description": "Eligible population."
+                  },
+                  "accepting_merchants_or_agencies": {
+                    "type": "number",
+                    "description": "Accepting locations count."
+                  }
+                }
+              },
+              "cost": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Declared cost aggregate.",
+                "properties": {
+                  "fee_value": {
+                    "type": "number",
+                    "description": "Total fee value in declared units."
+                  }
+                }
+              },
+              "transparency": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Declared transparency aggregates.",
+                "properties": {
+                  "services_disclosing_cost_and_speed": {
+                    "type": "number",
+                    "description": "Services disclosing cost and speed; above services_total is flagged IMPOSSIBLE_INPUT."
+                  },
+                  "services_total": {
+                    "type": "number",
+                    "description": "Total services."
+                  }
+                }
+              },
+              "start": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "description": "Real calendar date YYYY-MM-DD (month 1-12, day within the month, leap-year aware); an impossible date is refused."
+              },
+              "end": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "description": "Real calendar date YYYY-MM-DD (month 1-12, day within the month, leap-year aware); an impossible date is refused."
+              }
+            }
+          }
+        },
+        "required": [
+          "profile",
+          "transactions"
+        ]
+      },
+      "metadata": {
+        "tool_id": "796-payment-system-mi-pack",
+        "category": "public-money-settlement-and-operator-assurance",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/796-payment-system-mi-pack.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "check_stablecoin_cash_equiv",
+      "description": "Applies the FASB proposed Update of 2026-08-18 (Topic 230 exposure draft) to the declared redemption and reserve terms of one stablecoin holding: per-criterion verdicts, collective classification labelled proposed, disclosure checklist, Policy Mandate export. Declared terms only; not an accounting opinion.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "profile",
+          "holding"
+        ],
+        "properties": {
+          "profile": {
+            "type": "string",
+            "enum": [
+              "fasb_proposed_2026_08"
+            ]
+          },
+          "holding": {
+            "type": "object"
+          },
+          "policy": {
+            "type": "object"
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "797-stablecoin-cash-equivalent-test",
+        "category": "chaingraph",
+        "tags": [
+          "stablecoins",
+          "cash-equivalents",
+          "fasb",
+          "asc-230",
+          "mcp:check_stablecoin_cash_equiv"
+        ],
+        "url": "https://ainumbers.co/chaingraph/797-stablecoin-cash-equivalent-test.html",
+        "ap2_export": true,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
       "name": "assess_sandbox_readiness",
       "description": "Assess a regulatory sandbox application against a declared regulator profile (generic rubric or the pinned Central Bank of The Bahamas Regulatory Sandbox Guidance Note, issued 8 October 2026). Returns READY, READY_WITH_GAPS or NOT_ELIGIBLE with sorted gaps, parameter breaches against profile caps, missing safeguards and per-item source cites. Unknown profile, unknown criterion id and invalid status are refused by name.",
       "inputSchema": {
@@ -26062,6 +26756,42 @@
         ],
         "url": "https://ainumbers.co/chaingraph/798-assess-sandbox-application-readiness.html",
         "ap2_export": true,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "validate_ivms101_skeleton",
+      "description": "Validate an IVMS 101.2023 travel-rule payload supplied as a zero-PII skeleton: required entities, cardinality, max lengths via len markers, pinned code-list membership, edition fail-closed, and constraints C1-C12 including the mutually exclusive natural-person and legal-person branches. Refuses any free-text leaf other than SYNTHETIC or a len marker, reporting the JSON path only and never echoing the value.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "ivms101_edition",
+          "payload"
+        ],
+        "properties": {
+          "ivms101_edition": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object"
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "804-ivms101-skeleton-validator",
+        "category": "chaingraph",
+        "tags": [
+          "travel-rule",
+          "ivms101",
+          "fatf-r16",
+          "zero-pii",
+          "vasp",
+          "mcp:validate_ivms101_skeleton"
+        ],
+        "url": "https://ainumbers.co/chaingraph/804-ivms101-skeleton-validator.html",
+        "ap2_export": false,
         "execution_type": "browser-reference",
         "version": "1.0.0",
         "prefill": false
@@ -26285,6 +27015,394 @@
         ],
         "url": "https://ainumbers.co/chaingraph/806-event-contract-terms-lint.html",
         "ap2_export": true,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "reconcile_lst_share_rate",
+      "description": "Recomputes the share rate of a rebasing liquid-staking token from caller-declared protocol state: internal ether (the rate numerator), internal shares (the rate denominator) and external shares. Share-to-ether and ether-to-share conversions use the internal figures and round down; wrap and unwrap amounts are reported as share conversions with a round-trip loss and its exact bound (zero up to the ceiling of internal ether over internal shares). Between consecutive declared snapshots it reports the holder balance change, including negative rebases, and the dilution from a declared count of shares minted as fees. Total shares, external ether and total pooled ether are reported as disclosure only and never enter a conversion; an optional declared total is cross-checked and any residual is reported, not refused. Operands above the 128-bit bounds, zero rate terms and zero wrap or unwrap amounts are refused. All arithmetic is exact integer math with no floating point. This node never reads any chain: it cannot know whether the declared values match a deployed token, whether a snapshot came from a real oracle report, or how external shares were minted. Fee rates, withdrawal finalization and mintable-external capacity are not modeled.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "holder_shares": {
+            "type": "string"
+          },
+          "snapshots": {
+            "type": "array"
+          },
+          "wrap_ops": {
+            "type": "array"
+          },
+          "unwrap_ops": {},
+          "network_label": {}
+        }
+      },
+      "metadata": {
+        "tool_id": "808-lst-share-rate-reconciler",
+        "category": "evm-token-standard-recomputation",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/808-lst-share-rate-reconciler.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "recompute_eth_epoch_accounting",
+      "description": "Recomputes one validator's reward, penalty and slashing accounting for one epoch, in Gwei, from the Electra consensus specification and the state the caller declares: effective balance, withdrawal credential prefix, total active balance, the three participation flags with the participating balance behind each, whether the chain is in an inactivity leak, the validator's inactivity score, its sync committee slots, the attestations it included as a proposer, and any slashing. It returns the base reward, the three flag rewards and penalties, the proposer inclusion reward, the sync committee delta, the updated inactivity score, the initial slashing penalty and whistleblower split, the epoch at which the correlated slashing penalty lands, and the net epoch delta. All arithmetic is integer, and amounts above 2^53 are exchanged as decimal strings. Two figures depend on constants from the Bellatrix specification that are not yet pinned in the clause snapshot: the inactivity penalty and the correlated slashing penalty. The node returns null for them and lists them under pending_pin, except where the result does not depend on the missing constant (a zero score, or a slashed total at or above the whole stake). It is a recompute of the published rules on declared inputs. It is not an earnings forecast, reads no chain, and says nothing about any live network.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "participation": {
+            "type": "object",
+            "properties": {
+              "timely_source": {
+                "type": "boolean"
+              },
+              "timely_target": {
+                "type": "boolean"
+              },
+              "timely_head": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "timely_source",
+              "timely_target",
+              "timely_head"
+            ]
+          },
+          "sync": {
+            "type": "object",
+            "properties": {
+              "in_sync_committee": {
+                "type": "boolean"
+              },
+              "slots_counted": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 0,
+                "maximum": 32,
+                "pattern": "^[0-9]+$"
+              },
+              "slots_set": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 0,
+                "maximum": 32,
+                "pattern": "^[0-9]+$"
+              }
+            },
+            "required": [
+              "in_sync_committee",
+              "slots_counted",
+              "slots_set"
+            ]
+          },
+          "slashing": {
+            "type": "object",
+            "properties": {
+              "is_slashed": {
+                "type": "boolean"
+              },
+              "slashings_sum_gwei": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 0,
+                "pattern": "^[0-9]+$"
+              },
+              "slash_epoch": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 0,
+                "pattern": "^[0-9]+$"
+              },
+              "exit_epoch": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 0,
+                "pattern": "^[0-9]+$"
+              }
+            },
+            "required": [
+              "is_slashed",
+              "slashings_sum_gwei",
+              "slash_epoch",
+              "exit_epoch"
+            ]
+          },
+          "in_inactivity_leak": {
+            "type": "boolean"
+          },
+          "effective_balance_gwei": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "minimum": 0,
+            "pattern": "^[0-9]+$"
+          },
+          "total_active_balance_gwei": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "minimum": 0,
+            "pattern": "^[0-9]+$"
+          },
+          "inactivity_score": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "minimum": 0,
+            "pattern": "^[0-9]+$"
+          },
+          "withdrawal_credential_prefix": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "enum": [
+              0,
+              1,
+              2,
+              "0",
+              "1",
+              "2"
+            ]
+          },
+          "unslashed_participating_balance_gwei": {
+            "type": "array",
+            "items": {
+              "type": [
+                "integer",
+                "string"
+              ],
+              "minimum": 0,
+              "pattern": "^[0-9]+$"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "inclusion_attestations": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "properties": {
+                "effective_balance_gwei": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "minimum": 0,
+                  "pattern": "^[0-9]+$"
+                },
+                "newly_set_flags": {
+                  "type": "array",
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "required": [
+                "effective_balance_gwei",
+                "newly_set_flags"
+              ]
+            }
+          }
+        },
+        "required": [
+          "participation",
+          "sync",
+          "slashing",
+          "in_inactivity_leak",
+          "effective_balance_gwei",
+          "total_active_balance_gwei",
+          "inactivity_score",
+          "withdrawal_credential_prefix",
+          "unslashed_participating_balance_gwei"
+        ]
+      },
+      "metadata": {
+        "tool_id": "813-eth-staking-accounting",
+        "category": "evm-token-standard-recomputation",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/813-eth-staking-accounting.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "recompute_eth_fee_market",
+      "description": "Recomputes the next Ethereum block's base fee per gas (EIP-1559) and its base fee per blob gas (EIP-4844, with the EIP-7918 reserve-price rule from Osaka on) from parent-header values the caller declares. The base-fee section takes the parent gas limit, gas used and base fee and returns the parent gas target, the new base fee, the change in wei and its direction; given the child block's gas limit it also says whether that limit is within the protocol's adjustment bounds. The blob section takes the parent excess blob gas, blob gas used and, on reserve-price forks, the parent base fee, and returns the new excess blob gas, the blob base fee per gas and per blob, the parent's blob base fee under the same schedule, and whether the reserve-price branch fired. Fork parameters (blob target, blob maximum, update fraction, reserve-price switch, elasticity multiplier and change denominator) default to the named fork's published values for Cancun, Prague, Osaka, BPO1 or BPO2 (BPO2 when no fork is named), and any of them can be declared instead; the output says which were used and whether any were overridden. All arithmetic is integer. Recompute from the published formula and your declared parameters; not a prediction of future fees. The node reads no chain, does not cover the London fork-transition block, priority fees or L2 fee models, and checks no header beyond the values supplied.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fork": {},
+          "fork_parameters": {},
+          "base_fee": {
+            "type": "object"
+          },
+          "blob_fee": {}
+        }
+      },
+      "metadata": {
+        "tool_id": "815-eth-fee-market",
+        "category": "evm-token-standard-recomputation",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/815-eth-fee-market.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "classify_l2_stage_criteria",
+      "description": "Classifies the properties a caller declares for one Ethereum layer-2 against the L2BEAT stages framework text, and reports for each criterion whether the declared property meets it, fails it, leaves it unresolved or does not engage it. The caller declares whether the project calls itself a rollup, posts state roots and data availability on layer 1, publishes state-reconstruction software and has a proper proof system; the proof system type (fraud or validity), the number of external actors who can submit a fraud proof and whether fraud proofs are permissionless; whether a Security Council exists, the smallest share of it that must be compromised to block or push an invalid withdrawal, whether upgrades outside the Council are possible and their exit window in days; the exit window in days for unwanted upgrades; and whether the Council is restricted to errors detected on chain. Eleven criteria are evaluated: six for the first stage, two for the second and three for the third, using the thresholds in the framework text (five external fraud-proof actors, a 75 percent Council share, a 7 day exit window for upgrades outside the Council, a 30 day exit window for unwanted upgrades). The two fraud-proof criteria are not engaged for a validity-proof system. The Council share criterion is not engaged when no Council exists, and the Council restriction criterion likewise. A property the caller leaves out is reported as indeterminate and is never guessed. The stages are read in order: a failed criterion fixes the reading at the stage below, and an unresolved criterion before any failure leaves the reading indeterminate. This node classifies declared inputs against the framework text as retrieved on 2026-11-03. It never asserts the stage of any live project, because stages change and the framework itself is expected to change. It does not evaluate the edge cases the framework lists as open (the liveness failure upper bound, the forced transaction delay upper bound, frontrunning risk and based preconfirmations) and says so in its output. It reads no chain and checks no contract. For the finality and withdrawal timing of a layer-2 bridge, see the separate layer-2 finality node art-290.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "self_identifies_as_rollup": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "state_roots_posted_on_l1": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "da_on_l1": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "reconstruction_software_available": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "has_proper_proof_system": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "proof_system_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "fraud",
+              "validity",
+              "none",
+              null
+            ]
+          },
+          "fraud_proof_external_actors": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "fraud_proof_permissionless": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "security_council_present": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "council_min_share_to_compromise_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "non_council_upgrades_possible": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "non_council_upgrade_exit_window_days": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 36500
+          },
+          "unwanted_upgrade_exit_window_days": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 36500
+          },
+          "council_restricted_to_onchain_detected_errors": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "817-eth-l2-stage-classifier",
+        "category": "evm-token-standard-recomputation",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/817-eth-l2-stage-classifier.html",
+        "ap2_export": false,
         "execution_type": "browser-reference",
         "version": "1.0.0",
         "prefill": false
@@ -27006,6 +28124,156 @@
       }
     },
     {
+      "name": "summarize_fill_quality",
+      "description": "Summarises the fill quality of one order from the fills the caller declares, in exact integer arithmetic. Given the order side and target quantity, a currency from a closed ISO 4217 table, an optional price scale of 0 to 8 decimals (default: the currency's minor unit), up to 5,000 fills, a declared market volume with its window label, and the counts of orders placed and cancelled, it returns the filled and unfilled quantity, the fill rate, the volume-weighted average price with its exact signed residual (sum of price times quantity minus VWAP times filled quantity, so the rounding is visible), participation against the declared market volume, the share of the fill that came from auctions, the cancel ratio, and the order-to-trade ratio (orders placed divided by fills count, which mixes an order count with an execution count). Prices and quantities are integer strings; rates and ratios are strings with two decimals, rounded half away from zero. Every refused field is named and no figure is computed on a refusal; participation is never shown above 100%. A calculation check on caller-declared fills and market volume, not investment advice and not a best-execution determination. No market data is fetched; the market volume and its window are the caller's declaration. It computes no arrival shortfall and no opportunity cost.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "order_side": {
+            "type": "string",
+            "enum": [
+              "buy",
+              "sell"
+            ]
+          },
+          "order_target_qty": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "maxLength": 30
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "EUR",
+              "GBP",
+              "CHF",
+              "JPY",
+              "BHD",
+              "KWD",
+              "OMR",
+              "TND",
+              "JOD",
+              "IQD",
+              "LYD"
+            ]
+          },
+          "price_decimals": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-8]$"
+          },
+          "market_volume_shares": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "maxLength": 30
+          },
+          "market_volume_window": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fills": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5000,
+            "items": {
+              "type": "object",
+              "properties": {
+                "fill_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "buy",
+                    "sell"
+                  ]
+                },
+                "currency": {
+                  "type": "string",
+                  "enum": [
+                    "USD",
+                    "EUR",
+                    "GBP",
+                    "CHF",
+                    "JPY",
+                    "BHD",
+                    "KWD",
+                    "OMR",
+                    "TND",
+                    "JOD",
+                    "IQD",
+                    "LYD"
+                  ]
+                },
+                "price": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]*$",
+                  "maxLength": 30
+                },
+                "quantity_shares": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]*$",
+                  "maxLength": 30
+                },
+                "venue_type": {
+                  "type": "string",
+                  "enum": [
+                    "auction",
+                    "continuous"
+                  ]
+                }
+              },
+              "required": [
+                "fill_id",
+                "side",
+                "currency",
+                "price",
+                "quantity_shares",
+                "venue_type"
+              ]
+            }
+          },
+          "orders_placed": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "maxLength": 30
+          },
+          "cancels": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "maxLength": 30
+          }
+        },
+        "required": [
+          "order_side",
+          "order_target_qty",
+          "currency",
+          "market_volume_shares",
+          "market_volume_window",
+          "fills",
+          "orders_placed",
+          "cancels"
+        ]
+      },
+      "metadata": {
+        "tool_id": "858-fill-quality-summary",
+        "category": "capital-markets-clearing-and-settlement-recomputes",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/858-fill-quality-summary.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
       "name": "a2a_liquidity_simulator",
       "description": "Model intraday cash flow and prefunding requirements across FedNow, RTP, ACH, SEPA Instant, PIX, and UPI. Single and multi-rail simulation with overdraft risk, opportunity cost, and routing waterfall. Client-side, zero PII. Browser-based, client-side only. Zero PII. Link users to https://ainumbers.co/tools/a2a-liquidity-simulator.html for interactive use.",
       "inputSchema": {
@@ -27243,6 +28511,221 @@
       }
     },
     {
+      "name": "assess_ai_act_conformity",
+      "description": "Pre-assesses a credit-scoring AI system against EU AI Act Annex III Part 5(b) obligations. Returns conformity determination with failing dimensions enumerated.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "characteristics": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "groups": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "approval": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "tpr": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "fpr": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "data_answers": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "d1": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "d2": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "d3": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "d4": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "d5": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "d6": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          },
+          "art_answers": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "r1": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "r2": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "t1": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "t2": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "t3": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "t4": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "t5": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "tr1": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "tr2": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "tr3": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "h1": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "h2": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "a1": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "a2": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "reg1": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-05-eu-ai-act-credit-scoring-conformity",
+        "category": "chaingraph",
+        "tags": [
+          "TODO_TAGS_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-05-eu-ai-act-credit-scoring-conformity.html",
+        "ap2_export": true,
+        "execution_type": "browser-reference",
+        "version": "1.0.1",
+        "prefill": false
+      }
+    },
+    {
       "name": "precheck_reserve_attestation",
       "description": "Pre-checks stablecoin reserves against GENIUS Act (S.394) requirements: 1:1 coverage, asset eligibility, AICPA 2025 attestation readiness.",
       "inputSchema": {
@@ -27279,6 +28762,64 @@
           "TODO_TAGS_REVIEW"
         ],
         "url": "https://ainumbers.co/chaingraph/art-06-genius-act-reserve-attestation.html",
+        "ap2_export": true,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "compute_basel31_delta",
+      "description": "Computes the RWA and capital delta between current Basel 2.5/3 and Basel 3.1 output-floor rules across a synthetic credit book.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "preset": {},
+          "ead_bn": {},
+          "approach": {},
+          "cet1_ratio": {},
+          "mix": {}
+        }
+      },
+      "metadata": {
+        "tool_id": "art-07-basel31-reporting-delta-calculator",
+        "category": "chaingraph",
+        "tags": [
+          "TODO_TAGS_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-07-basel31-reporting-delta-calculator.html",
+        "ap2_export": true,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "validate_einvoice_batch",
+      "description": "Validates a synthetic batch of e-invoices against EN 16931-1:2017 mandatory fields, VAT logic, and country-specific profiles. Returns pass/fail counts, compliance rate, field-level error breakdown, and deadline readiness score.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "strictness": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "strict"
+            ]
+          },
+          "seed": {},
+          "n_invoices": {},
+          "error_rate": {},
+          "profile": {}
+        }
+      },
+      "metadata": {
+        "tool_id": "art-08-en16931-einvoice-batch-validator",
+        "category": "chaingraph",
+        "tags": [
+          "TODO_TAGS_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-08-en16931-einvoice-batch-validator.html",
         "ap2_export": true,
         "execution_type": "browser-reference",
         "version": "1.0.0",
@@ -27508,6 +29049,65 @@
       }
     },
     {
+      "name": "check_eudi_readiness",
+      "description": "Validates a verifiable credential against EUDI wallet profile requirements (ARF v1.4, eIDAS 2.0). Returns acceptance-readiness determination, readiness score, gap list, and compliance status against Nov 2026 wallet rollout and Dec 2027 obliged-entity acceptance deadlines.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "credential_type": {
+            "type": "string",
+            "enum": [
+              "pid",
+              "qeaa",
+              "eaa",
+              "non_qualified_eaa"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "sd_jwt_vc",
+              "mdoc_cbor",
+              "jwt_vc",
+              "ldp_vc"
+            ]
+          },
+          "issuer_country": {
+            "type": "string"
+          },
+          "claims": {
+            "type": "object"
+          },
+          "sd": {
+            "type": "boolean"
+          },
+          "pop": {
+            "type": "boolean"
+          },
+          "rev": {
+            "type": "boolean"
+          },
+          "accred": {}
+        },
+        "required": [
+          "credential_type",
+          "format"
+        ]
+      },
+      "metadata": {
+        "tool_id": "art-13-eudi-wallet-credential-readiness-checker",
+        "category": "chaingraph",
+        "tags": [
+          "TODO_TAGS_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-13-eudi-wallet-credential-readiness-checker.html",
+        "ap2_export": true,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
       "name": "assess_psd3_readiness",
       "description": "Assesses PSD3/PSR readiness across key compliance domains and returns a structured readiness verdict with gap analysis.",
       "inputSchema": {
@@ -27672,6 +29272,46 @@
           "TODO_AP2_EXPORT_REVIEW"
         ],
         "url": "https://ainumbers.co/chaingraph/art-15-agentic-mandate-sandbox.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "draft_ap2_mandate_credential",
+      "description": "Builds an illustrative Google AP2 Checkout/Payment Mandate Verifiable Digital Credential (VDC) skeleton from a declared mandate type, stage, agent, subject, merchant, and amount. Stage 2 of the Agentic Policy Chain. This is the EXTERNAL Google AP2 payments protocol shape (ap2-protocol.org), distinct from the AINumbers Policy Mandate export. Field names are illustrative; sign with the agent key and verify against the live spec before real use. Zero PII, deterministic compute.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mandate_type": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "merchant": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-16-google-ap2-mandate-builder",
+        "category": "agentic-checkout-and-multi-rail-protocol-comparison",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-16-google-ap2-mandate-builder.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
         "version": "1.0.0",
@@ -28197,6 +29837,123 @@
       }
     },
     {
+      "name": "run_tempo_fit_diagnostic",
+      "description": "Scores a firm's Tempo adoption fit across 4 dimensions (stablecoin issuance, payment rails, agent payments, merchant commerce) and routes to the appropriate Tempo OpenChainGraph chain. 12 questions, graded A\u2013F. Grounded in TIP-20, TIP-403, MPP, and GENIUS Act.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q1_regulatory_approval": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q2_reserve_management": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q3_attestation_readiness": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q4_payment_volume": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q5_cross_border_volume": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q6_settlement_latency_requirement": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q7_agent_payments_live": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q8_mpp_integration": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q9_api_key_management": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q10_merchant_acceptance": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q11_checkout_flow": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q12_refund_handling": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-34-tempo-fit-diagnostic",
+        "category": "tempo-network",
+        "tags": [
+          "TODO_TAGS_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-34-tempo-fit-diagnostic.html",
+        "ap2_export": true,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
       "name": "model_tempo_payment_economics",
       "description": "Models cost savings from migrating a payment flow to Tempo vs incumbent rails (card, SWIFT, ACH, SEPA). Returns per-transaction savings, basis points, annual savings, break-even months, and a CFO memo. ISO 20022 pacs.008 semantic profile.",
       "inputSchema": {
@@ -28357,7 +30114,7 @@
         "url": "https://ainumbers.co/chaingraph/art-37-tempo-stablecoin-issuance.html",
         "ap2_export": true,
         "execution_type": "browser-reference",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "prefill": false
       }
     },
@@ -28531,6 +30288,123 @@
         ],
         "url": "https://ainumbers.co/chaingraph/art-40-tempo-agentic-checkout.html",
         "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "run_arc_fit_diagnostic",
+      "description": "Scores a firm's Circle Arc adoption fit across 4 dimensions (CPN cross-border payments, StableFX 24/7 FX settlement, capital markets DvP/USYC, agentic commerce/Paymaster) and routes to the appropriate Arc OpenChainGraph chain. 12 questions, graded A\u2013F. Grounded in Circle Arc documentation, GENIUS Act \u00a74, PFMI P12, and ERC-4337.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q1_cpn_connectivity": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q2_corridor_volume": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q3_settlement_cutoff_pain": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q4_fx_margin_pressure": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q5_herstatt_exposure": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q6_24_7_settlement_need": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q7_dvp_trade_type": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q8_usyc_collateral_interest": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q9_prefunding_cost": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q10_agent_payment_volume": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q11_gas_sensitivity": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          },
+          "q12_x402_ap2_adoption": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "partial",
+              "no"
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-42-arc-fit-diagnostic",
+        "category": "circle-arc-network",
+        "tags": [
+          "TODO_TAGS_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-42-arc-fit-diagnostic.html",
+        "ap2_export": true,
         "execution_type": "browser-reference",
         "version": "1.0.0",
         "prefill": false
@@ -30061,7 +31935,7 @@
         "url": "https://ainumbers.co/chaingraph/art-71-cbam-certificate-cost-engine.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "prefill": false
       }
     },
@@ -32851,10 +34725,95 @@
       "description": "Calculate Delta EVE under the 6 BCBS d368 standardised IRRBB shock scenarios from bucketed net repricing cash-flow gaps. Returns per-scenario delta_eve, worst_scenario, worst_delta_eve, and total_net_gap.",
       "inputSchema": {
         "type": "object",
-        "required": [],
+        "anyOf": [
+          {
+            "required": [
+              "currency"
+            ],
+            "properties": {
+              "currency": {
+                "type": "string",
+                "pattern": "^\\s*([Aa][Rr][Ss]|[Aa][Uu][Dd]|[Bb][Rr][Ll]|[Cc][Aa][Dd]|[Cc][Hh][Ff]|[Cc][Nn][Yy]|[Ee][Uu][Rr]|[Gg][Bb][Pp]|[Hh][Kk][Dd]|[Ii][Dd][Rr]|[Ii][Nn][Rr]|[Jj][Pp][Yy]|[Kk][Rr][Ww]|[Mm][Xx][Nn]|[Rr][Uu][Bb]|[Ss][Aa][Rr]|[Ss][Ee][Kk]|[Ss][Gg][Dd]|[Tt][Rr][Yy]|[Uu][Ss][Dd]|[Zz][Aa][Rr])\\s*$",
+                "description": "ISO code of one of the 21 BCBS SRP31.90 Table 2 currencies; the kernel trims whitespace and ignores case."
+              }
+            }
+          },
+          {
+            "required": [
+              "declared_shock_sizes_bps"
+            ],
+            "properties": {
+              "declared_shock_sizes_bps": {
+                "type": "object",
+                "required": [
+                  "parallel",
+                  "short",
+                  "long"
+                ]
+              }
+            }
+          }
+        ],
         "properties": {
+          "currency": {
+            "type": "string",
+            "description": "BCBS SRP31.90 Table 2 currency code; case and surrounding spaces are ignored. Required unless declared_shock_sizes_bps is given."
+          },
+          "declared_shock_sizes_bps": {
+            "type": "object",
+            "description": "Shock sizes in bps (parallel, short, long); needed only when currency is not one of the 21 in BCBS SRP31.90 Table 2.",
+            "properties": {
+              "parallel": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Parallel shock size in bps; the kernel requires a finite number above 0."
+              },
+              "short": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Short shock size in bps; the kernel requires a finite number above 0."
+              },
+              "long": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Long shock size in bps; the kernel requires a finite number above 0."
+              }
+            },
+            "required": [
+              "parallel",
+              "short",
+              "long"
+            ]
+          },
           "repricing_gaps": {
-            "description": "type not evidenced by kernel source"
+            "type": "object",
+            "description": "Net repricing gap per time bucket (on_1m to y10_plus). Missing or non-finite buckets are read as 0; other keys are ignored.",
+            "properties": {
+              "on_1m": {
+                "type": "number",
+                "description": "Overnight to 1 month net gap."
+              },
+              "m1_y1": {
+                "type": "number",
+                "description": "Over 1 month to 1 year net gap."
+              },
+              "y1_y3": {
+                "type": "number",
+                "description": "Over 1 to 3 years net gap."
+              },
+              "y3_y5": {
+                "type": "number",
+                "description": "Over 3 to 5 years net gap."
+              },
+              "y5_y10": {
+                "type": "number",
+                "description": "Over 5 to 10 years net gap."
+              },
+              "y10_plus": {
+                "type": "number",
+                "description": "Over 10 years net gap."
+              }
+            }
           }
         }
       },
@@ -34203,19 +36162,21 @@
       "description": "Qualified Mortgage points-and-fees test per Reg Z \u00a71026.43(e)(3). Applies version-pinned 2021-2026 tier table with Federal Register citations. Covers five tiers: 3% for loans over tier-1 minimum, fixed dollar amounts for mid-range loans, 5% and 8% for smaller loans. Agents hallucinate current-year thresholds; this node supplies authoritative version-pinned values.",
       "inputSchema": {
         "type": "object",
-        "required": [],
+        "required": [
+          "loan_amount",
+          "points_and_fees"
+        ],
         "properties": {
           "loan_amount": {
-            "type": "number",
-            "default": 0
+            "type": "number"
           },
           "points_and_fees": {
-            "type": "number",
-            "default": 0
+            "type": "number"
           },
           "year": {
             "type": "number",
-            "default": 2026
+            "default": 2026,
+            "description": "Table year of the QM thresholds (consummation year). 2021 to 2026 are accepted; any other year is refused. Defaults to 2026."
           }
         }
       },
@@ -34555,7 +36516,7 @@
     },
     {
       "name": "compute_va_funding_fee_residual",
-      "description": "VA home loan funding fee (38 USC \u00a73729) and residual income qualification. Funding fee table: first vs subsequent use, down-payment tiers (0%/5-9.99%/10%+), exemptions for service-connected disability/surviving spouse/Purple Heart. IRRRL: 0.50%. Residual income: VA Pamphlet 26-7 Ch.4 Tables 41A/41B by region (Northeast/Midwest/South/West) and family size; $80 per member above five. DTI benchmark: 41% (triggers residual income review when exceeded). Table versions: VA-FF-2025-01-01 (VA Circular 26-25-3); VA-PAMPHLET-26-7-CH4-2024.",
+      "description": "VA home loan funding fee (38 USC \u00a73729) and residual income qualification. Funding fee table: first vs subsequent use, down-payment tiers (0%/5-9.99%/10%+), exemptions for service-connected disability/surviving spouse/Purple Heart. IRRRL: 0.50%. Residual income: VA Pamphlet 26-7 Ch.4 Tables 41A/41B by region (Northeast/Midwest/South/West) and family size; $80 per member above five. DTI benchmark: 41% (triggers residual income review when exceeded). Table versions: VA-FF-2025-01-01 (38 USC \u00a73729(b)(2) as amended by Pub. L. 118-210; VA Circular 26-23-6 Change 2); VA-PAMPHLET-26-7-CH4-2024.",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -34711,7 +36672,7 @@
         "url": "https://ainumbers.co/chaingraph/art-227-validate-adverse-action-notice.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "prefill": false
       }
     },
@@ -35165,6 +37126,74 @@
       }
     },
     {
+      "name": "test_hpml_escrow",
+      "description": "Tests whether a closed-end consumer credit transaction secured by a principal dwelling is a Higher-Priced Mortgage Loan per Reg Z \u00a71026.35(a)(1): APOR+1.5pp first lien, APOR+2.5pp first-lien jumbo, APOR+3.5pp subordinate lien, structural Dodd-Frank thresholds unchanged since 2014. It then applies the \u00a71026.35(b)(1) escrow requirement for first-lien HPMLs together with every exemption \u00a71026.35(b)(2) provides. The small-creditor exemption at \u00a71026.35(b)(2)(iii) is implemented as the four-condition conjunctive test comment 35(b)(2)(iii)-1 describes, including leg (D), under which neither the creditor nor its affiliate maintains an escrow account for any serviced extension of consumer credit secured by real property or a dwelling, subject to the (D)(1) window for applications received on or after 2010-04-01 and before 2021-06-17 and the (D)(2) post-consummation accommodations for distressed consumers. Leg (B) counts no more than 2,000 covered transactions secured by first liens that were sold, assigned or otherwise transferred to another person, or that were subject at consummation to a commitment to be acquired, taken for the creditor and its affiliates together as \u00a71026.32(b)(5) defines affiliate; portfolio-retained loans fall outside that count. Leg (C) tests total assets against the annually indexed limit, carried as a dated table entry (CY2026 $2,785,000,000, comment 35(b)(2)(iii)-1.iii.E) with a caller-supplied versioned-parameter override, never a hardcoded figure. Legs (A), (B) and (C) each carry the look-back stated inline in those paragraphs: the preceding calendar year, or either of the two preceding calendar years where the application was received before April 1 of the current calendar year, satisfied if either candidate year qualifies. \u00a71026.35(b)(2)(ii) is implemented as the limited exemption it is: insurance premiums need not be included in escrow for dwellings in a condominium, planned unit development or other common interest community whose governing association maintains a master policy, and comment 35(b)(2)(ii)-1 requires the property-tax escrow regardless. Also implemented: the five categorical exemptions at \u00a71026.35(b)(2)(i)(A) to (E), including the PACE transaction added by 90 FR 2501 (2025-01-10); the insured depository institution and insured credit union alternative path at \u00a71026.35(b)(2)(vi), with CY2026 assets of $12,485,000,000 or less counted for the institution alone, no more than 1,000 first-lien principal-dwelling covered transactions counted for creditor and affiliates including portfolio, plus \u00a71026.35(b)(2)(iii)(A) and (D); and the \u00a71026.35(b)(2)(v) commitment-to-acquire override, which requires an escrow account notwithstanding either exemption path where the acquiring person does not itself satisfy one. The \u00a71026.35(b)(2)(iv) rural and underserved determination is a declared boundary rather than a computed one: it turns on census-block and county datasets that are not inputs here, so leg (A) is taken as a caller attestation. Any exemption leg the supplied inputs cannot answer denies the exemption and raises manual_review_required, so an unevidenced exemption is never granted. Consumes art-220 (lookup_reg_z_thresholds) for the pinned HPML threshold table. For HOEPA high-cost triggers (APOR+6.5pp/8.5pp) use test_hoepa_high_cost (art-234), not this node.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "apr_pct": {
+            "type": "number"
+          },
+          "apor_pct": {
+            "type": "number"
+          },
+          "lien_type": {
+            "type": "string"
+          },
+          "is_jumbo": {
+            "type": "boolean"
+          },
+          "year": {
+            "type": "number"
+          },
+          "application_received_date": {},
+          "application_received_before_april_1": {},
+          "rural_or_underserved_preceding_year": {
+            "type": "boolean"
+          },
+          "rural_or_underserved_next_to_last_year": {},
+          "first_lien_covered_txns_sold_or_transferred_count": {
+            "type": "number"
+          },
+          "first_lien_covered_txns_sold_or_transferred_count_next_to_last_year": {},
+          "creditor_and_affiliate_total_assets": {
+            "type": "number"
+          },
+          "creditor_and_affiliate_total_assets_next_to_last_year": {},
+          "threshold_parameters": {},
+          "maintains_escrow_for_serviced_loans": {
+            "type": "boolean"
+          },
+          "serviced_escrows_within_carve_outs": {
+            "type": "boolean"
+          },
+          "carve_out_pre_june_2021_first_lien_hpml_escrows": {},
+          "carve_out_distressed_consumer_accommodation_escrows": {},
+          "creditor_is_insured_depository_or_credit_union": {},
+          "insured_institution_total_assets": {},
+          "insured_institution_total_assets_next_to_last_year": {},
+          "first_lien_principal_dwelling_covered_txns_count": {},
+          "first_lien_principal_dwelling_covered_txns_count_next_to_last_year": {},
+          "subject_to_commitment_to_be_acquired": {},
+          "acquiring_person_satisfies_exemption_conditions": {},
+          "property_in_common_interest_community_with_master_policy": {}
+        }
+      },
+      "metadata": {
+        "tool_id": "art-235-test-hpml-escrow",
+        "category": "fair-lending-and-adverse-action",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-235-test-hpml-escrow.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "2.0.0",
+        "prefill": false
+      }
+    },
+    {
       "name": "build_ai_decision_log_record",
       "description": "Builds an EU AI Act Art 12(2)-conformant decision log record for high-risk AI systems in financial services. Computes chain_position (first/chained), art12_completeness_score (12 required fields), retention_months (>= 6 months, configurable), and anchor_surface instructions for composing anchor.ainumbers.co/mcp. subject_ref is a STRUCTURAL field only (opaque reference, never a real natural-person identifier; no PII enters this kernel). When the caller declares which sealed decision artifact this record evidences, this node also wraps it as a section-27.6 evidence bundle over that subject. Disambiguates from build_session_receipt (cry-01): that node logs MCP session I/O; this node builds a regulatory Art 12 decision record. Run classify_annex3_decisioning_obligations (art-238) first to confirm is_high_risk before generating Art 12 records.",
       "inputSchema": {
@@ -35352,7 +37381,7 @@
         "url": "https://ainumbers.co/chaingraph/art-238-classify-annex3-decisioning-obligations.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "prefill": false
       }
     },
@@ -35454,7 +37483,7 @@
         "url": "https://ainumbers.co/chaingraph/art-241-cbpr-structured-address-linter.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "prefill": false
       }
     },
@@ -35510,7 +37539,7 @@
         "url": "https://ainumbers.co/chaingraph/art-242-pacs008-party-completeness-validator.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "prefill": false
       }
     },
@@ -35680,7 +37709,7 @@
         "url": "https://ainumbers.co/chaingraph/art-245-mt-mx-translation-fidelity-scorer.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "prefill": false
       }
     },
@@ -39767,7 +41796,7 @@
         "url": "https://ainumbers.co/chaingraph/art-349-fedwire-structured-address-linter.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "prefill": false
       }
     },
@@ -39850,7 +41879,7 @@
         "url": "https://ainumbers.co/chaingraph/art-350-fedwire-address-sweep.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "prefill": false
       }
     },
@@ -40106,6 +42135,56 @@
           "TODO_AP2_EXPORT_REVIEW"
         ],
         "url": "https://ainumbers.co/chaingraph/art-358-simulate-output-floor.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "build_idv_session_receipt",
+      "description": "Hash-chains an identity-verification (IDV/KYC) session's declared results into a tamper-evident session receipt, per attempt: session metadata (verifier identity + version, timestamp), capture-chain attestation (C2PA manifest digest if present), injection-detection verdict, liveness verdict, document-check digest, and device-signal summary. Every verifier-sourced field is labeled asserted: this kernel attests the session record as declared, not detection quality or subject genuineness. Zero PII by construction: consumes only digests, booleans, and scores, and rejects any raw-data-shaped input (images, biometric templates) before compute proceeds.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string"
+          },
+          "verifier_id": {
+            "type": "string"
+          },
+          "verifier_version": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "capture_chain": {
+            "type": "object"
+          },
+          "injection_detection": {
+            "type": "object"
+          },
+          "liveness": {
+            "type": "object"
+          },
+          "document_check": {
+            "type": "object"
+          },
+          "device_signal": {
+            "type": "object"
+          },
+          "prior_attempt_hash": {}
+        }
+      },
+      "metadata": {
+        "tool_id": "art-359-idv-session-receipt-builder",
+        "category": "bank-capital-ratios-and-idv-kyc-evidence",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-359-idv-session-receipt-builder.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
         "version": "1.0.0",
@@ -46146,6 +48225,55 @@
       }
     },
     {
+      "name": "recompute_bordereau",
+      "description": "Recomputes a delegated authority bordereau the way the carrier reviewer does, from the same file the coverholder sent. It foots gross premium, brokerage, coverholder commission, mapped taxes and levies, ceded premium and net per currency, derives net from its components and compares that against a mapped net column, then compares the whole footing field by field against the totals the coverholder asserts. Exact agreement on a footing is a weak result and the tool says so, because both sides added the same column. The check that carries weight is utilisation of the binding authority: the aggregate and per risk limits are held by the carrier and are not on the bordereau, so they are declared caller inputs and are never derived from the document under review, which is what gives that comparison independent provenance. It also reports lines outside the declared period or permitted currency list, repeated policy references, absent expected periods and lines whose mapped fields are missing. Which of the supplied columns carries which measure is a caller declaration, as are the standard label and version, which are pinned into the artifact and shown on screen: no field list, schema, rate table or commission table is bundled or read, and nothing claims which revision of any standard is current, so a later revision makes an old receipt dated rather than wrong. The arithmetic reads only mapped numeric and reference columns. Every other column is ignored and reaches no result, and no rejection record echoes a cell value, so insured names, addresses and claim narratives stay out of the computed output. Money is fixed point in integer minor units with two decimal display throughout, decimal input is parsed from its string form rather than by floating point, and zero rows, an empty mapping and a zero limit each resolve to a defined result rather than to a not a number. Absent asserted totals the run is reported as recompute only, which is its own state and never a pass. Stated boundary: a difference means the two arithmetics disagree on the rows supplied, not that the coverholder misreported. It performs no data standard conformance validation, no terms of business or sanctions screening, no reserving or pricing adequacy assessment, and makes no assertion that authority was properly exercised, which is a conclusion for the delegated authority audit.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "field_mapping": {
+            "type": "object"
+          },
+          "amounts_in": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array"
+          },
+          "period_label": {
+            "type": "string"
+          },
+          "bordereau_class": {
+            "type": "string"
+          },
+          "default_currency": {},
+          "standard_label": {
+            "type": "string"
+          },
+          "standard_version": {
+            "type": "string"
+          },
+          "binding_authority": {},
+          "expected_periods": {},
+          "asserted_totals": {
+            "type": "array"
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-508-recompute-bordereau",
+        "category": "delegated-authority-and-coverholder-oversight",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-508-recompute-bordereau.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
       "name": "recompute_payment_waterfall",
       "description": "Recomputes a securitisation payment waterfall for one stated period from the aggregate available funds and the priority ladder the investor already holds, then compares the result against what the investor report says was paid. The allocation is derived here by running the ladder, not lifted from the report, so the comparison has independent provenance on both sides rather than re-adding a published column. The ladder, every cap, every trigger threshold and every diversion come from the caller transaction documents: no deal library, no bundled ladder, no market convention threshold and no rate or index table is held here, and the ladder reference the caller pins is carried in the artifact and shown on screen so a later amendment makes an old receipt dated rather than wrong. Steps whose amount is set by a document that is not public, such as a trustee fee or a senior expense governed by a fee letter, are declared asserted by the caller and are reported as asserted inputs rather than as figures this tool derived. A failing test suppresses only the step identifiers the caller declared against that test, so divert behaviour is never inferred from a test name or from convention. Absent any asserted allocations the run is reported as recompute only, which is its own state and never agreement. Money is fixed point in integer minor units throughout with two decimal display, ratio tests are compared by integer cross multiplication so no division occurs on the comparison path, and zero available funds, an empty ladder and a zero ratio denominator each resolve to a defined result rather than to a not a number. No Article 7 disclosure template is read, validated or asserted anywhere, and the arithmetic needs no loan level data. Stated boundary: a shortfall or a difference against the report is an arithmetic finding about the ladder and figures supplied. It forecasts nothing, models no scenario, performs no credit or rating analysis, and makes no assertion that the deal was paid correctly or that it complies with anything.",
       "inputSchema": {
@@ -46624,6 +48752,52 @@
           "TODO_AP2_EXPORT_REVIEW"
         ],
         "url": "https://ainumbers.co/chaingraph/art-515-build-allocation-decision-receipt.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "attest_daily_reconciliation",
+      "description": "Attests that a daily reconciliation duty was discharged over a caller-declared population, rather than computing the reconciliation match itself. Checks population completeness in both count and value (declared population vs matched+unmatched+partially-matched), ages open exceptions against a caller-declared tolerance, and diffs the current exception list against the prior period's carried-forward exception set to detect an exception that disappeared without a documented resolution. Where the prior-period exception set is not supplied at all, continuity is reported as unverifiable rather than falsely clean. Region-portable: every fact is a caller-declared input, with no country, currency, or scheme hardcoded. Deterministic arithmetic only. Zero network, zero PII.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "reconciliation_date": {
+            "type": "string"
+          },
+          "as_of": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "ageing_tolerance_days": {
+            "type": "number"
+          },
+          "declared_population": {
+            "type": "object"
+          },
+          "exceptions": {
+            "type": "array"
+          },
+          "prior_period_exceptions": {
+            "type": "array"
+          },
+          "resolved_exceptions": {
+            "type": "array"
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-516-daily-reconciliation-attestation",
+        "category": "public-money-settlement-and-operator-assurance",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-516-daily-reconciliation-attestation.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
         "version": "1.0.0",
@@ -47333,6 +49507,50 @@
           "TODO_AP2_EXPORT_REVIEW"
         ],
         "url": "https://ainumbers.co/chaingraph/art-530-default-fund-cover2-sizing.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "attest_margin_call_lifecycle",
+      "description": "Tracks a clearing member's margin call through its declared lifecycle states -- issued, confirmed, funded, or disputed and escalated as a contingency path -- against a caller-declared SLA window, and attests whether the call was funded within the CCP's own published timing rule. Checks that the declared state timestamps are chronologically consistent and, for a still-open call, whether it has already run past its SLA as of a caller-declared evaluation point. Emits an informational suggested gate route (end, escalate, or hold) without itself implementing any escalation workflow. Region-portable: currency and the SLA window are caller-declared inputs, with no CCP or jurisdiction hardcoded. Deterministic arithmetic only. Zero network, zero PII -- the member reference is an opaque caller-supplied string, never a raw identity.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "call_id": {
+            "type": "string"
+          },
+          "member_ref": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "amount_minor_units": {
+            "type": "number"
+          },
+          "sla_minutes": {
+            "type": "number"
+          },
+          "issued_at": {
+            "type": "string"
+          },
+          "as_of": {
+            "type": "string"
+          },
+          "dispute_reason": {}
+        }
+      },
+      "metadata": {
+        "tool_id": "art-531-member-margin-call-lifecycle",
+        "category": "ccp-core-risk-management",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-531-member-margin-call-lifecycle.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
         "version": "1.0.0",
@@ -48760,7 +50978,7 @@
         "url": "https://ainumbers.co/chaingraph/art-571-lease-schedule-recompute-asc842-ifrs16.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
-        "version": "1.0.0",
+        "version": "1.1.1",
         "prefill": false
       }
     },
@@ -48872,7 +51090,7 @@
         "url": "https://ainumbers.co/chaingraph/art-573-section16b-short-swing-profit-recompute.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "prefill": false
       }
     },
@@ -48941,7 +51159,7 @@
         "url": "https://ainumbers.co/chaingraph/art-574-certified-payroll-prevailing-wage-recompute.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "prefill": false
       }
     },
@@ -51664,6 +53882,45 @@
       }
     },
     {
+      "name": "record_index_correction",
+      "description": "art-557 already covers constituent-set corrections via the SPEC.md top-level supersedes field; this node adds the equivalent for a published index level or weight-set value, the case BMR calls an index restatement: a level or weight was published, then found wrong, and corrected",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "index_id": {
+            "type": "string"
+          },
+          "original_value_ref": {
+            "type": "object"
+          },
+          "corrected_value": {
+            "type": "number"
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "correction_date": {
+            "type": "string"
+          },
+          "affected_period": {
+            "type": "string"
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-647-record-index-correction",
+        "category": "fund-nav-accuracy-and-private-input-compliance-screens",
+        "tags": [
+          "TODO_TAGS_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-647-record-index-correction.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
       "name": "record_model_input_lineage",
       "description": "Attests attribute-level data lineage for a model's input data, which source system, which field, what transformation was applied, feeding which model run, distinct from every existing model-risk node (art-450/451/453/488/489), none of which attest where a model's input data came from, only what the model did with declared inputs",
       "inputSchema": {
@@ -52206,6 +54463,36 @@
       }
     },
     {
+      "name": "compute_fx_funding_sequencer",
+      "description": "Orders declared currency legs by FX cutoff and computes margin-to-cutoff minutes from the declared confirm time for one declared T+1 settle date; all-cutoffs-met verdict, fail-closed on malformed or duplicate declared inputs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "settle_date": {
+            "type": "string"
+          },
+          "trade_confirm_utc": {
+            "type": "string"
+          },
+          "legs": {
+            "type": "array"
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-672-fx-funding-sequencer",
+        "category": "t-1-post-trade-timing-assurance",
+        "tags": [
+          "TODO_TAGS_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-672-fx-funding-sequencer.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
       "name": "compute_wash_sale_window_guard",
       "description": "Applies the declared 61-day wash-sale window (sale date plus or minus 30 days, inclusive) to a declared lot sale and a declared replacement-purchase list: totals the disallowed loss, flags a replacement account declared tax-deferred, and raises a basis-carryforward flag on the flagged taxable path; arithmetic of a named rule only, never advice.",
       "inputSchema": {
@@ -52241,6 +54528,33 @@
           "zero-PII"
         ],
         "url": "https://ainumbers.co/chaingraph/art-687-wash-sale-window-guard.html",
+        "ap2_export": true,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "compute_pack_dependency_map",
+      "description": "Maps the blast radius of a changed component across caller-declared pack-to-component usage lists: emits the impacted-pack set (declared order), the impact count, a trace restating the membership count, and an IMPACT_MAPPED or NO_IMPACT verdict; direct depth-1 membership over the declared lists only, never an observation of a real repository",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "packs": {
+            "type": "array"
+          },
+          "changed_component": {
+            "type": "string"
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-689-pack-dependency-map",
+        "category": "software-supply-chain-integrity-sbom-slsa-and-openvex",
+        "tags": [
+          "TODO_TAGS_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-689-pack-dependency-map.html",
         "ap2_export": true,
         "execution_type": "browser-reference",
         "version": "1.0.0",
@@ -54806,6 +57120,10 @@
               "mfj"
             ],
             "description": "Filing status: 'single' (Single / MFS) or 'mfj' (Married Filing Jointly)."
+          },
+          "tax_year": {
+            "type": "number",
+            "description": "Tax year of the law applied: 2026 or 2027. Optional; omitted means 2026. Any other year is refused with year_not_in_table."
           }
         }
       },
@@ -57014,6 +59332,118 @@
       }
     },
     {
+      "name": "lint_stablecoin_admin_roles",
+      "description": "Lints a stablecoin token's declared admin-role configuration for separation of duties, key concentration and issuance-policy fit, over role labels only. Profiles: fiattoken (Circle FiatToken role model), usdp (Paxos USDP role model), generic (caller-declared). Refuses any value resembling an address or key.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "enum": [
+              "fiattoken",
+              "usdp",
+              "generic"
+            ]
+          },
+          "holders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "eoa",
+                    "multisig",
+                    "timelock",
+                    "hsm_service"
+                  ]
+                },
+                "threshold": {
+                  "type": "number"
+                },
+                "signers_count": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "label",
+                "kind"
+              ]
+            }
+          },
+          "roles": {
+            "type": "object",
+            "description": "role name to holder label"
+          },
+          "minters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "holder_label": {
+                  "type": "string"
+                },
+                "allowance_minor": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "holder_label",
+                "allowance_minor"
+              ]
+            }
+          },
+          "policy": {
+            "type": "object",
+            "properties": {
+              "max_single_minter_allowance_minor": {
+                "type": "number"
+              },
+              "max_total_allowance_minor": {
+                "type": "number"
+              },
+              "require_multisig_for": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "require_distinct": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "profile",
+          "holders",
+          "roles"
+        ]
+      },
+      "metadata": {
+        "tool_id": "art-789-stablecoin-admin-role-lint",
+        "category": "circle-arc-network",
+        "tags": [
+          "TODO_TAGS_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-789-stablecoin-admin-role-lint.html",
+        "ap2_export": true,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
       "name": "check_je_multicurrency_balance",
       "description": "Check whether structured multi-currency journal entries balance on a caller-declared basis (functional or per_currency) in integer minor units, with a declared per-currency tolerance. Per-entry status, residuals, declared-tolerance echo, zero-amount-line warnings, totals by status, and named refusals for every malformed input. Values only: no rates are recomputed, no compliance or correctness claim is made.",
       "inputSchema": {
@@ -57116,14 +59546,98 @@
     },
     {
       "name": "check_reserves_cover_private",
-      "description": "Pilot private-input predicate: 16 committed reserve slots, tagged by the eight GENIUS Act 4(a)(1)(A) categories, must cover the committed payment stablecoins outstanding. OCG section 25: inputs are sha256-salted@1 commitments, the receipt holds only the yes/no verdict. Integer only, no haircut, witness is 16 slots of 20 digits. Not proof reserves exist, are unencumbered, approved, or free of 4(a)(2) rehypothecation, nor the Act monthly report. Proof deferred; result is a preview, not a receipt.",
+      "description": "Do the 16 committed reserve slots (GENIUS Act 4(a)(1)(A) categories) cover the committed payment stablecoins outstanding? Private inputs: amounts and salts are computed locally in the caller's own browser runtime, never transmitted, logged or stored. Result: two sha256-salted@1 commitments, a yes/no verdict, public fields. Integer only, no haircut. Not proof reserves exist, are unencumbered, approved, or free of 4(a)(2) rehypothecation, nor the Act monthly report. Proof deferred; a preview, not a receipt.",
       "inputSchema": {
         "type": "object",
-        "required": [],
+        "required": [
+          "reserves",
+          "outstanding",
+          "reserves_salt",
+          "outstanding_salt",
+          "unit",
+          "as_of"
+        ],
         "properties": {
+          "reserves": {
+            "type": "array",
+            "minItems": 16,
+            "maxItems": 16,
+            "description": "private: held by the data owner, computed locally, never transmitted. Exactly 16 reserve slots; category 00 is empty (amount all zeros).",
+            "items": {
+              "type": "object",
+              "required": [
+                "category",
+                "amount_minor"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "00",
+                    "01",
+                    "02",
+                    "03",
+                    "04",
+                    "05",
+                    "06",
+                    "07",
+                    "08"
+                  ],
+                  "description": "private: held by the data owner, computed locally, never transmitted. GENIUS Act 4(a)(1)(A) category: 01 to 08 are clauses (i) to (viii); 00 is empty."
+                },
+                "amount_minor": {
+                  "type": "string",
+                  "pattern": "^[0-9]{20}$",
+                  "description": "private: supplied by the data owner, computed locally, never transmitted. Amount in minor units, a fixed 20-digit decimal string."
+                }
+              }
+            },
+            "writeOnly": true,
+            "x-private": true
+          },
+          "outstanding": {
+            "type": "object",
+            "required": [
+              "outstanding_minor"
+            ],
+            "additionalProperties": false,
+            "description": "private: supplied by the data owner, computed locally, never transmitted. Payment stablecoins outstanding.",
+            "properties": {
+              "outstanding_minor": {
+                "type": "string",
+                "pattern": "^[0-9]{20}$",
+                "description": "private: supplied by the data owner, computed locally, never transmitted. Outstanding amount in minor units, a fixed 20-digit decimal string."
+              }
+            },
+            "writeOnly": true,
+            "x-private": true
+          },
+          "reserves_salt": {
+            "type": "string",
+            "minLength": 64,
+            "pattern": "^[0-9a-fA-F]+$",
+            "description": "private: held by the data owner, computed locally, never transmitted. Hex salt for the reserves commitment, 64+ chars, differs from outstanding_salt.",
+            "writeOnly": true,
+            "x-private": true
+          },
+          "outstanding_salt": {
+            "type": "string",
+            "minLength": 64,
+            "pattern": "^[0-9a-fA-F]+$",
+            "description": "private: held by the data owner, computed locally, never transmitted. Hex salt for the outstanding commitment, 64+ chars, differs from reserves_salt.",
+            "writeOnly": true,
+            "x-private": true
+          },
           "unit": {
-            "default": null,
-            "description": "type not evidenced by kernel source"
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]{1,16}$",
+            "description": "Public label for the minor unit, 1 to 16 letters, digits or underscores."
+          },
+          "as_of": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Public statement date, YYYY-MM-DD."
           }
         }
       },
@@ -57135,6 +59649,43 @@
           "TODO_AP2_EXPORT_REVIEW"
         ],
         "url": "https://ainumbers.co/chaingraph/art-809-check-reserves-cover-outstanding-private.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "decide_eip3009_agent_spend",
+      "description": "Pre-sign gate for one EIP-3009 (ERC-3009, Draft) transferWithAuthorization or receiveWithAuthorization intent, decided against a caller-declared spend policy and a caller-pasted authorization ledger. Returns exactly one decision: SPEND (within the declared policy), DENY (outside the declared policy: structural authorization defects, signer mismatch, disallowed domain, zero or replayed nonce, invalid or expired validity window, denied or unlisted payee, missing receive-variant contract), OVER_LIMIT (per-transaction cap, window cap or velocity count exceeded, or a same-economics duplicate inside the declared duplicate window), or INDETERMINATE (the policy does not declare enough to decide, for example no per-transaction cap or no window caps, or a domain without verifying_contract or chain_id so the nonce-replay rule cannot run). SPEND requires the nonce-replay rule to have been evaluated. DENY outranks OVER_LIMIT, every failing rule is listed, and the first failing rule in the fixed thirteen-rule order is primary. Rules that cannot run because their policy input is absent are reported as not evaluated rather than guessed. Arithmetic is pure decimal-string uint256 with fixed scan bounds. Counting follows the ruled classes: settled entries count toward window totals from their signed_at, signed-unexpired entries count regardless of age, canceled entries never count in sums but still match the nonce-replay check. Zero network calls, no signature recovery, no digest recomputation, no chain reads: the nonce check runs against the pasted ledger only, and on-chain nonce uniqueness is enforced by the token contract at settlement time. SPEND means within the declared policy; it is not an authorization to move funds and is not proof that funds moved.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "now_unix": {
+            "type": "number"
+          },
+          "authorization": {
+            "type": "object"
+          },
+          "domain": {
+            "type": "object"
+          },
+          "policy": {
+            "type": "object"
+          },
+          "ledger": {
+            "type": "array"
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-816-eip3009-agent-spend-gate",
+        "category": "x402-crypto-core-verification",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-816-eip3009-agent-spend-gate.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
         "version": "1.0.0",
@@ -57347,6 +59898,140 @@
           "mcp:export_receipt_lineage_events"
         ],
         "url": "https://ainumbers.co/chaingraph/art-831-receipt-export-envelopes.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "map_card_data_flow_scope",
+      "description": "A worksheet over declared inputs rather than a scope determination. You list system nodes (front end, back end, logs, analytics, a browser-automation provider, a payment service provider) with flags for what each handles: sees the raw card number, sees a token only, stores, logs, records sessions, has unrestricted connectivity to a card-number-handling component, could affect the security of one. The node sorts the declared nodes into four sets that mirror the wording of the PCI DSS v4.0.1 scope section (stores, processes or transmits card data; unrestricted connectivity to such a component; could impact its security; not placed by the declared inputs) and lists capture leaks: logs, session recordings and analytics captures that, by the declared inputs, record or log a system that sees the card number. It does not evaluate segmentation adequacy, does not read any network, and says nothing about whether any entity meets any requirement. Scope decisions stay with the entity and its assessor.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "components": {
+            "type": "array"
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-832-card-data-flow-scope",
+        "category": "agentic-checkout-and-multi-rail-protocol-comparison",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-832-card-data-flow-scope.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "recompute_bank_reconciliation",
+      "description": "Recomputes a bank-to-book reconciliation and an optional proof of cash from declared values, in integer minor units. The caller declares the statement ending balance, the ledger ending balance, the as-of date, the outstanding deposits and outstanding payments (an id, a positive amount and an item date each), any other reconciling items (an id, a type of bank error, book error, bank fee, interest or other, the side it adjusts, a signed effect and an item date), a stale-item age threshold in days, and optionally a proof of cash with opening, receipts, disbursements and closing for the bank column and the book column. Returns the adjusted bank balance, the adjusted book balance, the unreconciled difference, the items older than the threshold with their age, the per-column proof-of-cash footing difference, whether each closing equals the declared balance, the movement difference, and a verdict of reconciled, unreconciled, indeterminate when a required fact is absent, or input_refused. Limits are 500 items per list and amounts within 1e12 minor units; a value that is present but null, of the wrong type, out of range, duplicated or after the as-of date is refused with a named code and never coerced. Ids and integers only: free-text labels, names and anything shaped like an account number are refused and never read. It recomputes a reconciliation from declared values. It does not read a bank statement and cannot tell whether a declared item is real. It is distinct from art-258, which parses camt.053 statements, art-566, which is an IOLTA three-way reconciliation, and art-499, art-516 and art-526; this node takes a plain bank balance, a book balance and a list of declared items. No adjacency is declared here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "statement_ending_balance_minor": {
+            "type": "number"
+          },
+          "ledger_ending_balance_minor": {
+            "type": "number"
+          },
+          "as_of_date": {
+            "type": "string"
+          },
+          "stale_threshold_days": {
+            "type": "number"
+          },
+          "outstanding_deposits": {
+            "type": "array"
+          },
+          "outstanding_payments": {
+            "type": "array"
+          },
+          "other_items": {
+            "type": "array"
+          },
+          "proof_of_cash": {}
+        }
+      },
+      "metadata": {
+        "tool_id": "art-835-bank-reconciliation-recompute",
+        "category": "accounting-infrastructure-amortization-rule-versioning-and-decision-trees",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-835-bank-reconciliation-recompute.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "explain_gl_flux_with_gate",
+      "description": "Computes period-over-period movement per declared general-ledger account from integer minor-unit balances, compares each movement to a declared threshold policy (an absolute amount and a basis-point percentage, each a positive integer when present and left out to leave that test unconfigured; a declared rule for whether one or both must be exceeded, where both needs both thresholds and either needs at least one; plus optional per-account overrides), and ranks the breaches by absolute movement. Every breach needs a declared explanation id drawn from a caller-supplied reason-code list; a breach with none turns the gate to blocked, explained breaches route to review_required, and no breach reads clear. A zero prior balance never produces an infinite percentage: the percentage is reported as NOT_EVALUATED and the caller declares whether the absolute test alone applies or any movement breaches. A zero, negative or missing threshold is refused with THRESHOLD_NOT_POSITIVE or THRESHOLD_FIELD_MISSING, never a silent clear; a non-zero movement on a zero-prior account with no absolute threshold to test it carries ZERO_PRIOR_NOT_EVALUATED and the gate reads review_required at best. Free-text explanations, free-text policy versions, unknown keys and account-number-like ids are refused. Limits: a movement equal to the threshold counts as a breach, the basis-point figure is floored while the breach test is exact, balances and thresholds are capped at 1e15 minor units, lists at 5000 entries, and the account-number screen is a shape check plus a run of six or more digits, not proof an id carries no account number. Flags movements over a declared threshold and requires a declared explanation id for each. It does not judge whether an explanation is adequate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "array"
+          },
+          "prior_balances": {
+            "type": "array"
+          },
+          "current_balances": {
+            "type": "array"
+          },
+          "threshold_policy": {
+            "type": "object"
+          },
+          "reason_codes": {
+            "type": "array"
+          },
+          "explanations": {
+            "type": "array"
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-840-gl-flux-explainer",
+        "category": "sox-404-icfr-audit-controls",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-840-gl-flux-explainer.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "validate_tap_message",
+      "description": "Checks that a pasted Transaction Authorization Protocol message, or a short thread of them, has the structure the published TAIPs JSON Schemas describe. Covered types: Transfer, Payment, Authorize, Reject, Settle, Cancel and Revert; every other type is reported as not covered and never as valid. For each message it reports the type and schema matched, missing required fields, wrong field types and formats, extra fields (flagged where the schema forbids them), party and agent shape problems (identifiers only, never names), the byte length a party name hash decodes to, and whether signature material is present. For a thread it reports replies whose thread id names no earlier message in the paste, reply-type messages with no thread id, and repeated message ids. Free-text leaves and party or agent personal fields must hold the literal SYNTHETIC or a length marker, an IVMS101 object may carry only code-list leaves or those markers, and any other leaf is refused. Subtrees whose schemas are not pinned (policies, constraints, invoice objects, attachments) are refused rather than skipped. It does not verify signatures, does not resolve identifiers, does not contact any counterparty, makes no claim of interoperability or certification, and is not a statement that a transfer is compliant. The executionHash follows the OCG SPEC.md section 4 JCS rule and the compute-integrity proof position follows SPEC.md section 18.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array"
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-843-tap-message-validator",
+        "category": "mica-casp-lifecycle",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-843-tap-message-validator.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
         "version": "1.0.0",
@@ -57767,6 +60452,222 @@
       }
     },
     {
+      "name": "compute_ijarah_imbt_schedule",
+      "description": "Computes a month-by-month rental schedule for an ijarah lease that ends with the lessee owning the asset, against one pinned authority profile: the Malaysian regulator's Ijarah policy document, paragraphs 14, 16 and 22. Rental is fixed at inception on a fixed basis, a benchmark basis or a hybrid of the two; a benchmark-determined rental requires a floor and a cap and every benchmark-determined component is clamped into them; a rental revision without a declared mutual agreement is refused as a unilateral increase. Ownership-risk maintenance and takaful cost lines are shown as lessor lines, takaful is required unless a declared conventional-insurance circumstance is supplied with its own cost line, and a schedule with neither is refused. An optional total-loss event models the two branches: with a proven lessee fault the rent continues and restoration sits with the lessee; without it the rent stops from the loss month and takaful proceeds belong to the lessor. Ownership transfer is output as a separate post-lease event by sale at a declared price, conditional hibah, or wa'd to hibah; a wa'd to purchase triggered by anything other than default or breach of terms is refused. Amounts are integer minor units with round-half-even per month. Out of scope in v1: forward ijarah, sub-lease, leaseback, advance or deferred rental timing, and any authority other than the pinned profile, which is refused by name. Outputs are arithmetic and rule checks against the cited text, not a fatwa, Shariah certification, legal opinion or regulatory approval.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "authority": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asset_cost_minor_units": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000000000
+          },
+          "tenor_months": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 360
+          },
+          "rental_basis": {
+            "type": "string",
+            "enum": [
+              "fixed",
+              "benchmark",
+              "hybrid"
+            ]
+          },
+          "transfer_mode": {
+            "type": "string",
+            "enum": [
+              "sale",
+              "conditional_hibah",
+              "wad_to_hibah"
+            ]
+          },
+          "margin_bp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "floor_rental_minor_units": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000
+          },
+          "cap_rental_minor_units": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000
+          },
+          "benchmark_path_bp": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "maxItems": 360
+          },
+          "fixed_component_minor_units": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000
+          },
+          "maintenance_minor_units_per_month": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000
+          },
+          "takaful_minor_units_per_month": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000
+          },
+          "insurance_minor_units_per_month": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000
+          },
+          "conventional_insurance_exception": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "not_offered",
+              "rejected_by_all_operators",
+              "more_competitive_cost",
+              null
+            ]
+          },
+          "total_loss_month": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000000000
+          },
+          "lessee_fault": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "takaful_recovery_minor_units": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000
+          },
+          "transfer_price_minor_units": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000000
+          },
+          "wad_purchase_trigger": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "default",
+              "breach",
+              "mutual_agreement",
+              "voluntary_early_purchase",
+              null
+            ]
+          },
+          "mutual_revision_agreed": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "rental_revisions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "properties": {
+                "month": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 360
+                },
+                "rental_minor_units": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000000
+                }
+              },
+              "required": [
+                "month",
+                "rental_minor_units"
+              ]
+            }
+          }
+        },
+        "required": [
+          "asset_cost_minor_units",
+          "tenor_months",
+          "rental_basis",
+          "transfer_mode"
+        ]
+      },
+      "metadata": {
+        "tool_id": "art-856-ijarah-imbt-schedule",
+        "category": "islamic-finance",
+        "tags": [
+          "TODO_TAGS_REVIEW",
+          "TODO_AP2_EXPORT_REVIEW"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-856-ijarah-imbt-schedule.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
       "name": "allocate_average_price",
       "description": "Split one set of executed fills across accounts at one average price, in exact ISO 4217 minor units: total, 8-decimal average, per-account amounts before and after the residual, the signed residual and where it went, and the identity check. Declared rounding basis and residual rule. Refuses unknown currencies, mixed-currency fills, duplicate accounts, non-positive shares and share totals that do not match. Not advice.",
       "inputSchema": {
@@ -57882,6 +60783,66 @@
           "mcp:allocate_average_price"
         ],
         "url": "https://ainumbers.co/chaingraph/art-857-average-price-allocation.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "compute_verify_document_span",
+      "description": "Check that one input value is bound to a stated cell or JSON pointer in a supplied document: digest and byte count, locator, exact text, then one declared normalization against the policy value. Returns verified, external or failed with a reason code. A pass shows the value is bound to this document at this location, not that the document is accurate. The caller supplies the document digest. Sending a document to the hosted tool sends it to a server.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "record"
+        ],
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "One ocg-document-span@1 span record: pointer, source_ref (file name), and a proof with digest, locator, extractor, lexical text, normalization.",
+            "x_null_distinct": true
+          },
+          "document_text": {
+            "type": "string",
+            "description": "Optional. The document as text. Sending it to the hosted tool sends it to a server. When supplied, document_sha256_computed is required.",
+            "x_null_distinct": true
+          },
+          "document_sha256_computed": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "sha256 of the document UTF-8 bytes, computed by the caller. The kernel does not hash documents.",
+            "x_null_distinct": true
+          },
+          "target_policy_parameters": {
+            "type": "object",
+            "description": "Optional. The policy parameters the record pointer binds into (step 4).",
+            "x_null_distinct": true
+          },
+          "published_kernel_digests": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "description": "Optional. Published kernel digests (hex, no sha256: prefix) the extractor digest must be in. Absent with a document: failed.",
+            "x_null_distinct": true
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-859-verify-document-span",
+        "category": "sox-404-icfr-audit-controls",
+        "tags": [
+          "tie-out",
+          "document-span",
+          "rfc-4180",
+          "rfc-6901",
+          "audit-evidence",
+          "fail-closed",
+          "mcp:compute_verify_document_span"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-859-verify-document-span.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
         "version": "1.0.0",
@@ -58042,6 +61003,88 @@
           "mcp:recompute_book_mtm"
         ],
         "url": "https://ainumbers.co/chaingraph/art-862-recompute-book-mtm.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "compute_uk_crypto_app_clock",
+      "description": "Read where a firm's declared dates sit against the UK cryptoasset application window: window status at an as-of moment, submission position, saving or transitional provision path, docket records, and regime items to watch. Snapshot-pinned, with a review-by date. Refuses opinion or advice purposes, unknown fields and naive timestamps. Fit read for the firm's own review; not an authorisation opinion, not legal advice, not a prediction of the FCA's decision.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "purpose",
+          "regime_snapshot",
+          "as_of",
+          "currently_carrying_on_uk_activity"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "own_fit_review",
+              "authorisation_opinion",
+              "legal_advice",
+              "outcome_prediction"
+            ],
+            "description": "Only own_fit_review computes. The other three are refused: this is a fit read for your own review."
+          },
+          "regime_snapshot": {
+            "type": "string",
+            "description": "Exact id of the pinned regime snapshot: uk-crypto-2026-11-29. Any other value is refused."
+          },
+          "as_of": {
+            "type": "string",
+            "description": "ISO-8601 date-time with an offset (Z or +hh:mm). Never defaulted. The moment the firm is reading its position at."
+          },
+          "currently_carrying_on_uk_activity": {
+            "type": "boolean",
+            "description": "Declared fact: whether the firm carries on an in-scope UK cryptoasset activity today. The node never infers scope."
+          },
+          "application_submitted_at": {
+            "type": "string",
+            "description": "Optional. ISO-8601 date-time with an offset. Omit when the application has not been submitted. Must not be later than as_of."
+          },
+          "existing_registrations": {
+            "type": "array",
+            "maxItems": 5,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "mlr_cryptoasset",
+                "fsma_part4a",
+                "psr",
+                "emr",
+                "s21_approver"
+              ]
+            },
+            "description": "Optional declared registrations or permissions held today. Echoed only; no statement is made about whether they carry over."
+          },
+          "due_soon_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "Optional. Days used as a due-soon context for the docket records. Default 14 (a labelled default)."
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-864-uk-crypto-application-clock",
+        "category": "crypto-margin-and-umr-aana-readiness",
+        "tags": [
+          "uk-crypto",
+          "application-window",
+          "fca",
+          "regime-snapshot",
+          "docket-records",
+          "fit-read",
+          "mcp:compute_uk_crypto_app_clock"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-864-uk-crypto-application-clock.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
         "version": "1.0.0",

@@ -27,16 +27,70 @@
 
 import { mkdtempSync, mkdirSync, cpSync, rmSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { resolve, join, dirname } from 'node:path';
+import { resolve, join, dirname, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { gitEnv } from './_git-env-lib.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Build the scratch tree for `repo`. Returns { tmp, swept, hubs }. */
-export async function buildSweptTree(repo = REPO, { mutateGraph, beforeSweep, withSitemap = true } = {}) {
-  const tmp = mkdtempSync(join(tmpdir(), 'swept-hubs-'));
+// TEMP-DIR-LEAK-CLEANUP-1: every scratch dir this module makes is tracked and removed on ANY
+// exit path. main()'s process.exit(1) inside its try skipped the finally block, so a red run
+// left the whole mirrored tree behind (218 dirs / 4.5 GB measured 2026-12-02). One exit/signal
+// listener sweeps whatever is still tracked; disposeSweptTree() removes one and untracks it.
+const LIVE_SCRATCH = new Set();
+let scratchHooksInstalled = false;
+function sweepLiveScratch() {
+  for (const d of LIVE_SCRATCH) { try { rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ } }
+  LIVE_SCRATCH.clear();
+}
+export function trackScratch(dir) {
+  LIVE_SCRATCH.add(dir);
+  if (!scratchHooksInstalled) {
+    scratchHooksInstalled = true;
+    process.on('exit', sweepLiveScratch);
+    for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { sweepLiveScratch(); process.exit(sig === 'SIGINT' ? 130 : 143); });
+  }
+  return dir;
+}
+export function disposeSweptTree(dir) {
+  try { rmSync(dir, { recursive: true, force: true }); } catch { /* the exit listener retries */ }
+  if (!existsSync(dir)) LIVE_SCRATCH.delete(dir);
+}
+
+/** Build the scratch tree for `repo`. Returns { tmp, swept, hubs }. The caller owns disposeSweptTree(tmp); a throw here removes it. */
+export async function buildSweptTree(repo = REPO, opts = {}) {
+  const tmp = trackScratch(mkdtempSync(join(tmpdir(), 'swept-hubs-')));
+  try {
+    return await buildSweptTreeIn(tmp, repo, opts);
+  } catch (e) {
+    disposeSweptTree(tmp);
+    throw e;
+  }
+}
+
+/**
+ * cpSync filter for the scripts/ tree: refuse any path segment starting with "."
+ * below the source root. Parallel gates (check-derived-declare-parity.test) may
+ * create and delete dot-dir scratch under scripts/ mid-copy (ENOENT race).
+ */
+export function scriptsCopyFilter(srcRoot) {
+  const root = resolve(srcRoot);
+  return (src) => {
+    const rel = relative(root, resolve(src));
+    return !rel.split(/[\\/]/).some((seg) => seg.startsWith('.') && seg !== '.' && seg !== '..');
+  };
+}
+
+/** cpSync of scripts/ that skips dot-dirs and tolerates an entry vanishing mid-copy (one retry). */
+export function copyScriptsTree(srcDir, destDir, opts = {}) {
+  const run = () => cpSync(srcDir, destDir, { recursive: true, filter: scriptsCopyFilter(srcDir), ...opts });
+  try { run(); } catch (e) {
+    if (e && e.code === 'ENOENT') run(); else throw e;
+  }
+}
+
+async function buildSweptTreeIn(tmp, repo, { mutateGraph, beforeSweep, withSitemap = true } = {}) {
   // 1. assembled monolith from the shards, scratch only.
   mkdirSync(join(tmp, 'chaingraph', 'graph'), { recursive: true });
   const asm = spawnSync(process.execPath, ['scripts/assemble-chaingraph.mjs', '--out', join(tmp, 'chaingraph', 'chaingraph.json')], {
@@ -53,7 +107,7 @@ export async function buildSweptTree(repo = REPO, { mutateGraph, beforeSweep, wi
   cpSync(join(repo, 'chaingraph', 'graph', 'nodes'), join(tmp, 'chaingraph', 'graph', 'nodes'), { recursive: true });
   mkdirSync(join(tmp, 'scripts'), { recursive: true });
   // whole scripts/ tree (lib/ included): the sitemap writer's import graph reaches scripts/lib
-  cpSync(join(repo, 'scripts'), join(tmp, 'scripts'), { recursive: true });
+  copyScriptsTree(join(repo, 'scripts'), join(tmp, 'scripts'));
   if (existsSync(join(repo, 'mcp', 'showcase-prompts.json'))) {
     mkdirSync(join(tmp, 'mcp'), { recursive: true });
     cpSync(join(repo, 'mcp', 'showcase-prompts.json'), join(tmp, 'mcp', 'showcase-prompts.json'));
@@ -85,7 +139,8 @@ function deriveSitemap(repo, tmp) {
   // scratch (the assembled chaingraph.json, the swept guides/), so nothing swept is clobbered.
   const SKIP = new Set(['.git', '.wt', '.claude', '.worktrees', 'node_modules', '.tmp', 'logs']);
   for (const d of readdirSync(repo, { withFileTypes: true })) {
-    if (d.isDirectory() && !SKIP.has(d.name)) cpSync(join(repo, d.name), join(tmp, d.name), { recursive: true, force: false, errorOnExist: false });
+    if (d.isDirectory() && d.name === 'scripts') copyScriptsTree(join(repo, d.name), join(tmp, d.name), { force: false, errorOnExist: false });
+    else if (d.isDirectory() && !SKIP.has(d.name)) cpSync(join(repo, d.name), join(tmp, d.name), { recursive: true, force: false, errorOnExist: false });
   }
   // Parts of the import graph (gen-hub-scenes hubScenePages) enumerate pages with `git ls-files`: give the scratch
   // mirror its own throwaway index (inside <tmp>/.git, removed with the dir; never the checkout's).
@@ -139,7 +194,7 @@ async function main() {
     }
     console.log(`✓ post-sweep hub copy-hallmarks clean: ${hubs} hub page(s) swept into scratch (${swept.length} differ from committed), ${secs}s.`);
   } finally {
-    try { rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ }
+    disposeSweptTree(tmp);
   }
 }
 
