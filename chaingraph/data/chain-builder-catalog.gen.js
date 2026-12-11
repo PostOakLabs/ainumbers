@@ -8917,7 +8917,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "MiCA Transitional-Deadline Router",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-99-mica-transitional-deadline-router.html",
-    "description": "Member-state transitional-deadline routing per Art 143(3) incl. the 30 Jun 2026 cliff (16 EU states). Emits exact end-date, window months, f",
+    "description": "Single-deadline router for the Art 143(3) MiCA transitional period. 1 July 2026 is the last permitted day, with no member-state routing. Emi",
     "consumes": [
       "art-98-mica-casp-fit-diagnostic"
     ],
