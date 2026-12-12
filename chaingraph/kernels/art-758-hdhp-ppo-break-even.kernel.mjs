@@ -32,9 +32,10 @@
 // zkVM-promotable — the APEXPORT-110B pattern).
 //
 // GROUNDING (see APEXPORT-105 payload CITES.md, fetched 2026-10-13):
-// - HSA annual contribution limits are the ONLY constants in the Apex arithmetic
-//   (HSA_LIMITS): self-only $4,400; family $8,750 — IRS Rev. Proc. 2025-19,
-//   MATCH, no DIFFERS row.
+// - HSA annual contribution limits are the ONLY constants in the Apex arithmetic.
+//   They are keyed by the as_of calendar year (HSA_LIMITS_BY_YEAR): 2026 self-only
+//   $4,400 / family $8,750 (IRS Rev. Proc. 2025-19), 2027 $4,500 / $9,000 (Rev. Proc.
+//   2026-24). The Apex page's single 2026 pair is the 2026 row, MATCH.
 // - The age-55+ catch-up ($1,000, 26 USC, statutory, never
 //   inflation-adjusted) is stated in the page's hint text but NOT applied by the
 //   compute (the engine caps contributions at the base limit only). Carried verbatim
@@ -59,11 +60,30 @@ const APEX_SOURCE = {
 
 // ---------- grounded 2026 constants (only constants in the compute) ----------
 
-// IRS Rev. Proc. 2025-19 — 2026 HSA annual contribution limitations.
-// Self-only $4,400; family $8,750. Catch-up $1,000 is statutory (26 USC)
-// and never inflation-adjusted; the page lists it in a hint but the compute
-// applies only the base limits below (see payload DIFFERS.md SCOPE note).
-const HSA_LIMITS = Object.freeze({ individual: 4400, family: 8750, catchup: 1000 });
+// HSA annual contribution limitations and HDHP definition figures, keyed by the
+// calendar year of as_of (the plan year). Sources, each quoted from the IRS PDF:
+//   2026: Rev. Proc. 2025-19 sec. 2.01(1) (sec. 223(b)(2)(A) $4,400 self-only,
+//         sec. 223(b)(2)(B) $8,750 family) and sec. 2.01(2) (sec. 223(c)(2)(A):
+//         deductible not less than $1,700 / $3,400, out-of-pocket not above
+//         $8,500 / $17,000).
+//   2027: Rev. Proc. 2026-24 sec. 3.01(1) ($4,500 self-only, $9,000 family) and
+//         sec. 3.01(3) (deductible not less than $1,750 / $3,500, out-of-pocket
+//         not above $8,700 / $17,400).
+// Catch-up $1,000 is statutory (26 USC) and never inflation-adjusted; the page lists
+// it in a hint but the compute applies only the base limits below (see payload
+// DIFFERS.md SCOPE note). A plan year outside this table is refused, never defaulted.
+const HSA_LIMITS_BY_YEAR = Object.freeze({
+  2026: Object.freeze({
+    individual: 4400, family: 8750,
+    min_deductible: Object.freeze({ individual: 1700, family: 3400 }),
+    max_oop: Object.freeze({ individual: 8500, family: 17000 }),
+  }),
+  2027: Object.freeze({
+    individual: 4500, family: 9000,
+    min_deductible: Object.freeze({ individual: 1750, family: 3500 }),
+    max_oop: Object.freeze({ individual: 8700, family: 17400 }),
+  }),
+});
 
 // Break-even search grid, verbatim from the page (calcBreakEven).
 const BE_MIN = 0;
@@ -144,6 +164,9 @@ function validate(pp) {
   if (!isIsoDate(pp.as_of)) {
     return refused('REFUSED_BAD_AS_OF', 'as_of must be a real calendar date as a YYYY-MM-DD string; the node never reads a clock');
   }
+  if (!Object.prototype.hasOwnProperty.call(HSA_LIMITS_BY_YEAR, pp.as_of.slice(0, 4))) {
+    return refused('REFUSED_UNSUPPORTED_PLAN_YEAR', 'as_of year ' + pp.as_of.slice(0, 4) + ' has no HSA limit table; supported plan years: ' + Object.keys(HSA_LIMITS_BY_YEAR).join(', '));
+  }
   if (pp.coverage !== 'individual' && pp.coverage !== 'family') {
     return refused('REFUSED_BAD_COVERAGE', "coverage must be 'individual' or 'family'");
   }
@@ -180,7 +203,7 @@ export function planOOP(spend, deductible, coinsurancePct, oopMax) {
 // reported hsa_tax_shield field.
 export function hdhpTotal(spend, inp) {
   const oop = planOOP(spend, inp.hdhpDed, inp.coinHdhp, inp.hdhpOop);
-  const hsaTaxShield = Math.min(inp.empHSA + inp.addlHSA, HSA_LIMITS[inp.cov]) * inp.margRate;
+  const hsaTaxShield = Math.min(inp.empHSA + inp.addlHSA, inp.hsaLimit) * inp.margRate;
   return inp.hdhpPremAnn + oop - hsaTaxShield;
 }
 
@@ -217,7 +240,7 @@ function calcBreakEven(expSpend, inp) {
   });
 
   // HSA tax shield.
-  const hsaTotalApplied = Math.min(inp.empHSA + inp.addlHSA, HSA_LIMITS[inp.cov]);
+  const hsaTotalApplied = Math.min(inp.empHSA + inp.addlHSA, inp.hsaLimit);
   const hsaTaxShield = hsaTotalApplied * inp.margRate;
 
   // Recommendation branch. beSpend === null means the HDHP is never cheaper on the
@@ -247,8 +270,10 @@ export function compute(pp) {
 
   // Input normalization: the page multiplies monthly premiums by 12 and divides
   // the percent fields by 100. Every field is validated first (payload S2).
+  const limits = HSA_LIMITS_BY_YEAR[pp.as_of.slice(0, 4)];
   const inp = {
     cov: pp.coverage,
+    hsaLimit: limits[pp.coverage],
     hdhpPremAnn: pp.hdhp_premium_monthly * 12,
     hdhpDed: pp.hdhp_deductible,
     hdhpOop: pp.hdhp_oop_max,
@@ -266,6 +291,10 @@ export function compute(pp) {
   const flags = [];
   if (r.recommendation === 'PPO_ALL_LEVELS') flags.push('ART758_HDHP_NEVER_CHEAPER');
   if (r.hsaTotalApplied === 0) flags.push('ART758_NO_HSA_CONTRIBUTION');
+  // HDHP definition, sec. 223(c)(2)(A): flag (never refuse) a plan the year's figures
+  // would not treat as a high deductible health plan; the compute is unchanged.
+  if (pp.hdhp_deductible < limits.min_deductible[pp.coverage]) flags.push('ART758_HDHP_DEDUCTIBLE_BELOW_MINIMUM');
+  if (pp.hdhp_oop_max > limits.max_oop[pp.coverage]) flags.push('ART758_HDHP_OOP_ABOVE_MAXIMUM');
 
   return {
     output_payload: {

@@ -14,7 +14,7 @@
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-758-hdhp-ppo-break-even.md">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-758-hdhp-ppo-break-even.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:f7ee5d3baff235297d8382e1aae987363d0a062aa075b9ba66df59a826c5bdbe">
+<meta name="kernel-digest" content="sha256:48720eff838554a3c9ee9c156491f683fe0ff18c3c69af104182aa8b5e82f241">
 <style>
 :root{--bg:#080E1A;--bg-2:#0D1627;--bg-3:#111E35;--border:#1E2F4A;--border-2:#263855;--muted:#3A5270;--body:#6888A8;--text:#A8C4DE;--bright:#D4E8F8;--white:#EEF6FD;--teal:#14B8A6;--teal-lt:#2DD4BF;--gold:#D4A847;--green:#22C55E;--red:#EF4444;--warn:#F59E0B;--radius:6px;--radius-lg:10px}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -177,7 +177,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <div style="margin-bottom:6px"><span class="flag">probabilities: Frey-Osborne 2013 vintage (stale)</span><span class="flag">task splits: Apex approximations labelled O*NET 2024</span><span class="flag">salaries: labelled BLS OES 2025 (UNGROUNDED)</span><span class="flag">Zero PII</span><span class="flag">Client-side only</span></div>
   <div class="pii-notice">🔒 All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data; use synthetic or anonymised inputs only.</div>
 <div class="wrap" role="main">
-    <div class="info-box"><div class="ib-title">Scope &amp; reliance</div>Plan-cost model only: premium + in-network cost sharing up to the out-of-pocket maximum, minus the HSA tax shield on contributions up to the 2026 coverage limit (individual <code>$4,400</code>; family <code>$8,750</code>; IRS Rev. Proc. 2025-19 §2.01(1)). The break-even is the first <code>$50</code> grid point in <code>[0, 20000]</code> at which the HDHP total is <code>&le;</code> the PPO total. Out of scope: FSA/HRA interactions, out-of-network and balance billing, prescription tiers, premium tax credits, state HSA deduction rules, HSA investment growth, and the age-55+ catch-up. <code>as_of</code> is an input; the node reads no clock.</div>
+    <div class="info-box"><div class="ib-title">Scope &amp; reliance</div>Plan-cost model only: premium + in-network cost sharing up to the out-of-pocket maximum, minus the HSA tax shield on contributions up to the coverage limit for the plan year in <code>as_of</code> (2026: individual <code>$4,400</code>, family <code>$8,750</code>, IRS Rev. Proc. 2025-19 §2.01(1); 2027: individual <code>$4,500</code>, family <code>$9,000</code>, IRS Rev. Proc. 2026-24 §3.01(1)). An <code>as_of</code> year outside 2026 and 2027 is refused. The HDHP definition figures for the year (minimum deductible, out-of-pocket cap) raise a flag when the HDHP inputs fall outside them. The break-even is the first <code>$50</code> grid point in <code>[0, 20000]</code> at which the HDHP total is <code>&le;</code> the PPO total. Out of scope: FSA/HRA interactions, out-of-network and balance billing, prescription tiers, premium tax credits, state HSA deduction rules, HSA investment growth, and the age-55+ catch-up. <code>as_of</code> is an input; the node reads no clock.</div>
 
   <div class="card">
     <div class="section-head">Plan details, HSA &amp; usage</div>
@@ -221,8 +221,11 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <script>
 "use strict";
 /* ================= inline compute — port of ApexLogics #105 (AL-112) ================= */
-// Grounded 2026 constants (IRS Rev. Proc. 2025-19 §2.01(1); catch-up 26 USC §223(b)(3)(B)).
-var HSA_LIMITS = Object.freeze({ individual: 4400, family: 8750, catchup: 1000 });
+// HSA limits and HDHP definition figures keyed by the calendar year of as_of: 2026 from IRS Rev. Proc. 2025-19 §2.01, 2027 from Rev. Proc. 2026-24 §3.01 (catch-up 26 USC §223(b)(3)(B) is not applied).
+var HSA_LIMITS_BY_YEAR = Object.freeze({
+  "2026": Object.freeze({ individual: 4400, family: 8750, min_deductible: Object.freeze({ individual: 1700, family: 3400 }), max_oop: Object.freeze({ individual: 8500, family: 17000 }) }),
+  "2027": Object.freeze({ individual: 4500, family: 9000, min_deductible: Object.freeze({ individual: 1750, family: 3500 }), max_oop: Object.freeze({ individual: 8700, family: 17400 }) })
+});
 var BE_MIN = 0, BE_MAX = 20000, BE_STEP = 50;
 var TABLE_STEPS = Object.freeze([0, 1500, 3000, 5000, 10000, 15000, 20000]);
 var SCOPE_NOTE = "Plan-cost model only: premium + in-network cost sharing to the OOP maximum, minus the HSA tax shield on contributions up to the coverage limit. No FSA/HRA interactions, no out-of-network or balance-billing, no prescription-tier carve-outs, no premium tax credits, no state-specific HSA deduction rules, and no investment growth on HSA balances. The HSA catch-up contribution for age 55+ is not applied (the source page does not apply it). Totals are the source page's own dollar arithmetic, unrounded; display rounds to cents.";
@@ -246,6 +249,7 @@ function refused(reason,text){
 
 function validate(pp){
   if(!isIsoDate(pp.as_of))return refused("REFUSED_BAD_AS_OF","as_of must be a real calendar date as a YYYY-MM-DD string; the node never reads a clock");
+  if(!Object.prototype.hasOwnProperty.call(HSA_LIMITS_BY_YEAR,pp.as_of.slice(0,4)))return refused("REFUSED_UNSUPPORTED_PLAN_YEAR","as_of year "+pp.as_of.slice(0,4)+" has no HSA limit table; supported plan years: "+Object.keys(HSA_LIMITS_BY_YEAR).join(", "));
   if(pp.coverage!=="individual"&&pp.coverage!=="family")return refused("REFUSED_BAD_COVERAGE","coverage must be 'individual' or 'family'");
   var money=["hdhp_premium_monthly","hdhp_deductible","hdhp_oop_max","ppo_premium_monthly","ppo_deductible","ppo_oop_max","employer_hsa","additional_hsa"];
   for(var i=0;i<money.length;i++){if(!isNonNegNumber(pp[money[i]]))return refused("REFUSED_BAD_MONEY","policy_parameters."+money[i]+" must be a finite non-negative number of USD dollars");}
@@ -263,7 +267,7 @@ function planOOP(spend,deductible,coinsurancePct,oopMax){
 }
 function hdhpTotal(spend,inp){
   var oop=planOOP(spend,inp.hdhpDed,inp.coinHdhp,inp.hdhpOop);
-  var shield=Math.min(inp.empHSA+inp.addlHSA,HSA_LIMITS[inp.cov])*inp.margRate;
+  var shield=Math.min(inp.empHSA+inp.addlHSA,inp.hsaLimit)*inp.margRate;
   return inp.hdhpPremAnn+oop-shield;
 }
 function ppoTotal(spend,inp){
@@ -271,7 +275,7 @@ function ppoTotal(spend,inp){
   return inp.ppoPremAnn+oop;
 }
 function calcBreakEven(p){
-  var inp={cov:p.coverage,hdhpPremAnn:p.hdhp_premium_monthly*12,hdhpDed:p.hdhp_deductible,hdhpOop:p.hdhp_oop_max,coinHdhp:p.hdhp_coinsurance_pct,ppoPremAnn:p.ppo_premium_monthly*12,ppoDed:p.ppo_deductible,ppoOop:p.ppo_oop_max,coinPpo:p.ppo_coinsurance_pct,empHSA:p.employer_hsa,addlHSA:p.additional_hsa,margRate:p.marginal_tax_rate_pct/100};
+  var inp={cov:p.coverage,hsaLimit:HSA_LIMITS_BY_YEAR[p.as_of.slice(0,4)][p.coverage],hdhpPremAnn:p.hdhp_premium_monthly*12,hdhpDed:p.hdhp_deductible,hdhpOop:p.hdhp_oop_max,coinHdhp:p.hdhp_coinsurance_pct,ppoPremAnn:p.ppo_premium_monthly*12,ppoDed:p.ppo_deductible,ppoOop:p.ppo_oop_max,coinPpo:p.ppo_coinsurance_pct,empHSA:p.employer_hsa,addlHSA:p.additional_hsa,margRate:p.marginal_tax_rate_pct/100};
   var beSpend=null;
   for(var s=BE_MIN;s<=BE_MAX;s+=BE_STEP){ if(hdhpTotal(s,inp)<=ppoTotal(s,inp)){beSpend=s;break;} }
   var hdhpAt=hdhpTotal(p.expected_annual_spend,inp);
@@ -282,7 +286,7 @@ function calcBreakEven(p){
   var unique=[];for(var j=0;j<spends.length;j++){if(unique.indexOf(spends[j])<0)unique.push(spends[j]);}
   unique.sort(function(a,b){return a-b;});
   var table=unique.map(function(sp){var h=hdhpTotal(sp,inp),q=ppoTotal(sp,inp);return {spend:sp,hdhp_total:h,ppo_total:q,hdhp_saves:q-h};});
-  var hsaTotalApplied=Math.min(inp.empHSA+inp.addlHSA,HSA_LIMITS[inp.cov]);
+  var hsaTotalApplied=Math.min(inp.empHSA+inp.addlHSA,inp.hsaLimit);
   var hsaTaxShield=hsaTotalApplied*inp.margRate;
   var rec;
   if(beSpend===null)rec="PPO_ALL_LEVELS";
@@ -298,6 +302,9 @@ function compute(pp){
   var flags=[];
   if(r.recommendation==="PPO_ALL_LEVELS")flags.push("ART758_HDHP_NEVER_CHEAPER");
   if(r.hsaTotalApplied===0)flags.push("ART758_NO_HSA_CONTRIBUTION");
+  var lim=HSA_LIMITS_BY_YEAR[pp.as_of.slice(0,4)];
+  if(pp.hdhp_deductible<lim.min_deductible[pp.coverage])flags.push("ART758_HDHP_DEDUCTIBLE_BELOW_MINIMUM");
+  if(pp.hdhp_oop_max>lim.max_oop[pp.coverage])flags.push("ART758_HDHP_OOP_ABOVE_MAXIMUM");
   return { output_payload:{ as_of:pp.as_of,coverage:pp.coverage,break_even_spend:r.beSpend,hdhp_total_at_expected:r.hdhpAt,ppo_total_at_expected:r.ppoAt,winner:r.hdhpWins?"HDHP":"PPO",savings:r.savings,hsa_total_applied:r.hsaTotalApplied,hsa_tax_shield:r.hsaTaxShield,comparison_table:r.comparison_table,recommendation:r.recommendation,refusals:[],refusal_reason:null,domain_errors:[],scope_note:SCOPE_NOTE }, compliance_flags:flags };
 }
 
@@ -349,7 +356,7 @@ function renderResults(op,execHash,pp){
     return "<tr"+hl+"><td>"+(hl?"★ ":"")+"$"+Number(r.spend).toLocaleString("en-US")+"</td><td>"+fmtUsd(r.hdhp_total)+"</td><td>"+fmtUsd(r.ppo_total)+"</td>"+saves+"</tr>";
   }).join("");
   tbl.innerHTML="<thead><tr><th>Medical spend</th><th>HDHP+HSA total</th><th>PPO total</th><th>HDHP saves</th></tr></thead><tbody>"+rows+"</tbody>";
-  document.getElementById("hsaDiv").innerHTML="Coverage <b>"+op.coverage+"</b> · 2026 limit <b>$"+HSA_LIMITS[op.coverage].toLocaleString("en-US")+"</b> · contributions applied <b>"+fmtUsd(op.hsa_total_applied)+"</b> · tax shield <b>"+fmtUsd(op.hsa_tax_shield)+"</b>."+(op.hsa_total_applied===0?" <i>No HSA contributions entered: shield is zero.</i>":"");
+  document.getElementById("hsaDiv").innerHTML="Coverage <b>"+op.coverage+"</b> · "+op.as_of.slice(0,4)+" limit <b>$"+HSA_LIMITS_BY_YEAR[op.as_of.slice(0,4)][op.coverage].toLocaleString("en-US")+"</b> · contributions applied <b>"+fmtUsd(op.hsa_total_applied)+"</b> · tax shield <b>"+fmtUsd(op.hsa_tax_shield)+"</b>."+(op.hsa_total_applied===0?" <i>No HSA contributions entered: shield is zero.</i>":"");
   document.getElementById("execHash").textContent=execHash||"";
 }
 
@@ -399,7 +406,7 @@ run();
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-758-hdhp-ppo-break-even.kernel.mjs">art-758-hdhp-ppo-break-even.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:f7ee5d3baff235297d8382e1aae987363d0a062aa075b9ba66df59a826c5bdbe</li>
+  <li>Kernel digest: sha256:48720eff838554a3c9ee9c156491f683fe0ff18c3c69af104182aa8b5e82f241</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-758-hdhp-ppo-break-even.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-758-hdhp-ppo-break-even.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-758-hdhp-ppo-break-even.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -409,7 +416,7 @@ run();
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/f7ee5d3baff235297d8382e1aae987363d0a062aa075b9ba66df59a826c5bdbe.json">f7ee5d3baff235297d8382e1aae987363d0a062aa075b9ba66df59a826c5bdbe</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/48720eff838554a3c9ee9c156491f683fe0ff18c3c69af104182aa8b5e82f241.json">48720eff838554a3c9ee9c156491f683fe0ff18c3c69af104182aa8b5e82f241</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=37fa24b6c5eb95d175dda1cd2a960edf48730a0ae0afd33822254fb1e62c1239">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
