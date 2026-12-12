@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:4a2ab14f2686bac08a92b1d78836cc358b8be8b9bfc42a4d6f73dc4a36ebf6be
+// kernel_digest_at_authoring: sha256:76ddb7bb4255dfab77282ba7c80857bee58bc3ef4e9322431c83f286deed8097
 //
 // FV-PROPFLOOR-SHARD-B16-1 — property-test floor for art-78-csdr-penalty-calculator.
 // Class B (bounded-numeric), FLOAT-SENSITIVE — calcPenalty() multiplies a fixed bps rate by a

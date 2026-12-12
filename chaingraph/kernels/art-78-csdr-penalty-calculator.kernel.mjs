@@ -99,7 +99,7 @@ export function compute(pp) {
     return { bps: (Math.max(0, pct) * 100) / basis, floored: pct < 0 };
   };
 
-  // Art 3(1): the reference price is the aggregated market value for EACH business day the
+  // The reference price is the aggregated market value for EACH business day the
   // transaction fails. daily_reference_prices (one entry per business day) is applied day by
   // day; without it the single reference_price is the caller-declared value for every day.
   const calcPenalty = (ac, price, days, partial_pct, rec = {}) => {
