@@ -48,8 +48,9 @@ export function compute(pp) {
     classification_basis = 'automatic_essential_carve_out';
     annex = 'I';
   } else if (ANNEX_I.has(sector_code)) {
-    const is_large = safe_emp >= 250 || safe_turnover >= 50_000_000;
-    const is_medium = (safe_emp >= 50 && safe_emp < 250) || (safe_turnover >= 10_000_000 && safe_turnover < 50_000_000);
+    // Turnover ceilings are "not exceeding" (SME definition Recommendation): an entity exactly at EUR 10m or EUR 50m stays in the smaller class.
+    const is_large = safe_emp >= 250 || safe_turnover > 50_000_000;
+    const is_medium = (safe_emp >= 50 && safe_emp < 250) || (safe_turnover > 10_000_000 && safe_turnover <= 50_000_000);
     if (is_large) {
       entity_classification = 'essential';
       classification_basis = 'annex_i_large_enterprise';
@@ -61,7 +62,7 @@ export function compute(pp) {
     }
     // micro/small Annex I = out_of_scope (no NIS2 obligations)
   } else if (ANNEX_II.has(sector_code)) {
-    const qualifies = safe_emp >= 50 || safe_turnover >= 10_000_000;
+    const qualifies = safe_emp >= 50 || safe_turnover > 10_000_000;
     if (qualifies) {
       entity_classification = 'important';
       classification_basis = 'annex_ii_medium_or_large';
