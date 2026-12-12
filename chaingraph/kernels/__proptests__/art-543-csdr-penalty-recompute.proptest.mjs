@@ -1,5 +1,5 @@
 // art-543-csdr-penalty-recompute.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C28-1).
-// kernel_digest_at_authoring: sha256:b2b0ccaae79b05facefac2e7c9a2294abd353bd1978a163471dc45d28a8ed371
+// kernel_digest_at_authoring: sha256:1df69a141445ea8850287ee7f3b93d7cade802623af90dda066e9bbdcdf6c823
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -31,12 +31,17 @@ import path from 'node:path';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const results = { fixture_oracle: null, properties: [] };
-const RATE_TABLE_VERSION = 'CSDR-RTS-2025-10';
+const RATE_TABLE_VERSION = 'CSDR-DR-2017-389-ANNEX';
+// Annex of Delegated Regulation (EU) 2017/389, rows 1 to 7, bp/day; one rate per class, any penalty type.
 const RATE_TABLE = {
-  equity: { sefp: 1.0, lmfp: 0.5, csdp: 0.5 },
-  ssa_bond: { sefp: 0.5, lmfp: 0.25, csdp: 0.25 },
-  non_ssa_bond: { sefp: 0.5, lmfp: 0.25, csdp: 0.25 },
-  other: { sefp: 0.5, lmfp: 0.5, csdp: 0.5 },
+  equity: 1.0,
+  illiquid: 0.5,
+  sme_growth_equity: 0.25,
+  ssa_bond: 0.1,
+  non_ssa_bond: 0.2,
+  sme_growth_bond: 0.15,
+  etf: 0.5,
+  other: 0.5,
 };
 
 function runFixtureOracle() {
@@ -127,7 +132,7 @@ function checkP3_differential() {
     checked++;
     let expectedTotal = 0;
     for (const d of output_payload.determinations) {
-      const rate = RATE_TABLE[d.asset_class][d.penalty_type];
+      const rate = RATE_TABLE[d.asset_class];
       const gross = rate / 10000 * d.reference_price * d.quantity * d.fail_days;
       const credit = gross * d.partial_settled_pct;
       const amount = gross - credit;
@@ -182,6 +187,24 @@ function checkP5_forced_categorical() {
   {
     const r = compute({ recompute_id: 'X', rate_table_version: RATE_TABLE_VERSION, open_fails: [{ fail_id: 'F1', isin: 'I1', asset_class: 'unknown_class', penalty_type: 'sefp', reference_price: 100, quantity: 10, fail_days: 1 }] }).output_payload;
     if (r.fail_count !== 0 || r.rejected_inputs.length !== 1) violations++;
+  }
+  // classes with no Annex fixed-rate row (cash, prototype keys, wrong case) -> rejected, never priced
+  for (const bad of ['cash', '__proto__', 'constructor', 'toString', 'EQUITY', '']) {
+    checked++;
+    const r = compute({ recompute_id: 'X', rate_table_version: RATE_TABLE_VERSION, open_fails: [{ fail_id: 'F1', isin: 'I1', asset_class: bad, penalty_type: 'sefp', reference_price: 100, quantity: 10, fail_days: 1 }] }).output_payload;
+    if (r.fail_count !== 0 || r.rejected_inputs.length !== 1) violations++;
+  }
+  // the retired label is refused
+  checked++;
+  {
+    const r = compute({ recompute_id: 'X', rate_table_version: 'CSDR-RTS-2025-10', open_fails: [] }).output_payload;
+    if (r.decision.execution_state !== 'did_not_run') violations++;
+  }
+  // the Annex rate does not depend on penalty type
+  checked++;
+  {
+    const one = (t) => compute({ recompute_id: 'X', rate_table_version: RATE_TABLE_VERSION, open_fails: [{ fail_id: 'F1', isin: 'I1', asset_class: 'ssa_bond', penalty_type: t, reference_price: 100, quantity: 10, fail_days: 1 }] }).output_payload.determinations[0].daily_rate_bps;
+    if (one('sefp') !== 0.1 || one('lmfp') !== 0.1 || one('csdp') !== 0.1) violations++;
   }
   return { name: 'P5_forced_categorical_rate_table_kill_condition', trials: checked, violations };
 }
