@@ -10,9 +10,13 @@ Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and classif
 
 - apor_pct (number, optional): Percentage value
 - apr_pct (number, optional): Percentage value
+- is_assumption (boolean, optional): True if the loan is an assumption; the rate-spread field is then NA.
+- is_purchased_covered_loan (boolean, optional): True if the loan is a purchased covered loan; the rate-spread field is then NA.
+- is_reverse_mortgage (boolean, optional): True if the loan is a reverse mortgage; the rate-spread field is then NA.
 - lien_type (any, required): type not evidenced by kernel source
 - lock_date (any, required): type not evidenced by kernel source
 - product_type (any, required): type not evidenced by kernel source
+- subject_to_reg_z (boolean, optional): True if the loan is subject to Regulation Z (12 CFR part 1026). When false the rate-spread field is NA.
 
 ## Outputs
 
@@ -20,14 +24,17 @@ Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and classif
 - apor_source_note (string, optional)
 - apr_pct (integer, optional)
 - hmda_report_code (string, optional)
+- is_assumption (boolean, optional)
+- is_purchased_covered_loan (boolean, optional)
 - is_reportable (boolean, optional)
+- is_reverse_mortgage (boolean, optional)
 - lien_type (string, optional)
 - lock_date (string, optional)
 - pii_note (string, optional)
 - product_type (string, optional)
 - rate_spread_pct (number, optional)
 - regulatory_basis (string, optional)
-- reportability_threshold_pct (number, optional)
+- subject_to_reg_z (boolean, optional)
 - table_source (string, optional)
 - table_version (string, optional)
 
@@ -35,11 +42,11 @@ Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and classif
 
 ```json
 {
-  "apr_pct": 7,
-  "apor_pct": 5.5,
   "lien_type": "first",
   "product_type": "closed_end",
-  "lock_date": "2026-01-15"
+  "lock_date": "2026-01-15",
+  "apr_pct": 7,
+  "apor_pct": 5.5
 }
 ```
 
