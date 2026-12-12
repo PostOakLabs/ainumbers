@@ -40,8 +40,8 @@ TRACE (FINRA Rule 6730) trade-report timeliness lint against a caller-declared t
     "calendar_version": "finra-2026-standard"
   },
   "trading_hours": {
-    "start_minutes_utc": 480,
-    "end_minutes_utc": 1110
+    "start_minutes_et": 480,
+    "end_minutes_et": 1110
   },
   "report_window_minutes": 15,
   "cat_events": [
