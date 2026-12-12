@@ -1,5 +1,5 @@
 // art-280-reserve-proof-verifier.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C13-1).
-// kernel_digest_at_authoring: sha256:309081fd66892352af23884e11bc1173c96b88fc3bbebe8ffce1db60bb235dba
+// kernel_digest_at_authoring: sha256:184a3233aabf3d304f270722e8840a85d0c2e501dca9bfcb2346f7cb626f1d61
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.

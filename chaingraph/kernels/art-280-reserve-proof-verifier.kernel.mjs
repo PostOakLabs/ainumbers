@@ -246,11 +246,15 @@ export function compute(pp) {
   const round = pp.por_round ?? null;
   let porRoundResult = null;
   if (round) {
-    const updatedAt = Number(round.updated_at_seconds ?? 0);
-    const now = Number(round.current_timestamp_seconds ?? 0);
+    // MISSING-INPUT CURE: staleness needs BOTH the round's update time and the evaluation time.
+    // A missing one is never defaulted to 0 (that made staleness 0, is_stale false, PASS): staleness is INDETERMINATE.
+    const isSuppliedNumber = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+    const stalenessKnown = isSuppliedNumber(round.updated_at_seconds) && isSuppliedNumber(round.current_timestamp_seconds);
+    const updatedAt = Number(round.updated_at_seconds);
+    const now = Number(round.current_timestamp_seconds);
     const maxStaleness = Number(round.max_staleness_seconds ?? 86400);
-    const stalenessSeconds = Math.max(0, now - updatedAt);
-    const isStale = stalenessSeconds > maxStaleness;
+    const stalenessSeconds = stalenessKnown ? Math.max(0, now - updatedAt) : null;
+    const isStale = stalenessKnown ? stalenessSeconds > maxStaleness : null;
 
     let deviationPct = null;
     let deviationBreach = false;
@@ -285,6 +289,7 @@ export function compute(pp) {
   if (structuralError) determination = 'STRUCTURAL_ERROR';
   else if (!inclusionVerified) determination = 'FAIL';
   else if ((porRoundResult && (porRoundResult.is_stale || porRoundResult.deviation_breach))) determination = 'WARN';
+  else if (porRoundResult && porRoundResult.is_stale === null) determination = 'INDETERMINATE';
   else determination = 'PASS';
 
   const compliance_flags = [];
@@ -292,6 +297,7 @@ export function compute(pp) {
   if (!structuralError && inclusionVerified) compliance_flags.push('RESERVE_PROOF_INCLUSION_VERIFIED');
   if (!structuralError && !inclusionVerified) compliance_flags.push('RESERVE_PROOF_INCLUSION_FAILED');
   if (porRoundResult && porRoundResult.is_stale) compliance_flags.push('POR_ROUND_STALE');
+  if (porRoundResult && porRoundResult.is_stale === null) compliance_flags.push('POR_ROUND_STALENESS_INDETERMINATE');
   if (porRoundResult && porRoundResult.deviation_breach) compliance_flags.push('POR_DEVIATION_BREACH');
   if (!composition.composed) compliance_flags.push('STORAGE_PROOF_COMPOSITION_STUBBED');
   if (compliance_flags.length === 1 && compliance_flags[0] === 'RESERVE_PROOF_INCLUSION_VERIFIED') compliance_flags.push('RESERVE_PROOF_CLEAN');

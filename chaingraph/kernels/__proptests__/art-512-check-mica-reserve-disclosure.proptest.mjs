@@ -1,5 +1,5 @@
 // art-512-check-mica-reserve-disclosure.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C25-1).
-// kernel_digest_at_authoring: sha256:3123cd816d8e2879a6ea052f973621b149340b5cd6072232bf2666e1bbe9c333
+// kernel_digest_at_authoring: sha256:1d013574f7a5229a6e2d5d415da5fa5098b04bb42b2c6cbfa3c476c58bb6adca
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -193,6 +193,45 @@ function checkP4_forced_categorical_boundaries() {
   return { name: 'P4_forced_categorical_boundaries', trials: checked, violations };
 }
 
+// ---------- P5 (differential): the e-money-token deposit floor, re-derived with integer arithmetic ----------
+// Rule: at least 30 % of funds received (= tokens in circulation) is deposited in separate
+// accounts in credit institutions. Independent oracle: sum cents of components flagged BOTH
+// credit_institution_deposit AND segregated, then deposit*100 >= 30*funds, in whole cents.
+// Never reads the segregated flag alone: a segregated component without the deposit marker
+// must not count.
+function checkP5_deposit_floor_differential() {
+  let violations = 0, checked = 0;
+  const cents = (v) => BigInt(Math.round(Number(v) * 100));
+  for (let i = 0; i < TRIALS; i++) {
+    const pp = randomPP(rand);
+    for (const c of pp.reserve_components) {
+      c.credit_institution_deposit = rand() < 0.5;
+      c.amount = (Math.round(rand() * 10000000) / 100).toFixed(2);
+    }
+    pp.tokens_in_circulation = (Math.round(rand() * 20000000) / 100).toFixed(2);
+    const { output_payload, compliance_flags } = compute(pp);
+    const f = output_payload.emt_deposit_floor;
+    checked++;
+    if (pp.token_type !== 'EMT') {
+      if (f.applies !== false || f.meets_floor !== null || compliance_flags.includes('MICA_EMT_DEPOSIT_FLOOR_SHORT')) violations++;
+      continue;
+    }
+    let dep = 0n;
+    for (const c of pp.reserve_components) if (c.credit_institution_deposit === true && c.segregated === true) dep += cents(c.amount);
+    const funds = cents(pp.tokens_in_circulation);
+    const expected = funds > 0n ? dep * 100n >= 30n * funds : null;
+    if (f.meets_floor !== expected) violations++;
+    if (compliance_flags.includes('MICA_EMT_DEPOSIT_FLOOR_SHORT') !== (expected === false)) violations++;
+  }
+  // forced boundary: exactly 30 % meets, one cent under does not; segregated-only never counts.
+  const base = { issuer_id: 'I', disclosure_ref: 'D', rules_version: 'v1', as_of: '2026-01-01', token_type: 'EMT', tokens_in_circulation: '100.00' };
+  const run = (amt, extra) => compute({ ...base, reserve_components: [{ asset_class: 'cash', amount: amt, segregated: true, ...extra }] }).output_payload.emt_deposit_floor.meets_floor;
+  checked++; if (run('30.00', { credit_institution_deposit: true }) !== true) violations++;
+  checked++; if (run('29.99', { credit_institution_deposit: true }) !== false) violations++;
+  checked++; if (run('100.00', {}) !== false) violations++;
+  return { name: 'P5_emt_deposit_floor_integer_differential', trials: checked, violations };
+}
+
 // ---------- run ----------
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
@@ -204,6 +243,7 @@ results.properties.push(checkP1_termination());
 results.properties.push(checkP2_coverage_differential());
 results.properties.push(checkP3_permutation_invariance());
 results.properties.push(checkP4_forced_categorical_boundaries());
+results.properties.push(checkP5_deposit_floor_differential());
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
 

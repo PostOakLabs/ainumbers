@@ -183,12 +183,15 @@ function dayToIso(day) {
   return `${String(c.y).padStart(4, '0')}-${String(c.m).padStart(2, '0')}-${String(c.d).padStart(2, '0')}`;
 }
 
-// EMT default only. Deliberately the single regime constant in this file, it is
-// labelled at source in the payload (`min_segregated_pct_source`) and shown on
-// screen, and it applies ONLY when the caller declared nothing. For an
-// asset-referenced token there is no default at all: an absent minimum raises
-// judgment_required naming the field rather than inventing a threshold.
-const EMT_DEFAULT_MIN_SEGREGATED_PCT = '30';
+// The single regime constant in this file: the e-money-token deposit floor, at
+// least 30 % of the funds received deposited in separate accounts in credit
+// institutions (the clause is cited in the node's regulatory metadata). It is
+// MEASURED, never read from a flag: the credit-institution deposit amount over
+// the funds received. It applies to an e-money token only. For an
+// asset-referenced token no minimum is hard-coded (that minimum comes from a
+// technical standard that is not adopted): an absent declared minimum raises
+// judgment_required naming the field.
+const EMT_ART54A_DEPOSIT_FLOOR_PCT = '30';
 
 const NOT_PROVEN = [
   { item: 'Rule accuracy', detail: 'The eligible asset classes, concentration limits, minimum segregated percentage, acceptable custodian types and disclosure cadence are every one of them caller-supplied and asserted. This kernel ships no reporting template and no eligible-asset table, performs no lookups of any kind (zero-egress), and does not verify these rules against the regulation, a technical standard, or any supervisory expectation.' },
@@ -203,7 +206,8 @@ const NOT_PROVEN = [
  *   issuer_id?, disclosure_ref?, rules_version?, as_of?,
  *   token_type: 'ART' | 'EMT',
  *   tokens_in_circulation: number|string,
- *   reserve_components: [{ component_id?, asset_class, amount, custodian_type?, segregated?: bool }],
+ *   reserve_components: [{ component_id?, asset_class, amount, custodian_type?, segregated?: bool,
+ *                          credit_institution_deposit?: bool }],   // both true = counts toward the Art 54(a) floor
  *   declared_rules: {
  *     eligible_asset_classes?: string[],
  *     concentration_limits?: { [asset_class]: number|string },   // percent of reserve total
@@ -351,9 +355,10 @@ export function compute(pp) {
     minSegregatedPctApplied = String(rules.min_segregated_pct);
     minSegregatedPctSource = 'caller_declared';
   } else if (tokenType === 'EMT') {
-    minSegregatedPctApplied = EMT_DEFAULT_MIN_SEGREGATED_PCT;
-    minSegregatedPctSource = 'default_emt_30';
-    compliance_flags.push('MICA_SEGREGATION_MINIMUM_DEFAULTED');
+    // No segregation minimum is defaulted for an e-money token any more: the
+    // The deposit floor is a different measurement (credit-institution deposit
+    // share of funds received) and is tested in the emt_deposit_floor block.
+    minSegregatedPctSource = 'not_declared';
   } else {
     judgmentFields.push({
       field: 'declared_rules.min_segregated_pct',
@@ -365,6 +370,25 @@ export function compute(pp) {
   const minSegregatedFixed = minSegregatedPctApplied === null ? null : toFixed(minSegregatedPctApplied);
   const meetsMinimum = minSegregatedFixed === null ? null : segregationPctFixed >= minSegregatedFixed;
   if (meetsMinimum === false) compliance_flags.push('MICA_SEGREGATION_SHORT');
+
+  // E-money-token deposit floor, e-money token only. A component counts toward
+  // the floor only when the caller marks it BOTH `credit_institution_deposit`
+  // (a deposit with a credit institution) AND `segregated` (a separate account).
+  // A missing marker is not a pass: it simply does not count. Funds received is
+  // taken as tokens_in_circulation (e-money tokens are issued at par in exchange
+  // for funds received), and the payload names that source.
+  const floorApplies = tokenType === 'EMT';
+  const fundsReceivedFixed = circulationFixed;
+  let depositFixed = 0n;
+  for (const c of components) {
+    if (c?.credit_institution_deposit === true && c?.segregated === true) depositFixed += toFixed(c?.amount);
+  }
+  const depositPctFixed = fundsReceivedFixed > 0n ? mulFixed(divFixed(depositFixed, fundsReceivedFixed), HUNDRED) : 0n;
+  // Exact comparison, no rounded ratio: deposit * 100 >= floor * funds received.
+  const meetsDepositFloor = !floorApplies || fundsReceivedFixed <= 0n
+    ? null
+    : depositFixed * 100n >= BigInt(EMT_ART54A_DEPOSIT_FLOOR_PCT) * fundsReceivedFixed;
+  if (meetsDepositFloor === false) compliance_flags.push('MICA_EMT_DEPOSIT_FLOOR_SHORT');
 
   const acceptableCustodians = Array.isArray(rules.acceptable_custodian_types) ? rules.acceptable_custodian_types.map(String) : [];
   const custodiansDeclared = acceptableCustodians.length > 0;
@@ -489,8 +513,13 @@ export function compute(pp) {
         : `${concentration_breaches.length} asset classes exceed the declared concentration limit, each named with its excess.`)
     : (limitKeys.length > 0 ? 'No declared concentration limit is exceeded.' : 'No concentration limits were declared, so no limit was tested.'));
   rationale.push(minSegregatedPctApplied === null
-    ? 'No minimum segregated percentage applies: none was declared and the token is not an e-money token, so no default was invented.'
-    : `Segregated proportion is ${roundFixedToString(segregationPctFixed, decimalPlaces, roundingMode)}% against a minimum of ${minSegregatedPctApplied}% (${minSegregatedPctSource === 'caller_declared' ? 'declared by the caller' : 'the e-money-token default, applied only because the caller declared nothing'}).`);
+    ? 'No minimum segregated percentage applies: none was declared by the caller, and no default was invented.'
+    : `Segregated proportion is ${roundFixedToString(segregationPctFixed, decimalPlaces, roundingMode)}% against a minimum of ${minSegregatedPctApplied}% (declared by the caller).`);
+  rationale.push(!floorApplies
+    ? 'The MiCA Art 54(a) deposit floor applies to an e-money token only, so it was not tested.'
+    : (meetsDepositFloor === null
+        ? 'Funds received is zero or negative, so the MiCA Art 54(a) deposit share is undefined and the floor was not judged.'
+        : `Credit-institution deposits in separate accounts are ${roundFixedToString(depositPctFixed, decimalPlaces, roundingMode)}% of funds received against the MiCA Art 54(a) floor of ${EMT_ART54A_DEPOSIT_FLOOR_PCT}% (${meetsDepositFloor ? 'met' : 'NOT met'}).`));
   rationale.push(custodiansDeclared
     ? (undeclared_custodian_components.length > 0
         ? (undeclared_custodian_components.length === 1
@@ -541,6 +570,16 @@ export function compute(pp) {
       meets_declared_minimum: meetsMinimum,
       undeclared_custodian_components,
       acceptable_custodian_types_declared: acceptableCustodians,
+    },
+    emt_deposit_floor: {
+      applies: floorApplies,
+      rule: floorApplies ? 'Regulation (EU) 2023/1114 Art 54(a)' : null,
+      floor_pct: floorApplies ? EMT_ART54A_DEPOSIT_FLOOR_PCT : null,
+      funds_received: floorApplies ? fixedToPlainString(fundsReceivedFixed, decimalPlaces) : null,
+      funds_received_source: floorApplies ? 'tokens_in_circulation' : null,
+      credit_institution_deposit_amount: floorApplies ? fixedToPlainString(depositFixed, decimalPlaces) : null,
+      credit_institution_deposit_pct: floorApplies ? roundFixedToString(depositPctFixed, decimalPlaces, roundingMode) : null,
+      meets_floor: meetsDepositFloor,
     },
     cadence: {
       cadence_days_declared: cadenceDeclared ? cadenceDays : null,

@@ -1,5 +1,5 @@
 // art-521-settlement-asset-backing-invariant.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C26-1).
-// kernel_digest_at_authoring: sha256:2c62975ee6e29f7fd6568274a00305cd6d0043e1c89119d37e1e5d16ce3371ef
+// kernel_digest_at_authoring: sha256:a64e4d62ca7182295173449bbf2160ccb63f0e8a33c33ec9e15399b45680c044
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -133,6 +133,15 @@ function checkP2_boundary_categorical() {
     if (output_payload.backing_applicable !== false) violations++;
     if (output_payload.backing_intact_before !== null) violations++;
     if (output_payload.backing_intact_after !== null) violations++;
+  }
+  // missing-input cure: absent circulation under segregated is INDETERMINATE, never intact
+  {
+    const pp = mk(1000, 10000, 1000);
+    delete pp.value_in_circulation_minor_units;
+    const r = compute(pp);
+    checked++;
+    if (r.output_payload.backing_intact_before !== null || r.output_payload.backing_intact_after !== null) violations++;
+    if (r.compliance_flags.includes('BACKING_INTACT') || !r.compliance_flags.includes('BACKING_INPUTS_INSUFFICIENT')) violations++;
   }
   return { name: 'P2_backing_threshold_and_vacuous_switch_forced_categorical', trials: checked, violations };
 }

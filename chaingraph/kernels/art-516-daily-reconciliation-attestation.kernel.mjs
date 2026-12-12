@@ -193,7 +193,9 @@ export function compute(pp) {
   const unexplained_difference_minor_units = value_break_minor_units - unexplained_exception_total_minor_units;
   const has_unexplained_difference = unexplained_difference_minor_units !== 0;
 
-  const attested = population_complete && aged_exceptions.length === 0 && vanished_exceptions.length === 0 && !has_unexplained_difference;
+  // MISSING-INPUT CURE: any rejected input (including an absent ageing tolerance, under which no exception can be aged)
+  // means the attestation basis is incomplete, so `attested` can never be true alongside RECON_INPUTS_REJECTED.
+  const attested = rejected_inputs.length === 0 && population_complete && aged_exceptions.length === 0 && vanished_exceptions.length === 0 && !has_unexplained_difference;
 
   const compliance_flags = [];
   if (!population_complete) compliance_flags.push('RECON_POPULATION_INCOMPLETE');

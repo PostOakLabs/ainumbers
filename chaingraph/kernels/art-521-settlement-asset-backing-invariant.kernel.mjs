@@ -124,6 +124,11 @@ export function compute(pp) {
   const backing_model = toBackingModel(pp.backing_model, rejected_inputs);
   const backing_applicable = backing_model !== 'vacuous';
   const value_in_circulation_minor_units = toMinorUnits(pp.value_in_circulation_minor_units, 'value_in_circulation_minor_units', rejected_inputs);
+  // MISSING-INPUT CURE: circulation is the REQUIRED side of the invariant (aggregate backing >= circulation * ratio).
+  // An absent or invalid circulation is coerced to 0 for arithmetic only; it can never yield BACKING_INTACT.
+  // Under a segregated model the backing question is then INDETERMINATE (intact flags null, BACKING_INPUTS_INSUFFICIENT).
+  // An explicitly supplied 0 is a valid declaration and keeps its defined verdict.
+  const backing_indeterminate = backing_applicable && rejected_inputs.some((r) => r.where === 'value_in_circulation_minor_units');
   const backing_ratio_bps = toBpsOrNull(pp.backing_ratio_bps, 'backing_ratio_bps', rejected_inputs) ?? 10000;
   const idle_cost_bps = toBpsOrNull(pp.idle_cost_bps, 'idle_cost_bps', rejected_inputs) ?? 0;
   const cost_per_crossing_minor_units = toMinorUnits(pp.cost_per_crossing_minor_units, 'cost_per_crossing_minor_units', rejected_inputs);
@@ -168,7 +173,7 @@ export function compute(pp) {
   const balancesBefore = {};
   for (const b of buffers) balancesBefore[b.buffer_id] = b.balance_minor_units;
   const aggregate_backing_before_minor_units = aggregateCirculationBacking(balancesBefore);
-  const backing_intact_before = backing_applicable ? (aggregate_backing_before_minor_units >= required_backing_minor_units) : null;
+  const backing_intact_before = (backing_applicable && !backing_indeterminate) ? (aggregate_backing_before_minor_units >= required_backing_minor_units) : null;
   const breaches_before = floorCeilingBreaches(balancesBefore);
 
   // --- Declared movement set, applied in order to a working copy. ---
@@ -201,7 +206,7 @@ export function compute(pp) {
 
     if (applied && movement_breaks_invariant === null) {
       const aggAfterThis = aggregateCirculationBacking(balancesWorking);
-      const backingBreaksNow = backing_applicable && aggAfterThis < required_backing_minor_units;
+      const backingBreaksNow = backing_applicable && !backing_indeterminate && aggAfterThis < required_backing_minor_units;
       const newFloorBreach = floorCeilingBreaches(balancesWorking).some((x) => !breachedBeforeKeys.has(`${x.buffer_id}:${x.kind}`));
       if (backingBreaksNow || newFloorBreach) {
         movement_breaks_invariant = { movement_id, from, to, amount_minor_units, reason: backingBreaksNow ? 'aggregate circulation backing falls below the required ratio after this movement' : 'this movement puts a buffer below its declared floor or above its declared ceiling' };
@@ -212,7 +217,7 @@ export function compute(pp) {
   });
 
   const aggregate_backing_after_minor_units = aggregateCirculationBacking(balancesWorking);
-  const backing_intact_after = backing_applicable ? (aggregate_backing_after_minor_units >= required_backing_minor_units) : null;
+  const backing_intact_after = (backing_applicable && !backing_indeterminate) ? (aggregate_backing_after_minor_units >= required_backing_minor_units) : null;
   const breaches_after = floorCeilingBreaches(balancesWorking);
 
   // --- Thinnest-safe-buffer figure per buffer, given the declared floor, on the resulting state. ---
@@ -240,8 +245,8 @@ export function compute(pp) {
   if (!backing_applicable) {
     compliance_flags.push('BACKING_NOT_APPLICABLE');
   } else {
-    if (buffers.length === 0 || rejected_inputs.some((r) => r.where === 'buffers')) compliance_flags.push('BACKING_INPUTS_INSUFFICIENT');
-    compliance_flags.push(backing_intact_after ? 'BACKING_INTACT' : 'BACKING_SHORTFALL');
+    if (backing_indeterminate || buffers.length === 0 || rejected_inputs.some((r) => r.where === 'buffers')) compliance_flags.push('BACKING_INPUTS_INSUFFICIENT');
+    if (!backing_indeterminate) compliance_flags.push(backing_intact_after ? 'BACKING_INTACT' : 'BACKING_SHORTFALL');
   }
   if (breaches_after.some((x) => x.kind === 'BUFFER_BELOW_FLOOR')) compliance_flags.push('BUFFER_BELOW_FLOOR');
   if (breaches_after.some((x) => x.kind === 'BUFFER_ABOVE_CEILING')) compliance_flags.push('BUFFER_ABOVE_CEILING');
@@ -250,6 +255,8 @@ export function compute(pp) {
   const rationale = [];
   if (!backing_applicable) {
     rationale.push('Backing model declared as vacuous: no backing set exists for this settlement-asset topology (e.g. a direct/one-tier CBDC, where the holder\'s claim IS central bank money, or a two-tier/intermediated CBDC, where the claim is still on the central bank). BACKING_NOT_APPLICABLE is a defined answer, not a pass and not a shortfall -- this model has no backing question to evaluate.');
+  } else if (backing_indeterminate) {
+    rationale.push('value_in_circulation_minor_units is absent or not a safe integer: the required backing cannot be computed, so the backing question is INDETERMINATE (BACKING_INPUTS_INSUFFICIENT), never intact. The shown required figure of 0 is an arithmetic placeholder, not a declared requirement.');
   } else {
     rationale.push(`${buffers.length} declared buffer${buffers.length === 1 ? '' : 's'}; aggregate circulation-backing ${display(aggregate_backing_before_minor_units)} before movements, required ${display(required_backing_minor_units)} at a ${backing_ratio_bps} bps ratio against ${display(value_in_circulation_minor_units)} in circulation.`);
     rationale.push(backing_intact_before ? 'Backing was intact before the declared movements.' : 'Backing was already short before the declared movements.');

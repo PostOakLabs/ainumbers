@@ -1,5 +1,5 @@
 // art-516-daily-reconciliation-attestation.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C26-1).
-// kernel_digest_at_authoring: sha256:cd7f7a7436413bdff06e19d14156760a6a8401f9e48a936fa26a9e3b60b6a3d8
+// kernel_digest_at_authoring: sha256:6424bb1c025882ee61ce50c77b06ae5abf835f4e0bca235e51fa745924d97834
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -193,6 +193,47 @@ function checkP5_resolution_metamorphic() {
   return { name: 'P5_resolution_moves_vanished_to_documented_metamorphic', trials: checked, violations };
 }
 
+// ---------- P6: compliance_flags per rule (flag oracle; the fixture oracle compares output_payload only) ----------
+// Each expectation is derived from the kernel's stated rule: attested = population complete AND no aged exception
+// AND no vanished exception AND no unexplained difference AND no rejected input; each failed leg raises its own flag.
+function checkP6_flag_oracle() {
+  let violations = 0, checked = 0;
+  const clean = () => ({
+    reconciliation_date: '2026-08-01', as_of: '2026-08-01', currency: 'USD', ageing_tolerance_days: 5,
+    declared_population: { record_count: 200, control_total_minor_units: 900000 },
+    matched: { record_count: 200, total_minor_units: 900000 },
+    unmatched: { record_count: 0, total_minor_units: 0 },
+    partially_matched: { record_count: 0, total_minor_units: 0 },
+    exceptions: [], prior_period_exceptions: [],
+  });
+  const flags = (pp) => compute(pp).compliance_flags;
+  const expect = (pp, mustHave, mustNot) => {
+    const f = flags(pp);
+    checked++;
+    for (const x of mustHave) if (!f.includes(x)) violations++;
+    for (const x of mustNot) if (f.includes(x)) violations++;
+  };
+  const ALL = ['RECON_POPULATION_INCOMPLETE', 'RECON_EXCEPTION_AGED', 'RECON_EXCEPTION_VANISHED', 'RECON_CONTINUITY_UNVERIFIABLE', 'RECON_UNEXPLAINED_DIFFERENCE', 'RECON_INPUTS_REJECTED', 'RECON_ATTESTED'];
+  const only = (keep) => ALL.filter((x) => !keep.includes(x));
+  // A: fully clean => exactly RECON_ATTESTED
+  expect(clean(), ['RECON_ATTESTED'], only(['RECON_ATTESTED']));
+  // B: population count break => incomplete, never attested
+  { const pp = clean(); pp.matched = { record_count: 199, total_minor_units: 900000 }; expect(pp, ['RECON_POPULATION_INCOMPLETE'], ['RECON_ATTESTED']); }
+  // C: exception open 31 days against a 5-day tolerance => aged, never attested
+  { const pp = clean(); pp.exceptions = [{ exception_id: 'E1', reason_code: 'timing', opened_date: '2026-07-01', amount_minor_units: 0 }]; expect(pp, ['RECON_EXCEPTION_AGED'], ['RECON_ATTESTED', 'RECON_UNEXPLAINED_DIFFERENCE']); }
+  // C2: exception open 5 days against a 5-day tolerance => not aged (boundary), attested
+  { const pp = clean(); pp.exceptions = [{ exception_id: 'E1', reason_code: 'timing', opened_date: '2026-07-27', amount_minor_units: 0 }]; expect(pp, ['RECON_ATTESTED'], ['RECON_EXCEPTION_AGED']); }
+  // D: prior set not supplied => continuity unverifiable (reported, never clean-by-silence)
+  { const pp = clean(); delete pp.prior_period_exceptions; expect(pp, ['RECON_CONTINUITY_UNVERIFIABLE'], ['RECON_EXCEPTION_VANISHED', 'RECON_INPUTS_REJECTED']); }
+  // E: prior exception gone with no documented resolution => vanished, never attested
+  { const pp = clean(); pp.prior_period_exceptions = [{ exception_id: 'P9', reason_code: 'timing', opened_date: '2026-07-20' }]; expect(pp, ['RECON_EXCEPTION_VANISHED'], ['RECON_ATTESTED', 'RECON_CONTINUITY_UNVERIFIABLE']); }
+  // F: value break not covered by exceptions => unexplained difference, never attested
+  { const pp = clean(); pp.matched = { record_count: 200, total_minor_units: 899500 }; expect(pp, ['RECON_UNEXPLAINED_DIFFERENCE', 'RECON_POPULATION_INCOMPLETE'], ['RECON_ATTESTED']); }
+  // G: ageing tolerance absent => input rejected, attested false (missing-input cure)
+  { const pp = clean(); delete pp.ageing_tolerance_days; expect(pp, ['RECON_INPUTS_REJECTED'], ['RECON_ATTESTED']); }
+  return { name: 'P6_compliance_flags_oracle_per_rule', trials: checked, violations };
+}
+
 // ---------- run ----------
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
@@ -205,6 +246,7 @@ results.properties.push(checkP2_boundary_categorical());
 results.properties.push(checkP3_differential());
 results.properties.push(checkP4_boundedness());
 results.properties.push(checkP5_resolution_metamorphic());
+results.properties.push(checkP6_flag_oracle());
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
 
