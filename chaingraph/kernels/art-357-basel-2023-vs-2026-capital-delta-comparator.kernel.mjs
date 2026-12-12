@@ -11,31 +11,49 @@ export const meta = {
 
 // Capital-delta comparator: runs the SAME portfolio through the 2023 Basel III Endgame
 // NPR risk-weight framework and the 2026 reproposal (2026-03-19, three NPRs) framework,
-// then reports the RWA/capital delta -- the "reproduce the $87.7bn relief story on OUR
-// book" tool. Representative asset-class risk-weight buckets, NOT an exhaustive
-// regulatory table -- rule_status:"proposed" until ~Q4 2026 finalization (re-pin WU
-// pre-authorized then). Reuses BT-1 (compute_rwa_erba_2026, art-355) / BT-2
-// (compute_oprisk_sma_2026, art-356) by tool_id reference for future chain wiring;
-// standalone pinned constants here since this WU builds in parallel with BT-1/BT-2.
-// BASEL-TAKE2-BUILD-SPEC.md §BT-3.
+// then reports the RWA/capital delta on the caller's own book. Representative
+// asset-class risk-weight buckets, NOT an exhaustive regulatory table --
+// rule_status:"proposed" until finalization (re-pin WU pre-authorized then). Reuses BT-1
+// (compute_rwa_erba_2026, art-355) / BT-2 (compute_oprisk_sma_2026, art-356) by tool_id
+// reference for future chain wiring; the constants below are pinned here and agree with
+// art-355 wherever the two kernels share a bucket.
+// Constants are transcribed from the cited Federal Register proposals (see SOURCE for the
+// FR page of each value). The output is not benchmarked against any aggregate relief
+// figure. BASEL-TAKE2-BUILD-SPEC.md §BT-3.
 
-const CONSTANTS_VERSION = 'BASEL-2023-VS-2026-DELTA-2026-07-17-V1';
-const SOURCE = 'Basel III Endgame 2023 NPR (88 Fed. Reg. 64028, 2023-09-18) vs 2026 reproposal (three NPRs, 2026-03-19, comments closed 2026-06-18) -- representative credit-risk RW buckets + simplified operational-risk SMA business-indicator coefficient (BI <=1bn bucket, ILM neutralized both years pending US-variant confirmation). rule_status: proposed.';
+const CONSTANTS_VERSION = 'BASEL-ART357-FR-REPIN-2026-12-12-V2';
+const SOURCE = '2023: 88 FR 64028 (https://www.govinfo.gov/link/fr/88/64028) -- RRE Table 2 (not cash-flow dependent) p 64048 (LTV <=50 40%, 90-100 70%); retail transactor 55 / not-transactor 85 / other retail 110 p 64052; IG corporate 65 only with a publicly traded security (not modelled: 65 applied to every IG exposure) pp 64053-64054; commitment CCF 40 p 64056; business indicator component marginal 12/15/18 percent at $1bn and $30bn p 64085, internal loss multiplier included (floored at 1) but not an input here, so ILM = 1 and 2023 operational capital is a lower bound. 2026: 91 FR 14952 (https://www.govinfo.gov/link/fr/91/14952) -- RRE Table 2 p 14971 (LTV <=50 20%, 90-100 50%); retail transactor 45 / not-transactor 75 / other retail 100 p 14974; IG corporate 65 on internal ratings, no publicly traded gate, pp 14974-14975; commitment CCF 40 p 14978; business indicator component marginal 12/15/18 percent p 15013 (regs p 15188), no internal loss multiplier (fn 216 p 15009, equivalent to ILM = 1). Output floor is not computed. Both texts are proposals: verify against the final rule. rule_status: proposed.';
 
-// asset_class -> { rw_2023, rw_2026 } representative standardized/ERBA risk weights.
+// asset_class -> { rw_2023, rw_2026 } representative standardized risk weights.
+//  - residential_mortgage_low_ltv: Table 2 band LTV <= 50% (not cash-flow dependent).
+//  - residential_mortgage_high_ltv: Table 2 band 90% < LTV <= 100% (70% / 50%).
+//  - retail_revolving: regulatory retail exposure that is not a transactor (85% / 75%).
+//  - off_balance_sheet_commitment: CCF 40% x 100% risk weight (obligor treated as unrated
+//    corporate), commitment not unconditionally cancelable; same in both years.
 const CREDIT_RW_TABLE = {
   residential_mortgage_low_ltv:  { rw_2023: 0.40, rw_2026: 0.20 },
-  residential_mortgage_high_ltv: { rw_2023: 0.75, rw_2026: 0.50 },
-  corporate_investment_grade:    { rw_2023: 0.65, rw_2026: 0.50 },
-  corporate_unrated:             { rw_2023: 1.00, rw_2026: 0.85 },
-  retail_revolving:              { rw_2023: 0.75, rw_2026: 0.75 },
-  retail_other:                  { rw_2023: 1.00, rw_2026: 0.85 },
-  off_balance_sheet_commitment:  { rw_2023: 0.75, rw_2026: 0.40 },
+  residential_mortgage_high_ltv: { rw_2023: 0.70, rw_2026: 0.50 },
+  corporate_investment_grade:    { rw_2023: 0.65, rw_2026: 0.65 },
+  corporate_unrated:             { rw_2023: 1.00, rw_2026: 1.00 },
+  retail_revolving:              { rw_2023: 0.85, rw_2026: 0.75 },
+  retail_other:                  { rw_2023: 1.10, rw_2026: 1.00 },
+  off_balance_sheet_commitment:  { rw_2023: 0.40, rw_2026: 0.40 },
 };
 const DEFAULT_RW = { rw_2023: 1.00, rw_2026: 1.00 };
 
-const OPRISK_MARGINAL_COEFF_2023 = 0.12;
-const OPRISK_MARGINAL_COEFF_2026 = 0.09;
+// Business indicator component: marginal schedule, identical in both proposals
+// (88 FR p 64085; 91 FR p 15013 and regs p 15188): 12% up to $1bn, 15% from $1bn to
+// $30bn, 18% above $30bn. Anchors $120m and $4.47bn are the cumulative amounts at the
+// breakpoints. business_indicator is in the same currency units as exposure amounts.
+const OPRISK_BI_BREAK_1 = 1e9;
+const OPRISK_BI_BREAK_2 = 30e9;
+const OPRISK_BIC_AT_BREAK_1 = 120e6;
+const OPRISK_BIC_AT_BREAK_2 = 4.47e9;
+function businessIndicatorComponent(bi) {
+  if (bi <= OPRISK_BI_BREAK_1) return bi * 0.12;
+  if (bi <= OPRISK_BI_BREAK_2) return OPRISK_BIC_AT_BREAK_1 + (bi - OPRISK_BI_BREAK_1) * 0.15;
+  return OPRISK_BIC_AT_BREAK_2 + (bi - OPRISK_BI_BREAK_2) * 0.18;
+}
 const RWA_CAPITAL_MULTIPLIER = 12.5; // RWA = capital / 8%
 const MIN_CAPITAL_RATIO = 0.08;
 
@@ -73,8 +91,8 @@ export function compute(pp) {
     by_class[key].rwa_2026 += rwa_2026;
   }
 
-  const op_capital_2023 = business_indicator * OPRISK_MARGINAL_COEFF_2023;
-  const op_capital_2026 = business_indicator * OPRISK_MARGINAL_COEFF_2026;
+  const op_capital_2023 = businessIndicatorComponent(business_indicator);
+  const op_capital_2026 = businessIndicatorComponent(business_indicator);
   const op_rwa_2023 = op_capital_2023 * RWA_CAPITAL_MULTIPLIER;
   const op_rwa_2026 = op_capital_2026 * RWA_CAPITAL_MULTIPLIER;
 
