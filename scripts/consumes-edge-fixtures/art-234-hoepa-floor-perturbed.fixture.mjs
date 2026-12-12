@@ -30,30 +30,8 @@ export const meta = {
 };
 
 export const probe = {
-  2021: {
-    points_fees_floor: 1380, // art-234's silent fallback applies 2026 values — same as the real kernel
-    points_fees_pct: 5,
-    rate_spread_first_lien_pp: 6.5,
-    rate_spread_sub_lien_pp: 8.5,
-  },
-  2022: {
-    points_fees_floor: 1380,
-    points_fees_pct: 5,
-    rate_spread_first_lien_pp: 6.5,
-    rate_spread_sub_lien_pp: 8.5,
-  },
-  2023: {
-    points_fees_floor: 1380,
-    points_fees_pct: 5,
-    rate_spread_first_lien_pp: 6.5,
-    rate_spread_sub_lien_pp: 8.5,
-  },
-  2024: {
-    points_fees_floor: 1380,
-    points_fees_pct: 5,
-    rate_spread_first_lien_pp: 6.5,
-    rate_spread_sub_lien_pp: 8.5,
-  },
+  // Cured kernel (ART234-YEAR-FAILCLOSED-1): years outside the table are refused
+  // (year_not_in_table), so probeArt234() yields 2025 and 2026 only.
   2025: {
     points_fees_floor: 1348, // real pin, FR 2024-27553 (89 FR 95080) — matches art-220
     points_fees_pct: 5,
