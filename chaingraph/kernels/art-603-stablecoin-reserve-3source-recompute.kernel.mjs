@@ -181,9 +181,9 @@ const ELIGIBLE_ASSET_ITEMS = {
   insured_demand_deposit:                    { item: 3, label: 'Demand deposits / insured shares at insured depository institutions' },
   treasury_bill_93d_or_less:                 { item: 4, label: 'Treasury bills with 93 days or less remaining maturity' },
   short_term_repo_collateralized_treasuries: { item: 5, label: 'Short-term repurchase/reverse-repurchase agreements collateralized by Treasuries' },
-  // GENIUS Act §4(a)(1)(A)(iii): "Treasury bills, notes, or bonds -- (I) with a remaining maturity of 93 days or less; or (II) issued with a maturity of 93 days or less".
+  // Statutory limit: Treasury bills, notes or bonds count only with a remaining maturity of 93 days or less, or issued with a maturity of 93 days or less.
   treasury_bill_note_or_bond_93d_or_less:    { item: 4, label: 'Treasury bills, notes, or bonds with a remaining maturity of 93 days or less, or issued with a maturity of 93 days or less', maxDays: 93 },
-  // GENIUS Act §4(a)(1)(A)(iv)-(v): repurchase / reverse repurchase agreements "with an overnight maturity" collateralized by Treasury bills, notes, or bonds.
+  // Statutory limit: repurchase and reverse repurchase agreements count only with an overnight maturity, collateralized by Treasury bills, notes or bonds.
   overnight_repo_collateralized_treasuries:  { item: 5, label: 'Overnight repurchase/reverse-repurchase agreements collateralized by Treasury bills, notes, or bonds', maxDays: 1 },
   government_mmf_solely_foregoing:          { item: 6, label: 'Government money market funds invested solely in the foregoing' },
   other_occ_approved:                        { item: 7, label: 'Other similarly liquid, federal-government-issued assets as approved by the OCC (catch-all)' },

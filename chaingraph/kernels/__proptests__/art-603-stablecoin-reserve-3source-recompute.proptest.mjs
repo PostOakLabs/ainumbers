@@ -1,5 +1,5 @@
 // art-603-stablecoin-reserve-3source-recompute.proptest.mjs — FV property-test FLOOR (FVFLOOR-BACKFILL-0811-1).
-// kernel_digest_at_authoring: sha256:57e56d04020f6df692b5392858f85e384ad88dc04c6e89eaa300ec22f762583a
+// kernel_digest_at_authoring: sha256:310d1d960dc683f9250b2c72bb95f9bfa5253e2814fd97f01163b5e26ed11e84
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md section 3, class B -- bounded-numeric coverage-
