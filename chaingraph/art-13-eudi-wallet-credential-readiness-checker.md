@@ -6,6 +6,29 @@ eIDAS 2.0 verifiable-credential acceptance readiness against EUDI Wallet ARF v1.
 - Markdown twin: https://ainumbers.co/chaingraph/art-13-eudi-wallet-credential-readiness-checker.md
 - MCP tool: check_eudi_readiness (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- credential_type (string, required)
+- format (string, required)
+- issuer_country (string, optional)
+- claims (object, optional)
+- sd (boolean, optional)
+- pop (boolean, optional)
+- rev (boolean, optional)
+- accred (any, optional)
+
+## Outputs
+
+- acceptance_ready (boolean, required)
+- check_results (array, required)
+- credential_type (string, required)
+- fail_count (number, required)
+- format (string, required)
+- gaps (array, required)
+- issuer_country (string, required)
+- readiness_score (number, required)
+- verdict (string, required)
+
 ## Sample
 
 ```json
