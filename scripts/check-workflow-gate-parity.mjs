@@ -1749,6 +1749,16 @@ const DISTINCT_LEGS = new Map([
       "different jobs, the same pairing as the nav-reachability content gate and its --baseline-check, " +
       "not argument drift.",
   }],
+  ["node scripts/gen-agent-skills.mjs --selftest", {
+    sibling: "node scripts/gen-agent-skills.mjs --check",
+    decided: "2026-12-10 (AGENT-SKILLS-DISCOVERY-INDEX-1)",
+    why:
+      "The --selftest leg is in-memory RED mutations plus GREEN controls over validateSkill, the " +
+      "illegal-id HALT rail and validateIndex (tampered digest, wrong url, missing entry, orphan " +
+      "entry); a content PR cannot redden it, so it is the SELF_TEST shape, preflight-only by " +
+      "design. The --check sibling is the COVERED id 'agent-skills' freshness gate, advisory on a " +
+      "PR and blocking on main. Separate legs of one script with different jobs, not argument drift.",
+  }],
   ["node scripts/gen-hub-scenes.mjs --selftest", {
     sibling: "node scripts/gen-hub-scenes.mjs --check",
     decided: "2026-10-07 (HUBSCENE-BUILD-1)",
@@ -1949,7 +1959,7 @@ const DECLARED_SOFTENERS = new Map([
   // ordering-comment lines added inside the receipt block above; same pin-move.
   // CHANGELOG-DEPLOY-INCLUDE-1 (2026-10-31) moved it :1024 → :1026 — two
   // --include lines added to the dry-run rsync above; same pin-move.
-  ["deploy-to-dreamhost.yml:continue-on-error:1027",
+  ["deploy-to-dreamhost.yml:continue-on-error:1029",
    "attest step is advisory-first by design; promotion criterion on the step"],
   // SIGSTORE-BUNDLE-V03-EXPORT-4 (2026-10-24): the receipt-bundle index
   // attest step (continue-on-error at :829) is advisory-first for the SAME

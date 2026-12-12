@@ -115,6 +115,16 @@ if (webmcpExists)
     description: 'WebMCP page registrations (model context for browser agents).',
   });
 
+// skills/index.json is emitted by gen-agent-skills.mjs (ordered before this
+// generator); link it only when present so a partial checkout never gets a dead URL.
+if (existsSync(resolve(REPO, 'skills', 'index.json')))
+  entries.push({
+    identifier: 'urn:air:ainumbers.co:skills:catalog',
+    type: 'application/agent-skills+json',
+    url: `${SITE}/skills/index.json`,
+    description: 'Discovery index of AINumbers Agent Skills (SKILL.md folders exported from mcp/showcase-prompts.json).',
+  });
+
 const aiCatalog = {
   specVersion: '1.0',
   host: {
@@ -160,6 +170,7 @@ const ENTRY_META = {
   'urn:air:ainumbers.co:doc:llms-txt': ['AINumbers llms.txt', ['what does ainumbers.co offer to agents', 'overview of AINumbers tools and MCP endpoints']],
   'urn:air:ainumbers.co:doc:llms-full-txt': ['AINumbers llms-full.txt', ['full per-node list of AINumbers chains and tools', 'every OpenChainGraph node with its mandate deadline']],
   'urn:air:ainumbers.co:mcp:anchor': ['AINumbers Anchor MCP server', ['timestamp a SHA-256 hash with a public authority', 'verify an RFC 3161 anchor binding offline']],
+  'urn:air:ainumbers.co:skills:catalog': ['AINumbers Agent Skills index', ['discover AINumbers Agent Skills', 'find a SKILL.md workflow for financial or compliance checks']],
   'urn:air:ainumbers.co:agent:webmcp': ['AINumbers WebMCP registrations', ['which AINumbers pages register WebMCP tools', 'browser agent tools on ainumbers.co']],
 };
 for (const e of entries) {

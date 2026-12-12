@@ -310,7 +310,60 @@ export function buildTree(repo = REPO) {
     files.set(`${id}/SKILL.md`, text);
   }
   files.set('README.md', readmeMd(prompts, version));
+  const indexText = buildIndex(prompts, version, files);
+  const badIndex = validateIndex(indexText, files);
+  if (badIndex.length) {
+    throw new Error(`generated skills/index.json fails validateIndex:\n  ${badIndex.join('\n  ')}`);
+  }
+  files.set('index.json', indexText);
   return { files, prompts, version };
+}
+
+// ── Discovery index (AGENT-SKILLS-DISCOVERY-INDEX-1) ─────────────────────────
+
+const SITE_SKILLS_URL = 'https://ainumbers.co/skills';
+const sha256Hex = (text) => createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex');
+
+/** skills/index.json: flat v0.2.0-shaped entries, sorted by name. Pure function
+ *  of the generated SKILL.md map: no wall clock, no network. */
+export function buildIndex(prompts, version, files) {
+  const skills = prompts
+    .map((entry) => {
+      const id = String(entry.id);
+      return {
+        name: id,
+        type: 'skill-md',
+        description: description(entry),
+        url: `${SITE_SKILLS_URL}/${id}/SKILL.md`,
+        digest: `sha256:${sha256Hex(files.get(`${id}/SKILL.md`))}`,
+      };
+    })
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return JSON.stringify({ source: METADATA_SOURCE, source_digest: version, skills }, null, 2) + '\n';
+}
+
+/** Independent check of an index against the SKILL.md map (digests re-derived). */
+export function validateIndex(indexText, files) {
+  const errs = [];
+  let idx;
+  try { idx = JSON.parse(indexText); } catch (e) { return [`index.json: not valid JSON (${e.message})`]; }
+  if (!idx || !Array.isArray(idx.skills) || idx.skills.length < 1) return ['index.json: skills[] is missing or empty'];
+  const dirs = new Set();
+  for (const rel of files.keys()) if (rel.endsWith('/SKILL.md')) dirs.add(rel.slice(0, -'/SKILL.md'.length));
+  const seen = new Set();
+  for (const s of idx.skills) {
+    const n = s?.name;
+    if (seen.has(n)) errs.push(`index.json: duplicate entry "${n}"`);
+    seen.add(n);
+    if (!dirs.has(n)) { errs.push(`index.json: entry "${n}" has no ${n}/SKILL.md (orphan)`); continue; }
+    if (s.type !== 'skill-md') errs.push(`index.json: "${n}" type must be "skill-md"`);
+    if (typeof s.description !== 'string' || !s.description) errs.push(`index.json: "${n}" description missing`);
+    if (s.url !== `${SITE_SKILLS_URL}/${n}/SKILL.md`) errs.push(`index.json: "${n}" url must be ${SITE_SKILLS_URL}/${n}/SKILL.md`);
+    const want = `sha256:${sha256Hex(files.get(`${n}/SKILL.md`))}`;
+    if (s.digest !== want) errs.push(`index.json: "${n}" digest does not match the SKILL.md bytes`);
+  }
+  for (const d of dirs) if (!seen.has(d)) errs.push(`index.json: skill "${d}" is missing from the index`);
+  return errs;
 }
 
 // ── The in-repo spec validator (skills-ref substitute) ───────────────────────
@@ -454,6 +507,24 @@ if (SELFTEST) {
   }
   void version;
 
+  // Discovery index: RED mutations + GREEN control over validateIndex().
+  const goodIdx = files.get('index.json');
+  const idxRed = (label, text, map = files) => {
+    const errs = validateIndex(text, map);
+    if (!errs.length) misses.push(`RED mutation "${label}" did NOT go red`);
+    else console.log(`  selftest RED ok: ${label} -> ${errs[0]}`);
+  };
+  const mut = (fn) => { const o = JSON.parse(goodIdx); fn(o); return JSON.stringify(o, null, 2) + '\n'; };
+  const idxErrs = validateIndex(goodIdx, files);
+  if (idxErrs.length) misses.push(`GREEN control "real index validates" went red: ${idxErrs[0]}`);
+  else console.log('  selftest GREEN ok: the real generated index validates');
+  idxRed('tampered digest', mut((o) => { o.skills[0].digest = 'sha256:' + '0'.repeat(64); }));
+  idxRed('mismatched url', mut((o) => { o.skills[0].url = 'https://example.com/x/SKILL.md'; }));
+  idxRed('missing skill entry', mut((o) => { o.skills.pop(); }));
+  idxRed('orphan entry', mut((o) => { o.skills.push({ ...o.skills[0], name: 'no-such-skill' }); }));
+  idxRed('wrong type', mut((o) => { o.skills[0].type = 'archive'; }));
+  idxRed('not JSON', '{nope');
+
   if (misses.length) {
     console.error('selftest FAILED:');
     for (const m of misses) console.error('  ' + m);
@@ -478,6 +549,8 @@ if (VALIDATE) {
     errs.push(...validateSkill(rel.slice(0, rel.length - '/SKILL.md'.length), text));
   }
   if (!n) errs.push(`${OUT_REL}/: no <name>/SKILL.md found`);
+  if (!onDisk.has('index.json')) errs.push(`${OUT_REL}/index.json: missing`);
+  else errs.push(...validateIndex(onDisk.get('index.json'), onDisk));
   if (errs.length) {
     console.error(`gen-agent-skills --validate: ${errs.length} problem(s) across ${n} skill(s):`);
     for (const e of errs) console.error('  ' + e);
