@@ -8,14 +8,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>Art 67 Own-Funds Calculator · ART-101 · OpenChainGraph · AINumbers.co</title>
-<meta name="description" content="MiCA Art 67 required own funds = max(Annex IV permanent minimum, ¼ fixed overheads). Advisory €50k / Trading-platform €125k / Custody-exchange €150k.">
+<meta name="description" content="MiCA Art 67 required own funds = max(Annex IV permanent minimum, ¼ fixed overheads). Advisory €50k / Custody-exchange €125k / Trading-platform €150k.">
 <meta name="robots" content="index, follow">
 <meta name="author" content="Post Oak Labs">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-101-mica-art67-own-funds-calculator.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-101-mica-art67-own-funds-calculator.md">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Art 67 Own-Funds Calculator · ART-101 · OpenChainGraph · AINumbers.co">
-<meta property="og:description" content="MiCA Art 67 required own funds = max(Annex IV permanent minimum, ¼ fixed overheads). Advisory €50k / Trading-platform €125k / Custody-exchange €150k.">
+<meta property="og:description" content="MiCA Art 67 required own funds = max(Annex IV permanent minimum, ¼ fixed overheads). Advisory €50k / Custody-exchange €125k / Trading-platform €150k.">
 <meta property="og:url" content="https://ainumbers.co/chaingraph/art-101-mica-art67-own-funds-calculator.html">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -131,7 +131,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
 </style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-101-mica-art67-own-funds-calculator.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:7128ee0185f75fbe40c14da89571121926b7e634ea5764267e21766fe999983b">
+<meta name="kernel-digest" content="sha256:e03ab0b875af4ba8f320e56553ac911e5db4bbb06bf35636e4f4b5c2fad24bdb">
 <meta name="ai-tool" content="calculate_mica_own_funds">
 </head>
 <body>
@@ -170,7 +170,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
   <div class="eyebrow">ART-101 · Wave 20 · MiCA CASP · Own-Funds Calculator</div>
   <h1>Art 67 Own-Funds Calculator</h1>
-  <p class="sub">Calculates MiCA Art 67 required own funds as max(Annex IV permanent minimum, ¼ fixed overheads). Covers advisory (€50k), trading-platform (€125k), and custody-exchange (€150k) CASP classes. CET1 and insurance/guarantee eligibility check.</p>
+  <p class="sub">Calculates MiCA Art 67 required own funds as max(Annex IV permanent minimum, ¼ fixed overheads). Covers the Annex IV classes: class 1 advisory (€50k), class 2 custody-exchange (€125k), and class 3 trading-platform (€150k). An unrecognised class is indeterminate. CET1 and insurance/guarantee eligibility check.</p>
   <div>
     <span class="flag">Art 67 MiCA · Annex IV</span>
     <span class="flag warn">Fixed Overheads Rule</span>
@@ -189,9 +189,9 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     <div class="grid">
       <div class="q"><label><span class="dim">Field</span>Service Class</label>
         <select id="service_class" aria-label="service_class" aria-description="type not evidenced by kernel source">
-          <option value="advisory">Advisory / Reception-Transmission / Advice</option>
-          <option value="trading-platform">Trading-Platform / Execution / Placement</option>
-          <option value="custody-exchange">Custody / Exchange / Portfolio Management</option>
+          <option value="advisory">Class 1: execution, placing, transfer, reception and transmission, advice, portfolio management (EUR 50,000)</option>
+          <option value="custody-exchange">Class 2: adds custody and administration, exchange for funds or crypto-assets (EUR 125,000)</option>
+          <option value="trading-platform">Class 3: adds operation of a trading platform (EUR 150,000)</option>
         </select></div>
       <div class="q"><label><span class="dim">Field</span>Own Funds Form</label>
         <select id="own_funds_form" aria-label="own_funds_form" aria-description="type not evidenced by kernel source">
@@ -308,8 +308,23 @@ function compute(pp) {
   const own_funds_held = parseFloat(pp.own_funds_held) || 0;
   const own_funds_form = pp.own_funds_form || 'cet1';
 
-  const MINIMUMS = { advisory: 50000, 'trading-platform': 125000, 'custody-exchange': 150000 };
-  const permanent_minimum = MINIMUMS[service_class] || 50000;
+  // Annex IV: class 1 EUR 50 000, class 2 (custody, exchange) EUR 125 000, class 3 (trading platform) EUR 150 000.
+  const MINIMUMS = { advisory: 50000, 'custody-exchange': 125000, 'trading-platform': 150000 };
+  if (!Object.prototype.hasOwnProperty.call(MINIMUMS, service_class)) {
+    return {
+      output_payload: {
+        status: 'INDETERMINATE',
+        warnings: ['SERVICE_CLASS_UNKNOWN'],
+        reason: 'service_class is not one of advisory, custody-exchange, trading-platform (Annex IV classes 1, 2, 3); no minimum capital amount is applied',
+        required_own_funds: null, permanent_minimum: null, fixed_overheads_quarter: null, binding_basis: null,
+        own_funds_held, surplus_shortfall: null, form_eligible: own_funds_form === 'cet1',
+        reference_version: '2026-06',
+        note: 'Art 67 + Annex IV MiCA Reg. (EU) 2023/1114.'
+      },
+      compliance_flags: ['SERVICE_CLASS_UNKNOWN']
+    };
+  }
+  const permanent_minimum = MINIMUMS[service_class];
   const foh_quarter = fixed_overheads_annual / 4;
   const required_own_funds = Math.max(permanent_minimum, foh_quarter);
   const surplus_shortfall = own_funds_held - required_own_funds;
@@ -322,6 +337,7 @@ function compute(pp) {
   if (!form_eligible) compliance_flags.push('FORM_ELIGIBILITY_CONDITIONAL');
 
   const output_payload = {
+    warnings: compliance_flags.filter(f => f !== 'FORM_ELIGIBILITY_CONDITIONAL'),
     required_own_funds, permanent_minimum, fixed_overheads_quarter: foh_quarter,
     binding_basis, own_funds_held, surplus_shortfall, form_eligible,
     form_note: 'CET1 is the primary eligible form; insurance/guarantee are conditional (verify Annex IV)',
@@ -567,18 +583,18 @@ function exportXLSX() {
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-101-mica-art67-own-funds-calculator.kernel.mjs">art-101-mica-art67-own-funds-calculator.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:7128ee0185f75fbe40c14da89571121926b7e634ea5764267e21766fe999983b</li>
+  <li>Kernel digest: sha256:e03ab0b875af4ba8f320e56553ac911e5db4bbb06bf35636e4f4b5c2fad24bdb</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-101-mica-art67-own-funds-calculator.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-101-mica-art67-own-funds-calculator.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-101-mica-art67-own-funds-calculator.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
   <li>Receipt image id: sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</li>
-  <li>Proof status: deferred</li>
+  <li>Proof status: verified</li>
   <li>Formal verification tier: not published</li>
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/7128ee0185f75fbe40c14da89571121926b7e634ea5764267e21766fe999983b.json">7128ee0185f75fbe40c14da89571121926b7e634ea5764267e21766fe999983b</a></li>
-  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=e6fc5b0340484eeba33e619d39d8280f2bd0f59cdd0766ccbaa8cd3aeefcdf7d">record this example execution hash</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/e03ab0b875af4ba8f320e56553ac911e5db4bbb06bf35636e4f4b5c2fad24bdb.json">e03ab0b875af4ba8f320e56553ac911e5db4bbb06bf35636e4f4b5c2fad24bdb</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=62317b4e477125c76b0f7b17c13c38d35694397841915d80ad5a1764f85f83ec">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
 </details>
@@ -881,22 +897,18 @@ if (mc) {
       ],
       "properties": {
         "fixed_overheads_annual": {
-          "default": 0,
           "description": "type not evidenced by kernel source"
         },
         "inputs": {
           "description": "type not evidenced by kernel source"
         },
         "own_funds_form": {
-          "default": "cet1",
           "description": "type not evidenced by kernel source"
         },
         "own_funds_held": {
-          "default": 0,
           "description": "type not evidenced by kernel source"
         },
         "service_class": {
-          "default": "advisory",
           "description": "type not evidenced by kernel source"
         }
       }
@@ -905,10 +917,16 @@ if (mc) {
       "type": "object",
       "properties": {
         "binding_basis": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "fixed_overheads_quarter": {
-          "type": "integer"
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "form_eligible": {
           "type": "boolean"
@@ -920,19 +938,40 @@ if (mc) {
           "type": "string"
         },
         "own_funds_held": {
-          "type": "integer"
+          "type": "number"
         },
         "permanent_minimum": {
-          "type": "integer"
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
         },
         "reference_version": {
           "type": "string"
         },
         "required_own_funds": {
-          "type": "integer"
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string"
         },
         "surplus_shortfall": {
-          "type": "integer"
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -982,7 +1021,7 @@ if (mc) {
         }
         return value;
       };
-      var __computeInput = __normalizeNullMembers(params, "{\"type\":\"object\",\"required\":[\"inputs\"],\"properties\":{\"fixed_overheads_annual\":{\"default\":0,\"description\":\"type not evidenced by kernel source\"},\"inputs\":{\"description\":\"type not evidenced by kernel source\"},\"own_funds_form\":{\"default\":\"cet1\",\"description\":\"type not evidenced by kernel source\"},\"own_funds_held\":{\"default\":0,\"description\":\"type not evidenced by kernel source\"},\"service_class\":{\"default\":\"advisory\",\"description\":\"type not evidenced by kernel source\"}}}");
+      var __computeInput = __normalizeNullMembers(params, "{\"type\":\"object\",\"required\":[\"inputs\"],\"properties\":{\"fixed_overheads_annual\":{\"description\":\"type not evidenced by kernel source\"},\"inputs\":{\"description\":\"type not evidenced by kernel source\"},\"own_funds_form\":{\"description\":\"type not evidenced by kernel source\"},\"own_funds_held\":{\"description\":\"type not evidenced by kernel source\"},\"service_class\":{\"description\":\"type not evidenced by kernel source\"}}}");
       var __directResult = await compute(__computeInput);
       if (typeof __directResult !== 'undefined') _lastArtifact = __directResult;
       return _lastArtifact;
