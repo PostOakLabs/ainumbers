@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>CBAM Embedded-Emissions Calculator · ART-69 · OpenChainGraph · AINumbers.co</title>
-<meta name="description" content="Flagship CBAM importer tool. Computes embedded emissions (direct + indirect, tCO₂e) for a consignment of CBAM goods using actual data or Commission default values with year-dependent markup. Handles precursor emissions. Decision-support draft.">
+<meta name="description" content="Flagship CBAM importer tool. Computes embedded emissions (direct + indirect, tCO₂e) for a consignment of CBAM goods using actual data or Commission default values with year-dependent markup. Indirect emissions count only for goods not in Annex II (cement, fertilisers, listed iron-and-steel exceptions). Handles precursor emissions. Decision-support draft.">
 <meta name="robots" content="index, follow">
 <meta name="author" content="Post Oak Labs">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-69-cbam-embedded-emissions-calculator.html">
@@ -154,7 +154,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <div class="wrap">
   <div class="eyebrow">ART-69 · Wave 16 · Carbon &amp; Climate Compliance · W-A Flagship — IN FORCE</div>
   <h1>CBAM Embedded-Emissions Calculator</h1>
-  <p class="sub">Flagship importer tool. Computes embedded emissions (direct + indirect, tCO₂e) for a consignment of CBAM goods from actual installation data or Commission default values, applying the system boundaries of the Implementing Regulation. Deduct any carbon price already paid in the country of origin. Handles precursor emissions from ART-72. Part of the cbam-liability and cbam-precursor chains.</p>
+  <p class="sub">Flagship importer tool. Computes embedded emissions (direct + indirect, tCO₂e) for a consignment of CBAM goods from actual installation data or Commission default values, applying the system boundaries of the Implementing Regulation. Indirect emissions count only for goods not listed in Annex II of Regulation 2023/956 (cement, fertilisers, and the listed iron-and-steel exceptions); other goods take direct emissions only. Deduct any carbon price already paid in the country of origin. Handles precursor emissions from ART-72. Part of the cbam-liability and cbam-precursor chains.</p>
   <div>
     <span class="flag">W-A FLAGSHIP — CBAM definitive liability in force 1 Jan 2026</span>
     <span class="flag warn">First declaration 30 Sep 2027</span>
@@ -193,6 +193,9 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
           <option value="EU">EU</option>
           <option value="Other">Other</option>
         </select></div>
+      <div class="q"><label><span class="dim">CN</span>CN code (optional)</label>
+        <input type="text" id="cn_code" value="" maxlength="16" placeholder="e.g. 7202 30 00">
+        <div style="font-size:.65rem;color:var(--muted);margin-top:4px">Used only for iron and steel: ferro-alloys (7202 subheadings listed in Annex II exceptions) and scrap (7204) count indirect emissions.</div></div>
       <div class="q"><label><span class="dim">Basis</span>Emissions data basis</label>
         <select id="emissions_basis" onchange="toggleActualFields()">
           <option value="default">Default — Commission default values</option>
@@ -263,6 +266,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       "good_category": {"enum": ["cement","iron_steel","aluminium","fertiliser","hydrogen","electricity"]},
       "quantity_tonnes": {"type": "number", "exclusiveMinimum": 0},
       "country_of_origin": {"type": "string"},
+      "cn_code": {"type": "string"},
       "emissions_basis": {"enum": ["actual","default"]},
       "direct_emissions_factor_tco2e_per_t": {"type": "number"},
       "indirect_emissions_factor_tco2e_per_t": {"type": "number"},
@@ -275,14 +279,22 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
 <script>
 const CBAM_GOODS_CATEGORIES = {
-  cement:      { default_see_tco2e_per_t: 0.766,  name: 'Cement (CN 2523)' },
-  iron_steel:  { default_see_tco2e_per_t: 1.894,  name: 'Iron & Steel (CN 72/73)' },
-  aluminium:   { default_see_tco2e_per_t: 1.503,  name: 'Aluminium (CN 76)' },
-  fertiliser:  { default_see_tco2e_per_t: 2.340,  name: 'Fertilisers (CN 28/31)' },
-  hydrogen:    { default_see_tco2e_per_t: 10.90,  name: 'Hydrogen (CN 2804 10)' },
-  electricity: { default_see_tco2e_per_t: 0.000,  name: 'Electricity' },
+  cement:      { indirect_eligible: true,  default_see_tco2e_per_t: 0.766,  name: 'Cement (CN 2523)' },
+  iron_steel:  { indirect_eligible: false, default_see_tco2e_per_t: 1.894,  name: 'Iron & Steel (CN 72/73)' },
+  aluminium:   { indirect_eligible: false, default_see_tco2e_per_t: 1.503,  name: 'Aluminium (CN 76)' },
+  fertiliser:  { indirect_eligible: true,  default_see_tco2e_per_t: 2.340,  name: 'Fertilisers (CN 28/31)' },
+  hydrogen:    { indirect_eligible: false, default_see_tco2e_per_t: 10.90,  name: 'Hydrogen (CN 2804 10)' },
+  electricity: { indirect_eligible: false, default_see_tco2e_per_t: 0.000,  name: 'Electricity' },
 };
 const MARKUP_BY_YEAR = { 2026: 0.10, 2027: 0.20 };
+// Annex II carves these out of CN 72, so indirect emissions count for them:
+// ferro-alloys 7202 2, 7202 30/50/70/80 00, 7202 91/92/93 00, 7202 99, and 7204 scrap.
+const IRON_STEEL_ANNEX_II_EXCEPTIONS = ['72022', '720230', '720250', '720270', '720280', '720291', '720292', '720293', '720299', '7204'];
+function isAnnexIIException(cn) {
+  if (typeof cn !== 'string' && typeof cn !== 'number') return false;
+  const digits = String(cn).replace(/\D/g, '');
+  return IRON_STEEL_ANNEX_II_EXCEPTIONS.some(p => digits.startsWith(p));
+}
 function getMarkup(year) { return MARKUP_BY_YEAR[+year] !== undefined ? MARKUP_BY_YEAR[+year] : 0.30; }
 
 function toggleActualFields() {
@@ -296,6 +308,7 @@ function getpp() {
     good_category: document.getElementById('good_category').value,
     quantity_tonnes: parseFloat(document.getElementById('quantity_tonnes').value) || 0,
     country_of_origin: document.getElementById('country_of_origin').value,
+    cn_code: document.getElementById('cn_code').value,
     emissions_basis: document.getElementById('emissions_basis').value,
     direct_emissions_factor_tco2e_per_t: parseFloat(document.getElementById('direct_emissions_factor_tco2e_per_t').value) || 0,
     indirect_emissions_factor_tco2e_per_t: parseFloat(document.getElementById('indirect_emissions_factor_tco2e_per_t').value) || 0,
@@ -342,9 +355,12 @@ function compute(pp) {
   const cat = CBAM_GOODS_CATEGORIES[pp.good_category] ?? CBAM_GOODS_CATEGORIES.cement;
   let see_direct, see_indirect, default_markup_applied = false;
 
+  // Indirect emissions count only for goods not listed in Annex II (Reg. 2023/956 Art 7(1)).
+  const indirect_counts = cat.indirect_eligible || (pp.good_category === 'iron_steel' && isAnnexIIException(pp.cn_code));
+
   if (pp.emissions_basis === 'actual') {
     see_direct = +(pp.direct_emissions_factor_tco2e_per_t ?? 0);
-    see_indirect = +(pp.indirect_emissions_factor_tco2e_per_t ?? 0);
+    see_indirect = indirect_counts ? +(pp.indirect_emissions_factor_tco2e_per_t ?? 0) : 0;
   } else {
     see_direct = cat.default_see_tco2e_per_t;
     see_indirect = 0;
@@ -376,6 +392,7 @@ function compute(pp) {
     good_category: pp.good_category,
     good_name: cat.name,
     country_of_origin: pp.country_of_origin,
+    cn_code: pp.cn_code ?? '',
     reporting_year: pp.reporting_year ?? 2026,
     reference: {
       regulation: 'CBAM Reg. (EU) 2023/956 Annexes III/IV; CBAM Implementing Reg. default values',
@@ -472,7 +489,7 @@ async function run() {
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-69-cbam-embedded-emissions-calculator.kernel.mjs">art-69-cbam-embedded-emissions-calculator.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:41700ba84727c6ac4cb1f9fb130ed565723c48eb48cd03b94b3f3ac31e4d6f00</li>
+  <li>Kernel digest: sha256:d14dce995de7998cf02de8c9bdae67c858fcfc45ac9b6beab8c062cc5bacd712</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-69-cbam-embedded-emissions-calculator.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-69-cbam-embedded-emissions-calculator.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-69-cbam-embedded-emissions-calculator.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -482,8 +499,8 @@ async function run() {
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/41700ba84727c6ac4cb1f9fb130ed565723c48eb48cd03b94b3f3ac31e4d6f00.json">41700ba84727c6ac4cb1f9fb130ed565723c48eb48cd03b94b3f3ac31e4d6f00</a></li>
-  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=a8055b5638c5201c28331e184d103797c930b7db7a89bbbee127cea1acb9e3da">record this example execution hash</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/d14dce995de7998cf02de8c9bdae67c858fcfc45ac9b6beab8c062cc5bacd712.json">d14dce995de7998cf02de8c9bdae67c858fcfc45ac9b6beab8c062cc5bacd712</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=64579ad279dacb328d9a4ea2deec23271d4e1b87ad457def505f533405c47c2e">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
 </details>
