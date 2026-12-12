@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:8257ae604d436206da388e25f36c23b402f261513261e8b6aff18251e40d6006
+// kernel_digest_at_authoring: sha256:a4dfe562d8c99e31965452447a4d39a76810fd607b0923019abf94c6cfa5d6a3
 //
 // FV-PROPFLOOR-SHARD-B6-1 — property-test floor for art-224-fha-mip-eligibility.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (UFMIP/annual-MIP amounts are continuous rate
@@ -235,7 +235,7 @@ function checkP5_mipTable() {
 const getPath = (o, p) => p.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
 const OK = { base_loan_amount: 300000, ltv_pct: 80, term_years: 30, fico_score: 700 };
 const P6_CASES = [
-  ['clean file', OK, { fha_eligible: true, fico_eligible: true, ltv_eligible: true, max_ltv_pct: 96.5, 'ufmip.rate_pct': 1.75, 'ufmip.amount': 5250, 'annual_mip.rate_pct': 0.5, 'annual_mip.annual_amount': 1500, 'annual_mip.monthly_amount': 125, 'annual_mip.duration': '11_years', 'dti.front_end_guideline_pct': 31, 'dti.back_end_guideline_pct': 43, 'dti.front_dti_ok': true, 'dti.back_dti_ok': true, 'dti.compensating_factors_needed': false, table_version: 'HUD-MIP-ML2023-05-ML2024-01' }, []],
+  ['clean file', OK, { fha_eligible: true, fico_eligible: true, ltv_eligible: true, max_ltv_pct: 96.5, 'ufmip.rate_pct': 1.75, 'ufmip.amount': 5250, 'annual_mip.rate_pct': 0.5, 'annual_mip.annual_amount': 1500, 'annual_mip.monthly_amount': 125, 'annual_mip.duration': '11_years', 'dti.front_end_guideline_pct': 31, 'dti.back_end_guideline_pct': 43, 'dti.front_dti_ok': true, 'dti.back_dti_ok': true, 'dti.compensating_factors_needed': false, table_version: 'HUD-MIP-ML2023-05' }, []],
   ['fico 580 at LTV 96.5', { ...OK, fico_score: 580, ltv_pct: 96.5 }, { fha_eligible: true, max_ltv_pct: 96.5, ltv_eligible: true }, []],
   ['LTV 96.51 over the cap', { ...OK, ltv_pct: 96.51 }, { fha_eligible: false, fico_eligible: true, ltv_eligible: false, max_ltv_pct: 96.5 }, ['LTV_EXCEEDS_FHA_MAX', 'LTV_ABOVE_965_FHA_CAP']],
   ['fico 579 at LTV 90', { ...OK, fico_score: 579, ltv_pct: 90 }, { fha_eligible: true, ltv_eligible: true, max_ltv_pct: 90 }, ['FICO_500_579_MAX_LTV_90PCT']],
