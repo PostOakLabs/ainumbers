@@ -1,5 +1,5 @@
 // art-364-compute-lcr-nsfr-leverage.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C16-1).
-// kernel_digest_at_authoring: sha256:168029eb2a2ece66535b95015170c82a1babc5d499325845f30b73065fedb204
+// kernel_digest_at_authoring: sha256:2b662608b7ee869078dc2503daa9dbbd8fe49f2355caf57c2935f1e55815e11c
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.

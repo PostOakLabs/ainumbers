@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (784 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (786 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -4097,7 +4097,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "LCR / NSFR / Leverage Ratio Calculator",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-364-compute-lcr-nsfr-leverage.html",
-    "description": "Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalized BCBS 360) point-",
+    "description": "Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalised in Basel III: Fi",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -6450,7 +6450,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "GENIUS Act Reserve-Disclosure Conformance Monitor",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-582-genius-reserve-disclosure-conformance-monitor.html",
-    "description": "Checks a monthly PPSI reserve disclosure against two statute-derived GENIUS Act S.394 §4 requirements: 1:1 reserve coverage arithmetic and a",
+    "description": "Checks a monthly PPSI reserve disclosure against statute-derived GENIUS Act S.394 §4 requirements: 1:1 reserve coverage arithmetic and attes",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -6825,7 +6825,9 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "payment_policy",
     "url": "https://ainumbers.co/chaingraph/art-613-erc4337-userop-math.html",
     "description": "Recomputes the ERC-4337 account-abstraction userOpHash from a caller-supplied UserOperation, computes the EntryPoint's required prefund from",
-    "consumes": [],
+    "consumes": [
+      "art-614-eip7702-authorization-tuple-decoder"
+    ],
     "feeds": [],
     "status": "live"
   },
@@ -6838,7 +6840,9 @@ window.CHAINBUILDER_CATALOG = [
     "consumes": [
       "art-700-authorization-payload-linter"
     ],
-    "feeds": [],
+    "feeds": [
+      "art-613-erc4337-userop-math"
+    ],
     "status": "live"
   },
   {
@@ -8171,7 +8175,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "CSDR Cash-Penalty Calculator",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-78-csdr-penalty-calculator.html",
-    "description": "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate (incl. Oct-2025 RTS increases: equities 1",
+    "description": "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate from the Annex of Commission Delegated Re",
     "consumes": [
       "art-77-t1-settlement-readiness-diagnostic"
     ],
@@ -8211,6 +8215,16 @@ window.CHAINBUILDER_CATALOG = [
     "consumes": [
       "art-346-compute-experience-mod"
     ],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "art-786-qr-interop-uat-pack",
+    "display_name": "Qr Interop Uat Pack",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/art-786-qr-interop-uat-pack.html",
+    "description": "Generates a QR payment scheme participant user-acceptance test pack from a declared participant list (pseudonymous codes and issuer/acquirer",
+    "consumes": [],
     "feeds": [],
     "status": "live"
   },
@@ -8673,6 +8687,16 @@ window.CHAINBUILDER_CATALOG = [
     "status": "live"
   },
   {
+    "tool_id": "art-859-verify-document-span",
+    "display_name": "Verify Document Span",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/art-859-verify-document-span.html",
+    "description": "Checks that one input value is bound to a stated place in a supplied document, using a span record of profile ocg-document-span@1. It runs f",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
     "tool_id": "art-86-tls-pki-migration-planner",
     "display_name": "TLS / X.509 PKI Migration Planner",
     "mandate_type": "compliance_mandate",
@@ -8897,7 +8921,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "MiCA Transitional-Deadline Router",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-99-mica-transitional-deadline-router.html",
-    "description": "Member-state transitional-deadline routing per Art 143(3) incl. the 30 Jun 2026 cliff (16 EU states). Emits exact end-date, window months, f",
+    "description": "Single-deadline router for the Art 143(3) MiCA transitional period. 1 July 2026 is the last permitted day, with no member-state routing. Emi",
     "consumes": [
       "art-98-mica-casp-fit-diagnostic"
     ],
