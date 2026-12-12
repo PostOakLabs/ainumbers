@@ -3147,7 +3147,7 @@ export async function verifyProofs(artifact, resolveKey) {
     if (i === -1) return false;                   // missing id or dependency cycle
     const proof = pending.splice(i, 1)[0];
     if (!proof || proof.type !== 'DataIntegrityProof') return false;
-    if (proof.cryptosuite !== CRYPTOSUITE && proof.cryptosuite !== MLDSA_CRYPTOSUITE && proof.cryptosuite !== SLHDSA_CRYPTOSUITE) return false;
+    if (proof.cryptosuite !== CRYPTOSUITE && proof.cryptosuite !== LEGACY_PQ_CRYPTOSUITES.mldsa && proof.cryptosuite !== LEGACY_PQ_CRYPTOSUITES.slhdsa) return false;
     if (proof.proofPurpose !== 'assertionMethod' || typeof proof.proofValue !== 'string' || proof.proofValue[0] !== 'z') return false;
     if (prevIds(proof).some((id) => !ids.has(id))) return false;
     // §PQC-1: opts built from the proof's OWN cryptosuite (may be eddsa-jcs-2022 or the §PQC-1 ML-DSA
@@ -3162,7 +3162,7 @@ export async function verifyProofs(artifact, resolveKey) {
       const digest = await hashDataForDoc(doc, opts);
       const ok = proof.cryptosuite === CRYPTOSUITE
         ? await globalThis.crypto.subtle.verify('Ed25519', publicKey, sig, digest)
-        : proof.cryptosuite === SLHDSA_CRYPTOSUITE
+        : proof.cryptosuite === LEGACY_PQ_CRYPTOSUITES.slhdsa
         ? slhdsaVerify(sig, digest, publicKey)
         : mldsaVerify(sig, digest, publicKey);
       if (!ok) return false;
@@ -3192,23 +3192,23 @@ function b64uDecode(str) {
 // never calls addMldsaProof — is byte-identical to pre-PQC-1 output; no execution_hash change, no
 // chaingraph_version bump (§PQC-1.0).
 //
-// Cryptosuite id (§PQC-1.1, reserved-extension discipline): the W3C DI WG has not registered an
-// ML-DSA cryptosuite name, and the illustrative placeholder `mldsa44-jcs-2026` MUST NOT be emitted
-// as if standardized. Per this row's build directive we do NOT invent a `*-jcs-*` W3C-shaped name
-// either (the W3C vc-di-quantum-resistant draft is FPWD/unstable) — instead the proof is named by
-// its RFC 9964 (ML-DSA in COSE/JOSE) alg id ONLY, which is an actual registered identifier, not a
-// provisional guess. The parameter set is therefore already explicit in the id (never implicit).
-const MLDSA_CRYPTOSUITE = 'ML-DSA-65'; // RFC 9964 JOSE/COSE alg id; default param set = ML-DSA-65 (Level 3)
+// Cryptosuite id (§PQC-1.1, reserved-extension discipline): the W3C DI WG has not registered a PQ
+// cryptosuite name, so the signing path emits NO default id. addMldsaProof / addSlhdsaProof require
+// the caller to supply `cryptosuite` (throws if missing). LEGACY_PQ_CRYPTOSUITES below is a READ-ONLY
+// accept-list used by verifyProofs so receipts minted before this change keep verifying; it is never
+// written into a new proof or JWK by this file.
+const LEGACY_PQ_CRYPTOSUITES = Object.freeze({ mldsa: 'ML-DSA-65', slhdsa: 'SLH-DSA-SHA2-128f' });
 
-function mldsaProofOptions({ verificationMethod, created, id, previousProof }) {
-  const o = { type: 'DataIntegrityProof', cryptosuite: MLDSA_CRYPTOSUITE, verificationMethod, proofPurpose: 'assertionMethod', created };
+function mldsaProofOptions({ verificationMethod, created, id, previousProof, cryptosuite }) {
+  const o = { type: 'DataIntegrityProof', cryptosuite, verificationMethod, proofPurpose: 'assertionMethod', created };
   if (id !== undefined) o.id = id;
   if (previousProof !== undefined) o.previousProof = previousProof;
   return o;
 }
 
 /**
- * addMldsaProof(artifact, { verificationMethod, created, secretKey, id?, previousProof? }) -> new artifact.
+ * addMldsaProof(artifact, { verificationMethod, created, secretKey, cryptosuite, id?, previousProof? }) -> new artifact.
+ * `cryptosuite` is REQUIRED and caller-supplied; no id is emitted by default.
  * Appends a §16.5 proof-set member (or, with previousProof, an endorsement) signed with ML-DSA-65
  * (FIPS 204) instead of Ed25519 — the §PQC-1 hybrid dual proof. Reuses the EXACT SAME §16.1 secured-
  * document + hashData pipeline as the eddsa-jcs-2022 proof (single-lineage rule: no second
@@ -3217,10 +3217,13 @@ function mldsaProofOptions({ verificationMethod, created, id, previousProof }) {
  * Uint8Array (see mldsaKeygen / mldsaSecretKeyToJwk below) — never a did:key (§PQC-1 build note 4:
  * did:key ML-DSA multicodec entries are still draft). created is caller-supplied ISO-8601
  * (determinism — NEVER Date.now() here, matching addProof).
+ * @param {any} artifact
+ * @param {{ verificationMethod?: any, created?: any, secretKey?: any, id?: any, previousProof?: any, cryptosuite?: any }} opts
  */
-export async function addMldsaProof(artifact, { verificationMethod, created, secretKey, id, previousProof }) {
-  if (!verificationMethod || !created || !secretKey) throw new Error('addMldsaProof requires { verificationMethod, created, secretKey }');
-  const opts = mldsaProofOptions({ verificationMethod, created, id, previousProof });
+export async function addMldsaProof(artifact, { verificationMethod, created, secretKey, id, previousProof, cryptosuite }) {
+  if (!verificationMethod || !created || !secretKey) throw new Error('addMldsaProof requires { verificationMethod, created, secretKey, cryptosuite }');
+  if (typeof cryptosuite !== 'string' || !cryptosuite) throw new Error('addMldsaProof requires a caller-supplied cryptosuite id (no default is emitted)');
+  const opts = mldsaProofOptions({ verificationMethod, created, id, previousProof, cryptosuite });
   const doc = chainSecuredDocument(artifact, { ...opts });
   const digest = await hashDataForDoc(doc, opts);
   const sigBytes = ml_dsa65.sign(digest, secretKey);
@@ -3244,22 +3247,22 @@ export function mldsaVerify(sigBytes, msgBytes, publicKey) {
 // (draft stage, same reserved-extension posture as the cryptosuite id above — not asserted as a
 // final registered kty, just the least-provisional shape available; a verifier that only reads
 // `pub`/`priv` as base64url ML-DSA-65 key bytes is unaffected by the kty label ever changing).
-export function mldsaPublicKeyToJwk(publicKey) {
-  return { kty: 'AKP', alg: MLDSA_CRYPTOSUITE, pub: b64uEncode(publicKey) };
+// `alg` is optional and caller-supplied; omitted from the JWK when not given (no default id).
+export function mldsaPublicKeyToJwk(publicKey, alg) {
+  return alg ? { kty: 'AKP', alg, pub: b64uEncode(publicKey) } : { kty: 'AKP', pub: b64uEncode(publicKey) };
 }
 export function mldsaJwkToPublicKey(jwk) {
   if (!jwk || jwk.kty !== 'AKP' || typeof jwk.pub !== 'string') throw new Error('not an ML-DSA AKP JWK');
   return b64uDecode(jwk.pub);
 }
-export function mldsaSecretKeyToJwk(secretKey) {
-  return { kty: 'AKP', alg: MLDSA_CRYPTOSUITE, priv: b64uEncode(secretKey) };
+export function mldsaSecretKeyToJwk(secretKey, alg) {
+  return alg ? { kty: 'AKP', alg, priv: b64uEncode(secretKey) } : { kty: 'AKP', priv: b64uEncode(secretKey) };
 }
 export function mldsaJwkToSecretKey(jwk) {
   if (!jwk || jwk.kty !== 'AKP' || typeof jwk.priv !== 'string') throw new Error('not an ML-DSA AKP JWK');
   return b64uDecode(jwk.priv);
 }
 
-export const MLDSA_PROOF_CRYPTOSUITE = MLDSA_CRYPTOSUITE;
 
 // ── §PQC-1 SLH-DSA (FIPS 205) Data Integrity proof — dual-sign secondary alongside ML-DSA ─────────
 // Vendored verbatim (function bodies unmodified; import/export boilerplate stripped, a handful of
@@ -3925,27 +3928,29 @@ export const slh_dsa_sha2_256f = /* @__PURE__ */ (() => genSlhDsa(SLHDSA_PARAMS[
 export const slh_dsa_sha2_256s = /* @__PURE__ */ (() => genSlhDsa(SLHDSA_PARAMS['256s'], SLH_SHA512_SIMPLE))();
 
 // ── §PQC-1 SLH-DSA Data Integrity proof helpers — mirrors the ML-DSA block above exactly ───────────
-// Cryptosuite id: named by its FIPS 205 parameter-set designation ("SLH-DSA-SHA2-128f") rather than
-// an invented cryptosuite string — same reserved-extension discipline as MLDSA_CRYPTOSUITE above (no
-// registered W3C DI or COSE/JOSE alg id for SLH-DSA exists yet to cite in its place).
-const SLHDSA_CRYPTOSUITE = 'SLH-DSA-SHA2-128f';
-
-function slhdsaProofOptions({ verificationMethod, created, id, previousProof }) {
-  const o = { type: 'DataIntegrityProof', cryptosuite: SLHDSA_CRYPTOSUITE, verificationMethod, proofPurpose: 'assertionMethod', created };
+// Cryptosuite id: caller-supplied and required, same discipline as the ML-DSA block above (no
+// registered W3C DI or COSE/JOSE alg id for SLH-DSA exists yet, so none is emitted by default).
+function slhdsaProofOptions({ verificationMethod, created, id, previousProof, cryptosuite }) {
+  const o = { type: 'DataIntegrityProof', cryptosuite, verificationMethod, proofPurpose: 'assertionMethod', created };
   if (id !== undefined) o.id = id;
   if (previousProof !== undefined) o.previousProof = previousProof;
   return o;
 }
 
-/** addSlhdsaProof(artifact, { verificationMethod, created, secretKey, id?, previousProof? }) -> new artifact.
+/** addSlhdsaProof(artifact, { verificationMethod, created, secretKey, cryptosuite, id?, previousProof? }) -> new artifact.
+ * `cryptosuite` is REQUIRED and caller-supplied; no id is emitted by default.
  * Appends a §16.5 proof-set member signed with SLH-DSA-SHA2-128f (FIPS 205) — the dual-sign PRIMARY
  * alongside addMldsaProof's ML-DSA-65 secondary (PQC-REANCHOR-BUILD-1, Path A). Same single-lineage
  * pipeline as addMldsaProof: no second canonicalization, no second hash path. secretKey is a raw
  * slh_dsa_sha2_128f secret key Uint8Array (see slhdsaKeygen / slhdsaSecretKeyToJwk below). created is
- * caller-supplied ISO-8601 (determinism — never Date.now() here). */
-export async function addSlhdsaProof(artifact, { verificationMethod, created, secretKey, id, previousProof }) {
-  if (!verificationMethod || !created || !secretKey) throw new Error('addSlhdsaProof requires { verificationMethod, created, secretKey }');
-  const opts = slhdsaProofOptions({ verificationMethod, created, id, previousProof });
+ * caller-supplied ISO-8601 (determinism — never Date.now() here).
+ * @param {any} artifact
+ * @param {{ verificationMethod?: any, created?: any, secretKey?: any, id?: any, previousProof?: any, cryptosuite?: any }} opts
+ */
+export async function addSlhdsaProof(artifact, { verificationMethod, created, secretKey, id, previousProof, cryptosuite }) {
+  if (!verificationMethod || !created || !secretKey) throw new Error('addSlhdsaProof requires { verificationMethod, created, secretKey, cryptosuite }');
+  if (typeof cryptosuite !== 'string' || !cryptosuite) throw new Error('addSlhdsaProof requires a caller-supplied cryptosuite id (no default is emitted)');
+  const opts = slhdsaProofOptions({ verificationMethod, created, id, previousProof, cryptosuite });
   const doc = chainSecuredDocument(artifact, { ...opts });
   const digest = await hashDataForDoc(doc, opts);
   const sigBytes = slh_dsa_sha2_128f.sign(digest, secretKey);
@@ -3965,21 +3970,19 @@ export function slhdsaVerify(sigBytes, msgBytes, publicKey) {
   try { return slh_dsa_sha2_128f.verify(sigBytes, msgBytes, publicKey); } catch { return false; }
 }
 
-export function slhdsaPublicKeyToJwk(publicKey) {
-  return { kty: 'AKP', alg: SLHDSA_CRYPTOSUITE, pub: b64uEncode(publicKey) };
+export function slhdsaPublicKeyToJwk(publicKey, alg) {
+  return alg ? { kty: 'AKP', alg, pub: b64uEncode(publicKey) } : { kty: 'AKP', pub: b64uEncode(publicKey) };
 }
 export function slhdsaJwkToPublicKey(jwk) {
   if (!jwk || jwk.kty !== 'AKP' || typeof jwk.pub !== 'string') throw new Error('not an SLH-DSA AKP JWK');
   return b64uDecode(jwk.pub);
 }
-export function slhdsaSecretKeyToJwk(secretKey) {
-  return { kty: 'AKP', alg: SLHDSA_CRYPTOSUITE, priv: b64uEncode(secretKey) };
+export function slhdsaSecretKeyToJwk(secretKey, alg) {
+  return alg ? { kty: 'AKP', alg, priv: b64uEncode(secretKey) } : { kty: 'AKP', priv: b64uEncode(secretKey) };
 }
 export function slhdsaJwkToSecretKey(jwk) {
   if (!jwk || jwk.kty !== 'AKP' || typeof jwk.priv !== 'string') throw new Error('not an SLH-DSA AKP JWK');
   return b64uDecode(jwk.priv);
 }
-
-export const SLHDSA_PROOF_CRYPTOSUITE = SLHDSA_CRYPTOSUITE;
 
 export const PROOF_CRYPTOSUITE = CRYPTOSUITE;
