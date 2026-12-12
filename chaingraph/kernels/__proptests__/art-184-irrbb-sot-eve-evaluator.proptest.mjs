@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:83f3aad85600dfd0e80b47b86e5d42e5774e39b792077038e2debae508d10ed5
+// kernel_digest_at_authoring: sha256:9bda22f746a9133c38a180ac2c93f4d04b8119aaab214f0da4579c8aa59d5012
 //
 // FV-PROPFLOOR-SHARD-B5-1 — property-test floor for art-184-irrbb-sot-eve-evaluator.
 // Class B (bounded supervisory-outlier evaluator). float-sensitive: yes -- the 15%-of-Tier-1
@@ -62,7 +62,8 @@ function checkP1_thresholdAgreement() {
     checked++;
     const declineAbs = Math.abs(Math.min(0, pp.eve_shock.worst_delta_eve));
     const expPct = pp.capital.tier1_capital > 0 ? Math.round((declineAbs / pp.capital.tier1_capital) * 10000) / 100 : 0;
-    const expOutlier = pp.capital.tier1_capital > 0 && expPct > SOT_EVE_THRESHOLD_PCT;
+    // SRP31.82: unrounded decline compared with 15% of Tier 1 (strict >); the rounded expPct is display only.
+    const expOutlier = pp.capital.tier1_capital > 0 && declineAbs * 100 > SOT_EVE_THRESHOLD_PCT * pp.capital.tier1_capital;
     if (r.delta_eve_pct_of_tier1 !== expPct) violations++;
     if (r.eve_outlier !== expOutlier) violations++;
   }
