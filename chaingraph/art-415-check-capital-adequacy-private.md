@@ -8,25 +8,47 @@ Checks a privately held eligible-capital and risk-weighted-assets figure against
 
 ## Inputs
 
-- regulatory_minimum_pct (any, required): Percentage value; type not evidenced by kernel source
+- capital_inputs (object, required): PRIVATE witness: capital figures in one currency unit. Never appears in the artifact; only its salted commitment does.
+- salt (string, required): Hex salt of at least 64 characters (256 bits) for the sha256-salted@1 commitment.
+- regime (string, required): Required. Only us_capital_rules is modelled; Solvency II and any other regime are named refusals.
+- entity_class (string, required): Required. standard uses Table 1; scb_holding_company (subject to 12 CFR 225.8 or 238.170) also needs scb_pct and gsib_surcharge_pct.
+- ccyb_pct (number, optional): Applicable countercyclical capital buffer amount in percent of risk-weighted assets. Defaults to 0.
+- scb_pct (number, optional): Stress capital buffer requirement in percent (12 CFR 225.8 / 238.170; floor 2.5). Required for scb_holding_company, refused for standard.
+- gsib_surcharge_pct (number, optional): GSIB surcharge in percent (0 if none). Required for scb_holding_company, refused for standard.
+- capital_directive (boolean, optional): True if a written agreement, order, capital directive or PCA directive applies (blocks well capitalized). Defaults to false.
 
 ## Outputs
 
-- above_minimum (boolean, optional)
-- not_legal_advice (string, optional)
-- pii_note (string, optional)
+- verdict (string, optional)
+- refusal_code (string,null, optional)
+- refusal_detail (string,null, optional)
+- above_minimum (boolean,null, optional)
+- tier (string,null, optional)
+- pca_category (string,null, optional)
+- payout_band (string,null, optional)
+- max_payout_ratio_pct (number,null, optional)
+- payout_table (string,null, optional)
+- buffer_requirement_pct (number,null, optional)
+- minimum_cet1_pct (number, optional)
+- minimum_tier1_pct (number, optional)
+- minimum_total_pct (number, optional)
 - regulatory_basis (string, optional)
-- regulatory_minimum_pct (number, optional)
-- tier (string, optional)
+- scope_note (string, optional)
+- pii_note (string, optional)
+- not_legal_advice (string, optional)
 
 ## Sample
 
 ```json
 {
-  "capital_inputs_commitment": "sha256:9b88a33cf57fd0048ac98cecbfbb26f1b29401374bc524a3bb4c3ea098f7e81b",
-  "regulatory_minimum_pct": 10.5,
-  "regulatory_citation": "Basel III/3.1 CET1 minimum incl. capital conservation buffer (BCBS d424); Solvency II SCR coverage minimum 100% (Delegated Regulation (EU) 2015/35).",
-  "regime": "basel3.1"
+  "capital_inputs_commitment": "sha256:9d1fda46166c72f4d41a685cbcf1b1e9cda7583eeb042bbc7d73ef4555b2712e",
+  "regulatory_citation": "US capital rules: 12 CFR 217.11 (Board), 3.11 (OCC), 324.11 (FDIC) capital conservation buffer and payout bands; 12 CFR 6.4, 208.43, 324.403 prompt corrective action; 12 CFR 225.8 and 238.170 stress capital buffer (eCFR as of 2026-12-09).",
+  "regime": "us_capital_rules",
+  "entity_class": "standard",
+  "ccyb_pct": 0,
+  "scb_pct": null,
+  "gsib_surcharge_pct": null,
+  "capital_directive": false
 }
 ```
 
