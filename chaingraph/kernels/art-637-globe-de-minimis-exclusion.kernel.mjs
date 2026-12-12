@@ -254,6 +254,50 @@ export function compute(pp) {
     });
   }
 
+  // ---- 4b. Window MEMBERSHIP -------------------------------------------------------------
+  // The average runs over the current Fiscal Year and the preceding ones of the declared
+  // window. Every supplied row must therefore be a distinct Fiscal Year inside
+  // [current - window + 1, current]. A row outside it, a repeated year, an overfilled
+  // window or a row with no year at all would otherwise be averaged silently. Each is held
+  // for review, never repaired or dropped.
+  let yearlessRows = 0;
+  let outsideWindowRows = 0;
+  let duplicateRows = 0;
+  const seenYears = [];
+  const windowFloor = (currentFiscalYear !== null && windowYears !== null)
+    ? currentFiscalYear - windowYears + 1
+    : null;
+  for (let i = 0; i < yearRows.length; i++) {
+    const fy = yearRows[i].fiscal_year;
+    if (fy === null) {
+      yearlessRows++;
+      continue;
+    }
+    if (windowFloor !== null && (fy < windowFloor || fy > currentFiscalYear)) outsideWindowRows++;
+    if (seenYears.indexOf(fy) !== -1) duplicateRows++;
+    else seenYears.push(fy);
+  }
+  if (yearlessRows > 0) {
+    manualReview = true;
+    flags.push('FISCAL_YEAR_MISSING_ON_ROW');
+    notes.push(yearlessRows + ' row(s) in the years array carry no fiscal_year, so their place in the Art 5.5.2 window cannot be established. They are held for review rather than assigned a year.');
+  }
+  if (outsideWindowRows > 0) {
+    manualReview = true;
+    flags.push('YEAR_OUTSIDE_AVERAGING_WINDOW');
+    notes.push(outsideWindowRows + ' row(s) carry a fiscal_year outside the averaging window of ' + windowYears + ' Fiscal Years ending with the current Fiscal Year ' + currentFiscalYear + ' (' + windowFloor + ' to ' + currentFiscalYear + '). Art 5.5.2 averages only the current and the preceding Fiscal Years of that window.');
+  }
+  if (duplicateRows > 0) {
+    manualReview = true;
+    flags.push('DUPLICATE_FISCAL_YEAR');
+    notes.push(duplicateRows + ' row(s) repeat a fiscal_year already supplied. A Fiscal Year enters the Art 5.5.2 average once.');
+  }
+  if (windowYears !== null && includedCount + excludedCount > windowYears) {
+    manualReview = true;
+    flags.push('WINDOW_OVERFILLED');
+    notes.push((includedCount + excludedCount) + ' Fiscal Years were included or declared excluded against an averaging window of ' + windowYears + '. Art 5.5.2 averages no more than the window.');
+  }
+
   if (currentFiscalYear !== null && !currentYearSeen) {
     manualReview = true;
     flags.push('CURRENT_FISCAL_YEAR_ABSENT_FROM_YEARS');
