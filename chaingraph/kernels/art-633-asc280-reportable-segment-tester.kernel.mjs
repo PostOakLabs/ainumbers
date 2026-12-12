@@ -12,8 +12,8 @@ export const meta = {
 // ASC 280-10-50-12 (quantitative thresholds) and 280-10-50-14 (75 percent coverage),
 // with 280-10-50-11 aggregation criteria echoed back as management judgments.
 //
-// SOURCE OF THE RULE, and why it is not the obvious one (research/DISE-SEG-K-1.spec.md
-// section 1.3):  ASU 2023-07 (Segment Reporting, Topic 280, November 2023) is this
+// SOURCE OF THE RULE, and why it is not the obvious one (the public
+// Update named in the note, page 9):  the Update (Segment Reporting, Topic 280, November 2023) is this
 // pack's Update, and it does NOT amend the paragraphs tested here. Its own amendment
 // instruction lists 280-10-50-17, 50-20 through 50-22, 50-24, 50-28 through 50-30 and
 // 50-32 through 50-36, plus added 50-26A through 50-26C and 50-28A through 50-28C, all
@@ -275,7 +275,7 @@ export function compute(pp) {
     rounding_steps: 'none before comparison. Display rounding to 6 decimal places is applied only to reported percentages and never feeds a decision.',
     oracle: 'declared -- clause silent',
     regulatory_basis: 'ASC 280-10-50-12 (quantitative thresholds), 280-10-50-14 (75 percent coverage) and 280-10-50-11 (aggregation criteria), source text FASB Statement No. 131 paragraphs 18, 20 and 17. ASU 2023-07 (November 2023) does not amend these paragraphs: its amendment instruction covers 280-10-50-17, 50-20 through 50-22, 50-24, 50-28 through 50-30 and 50-32 through 50-36, plus added 50-26A through 50-26C and 50-28A through 50-28C, linked to transition paragraph 280-10-65-1.',
-    note: 'Verify-only classifier for ONE caller-declared candidate segment against caller-declared totals. It does not identify operating segments, does not aggregate them, does not decide the chief-operating-decision-maker question, and does not assert that an entity segment note is compliant. The three 10 percent tests each carry their own denominator and are reported separately; the profit-or-loss denominator is the greater in absolute amount of the profitable side and the loss side, never the two netted together. Aggregation criteria are echoed back exactly as supplied and are never computed by this node; an unanswered criterion raises management_judgment_required rather than being read as false. A zero or non-positive denominator reports not_assessable, never a failing threshold. Authoritative form of these rules is the FASB Codification, which was not directly reachable at build time; the basis chain is stated in research/DISE-SEG-K-1.spec.md.',
+    note: 'Verify-only classifier for ONE caller-declared candidate segment against caller-declared totals. It does not identify operating segments, does not aggregate them, does not decide the chief-operating-decision-maker question, and does not assert that an entity segment note is compliant. The three 10 percent tests each carry their own denominator and are reported separately; the profit-or-loss denominator is the greater in absolute amount of the profitable side and the loss side, never the two netted together. Aggregation criteria are echoed back exactly as supplied and are never computed by this node; an unanswered criterion raises management_judgment_required rather than being read as false. A zero or non-positive denominator reports not_assessable, never a failing threshold. Authoritative form of these rules is the FASB Codification, which was not directly reachable at build time; the basis for treating 280-10-50-11, 50-12 and 50-14 as unchanged by ASU 2023-07 is the amendment instruction on page 9 of FASB ASU 2023-07, Segment Reporting (Topic 280): Improvements to Reportable Segment Disclosures (November 2023), which does not list those paragraphs.',
   };
 
   return { output_payload, compliance_flags };
