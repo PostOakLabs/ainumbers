@@ -46,6 +46,59 @@ export function lineHits(line) {
   return EMIT_SHAPE.test(line);
 }
 
+// Manifest `input_example` payload line ranges (1-based, inclusive). A manifest's
+// input_example is a DOMAIN INPUT handed to the tool (art-17 validates Policy Mandates,
+// whose own ap2_version field is the thing under validation), not something the node
+// emits. Only the top-level `input_example` value is exempt: output_example, schemas and
+// every other key stay scanned. Returns [] when the text is not valid JSON, so a
+// malformed manifest gets no exemption at all.
+export function inputExampleRanges(text) {
+  try { JSON.parse(text); } catch { return []; }
+  const ranges = [];
+  let line = 1, depth = 0, i = 0;
+  let pendingKey = null;
+  let openAt = null; // { startLine, depth } while inside the input_example value
+  while (i < text.length) {
+    const c = text[i];
+    if (c === '\n') { line++; i++; continue; }
+    if (c === '"') {
+      let j = i + 1, s = '';
+      while (text[j] !== '"') {
+        if (text[j] === '\\') { s += text[j] + text[j + 1]; j += 2; } else { s += text[j]; j++; }
+      }
+      // A string at depth 1 followed by ':' is a top-level key.
+      let k = j + 1;
+      while (/\s/.test(text[k])) k++;
+      if (depth === 1 && text[k] === ':') pendingKey = s;
+      i = j + 1;
+      continue;
+    }
+    if (c === '{' || c === '[') {
+      depth++;
+      if (depth === 2 && pendingKey === 'input_example') openAt = { startLine: line, depth };
+      pendingKey = null;
+    } else if (c === '}' || c === ']') {
+      if (openAt && depth === openAt.depth) { ranges.push([openAt.startLine, line]); openAt = null; }
+      depth--;
+    } else if (c === ',') {
+      pendingKey = null;
+    }
+    i++;
+  }
+  return ranges;
+}
+
+// Per-file scan: returns [{ line, text }] hits. Only manifests get the input_example skip.
+export function fileHits(text, isManifest) {
+  const skip = isManifest ? inputExampleRanges(text) : [];
+  const out = [];
+  text.split('\n').forEach((l, i) => {
+    const n = i + 1;
+    if (lineHits(l) && !skip.some(([a, b]) => n >= a && n <= b)) out.push({ line: n, text: l });
+  });
+  return out;
+}
+
 // Main-module guard (house pattern, check-gate-selftest-pairing.mjs): the paired
 // fixture proof imports lineHits() — the live scan must only run as the CLI entry.
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
@@ -66,9 +119,9 @@ function runCli() {
     for (const f of names) {
       scanned++;
       const text = readFileSync(resolve(full, f), 'utf8');
-      text.split('\n').forEach((line, i) => {
-        if (lineHits(line)) hits.push(`${dir}/${f}:${i + 1}: ${line.trim().slice(0, 110)}`);
-      });
+      for (const h of fileHits(text, dir === 'manifests')) {
+        hits.push(`${dir}/${f}:${h.line}: ${h.text.trim().slice(0, 110)}`);
+      }
     }
   }
 
