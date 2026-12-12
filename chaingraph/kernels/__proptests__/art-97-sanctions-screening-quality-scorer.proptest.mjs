@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:2e0ba6416081ea51d9652a6c147199662063a9ba489b68691dc07d76f0701983
+// kernel_digest_at_authoring: sha256:0fe3998ee4bc89c3c46dfeb6d7776a975b8e7e0fb5f586b284e0715da03238f1
 //
 // FV-PROPFLOOR-SHARD-B18-1 — property-test floor for art-97-sanctions-screening-quality-scorer.
 // Class B, FLOAT:NO exception per the WU row — grades and enum inputs map to fixed multiples of
