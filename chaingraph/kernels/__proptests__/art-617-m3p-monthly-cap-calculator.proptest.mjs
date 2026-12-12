@@ -1,5 +1,5 @@
 // art-617-m3p-monthly-cap-calculator — class-A property-test FLOOR (fast CI sanity net).
-// kernel_digest_at_authoring: sha256:de0f2c827ca03f8101c1cb008207a577cc171246ad97a09d1e966bb29c9efd38
+// kernel_digest_at_authoring: sha256:3e11ea786a3ec172f5be683e2f4734429cb1d046a06e132b8c7620c4ead464f4
 // spec: research/M3P-CAP-BUILD-1-SPEC.md
 // human_sign_off: PENDING
 //
