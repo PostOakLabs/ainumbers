@@ -67,7 +67,24 @@ function randomMarkdown(rng, nLines) {
   return lines.join('\n');
 }
 
-const TRIALS = 2000;
+// ---------- mutation-mode trial cap (PR-3627-CURE-1; art-215 / pnr-01 shape) ----------
+// Under the mutation tier (Stryker sets __STRYKER_ACTIVE_MUTANT__ for mutant runs; the tier
+// sandbox cwd is ain-mutation-tier-*, which also covers the initial dry run) the trial counts
+// are capped so 698 mutants fit the 1500 s kernel bound. Full trials stay the default outside
+// the tier (this file's standalone run), where neither detection fires.
+const MUTATION_MODE =
+  process.env.__STRYKER_ACTIVE_MUTANT__ !== undefined ||
+  __dirname.replace(/\\/g, '/').includes('/ain-mutation-tier-');
+let mutationTrials = 200;
+if (process.env.PROPFLOOR_TRIAL_CAP !== undefined) {
+  const cap = Number(process.env.PROPFLOOR_TRIAL_CAP);
+  if (!Number.isInteger(cap) || cap <= 0) {
+    throw new Error(`PROPFLOOR_TRIAL_CAP must be a positive integer, got "${process.env.PROPFLOOR_TRIAL_CAP}"`);
+  }
+  mutationTrials = cap;
+}
+const TRIALS = MUTATION_MODE ? Math.min(2000, mutationTrials) : 2000;
+const TRIALS_P3 = MUTATION_MODE ? Math.min(500, mutationTrials) : 500;
 
 // ---------- P1: termination — line-by-line parse strictly bounded by input line count ----------
 async function checkP1_termination() {
@@ -103,7 +120,7 @@ async function checkP2_injection_safe() {
 // ---------- P3: metamorphic — determinism (same input twice -> identical digests and html) ----------
 async function checkP3_metamorphic_determinism() {
   let violations = 0, checked = 0;
-  for (let i = 0; i < 500; i++) {
+  for (let i = 0; i < TRIALS_P3; i++) {
     const n = Math.floor(rand() * 10);
     const md = randomMarkdown(rand, n);
     const r1 = (await compute({ markdown: md })).output_payload;
