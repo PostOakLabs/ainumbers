@@ -1,5 +1,5 @@
 // art-543-csdr-penalty-recompute.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C28-1).
-// kernel_digest_at_authoring: sha256:b2b0ccaae79b05facefac2e7c9a2294abd353bd1978a163471dc45d28a8ed371
+// kernel_digest_at_authoring: sha256:1df69a141445ea8850287ee7f3b93d7cade802623af90dda066e9bbdcdf6c823
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
