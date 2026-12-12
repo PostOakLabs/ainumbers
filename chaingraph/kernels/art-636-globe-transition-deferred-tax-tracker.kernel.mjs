@@ -15,7 +15,11 @@ import { executionHash } from './_hash.mjs';
 //   the one path on which a recast exceeds the uncapped figure. Valuation and
 //   accounting-recognition adjustments are disregarded.
 //   An attribute is excluded where a declared exclusion limb holds and, for the date-keyed
-//   limbs, the attribute arose strictly after the cut-off.
+//   limbs, the attribute arose strictly after the cut-off. The new-CIT limb (para 8.5(c)) is
+//   keyed on the per-item cit_enactment_date instead: after the cut-off and before the
+//   Transition Year start; a flagged item missing either date is raised for manual review.
+//   The excluded-item, governmental-arrangement and retroactive-election limbs exclude
+//   deferred tax assets only; the new-CIT limb covers DTAs or DTLs.
 //   An intra-group transfer after the cut-off and before the Transition Year is recast on
 //   the disposing entity's carrying value.
 //
@@ -229,6 +233,23 @@ function evaluateItem(raw, idx, ctx) {
     }
   }
 
+  const isDta = rec.attribute_type === 'deferred_tax_asset'
+    || rec.attribute_type === 'deferred_tax_asset_from_globe_loss';
+
+  // --- para 8.5(c) dates: cit_enactment_date is per item; absence never defaults ---
+  const citKey = dateKey(item.cit_enactment_date);
+  if (item.arises_from_new_cit_basis_step_up === true
+      && ctx.enabled.indexOf('EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF') !== -1) {
+    if (citKey === null) {
+      rec.manual_review_required = true;
+      rec.review_reasons.push('NEW_CIT_ENACTMENT_DATE_MISSING_OR_INVALID');
+    }
+    if (ctx.transitionKey === null) {
+      rec.manual_review_required = true;
+      rec.review_reasons.push('NEW_CIT_BASIS_TRANSITION_YEAR_START_MISSING');
+    }
+  }
+
   // --- exclusion evaluation, in declared code order ---
   for (let i = 0; i < EXCLUSION_CODES.length && rec.exclusion_reason === null; i++) {
     const code = EXCLUSION_CODES[i];
@@ -237,22 +258,25 @@ function evaluateItem(raw, idx, ctx) {
     if (code === 'EXCL_NOT_REFLECTABLE_UNDER_AFAS') {
       holds = item.reflectable_under_authorised_accounting_standard === false;
     } else if (code === 'EXCL_CH3_ITEM_POST_CUTOFF') {
-      holds = item.arises_from_chapter3_excluded_item === true && postCutoff;
+      // This limb speaks of deferred tax assets only.
+      holds = isDta && item.arises_from_chapter3_excluded_item === true && postCutoff;
     } else if (code === 'EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF') {
-      holds = item.arises_from_governmental_arrangement === true && postCutoff;
+      // AG para 8.5(a): deferred tax assets only.
+      holds = isDta && item.arises_from_governmental_arrangement === true && postCutoff;
     } else if (code === 'EXCL_RETROACTIVE_ELECTION_POST_CUTOFF') {
-      holds = item.arises_from_retroactive_election === true && postCutoff;
+      // AG para 8.5(b): deferred tax assets only.
+      holds = isDta && item.arises_from_retroactive_election === true && postCutoff;
     } else if (code === 'EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF') {
-      // Bounded at BOTH ends: after the cut-off AND before the commencement of a
-      // Transition Year, the same window the intra-group basis limb below applies.
-      // A step-up arising on or after the Transition Year start is outside the limb
-      // and recasts normally; excluding it would over-exclude and under-state the
-      // recast. The code name records the lower bound only and is a retained
-      // identifier — it travels in policy_parameters and in exclusion_reason, so
-      // renaming it would break the parameter contract and every pinned vector.
+      // AG para 8.5(c): a basis established under a corporate income tax enacted by a
+      // jurisdiction with no pre-existing CIT, enacted after the cut-off and before the
+      // Transition Year. The limb is keyed on the ENACTMENT date of that CIT, not on the
+      // item's arising date. Applies to DTAs and DTLs. A flagged item with either date
+      // absent is never silently left un-excluded: it is raised for manual review in
+      // the block below. The code name records the lower bound only and is a retained
+      // identifier (it travels in policy_parameters and exclusion_reason).
       holds = item.arises_from_new_cit_basis_step_up === true
-        && postCutoff
-        && ctx.transitionKey !== null && aKey < ctx.transitionKey;
+        && citKey !== null && ctx.transitionKey !== null
+        && citKey > ctx.cutoffKey && citKey < ctx.transitionKey;
     }
     if (holds) rec.exclusion_reason = code;
   }
