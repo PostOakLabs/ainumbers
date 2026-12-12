@@ -1,5 +1,5 @@
 // art-99-mica-transitional-deadline-router property-test floor (ART99-MICA-DEADLINE-FIX-1).
-// kernel_digest_at_authoring: sha256:5bacb2b1fc46fe260706fe09384b8f15a7937058f076e89291670b8b586521d6
+// kernel_digest_at_authoring: sha256:4e188dd8903df5e020da8d52a98ada28006530d16e4e34781b5ed5a163248018
 // human_sign_off: PENDING
 //
 // Class-A floor per FV-PBT-FLOOR-BUILD-SPEC.md §3 -- cheap invariant subset over the DECLARED
