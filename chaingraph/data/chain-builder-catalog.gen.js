@@ -4097,7 +4097,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "LCR / NSFR / Leverage Ratio Calculator",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-364-compute-lcr-nsfr-leverage.html",
-    "description": "Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalized BCBS 360) point-",
+    "description": "Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalised in Basel III: Fi",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -6450,7 +6450,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "GENIUS Act Reserve-Disclosure Conformance Monitor",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-582-genius-reserve-disclosure-conformance-monitor.html",
-    "description": "Checks a monthly PPSI reserve disclosure against two statute-derived GENIUS Act S.394 §4 requirements: 1:1 reserve coverage arithmetic and a",
+    "description": "Checks a monthly PPSI reserve disclosure against statute-derived GENIUS Act S.394 §4 requirements: 1:1 reserve coverage arithmetic and attes",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -6825,7 +6825,9 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "payment_policy",
     "url": "https://ainumbers.co/chaingraph/art-613-erc4337-userop-math.html",
     "description": "Recomputes the ERC-4337 account-abstraction userOpHash from a caller-supplied UserOperation, computes the EntryPoint's required prefund from",
-    "consumes": [],
+    "consumes": [
+      "art-614-eip7702-authorization-tuple-decoder"
+    ],
     "feeds": [],
     "status": "live"
   },
@@ -6838,7 +6840,9 @@ window.CHAINBUILDER_CATALOG = [
     "consumes": [
       "art-700-authorization-payload-linter"
     ],
-    "feeds": [],
+    "feeds": [
+      "art-613-erc4337-userop-math"
+    ],
     "status": "live"
   },
   {
@@ -8171,7 +8175,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "CSDR Cash-Penalty Calculator",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-78-csdr-penalty-calculator.html",
-    "description": "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate (incl. Oct-2025 RTS increases: equities 1",
+    "description": "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate from the Annex of Commission Delegated Re",
     "consumes": [
       "art-77-t1-settlement-readiness-diagnostic"
     ],
