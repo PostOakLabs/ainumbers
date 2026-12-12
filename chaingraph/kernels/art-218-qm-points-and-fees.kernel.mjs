@@ -217,8 +217,8 @@ export function compute(pp) {
     };
   }
 
-  // 12 CFR 1026.43(e)(3)(i): a covered transaction is not a qualified mortgage unless
-  // total points and fees "do not exceed" the cap. The cap is compared EXACTLY: no
+  // A covered transaction is not a qualified mortgage unless total points and fees
+  // "do not exceed" the cap (see the node metadata for the rule). The cap is compared EXACTLY: no
   // nearest-cent rounding of the cap and no half-cent slack. `limit` below is the
   // cent-rounded DISPLAY of the cap only; it never decides pass.
   const limit = tier.limit_type === 'pct'

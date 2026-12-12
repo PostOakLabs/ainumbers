@@ -184,8 +184,8 @@ export function compute(pp) {
 
   // -- 3. Cushion cap check.
   const totalAnnualDisbursements = r2(disbursements.reduce((a, b) => a + b, 0));
-  // 12 CFR 1024.17(c)(1): the cushion "shall be no greater than one-sixth (1/6)" of the
-  // estimated total annual payments. The bound is exact, so the cap is NEVER rounded up:
+  // The cushion "shall be no greater than one-sixth (1/6)" of the estimated total annual
+  // payments (see the node metadata for the rule). The bound is exact, so the cap is NEVER rounded up:
   // the stated cushion is compared against the exact one-sixth (six times the cushion
   // must not exceed the total), and the cent figure emitted as the cap is floored to the cent.
   const cushionCap = Math.floor(totalAnnualDisbursements / 6 * 100 + 1e-9) / 100;

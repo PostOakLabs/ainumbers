@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:36f84e7ba68624513c874bfd09a6592f8744cbbdfd72f7331d1ab4e3b82aef3d
+// kernel_digest_at_authoring: sha256:4cb5e8352d50a4707464a6bcd87777d372f4837933168d8e6ab901a6d5e34577
 //
 // FV-PROPFLOOR-SHARD-B6-1 — property-test floor for art-218-qm-points-and-fees.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (pass/fail is a continuous points-and-fees
