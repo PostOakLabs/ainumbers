@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:bf8ab4e43a576fd89244c8f1a43a0adb3c8ae4fb433d163a90773584efe86b9b
+// kernel_digest_at_authoring: sha256:e3d07f821f9fc9d25d6be32991ca7dbef07bf601581eacb1ac2692f1cff1bfb2
 //
 // FV-PROPFLOOR-SHARD-B7-1 — property-test floor for art-230-compute-hmda-rate-spread.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (apr_pct - apor_pct subtraction through r3

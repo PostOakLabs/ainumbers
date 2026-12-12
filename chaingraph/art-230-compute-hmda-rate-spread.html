@@ -194,7 +194,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <div class="q">
         <label class="q-label" for="subjectRegZ">Subject to Regulation Z?</label>
         <div class="q-help">12 CFR part 1026. If the loan is outside Regulation Z the field is NA.</div>
-        <select id="subjectRegZ" aria-label="subject_to_reg_z" aria-description="True if the loan is subject to Regulation Z (12 CFR part 1026). When false the rate-spread field is NA.">
+        <select id="subjectRegZ" aria-label="subject_to_reg_z" aria-description="type not evidenced by kernel source">
           <option value="true" selected>Yes</option>
           <option value="false">No</option>
         </select>
@@ -202,7 +202,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <div class="q">
         <label class="q-label" for="isAssumption">Assumption?</label>
         <div class="q-help">Assumptions are excluded; the field is NA.</div>
-        <select id="isAssumption" aria-label="is_assumption" aria-description="True if the loan is an assumption; the rate-spread field is then NA.">
+        <select id="isAssumption" aria-label="is_assumption" aria-description="type not evidenced by kernel source">
           <option value="false" selected>No</option>
           <option value="true">Yes</option>
         </select>
@@ -212,7 +212,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <div class="q">
         <label class="q-label" for="isPurchased">Purchased covered loan?</label>
         <div class="q-help">Purchased covered loans are excluded; the field is NA.</div>
-        <select id="isPurchased" aria-label="is_purchased_covered_loan" aria-description="True if the loan is a purchased covered loan; the rate-spread field is then NA.">
+        <select id="isPurchased" aria-label="is_purchased_covered_loan" aria-description="type not evidenced by kernel source">
           <option value="false" selected>No</option>
           <option value="true">Yes</option>
         </select>
@@ -220,7 +220,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <div class="q">
         <label class="q-label" for="isReverse">Reverse mortgage?</label>
         <div class="q-help">Reverse mortgages are excluded; the field is NA.</div>
-        <select id="isReverse" aria-label="is_reverse_mortgage" aria-description="True if the loan is a reverse mortgage; the rate-spread field is then NA.">
+        <select id="isReverse" aria-label="is_reverse_mortgage" aria-description="type not evidenced by kernel source">
           <option value="false" selected>No</option>
           <option value="true">Yes</option>
         </select>
@@ -307,7 +307,7 @@ Open the tool with the sample prefilled: https://ainumbers.co/chaingraph/art-230
 (function () {
   'use strict';
   var RUN_TARGET = "runCompute";
-  var TABLE = {"apor_pct":["aporPct","Percentage value"],"apr_pct":["aprPct","Percentage value"],"is_assumption":["isAssumption","True if the loan is an assumption; the rate-spread field is then NA."],"is_purchased_covered_loan":["isPurchased","True if the loan is a purchased covered loan; the rate-spread field is then NA."],"is_reverse_mortgage":["isReverse","True if the loan is a reverse mortgage; the rate-spread field is then NA."],"lien_type":["lienType","type not evidenced by kernel source"],"lock_date":["lockDate","type not evidenced by kernel source"],"product_type":["productType","type not evidenced by kernel source"],"subject_to_reg_z":["subjectRegZ","True if the loan is subject to Regulation Z (12 CFR part 1026). When false the rate-spread field is NA."]};
+  var TABLE = {"apor_pct":["aporPct","Percentage value"],"apr_pct":["aprPct","Percentage value"],"is_assumption":["isAssumption","type not evidenced by kernel source"],"is_purchased_covered_loan":["isPurchased","type not evidenced by kernel source"],"is_reverse_mortgage":["isReverse","type not evidenced by kernel source"],"lien_type":["lienType","type not evidenced by kernel source"],"lock_date":["lockDate","type not evidenced by kernel source"],"product_type":["productType","type not evidenced by kernel source"],"subject_to_reg_z":["subjectRegZ","type not evidenced by kernel source"]};
   var VERDICT_KEYS = ["verdict","final_verdict","overall_verdict","significance_verdict","classification","entity_classification","conclusion","outcome","decision","grade","overall_status","status"];
   var st = null;
   function ensureRegion() {
@@ -678,9 +678,13 @@ if (mc) {
     inputSchema: {
       "type": "object",
       "required": [
+        "is_assumption",
+        "is_purchased_covered_loan",
+        "is_reverse_mortgage",
         "lien_type",
         "lock_date",
-        "product_type"
+        "product_type",
+        "subject_to_reg_z"
       ],
       "properties": {
         "apor_pct": {
@@ -694,19 +698,13 @@ if (mc) {
           "description": "Percentage value"
         },
         "is_assumption": {
-          "type": "boolean",
-          "default": false,
-          "description": "True if the loan is an assumption; the rate-spread field is then NA."
+          "description": "type not evidenced by kernel source"
         },
         "is_purchased_covered_loan": {
-          "type": "boolean",
-          "default": false,
-          "description": "True if the loan is a purchased covered loan; the rate-spread field is then NA."
+          "description": "type not evidenced by kernel source"
         },
         "is_reverse_mortgage": {
-          "type": "boolean",
-          "default": false,
-          "description": "True if the loan is a reverse mortgage; the rate-spread field is then NA."
+          "description": "type not evidenced by kernel source"
         },
         "lien_type": {
           "description": "type not evidenced by kernel source"
@@ -718,9 +716,7 @@ if (mc) {
           "description": "type not evidenced by kernel source"
         },
         "subject_to_reg_z": {
-          "type": "boolean",
-          "default": true,
-          "description": "True if the loan is subject to Regulation Z (12 CFR part 1026). When false the rate-spread field is NA."
+          "description": "type not evidenced by kernel source"
         }
       }
     },
@@ -783,18 +779,22 @@ if (mc) {
     annotations: { readOnlyHint: true },
     execute: async function(params) {
       try {
+      if (params.is_assumption === undefined) throw new Error('is_assumption is required; received ' + JSON.stringify(params.is_assumption) + '.');
+      if (params.is_purchased_covered_loan === undefined) throw new Error('is_purchased_covered_loan is required; received ' + JSON.stringify(params.is_purchased_covered_loan) + '.');
+      if (params.is_reverse_mortgage === undefined) throw new Error('is_reverse_mortgage is required; received ' + JSON.stringify(params.is_reverse_mortgage) + '.');
       if (params.lien_type === undefined) throw new Error('lien_type is required; received ' + JSON.stringify(params.lien_type) + '.');
       if (params.lock_date === undefined) throw new Error('lock_date is required; received ' + JSON.stringify(params.lock_date) + '.');
       if (params.product_type === undefined) throw new Error('product_type is required; received ' + JSON.stringify(params.product_type) + '.');
+      if (params.subject_to_reg_z === undefined) throw new Error('subject_to_reg_z is required; received ' + JSON.stringify(params.subject_to_reg_z) + '.');
       if (params.apor_pct !== undefined && params.apor_pct !== null) document.getElementById('aporPct').value = String(params.apor_pct);
       if (params.apr_pct !== undefined && params.apr_pct !== null) document.getElementById('aprPct').value = String(params.apr_pct);
-      if (params.is_assumption !== undefined && params.is_assumption !== null) document.getElementById('isAssumption').value = String(params.is_assumption === true);
-      if (params.is_purchased_covered_loan !== undefined && params.is_purchased_covered_loan !== null) document.getElementById('isPurchased').value = String(params.is_purchased_covered_loan === true);
-      if (params.is_reverse_mortgage !== undefined && params.is_reverse_mortgage !== null) document.getElementById('isReverse').value = String(params.is_reverse_mortgage === true);
+      document.getElementById('isAssumption').value = String(params.is_assumption === true);
+      document.getElementById('isPurchased').value = String(params.is_purchased_covered_loan === true);
+      document.getElementById('isReverse').value = String(params.is_reverse_mortgage === true);
       document.getElementById('lienType').value = (params.lien_type !== null && typeof params.lien_type === 'object') ? JSON.stringify(params.lien_type) : String(params.lien_type);
       document.getElementById('lockDate').value = (params.lock_date !== null && typeof params.lock_date === 'object') ? JSON.stringify(params.lock_date) : String(params.lock_date);
       document.getElementById('productType').value = (params.product_type !== null && typeof params.product_type === 'object') ? JSON.stringify(params.product_type) : String(params.product_type);
-      if (params.subject_to_reg_z !== undefined && params.subject_to_reg_z !== null) document.getElementById('subjectRegZ').value = String(params.subject_to_reg_z === true);
+      document.getElementById('subjectRegZ').value = String(params.subject_to_reg_z === true);
       await runCompute();
       return _lastResult;
       } catch (err) {
