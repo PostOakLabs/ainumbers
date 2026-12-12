@@ -1,5 +1,5 @@
 // art-357-basel-2023-vs-2026-capital-delta-comparator.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C16-1).
-// kernel_digest_at_authoring: sha256:afd75d6663426db39230590951e6f665c53303dff3f98827c91c30ff6fb6d1b6
+// kernel_digest_at_authoring: sha256:66a2b73756ce1872687702eb18d6845f3aaabd65d40fb69aefa12a1e5a36a96c
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
