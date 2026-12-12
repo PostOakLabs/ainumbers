@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:99f40a737e6d7b92ec4f32aa3efb6ba4d5055ad3ede1e3cc9c4e41aa81326e4c
+// kernel_digest_at_authoring: sha256:f3e112582d6b80b76ba0fd489eb39efc481d955599a11d745433374d6ecc5583
 //
 // FV-PROPFLOOR-SHARD-B10-1 — property-test floor for art-282-social-security-claiming-optimizer.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (fraYears interpolates by month fractions,
@@ -146,7 +146,7 @@ function checkP4_forced() {
     const supplied = overrides.earningsTestAnnualLimit;
     const expectedLimit = (typeof supplied === 'number' && supplied >= 0) ? supplied : EXEMPT_2026;
     const limitCorrect = op.earningsTestAnnualLimit === expectedLimit;
-    const sourceCorrect = op.earningsTestLimitSource === ((typeof supplied === 'number' && supplied >= 0) ? 'user_supplied' : 'pinned_default_2026');
+    const sourceCorrect = op.earningsTestLimitSource === ((typeof supplied === 'number' && supplied >= 0) ? 'user_supplied' : 'year_table_2026');
     rows.push({ label, overrides, fullRetirementAge: op.fullRetirementAge, monthlyBenefitAtClaimAge: op.monthlyBenefitAtClaimAge, lifetimePV: op.lifetimePV, earningsTestAnnualLimit: op.earningsTestAnnualLimit, earningsTestLimitSource: op.earningsTestLimitSource, finite, limitCorrect, sourceCorrect, plausible: finite && limitCorrect && sourceCorrect });
   }
   return rows;
