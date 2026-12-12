@@ -10,8 +10,8 @@ export const meta = {
 };
 
 // Payment-file pre-migration sweep for the Fedwire/CHIPS structured-address rule state
-// (FRFS 27 August 2026: November 2026 release rescheduled to November 2027, exact date
-// TBA). Batches a payment file's address records through the same per-message lint
+// (FRFS 27 August 2026 reschedule; November 2027 Release FAQ, updated 2026-11-17, Q1:
+// "The release will now occur on Nov. 22, 2027."). Batches a payment file's address records through the same per-message lint
 // as art-349 (lint_fedwire_structured_address) and rolls the results into a
 // rejection-risk report: violation-code frequency, worst offenders, and an aggregate
 // risk score, plus a remediation-worksheet receipt (file digest + per-record findings
@@ -26,10 +26,10 @@ export const meta = {
 // if the structured-address rule state changes.
 // FEDWIRE-ADDR-BUILD-SPEC.md §FA-3.
 
-const FEDWIRE_ADDRESS_RULE_STATUS = 'Fedwire accepts unstructured and fully-structured addresses today; hybrid becomes supported with the November 2027 release (FRFS, 2026-08-27); exact date TBA; CHIPS undated (aligned-to-Fedwire cycle, TBC)';
-const FEDWIRE_ENFORCEMENT_DATE = null; // no day-precision enforcement date published (FRFS 2026-08-27: exact date TBA); set from a sourced day to restore hard-error semantics
-const TABLE_VERSION = 'FEDWIRE-CHIPS-STRUCTURED-ADDRESS-FRFS-2026-08-27-V2';
-const TABLE_SOURCE = 'Federal Reserve Financial Services announcement of 27 August 2026: Fedwire Funds Service November 2026 release rescheduled to the November 2027 release, exact date to be announced (unstructured and fully-structured addresses accepted until then); The Clearing House CHIPS ISO 20022 address rules (aligned to Fedwire; CHIPS cycle undated, TBC)';
+const FEDWIRE_ADDRESS_RULE_STATUS = 'Fedwire accepts unstructured and fully-structured addresses until the 22 November 2027 release; hybrid becomes supported with that release and the unstructured format is removed (FRFS November 2027 Release FAQ, 2026-11-17); CHIPS undated (aligned-to-Fedwire cycle, TBC)';
+const FEDWIRE_ENFORCEMENT_DATE = '2027-11-22'; // FRFS November 2027 Release FAQ Q1: "The release will now occur on Nov. 22, 2027."
+const TABLE_VERSION = 'FEDWIRE-CHIPS-STRUCTURED-ADDRESS-FRFS-2026-11-17-V3';
+const TABLE_SOURCE = 'Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1: the release will now occur on Nov. 22, 2027, and the 27 August 2026 announcement (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 address rules (aligned to Fedwire; CHIPS cycle undated, TBC)';
 const WORST_OFFENDERS_CAP = 50;
 const NETWORKS = ['fedwire', 'chips'];
 
@@ -60,9 +60,11 @@ function lintFedwireRecord(pp) {
   const violations = [];
   const structured_field_count = (hasStrtNm ? 1 : 0) + (hasBldgNb ? 1 : 0) + (hasPstCd ? 1 : 0) + (hasCtrySubD ? 1 : 0);
   // Caller-supplied as-of severity gate (pure function of inputs, never wall-clock),
-  // mirroring art-349: UNSTRUCTURED_ADDRESS is a WARN by default; ERROR only once an
-  // enforcement date is published AND the caller asserts an as_of_date on/after it.
-  const enforcement_in_force = FEDWIRE_ENFORCEMENT_DATE !== null && asOfDate !== '' && asOfDate >= FEDWIRE_ENFORCEMENT_DATE;
+  // mirroring art-349: UNSTRUCTURED_ADDRESS is a WARN before the release; ERROR once the
+  // caller asserts an ISO as_of_date on/after the enforcement date. The ISO shape check keeps a
+  // non-date string ("N/A") from sorting after '2027-11-22' and arming the gate by accident.
+  const asOfIsIso = /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(asOfDate);
+  const enforcement_in_force = FEDWIRE_ENFORCEMENT_DATE !== null && asOfIsIso && asOfDate >= FEDWIRE_ENFORCEMENT_DATE;
 
   let structure_type;
   if (!hasAdrLine && structured_field_count >= 1 && hasCtry) {
@@ -87,7 +89,8 @@ function lintFedwireRecord(pp) {
     violations.push({ code: 'EMPTY_ADDRESS', severity: 'ERROR' });
   }
   if (structure_type === 'HYBRID') {
-    violations.push({ code: 'HYBRID_NOT_YET_SUPPORTED', severity: 'WARN' });
+    // FAQ Q8: hybrid is supported only once the release is implemented (mirror of art-349).
+    if (!enforcement_in_force) violations.push({ code: 'HYBRID_NOT_YET_SUPPORTED', severity: 'WARN' });
     if (!hasTwnNm) violations.push({ code: 'MISSING_TOWN_NAME', severity: 'ERROR' });
     if (adrLines.length > 2) violations.push({ code: 'EXCESS_ADR_LINES', severity: 'ERROR' });
     adrLines.forEach(function(line, i) {
@@ -229,7 +232,7 @@ export function compute(pp) {
   };
 
   const output_payload = {
-    fedwire_chips_deadline: null,
+    fedwire_chips_deadline: FEDWIRE_ENFORCEMENT_DATE,
     fedwire_chips_deadline_status: FEDWIRE_ADDRESS_RULE_STATUS,
     rejection_risk_report,
     risk_score,
@@ -237,7 +240,7 @@ export function compute(pp) {
     pii_note: 'All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised payment-file data.',
     table_version: TABLE_VERSION,
     table_source: TABLE_SOURCE,
-    regulatory_basis: 'Federal Reserve Financial Services announcement of 27 August 2026 (Fedwire Funds Service November 2026 release rescheduled to the November 2027 release; unstructured and fully-structured addresses accepted until then, hybrid from the November 2027 release); The Clearing House CHIPS ISO 20022 implementation (aligned to Fedwire address rules; CHIPS cycle undated, TBC)',
+    regulatory_basis: 'Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and announcement of 27 August 2026 (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 implementation (aligned to Fedwire address rules; CHIPS cycle undated, TBC)',
   };
 
   const compliance_flags = [];
