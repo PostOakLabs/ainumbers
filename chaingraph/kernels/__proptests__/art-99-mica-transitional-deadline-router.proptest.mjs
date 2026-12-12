@@ -1,5 +1,5 @@
 // art-99-mica-transitional-deadline-router property-test floor (ART99-MICA-DEADLINE-FIX-1).
-// kernel_digest_at_authoring: sha256:93c844e3a0052782cf3635d14aee5b87caf037a8d31e216fcc654f22d7a2cb9b
+// kernel_digest_at_authoring: sha256:b1943c08228a5858a76938447198ab6c3ba9b57a577e5391e58605174c766917
 // human_sign_off: PENDING
 //
 // Class-A floor per FV-PBT-FLOOR-BUILD-SPEC.md §3 -- cheap invariant subset over the DECLARED
@@ -204,6 +204,42 @@ function checkP5_outputShapeInvariant() {
   return { name: 'P5_output_shape_no_nan_undefined', trials: checked, violations };
 }
 
+// P6: granted/refused limb (Art 143(3) first subparagraph, caller-declared decision date).
+// Invariants: no status or 'pending' leaves the output identical to the no-status output; a
+// refusal never reports file/pending once as_of is past the declared date or when the date is
+// missing; granted and refused never share a verdict; effective_end_date <= the 2026-07-01 cap.
+function checkP6_grantedRefusedLimb() {
+  let violations = 0, checked = 0;
+  const DATES = ['2026-02-01', '2026-03-10', '2026-06-30', '2026-07-01', '2026-09-01', '2026-13-01', undefined, null];
+  for (const as_of of AS_OF_SAMPLES) {
+    for (const reg of REGISTRATION_VALUES) {
+      const plain = JSON.stringify(compute({ inputs: { existing_registration: reg, as_of } }).output_payload);
+      checked++;
+      if (JSON.stringify(compute({ inputs: { existing_registration: reg, as_of, authorisation_status: 'pending' } }).output_payload) !== plain) violations++;
+      for (const status of ['granted', 'refused']) {
+        for (const d of DATES) {
+          const out = compute({ inputs: { existing_registration: reg, as_of, authorisation_status: status, declared_decision_date: d } });
+          const p = out.output_payload;
+          const valid = typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d));
+          checked++;
+          if (p.transitional_end_date !== TRANSITIONAL_END) violations++;
+          if (p.effective_end_date !== null && p.effective_end_date > TRANSITIONAL_END) violations++;
+          if (!valid && (p.decision !== (status === 'granted' ? 'authorised' : 'must-cease') || !out.compliance_flags.includes('DECISION_DATE_REQUIRED') || p.window_months !== null || p.effective_end_date !== null)) violations++;
+          if (valid && as_of > d && p.decision !== (status === 'granted' ? 'authorised' : 'must-cease')) violations++;
+          if (status === 'refused' && p.decision === 'authorised') violations++;
+          if (status === 'granted' && p.decision === 'must-cease') violations++;
+          if (p.decision === 'transitional-expired' && as_of > d && valid) violations++;
+          if (!(p.window_months === null || (Number.isFinite(p.window_months) && p.window_months >= 0 && !Object.is(p.window_months, -0)))) violations++;
+        }
+      }
+      const bad = compute({ inputs: { existing_registration: reg, as_of, authorisation_status: 'maybe', declared_decision_date: '2026-02-01' } });
+      checked++;
+      if (bad.output_payload.decision !== 'unresolved' || !bad.compliance_flags.includes('AUTH_STATUS_INVALID')) violations++;
+    }
+  }
+  return { name: 'P6_granted_refused_limb', trials: checked, violations };
+}
+
 // ---------- run ----------
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
@@ -222,6 +258,7 @@ results.properties.push(checkP2_windowMonthsFromAsOf());
 results.properties.push(checkP3_decisionAgreement());
 results.properties.push(checkP4_forcedCategoricalBoundaries());
 results.properties.push(checkP5_outputShapeInvariant());
+results.properties.push(checkP6_grantedRefusedLimb());
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
 
