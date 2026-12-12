@@ -16,16 +16,19 @@ Computes MiCA Art 67 required own funds = higher of Annex IV permanent minimum (
 
 ## Outputs
 
-- binding_basis (string, optional)
-- fixed_overheads_quarter (integer, optional)
+- binding_basis (string,null, optional)
+- fixed_overheads_quarter (number,null, optional)
 - form_eligible (boolean, optional)
 - form_note (string, optional)
 - note (string, optional)
-- own_funds_held (integer, optional)
-- permanent_minimum (integer, optional)
+- own_funds_held (number, optional)
+- permanent_minimum (number,null, optional)
+- reason (string, optional)
 - reference_version (string, optional)
-- required_own_funds (integer, optional)
-- surplus_shortfall (integer, optional)
+- required_own_funds (number,null, optional)
+- status (string, optional)
+- surplus_shortfall (number,null, optional)
+- warnings (array, optional)
 
 ## Sample
 

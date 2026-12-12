@@ -1,5 +1,5 @@
 // art-355-erba-standardized-rwa-calculator.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C16-1).
-// kernel_digest_at_authoring: sha256:99791def46ab9a59fb40a172849acf5aa989fe19c873d272759c2ddf8bcfd80d
+// kernel_digest_at_authoring: sha256:4d30abe12fbbe0fe6f570f3f68b78cbea5b50d06a12cf79151ee5de6fbcb512a
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
