@@ -2,7 +2,7 @@
   "tool_id": "art-78-csdr-penalty-calculator",
   "version": "1.0.0",
   "title": "CSDR Cash-Penalty Calculator",
-  "description": "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate from the Annex of Commission Delegated Regulation (EU) 2017/389 as in force (liquid shares 1 bp/day, illiquid shares 0.5, SME growth market instruments excluding debt 0.25, sovereign-type debt 0.10, other debt 0.20, SME growth market debt 0.15, all other instruments 0.5; the cash-fail row is not covered), applies fail duration and reference price/notional, credits partial settlement, and projects forward penalty exposure over an open-fails set.",
+  "description": "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the daily rate from the Annex of Commission Delegated Regulation (EU) 2017/389 as in force (liquid shares 1 bp/day, illiquid shares 0.5, SME growth market instruments excluding debt 0.25, sovereign-type debt 0.10, other debt 0.20, SME growth market debt 0.15, all other instruments including ETFs 0.5; lack of cash = the official overnight credit rate of the central bank issuing the settlement currency, floored at 0, supplied by the caller with a declared day-count basis), applies fail duration and the reference price (per business day when daily_reference_prices is given, per Art 3), credits partial settlement, and projects forward penalty exposure over an open-fails set. An asset class outside these nine values is refused.",
   "category": "eu-uk-ch-t-1-and-csdr-settlement-discipline",
   "tags": [
     "TODO_TAGS_REVIEW",
@@ -13,31 +13,161 @@
     "required": [],
     "properties": {
       "fail": {
-        "description": "type not evidenced by kernel source"
+        "type": "object",
+        "description": "The settlement fail to price.",
+        "properties": {
+          "asset_class": {
+            "enum": [
+              "equity",
+              "illiquid",
+              "sme_growth_equity",
+              "ssa_bond",
+              "non_ssa_bond",
+              "sme_growth_bond",
+              "etf",
+              "other",
+              "cash"
+            ],
+            "description": "Annex row: equity = liquid shares (1), illiquid = shares without a liquid market (2), sme_growth_equity = SME growth market instruments excluding debt (3), ssa_bond = debt issued or guaranteed by a sovereign, third-country sovereign, local government authority, central bank, multilateral development bank, EFSF or ESM (4), non_ssa_bond = other debt (5), sme_growth_bond = SME growth market debt (6), etf and other = all other financial instruments (7), cash = lack of cash (8). Default equity. Any other value is refused."
+          },
+          "notional": {
+            "type": "number",
+            "description": "Notional amount; used as the reference price when reference_price is absent."
+          },
+          "reference_price": {
+            "type": "number",
+            "description": "One reference price (aggregated market value) applied to every business day of the fail."
+          },
+          "daily_reference_prices": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Art 3(1): the aggregated market value for each business day of the fail, in order. Must have exactly fail_days entries; takes precedence over reference_price."
+          },
+          "fail_days": {
+            "type": "number",
+            "description": "Business days the transaction failed to settle. Default 1. An integer when daily_reference_prices is given."
+          },
+          "partial_settled_pct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Fraction already settled, 0 to 1."
+          },
+          "penalty_type": {
+            "enum": [
+              "sefp",
+              "lmfp"
+            ],
+            "description": "Running settlement fail penalty or late matching fail penalty."
+          },
+          "overnight_rate_pct": {
+            "type": "number",
+            "description": "Lack of cash only (required): official overnight credit rate of the central bank issuing the settlement currency, percent per year. A negative value is floored at 0."
+          },
+          "day_count_basis": {
+            "enum": [
+              360,
+              365
+            ],
+            "description": "Lack of cash only (required): day-count basis converting the annual rate to a daily rate."
+          }
+        }
       },
       "open_fails": {
-        "description": "type not evidenced by kernel source"
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Optional batch of further fails, each with the same fields as fail."
       },
       "rate_table_version": {
-        "description": "type not evidenced by kernel source"
+        "type": "string",
+        "description": "Caller-asserted rate table version; a mismatch with CSDR-DR-2017-389-ANNEX raises RATE_TABLE_VERSION_MISMATCH."
       }
     }
   },
   "mcp_tool_definition": {
     "name": "calculate_csdr_penalty",
-    "description": "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate from the Annex of Commission Delegated Regulation (EU) 2017/389 as in force (liquid shares 1 bp/day, illiquid shares 0.5, SME growth market instruments excluding debt 0.25, sovereign-type debt 0.10, other debt 0.20, SME growth market debt 0.15, all other instruments 0.5; the cash-fail row is not covered), applies fail duration and reference price/notional, credits partial settlement, and projects forward penalty exposure over an open-fails set.",
+    "description": "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the daily rate from the Annex of Commission Delegated Regulation (EU) 2017/389 as in force (liquid shares 1 bp/day, illiquid shares 0.5, SME growth market instruments excluding debt 0.25, sovereign-type debt 0.10, other debt 0.20, SME growth market debt 0.15, all other instruments including ETFs 0.5; lack of cash = the official overnight credit rate of the central bank issuing the settlement currency, floored at 0, supplied by the caller with a declared day-count basis), applies fail duration and the reference price (per business day when daily_reference_prices is given, per Art 3), credits partial settlement, and projects forward penalty exposure over an open-fails set. An asset class outside these nine values is refused.",
     "inputSchema": {
       "type": "object",
       "required": [],
       "properties": {
         "fail": {
-          "description": "type not evidenced by kernel source"
+          "type": "object",
+          "description": "The settlement fail to price.",
+          "properties": {
+            "asset_class": {
+              "enum": [
+                "equity",
+                "illiquid",
+                "sme_growth_equity",
+                "ssa_bond",
+                "non_ssa_bond",
+                "sme_growth_bond",
+                "etf",
+                "other",
+                "cash"
+              ],
+              "description": "Annex row: equity = liquid shares (1), illiquid = shares without a liquid market (2), sme_growth_equity = SME growth market instruments excluding debt (3), ssa_bond = debt issued or guaranteed by a sovereign, third-country sovereign, local government authority, central bank, multilateral development bank, EFSF or ESM (4), non_ssa_bond = other debt (5), sme_growth_bond = SME growth market debt (6), etf and other = all other financial instruments (7), cash = lack of cash (8). Default equity. Any other value is refused."
+            },
+            "notional": {
+              "type": "number",
+              "description": "Notional amount; used as the reference price when reference_price is absent."
+            },
+            "reference_price": {
+              "type": "number",
+              "description": "One reference price (aggregated market value) applied to every business day of the fail."
+            },
+            "daily_reference_prices": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "Art 3(1): the aggregated market value for each business day of the fail, in order. Must have exactly fail_days entries; takes precedence over reference_price."
+            },
+            "fail_days": {
+              "type": "number",
+              "description": "Business days the transaction failed to settle. Default 1. An integer when daily_reference_prices is given."
+            },
+            "partial_settled_pct": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Fraction already settled, 0 to 1."
+            },
+            "penalty_type": {
+              "enum": [
+                "sefp",
+                "lmfp"
+              ],
+              "description": "Running settlement fail penalty or late matching fail penalty."
+            },
+            "overnight_rate_pct": {
+              "type": "number",
+              "description": "Lack of cash only (required): official overnight credit rate of the central bank issuing the settlement currency, percent per year. A negative value is floored at 0."
+            },
+            "day_count_basis": {
+              "enum": [
+                360,
+                365
+              ],
+              "description": "Lack of cash only (required): day-count basis converting the annual rate to a daily rate."
+            }
+          }
         },
         "open_fails": {
-          "description": "type not evidenced by kernel source"
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Optional batch of further fails, each with the same fields as fail."
         },
         "rate_table_version": {
-          "description": "type not evidenced by kernel source"
+          "type": "string",
+          "description": "Caller-asserted rate table version; a mismatch with CSDR-DR-2017-389-ANNEX raises RATE_TABLE_VERSION_MISMATCH."
         }
       }
     },
@@ -62,31 +192,37 @@
         "type": "string"
       },
       "batch_detail": {
-        "type": "string"
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object"
+        }
       },
       "batch_total_exposure": {
-        "type": "integer"
+        "type": "number"
       },
       "daily_rate_bps": {
-        "type": "integer"
+        "type": "number"
       },
       "fail_days": {
-        "type": "integer"
+        "type": "number"
       },
       "note": {
         "type": "string"
       },
       "notional": {
-        "type": "integer"
+        "type": "number"
       },
       "partial_credit": {
-        "type": "integer"
+        "type": "number"
       },
       "partial_settled_pct": {
-        "type": "integer"
+        "type": "number"
       },
       "penalty_amount": {
-        "type": "integer"
+        "type": "number"
       },
       "penalty_type": {
         "type": "string"
@@ -109,7 +245,13 @@
         }
       },
       "reference_price": {
-        "type": "integer"
+        "type": "number"
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
       }
     }
   },
@@ -135,9 +277,9 @@
     "reference": {
       "regulation": "CSDR Reg. (EU) 909/2014 Art 7; Commission Delegated Reg. (EU) 2017/389 Annex (penalty rates applicable to settlement fails)",
       "rts": "Rates are the Annex of Delegated Reg. (EU) 2017/389, original text, https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32017R0389",
-      "note": "Fixed-rate rows 1 to 7 of the Annex only; the cash row (central bank overnight rate, floor 0) is not covered. A corrigendum to the regulation exists but its English text was not reviewed."
+      "note": "Annex rows 1 to 7 are fixed rates; row 8 (lack of cash) is the official overnight credit rate of the central bank issuing the settlement currency, floored at 0, supplied by the caller with a declared day-count basis. Per Art 3(1) the reference price is the aggregated market value for each business day of the fail: pass daily_reference_prices (one per business day) to apply it day by day. A corrigendum to the regulation exists (recital 10 wording; Latvian text of Annex row 8: not less than 0) but its English text was not reviewed."
     },
-    "note": "DECISION-SUPPORT DRAFT — not a regulatory penalty notice. Penalty calculation is based on the versioned rate table (Delegated Reg. 2017/389 Annex rows 1 to 7). Partial-settlement credit applies proportionally. Reference price may differ from notional — use transaction reference price per CSDR methodology."
+    "note": "DECISION-SUPPORT DRAFT — not a regulatory penalty notice. Penalty calculation is based on the versioned rate table (Delegated Reg. 2017/389 Annex rows 1 to 8). Partial-settlement credit applies proportionally. Reference price may differ from notional — use the aggregated market value per business day (Art 3)."
   },
-  "example_execution_hash": "60bd9b4c613abfe9ad09379f53af4c5cd259d6608f16d05bdb366f8a10fa44a5"
+  "example_execution_hash": "4c12785380cc1530f3c33036f432ec997f665b7c3eb18f0651addd11186f85de"
 }
