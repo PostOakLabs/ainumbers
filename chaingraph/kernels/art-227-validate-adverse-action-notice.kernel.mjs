@@ -76,7 +76,10 @@ export function compute(pp) {
     violations.push({ code: 'REGB_NO_REASONS', rule: 'Reg B §1002.9(a)(2)', message: 'Notice must state specific reasons for adverse action.' });
   }
   if (reason_count > 4) {
-    violations.push({ code: 'REGB_REASON_COUNT_EXCEEDED', rule: 'Reg B §1002.9(a)(2)', message: 'Maximum of 4 principal reasons may be stated; notice lists ' + reason_count + '.' });
+    // The official interpretation (see the node's regulatory_basis) says the regulation does not
+    // mandate a specific number of reasons, but disclosure of more than four is not likely to be
+    // helpful to the applicant. Guidance, not a violation: a warning, compliant is unaffected.
+    warnings.push({ code: 'REGB_REASON_COUNT_EXCEEDED', rule: 'Reg B §1002.9(b)(2), comment 9(b)(2)-1', message: 'Official comment 9(b)(2)-1: the regulation does not mandate a specific number of reasons, but disclosure of more than four reasons is not likely to be helpful to the applicant; notice lists ' + reason_count + '.' });
   }
 
   // ── Reg B + CFPB Circular 2023-03 vague-reason check ─────────────────────
