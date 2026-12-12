@@ -4097,7 +4097,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "LCR / NSFR / Leverage Ratio Calculator",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-364-compute-lcr-nsfr-leverage.html",
-    "description": "Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalized BCBS 360) point-",
+    "description": "Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalised in Basel III: Fi",
     "consumes": [],
     "feeds": [],
     "status": "live"
