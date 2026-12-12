@@ -11,12 +11,13 @@ export const meta = {
 
 // ─── HMDA Rate Spread Calculator ─────────────────────────────────────────────
 // Computes the HMDA rate spread (APR minus APOR) and says whether the rate-spread
-//   field applies to the loan, per 12 CFR §1003.4(a)(12)(i).
+//   field applies to the loan, per the Regulation C rate-spread paragraph named in
+//   the table_source output field.
 // table_version: "HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003"
 //
-// Rule text (12 CFR §1003.4(a)(12)(i), eCFR as of 2026-12-03): for covered loans
+// Rule text (eCFR as of 2026-12-03): for covered loans
 //   and applications that are approved but not accepted, and that are subject to
-//   Regulation Z, 12 CFR part 1026, other than assumptions, purchased covered
+//   Regulation Z, other than assumptions, purchased covered
 //   loans, and reverse mortgages, report the difference between the covered
 //   loan's annual percentage rate and the average prime offer rate for a
 //   comparable transaction as of the date the interest rate is set. The rule
