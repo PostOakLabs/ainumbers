@@ -602,9 +602,13 @@ export const propertyIdMap = {
   'art-230-compute-hmda-rate-spread': {
     apor_pct: { element_id: 'aporPct', via: 'string' },
     apr_pct: { element_id: 'aprPct', via: 'string' },
+    is_assumption: { element_id: 'isAssumption', via: 'boolstring' },
+    is_purchased_covered_loan: { element_id: 'isPurchased', via: 'boolstring' },
+    is_reverse_mortgage: { element_id: 'isReverse', via: 'boolstring' },
     lien_type: { element_id: 'lienType', via: 'string' },
     lock_date: { element_id: 'lockDate', via: 'string' },
     product_type: { element_id: 'productType', via: 'string' },
+    subject_to_reg_z: { element_id: 'subjectRegZ', via: 'boolstring' },
   },
   // pp assembly; two booleans are "true"/"false" selects:
   //   chaingraph/art-232-compute-scra-rate-cap.html:387-391

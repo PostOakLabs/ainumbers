@@ -10,38 +10,48 @@ export const meta = {
 };
 
 // ─── HMDA Rate Spread Calculator ─────────────────────────────────────────────
-// Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and
-//   determines HMDA reportability under 12 CFR §1003.4(a)(12).
-// table_version: "HMDA-FFIEC-RATE-SPREAD-2024-12CFR1003"
+// Computes the HMDA rate spread (APR minus APOR) and says whether the rate-spread
+//   field applies to the loan, per 12 CFR §1003.4(a)(12)(i).
+// table_version: "HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003"
 //
-// FFIEC methodology: rate_spread = APR at lock date minus Average Prime Offer
-//   Rate (APOR) for a comparable transaction on the lock date. APOR is published
-//   weekly by FFIEC at ffiec.gov/ratespread. The FFIEC Rate Spread Calculator
-//   (public tool) implements this same logic.
+// Rule text (12 CFR §1003.4(a)(12)(i), eCFR as of 2026-12-03): for covered loans
+//   and applications that are approved but not accepted, and that are subject to
+//   Regulation Z, 12 CFR part 1026, other than assumptions, purchased covered
+//   loans, and reverse mortgages, report the difference between the covered
+//   loan's annual percentage rate and the average prime offer rate for a
+//   comparable transaction as of the date the interest rate is set. The rule
+//   sets no threshold: every such loan is reported, negative spreads included.
 //
-// Reportability thresholds (12 CFR §1003.4(a)(12), effective Jan 2018 HMDA rule):
-//   First lien:   APR - APOR >= 1.5 percentage points
-//   Subordinate:  APR - APOR >= 3.5 percentage points
-//   Home equity lines: APR - APOR >= 6.5 percentage points (first lien)
+// FFIEC Filing Instructions Guide (2026), entry 4(a)(12): enter the difference as
+//   a percentage to at least three decimal places; if the APR is less than the
+//   APOR, enter a negative number; enter "NA" if the requirement to report rate
+//   spread does not apply to the covered loan.
 //
-// Inputs: apr_pct and apor_pct from the lock date. The user must supply the
-//   APOR for the applicable lock date from the FFIEC weekly table
-//   (https://www.ffiec.gov/ratespread/apors.aspx). This kernel validates the
-//   arithmetic; it does not fetch the live APOR table (zero-network design).
+// Reportability here therefore has one test: the loan is subject to Regulation Z
+//   and is not an assumption, a purchased covered loan or a reverse mortgage.
+//   Lien type and product type do not change it.
+//
+// Inputs: apr_pct and apor_pct from the date the rate is set. The user must supply
+//   the APOR from the FFIEC weekly table (https://www.ffiec.gov/ratespread/apors.aspx).
+//   This kernel validates the arithmetic; it does not fetch the live APOR table
+//   (zero-network design). Optional booleans: is_assumption, is_purchased_covered_loan,
+//   is_reverse_mortgage (each default false) and subject_to_reg_z (default true).
 //
 // Disambiguation: compute_hmda_rate_spread calculates the HMDA reporting rate
-//   spread (APR minus APOR, threshold 1.5/3.5pp). This is distinct from
-//   classify_qm_apr_apor_spread which tests QM safe-harbor thresholds (+2.25/
-//   3.5/6.5pp ATR/QM rule) -- those thresholds serve a different legal function.
+//   spread (APR minus APOR). This is distinct from classify_qm_apr_apor_spread which
+//   tests QM safe-harbor thresholds (+2.25/3.5/6.5pp ATR/QM rule) -- those thresholds
+//   serve a different legal function.
 
 function safeNum(v, def) { const n = Number(v); return Number.isFinite(n) ? n : def; }
 function safeStr(v) { return typeof v === 'string' ? v.trim() : ''; }
 function r3(v) { return Number.isFinite(v) ? Math.round(v * 1e3) / 1e3 : 0; }
+function safeBool(v, def) {
+  if (v === true || v === 'true' || v === 1 || v === '1') return true;
+  if (v === false || v === 'false' || v === 0 || v === '0') return false;
+  return def;
+}
 
-// Reportability thresholds per 12 CFR §1003.4(a)(12) (2018 HMDA Final Rule)
-const FIRST_LIEN_THRESHOLD_PCT = 1.5;
-const SUBORDINATE_LIEN_THRESHOLD_PCT = 3.5;
-const HELOC_FIRST_LIEN_THRESHOLD_PCT = 6.5; // home equity lines, first lien
+const TABLE_SOURCE = '12 CFR §1003.4(a)(12)(i) (eCFR as of 2026-12-03); FFIEC HMDA Filing Instructions Guide 2026, entry 4(a)(12) (rate spread); FFIEC Rate Spread Calculator (ffiec.gov/ratespread)';
 
 export function compute(pp) {
   pp = pp || {};
@@ -51,6 +61,10 @@ export function compute(pp) {
   const lien_type = safeStr(pp.lien_type || 'first'); // 'first' | 'subordinate'
   const product_type = safeStr(pp.product_type || 'closed_end'); // 'closed_end' | 'heloc'
   const lock_date = safeStr(pp.lock_date || '');
+  const is_assumption = safeBool(pp.is_assumption, false);
+  const is_purchased_covered_loan = safeBool(pp.is_purchased_covered_loan, false);
+  const is_reverse_mortgage = safeBool(pp.is_reverse_mortgage, false);
+  const subject_to_reg_z = safeBool(pp.subject_to_reg_z, true);
 
   // Guard: empty inputs return finite zero-state
   if (apr_pct === 0 && apor_pct === 0) {
@@ -61,13 +75,16 @@ export function compute(pp) {
         apor_pct: 0,
         lien_type: lien_type || 'first',
         product_type: product_type || 'closed_end',
-        reportability_threshold_pct: FIRST_LIEN_THRESHOLD_PCT,
+        is_assumption,
+        is_purchased_covered_loan,
+        is_reverse_mortgage,
+        subject_to_reg_z,
         is_reportable: false,
         hmda_report_code: 'NA',
         lock_date,
-        regulatory_basis: '12 CFR §1003.4(a)(12); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
-        table_version: 'HMDA-FFIEC-RATE-SPREAD-2024-12CFR1003',
-        table_source: '12 CFR §1003.4(a)(12) (2018 HMDA Final Rule, effective Jan 2018); FFIEC Rate Spread Calculator (ffiec.gov/ratespread)',
+        regulatory_basis: '12 CFR §1003.4(a)(12)(i); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
+        table_version: 'HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003',
+        table_source: TABLE_SOURCE,
         pii_note: 'All inputs are processed locally in your browser. No data is transmitted.',
       },
       compliance_flags: [],
@@ -76,19 +93,11 @@ export function compute(pp) {
 
   const rate_spread_pct = r3(apr_pct - apor_pct);
 
-  // Determine applicable threshold
-  let reportability_threshold_pct;
-  if (product_type === 'heloc' && lien_type === 'first') {
-    reportability_threshold_pct = HELOC_FIRST_LIEN_THRESHOLD_PCT;
-  } else if (lien_type === 'subordinate') {
-    reportability_threshold_pct = SUBORDINATE_LIEN_THRESHOLD_PCT;
-  } else {
-    reportability_threshold_pct = FIRST_LIEN_THRESHOLD_PCT;
-  }
+  // The rate-spread field applies to every loan subject to Regulation Z other than
+  // assumptions, purchased covered loans and reverse mortgages. No threshold.
+  const is_reportable = subject_to_reg_z && !is_assumption && !is_purchased_covered_loan && !is_reverse_mortgage;
 
-  const is_reportable = rate_spread_pct >= reportability_threshold_pct;
-
-  // HMDA LAR field value: NA (not applicable), or the numeric rate spread to 3 decimal places
+  // HMDA LAR field value: the spread to 3 decimal places (negatives included), or NA
   const hmda_report_code = is_reportable ? String(rate_spread_pct.toFixed(3)) : 'NA';
 
   const compliance_flags = [];
@@ -102,14 +111,17 @@ export function compute(pp) {
     apor_pct,
     lien_type,
     product_type,
-    reportability_threshold_pct,
+    is_assumption,
+    is_purchased_covered_loan,
+    is_reverse_mortgage,
+    subject_to_reg_z,
     is_reportable,
     hmda_report_code,
     lock_date,
-    apor_source_note: 'APOR must be sourced from FFIEC weekly table at ffiec.gov/ratespread for the applicable lock date and comparable transaction term.',
-    regulatory_basis: '12 CFR §1003.4(a)(12); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
-    table_version: 'HMDA-FFIEC-RATE-SPREAD-2024-12CFR1003',
-    table_source: '12 CFR §1003.4(a)(12) (2018 HMDA Final Rule FR 2015-26607, effective Jan 2018); FFIEC Rate Spread Calculator (ffiec.gov/ratespread); first-lien threshold 1.5pp; subordinate 3.5pp; HELOC first-lien 6.5pp',
+    apor_source_note: 'APOR must be sourced from FFIEC weekly table at ffiec.gov/ratespread for the date the rate is set and the comparable transaction term.',
+    regulatory_basis: '12 CFR §1003.4(a)(12)(i); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
+    table_version: 'HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003',
+    table_source: TABLE_SOURCE,
     pii_note: 'All inputs are processed locally in your browser. No data is transmitted.',
   };
 

@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>HMDA Rate Spread Calculator &middot; ART-230 &middot; OpenChainGraph &middot; AINumbers.co</title>
-<meta name="description" content="Compute HMDA rate spread (APR minus APOR) per FFIEC methodology and 12 CFR §1003.4(a)(12). Determines reportability against 1.5pp first-lien, 3.5pp subordinate-lien, and 6.5pp HELOC thresholds. Distinct from QM safe-harbor APR/APOR spread. Table: HMDA-FFIEC-RATE-SPREAD-2024-12CFR1003.">
+<meta name="description" content="Compute the HMDA rate spread (APR minus APOR) per FFIEC methodology and 12 CFR §1003.4(a)(12)(i). Reports the spread for every covered loan subject to Regulation Z, with no threshold; NA only for assumptions, purchased covered loans, reverse mortgages and loans outside Regulation Z. Distinct from QM safe-harbor APR/APOR spread. Table: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003.">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-230-compute-hmda-rate-spread.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-230-compute-hmda-rate-spread.md">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
@@ -135,14 +135,15 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   </div>
 </nav>
 
-<div class="wrap" role="main" aria-description="Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and classifies against HMDA reportability thresholds: 1.5 pp (first lien), 3.5 pp (subordinate lien), 6.5 pp (HELOC). Outputs rate_spread_pct, lien classification, is_reportable flag, and HPML indicator (1.5 pp first / 3.5 pp sub, triggers escrow and appraisal requirements under TILA). Table version: FFIEC-RATE-SPREAD-METHODOLOGY-2023.">
+<div class="wrap" role="main" aria-description="Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and reports it for every covered loan subject to Regulation Z, with no threshold. Outputs rate_spread_pct, is_reportable and hmda_report_code, which is NA for assumptions, purchased covered loans, reverse mortgages and loans outside Regulation Z. Table version: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003.">
   <div class="eyebrow">OpenChainGraph Suite &middot; ART-230 &middot; Fair Lending &#38; Adverse Action &#20262;</div>
   <h1>HMDA Rate Spread Calculator</h1>
-  <p class="sub">Computes the HMDA rate spread (APR minus Average Prime Offer Rate) per FFIEC methodology and 12 CFR &sect;1003.4(a)(12). Determines HMDA LAR reportability against the 1.5 percentage-point first-lien threshold, 3.5pp subordinate-lien threshold, and 6.5pp HELOC first-lien threshold (2018 HMDA Final Rule). APOR must be sourced from the FFIEC weekly table for the applicable lock date. Table: HMDA-FFIEC-RATE-SPREAD-2024-12CFR1003.</p>
+  <p class="sub">Computes the HMDA rate spread (APR minus Average Prime Offer Rate) per FFIEC methodology and 12 CFR &sect;1003.4(a)(12)(i). The spread is reported for every covered loan subject to Regulation Z, including spreads below 1.5 points and negative spreads. The LAR field is NA only for assumptions, purchased covered loans, reverse mortgages and loans not subject to Regulation Z. APOR must be sourced from the FFIEC weekly table for the date the rate is set. Table: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003.</p>
+  <div class="reg-disclaimer" id="correction-note">&#9432; Correction, 2026-12-10: before this date the calculator applied reporting thresholds (1.5, 3.5 and 6.5 points) that the current rule does not use, so it returned NA for some spreads that 12 CFR &sect;1003.4(a)(12)(i) requires you to report. Results produced earlier are kept as records and are not rewritten.</div>
   <div style="margin-bottom:6px">
-    <span class="flag info">12 CFR &sect;1003.4(a)(12)</span>
+    <span class="flag info">12 CFR &sect;1003.4(a)(12)(i)</span>
     <span class="flag info">FFIEC Methodology</span>
-    <span class="flag info">2018 HMDA Final Rule</span>
+    <span class="flag info">FFIEC FIG 2026</span>
     <span class="flag">Rate Spread</span>
     <span class="flag">HMDA LAR</span>
   </div>
@@ -175,7 +176,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       </div>
       <div class="q">
         <label class="q-label" for="productType">Product type</label>
-        <div class="q-help">Closed-end uses 1.5pp / 3.5pp thresholds. HELOC first lien uses 6.5pp.</div>
+        <div class="q-help">Closed-end or open-end line of credit. Neither changes whether the spread is reported.</div>
         <select id="productType" aria-label="product_type" aria-description="type not evidenced by kernel source">
           <option value="closed_end" selected>Closed-end</option>
           <option value="heloc">HELOC</option>
@@ -185,6 +186,44 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
         <label class="q-label" for="lockDate">Lock date (YYYY-MM-DD)</label>
         <div class="q-help">Rate lock date for APOR lookup. Provide for audit trail; does not affect calculation.</div>
         <input type="text" id="lockDate" value="2026-07-04" aria-label="lock_date" aria-description="type not evidenced by kernel source">
+      </div>
+    </div>
+
+    <div class="section-head">Reporting exclusions</div>
+    <div class="row2">
+      <div class="q">
+        <label class="q-label" for="subjectRegZ">Subject to Regulation Z?</label>
+        <div class="q-help">12 CFR part 1026. If the loan is outside Regulation Z the field is NA.</div>
+        <select id="subjectRegZ" aria-label="subject_to_reg_z">
+          <option value="true" selected>Yes</option>
+          <option value="false">No</option>
+        </select>
+      </div>
+      <div class="q">
+        <label class="q-label" for="isAssumption">Assumption?</label>
+        <div class="q-help">Assumptions are excluded; the field is NA.</div>
+        <select id="isAssumption" aria-label="is_assumption">
+          <option value="false" selected>No</option>
+          <option value="true">Yes</option>
+        </select>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="q">
+        <label class="q-label" for="isPurchased">Purchased covered loan?</label>
+        <div class="q-help">Purchased covered loans are excluded; the field is NA.</div>
+        <select id="isPurchased" aria-label="is_purchased_covered_loan">
+          <option value="false" selected>No</option>
+          <option value="true">Yes</option>
+        </select>
+      </div>
+      <div class="q">
+        <label class="q-label" for="isReverse">Reverse mortgage?</label>
+        <div class="q-help">Reverse mortgages are excluded; the field is NA.</div>
+        <select id="isReverse" aria-label="is_reverse_mortgage">
+          <option value="false" selected>No</option>
+          <option value="true">Yes</option>
+        </select>
       </div>
     </div>
 
@@ -247,13 +286,13 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     <button type="button" aria-label="Copy the ask-your-agent paragraph" onclick="(function(b){var t=document.getElementById('ask-agent-copy').textContent;function d(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);}if(navigator.clipboard&amp;&amp;navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(d,function(){});}else{var r=document.createRange();r.selectNodeContents(document.getElementById('ask-agent-copy'));var s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();d();}})(this)" style="margin-left:auto;background:none;border:1px solid var(--border-2);border-radius:6px;color:var(--body);font-family:'JetBrains Mono',monospace;font-size:.62rem;padding:.3rem .8rem;cursor:pointer">Copy</button>
   </div>
   <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
-  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `compute_hmda_rate_spread`. Task: Compute the HMDA rate spread (APR minus APOR) per FFIEC methodology and classifies against HMDA reportability thresholds: 1.5 pp (first lien), 3.5 pp (subordinate lien), 6.5 pp (HELOC).
-Call it with arguments: {"policy_parameters":{"apr_pct":7,"apor_pct":5.5,"lien_type":"first","product_type":"closed_end","lock_date":"2026-01-15"}}
+  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `compute_hmda_rate_spread`. Task: Compute the HMDA rate spread (APR minus APOR) per FFIEC methodology and reports it for every covered loan subject to Regulation Z, as 12 CFR 1003.4(a)(12)(i) requires.
+Call it with arguments: {"policy_parameters":{"lien_type":"first","product_type":"closed_end","lock_date":"2026-01-15","apr_pct":7,"apor_pct":5.5}}
 Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string, or re-run the in-page WebMCP tool `compute_hmda_rate_spread`.
 Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
 PII rule: All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.
 Over MCP, the run happens on the AINumbers worker. No AINumbers server stores your inputs.
-Open the tool with the sample prefilled: https://ainumbers.co/chaingraph/art-230-compute-hmda-rate-spread.html#p=v1.H4sIAAAAAAAA_wFlAJr_eyJhcHJfcGN0Ijo3LCJhcG9yX3BjdCI6NS41LCJsaWVuX3R5cGUiOiJmaXJzdCIsInByb2R1Y3RfdHlwZSI6ImNsb3NlZF9lbmQiLCJsb2NrX2RhdGUiOiIyMDI2LTAxLTE1In35455dZQAAAA</pre>
+Open the tool with the sample prefilled: https://ainumbers.co/chaingraph/art-230-compute-hmda-rate-spread.html#p=v1.H4sIAAAAAAAA_wFlAJr_eyJsaWVuX3R5cGUiOiJmaXJzdCIsInByb2R1Y3RfdHlwZSI6ImNsb3NlZF9lbmQiLCJsb2NrX2RhdGUiOiIyMDI2LTAxLTE1IiwiYXByX3BjdCI6NywiYXBvcl9wY3QiOjUuNX0y-LkvZQAAAA</pre>
 </section>
 <!-- ASK-AGENT:END -->
 
@@ -438,22 +477,25 @@ var MANIFEST = {
   mcp_name: 'compute_hmda_rate_spread',
   title: 'HMDA Rate Spread Calculator',
   cluster: '&#20262;',
-  description: 'Compute HMDA rate spread (APR minus APOR) per FFIEC methodology. Tests reportability against 1.5pp first-lien, 3.5pp subordinate, 6.5pp HELOC first-lien thresholds per 12 CFR §1003.4(a)(12). Table: HMDA-FFIEC-RATE-SPREAD-2024-12CFR1003.',
+  description: 'Compute the HMDA rate spread (APR minus APOR) per FFIEC methodology and report it for every covered loan subject to Regulation Z, as 12 CFR §1003.4(a)(12)(i) requires. No threshold; NA only for assumptions, purchased covered loans, reverse mortgages and loans outside Regulation Z. Table: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003.',
   spec_version: '0.8.0',
   chaingraph_version: '0.4.0',
-  regulation: '12 CFR §1003.4(a)(12) / HMDA 12 USC §2801 / FFIEC'
+  regulation: '12 CFR §1003.4(a)(12)(i) / HMDA 12 USC §2801 / FFIEC'
 };
 
 var ANCHOR_BASE = 'https://anchor.ainumbers.co';
 var _lastResult = null;
 
-var FIRST_LIEN_THRESHOLD_PCT = 1.5;
-var SUBORDINATE_LIEN_THRESHOLD_PCT = 3.5;
-var HELOC_FIRST_LIEN_THRESHOLD_PCT = 6.5;
-
 function safeNum(v, d) { var n = Number(v); return Number.isFinite(n) ? n : d; }
 function safeStr(v) { return typeof v === 'string' ? v.trim() : ''; }
 function r3(v) { return Number.isFinite(v) ? Math.round(v * 1e3) / 1e3 : 0; }
+function safeBool(v, def) {
+  if (v === true || v === 'true' || v === 1 || v === '1') return true;
+  if (v === false || v === 'false' || v === 0 || v === '0') return false;
+  return def;
+}
+
+var TABLE_SOURCE = '12 CFR §1003.4(a)(12)(i) (eCFR as of 2026-12-03); FFIEC HMDA Filing Instructions Guide 2026, entry 4(a)(12) (rate spread); FFIEC Rate Spread Calculator (ffiec.gov/ratespread)';
 
 function computeHmda(pp) {
   pp = pp || {};
@@ -462,17 +504,22 @@ function computeHmda(pp) {
   var lien_type = safeStr(pp.lien_type || 'first');
   var product_type = safeStr(pp.product_type || 'closed_end');
   var lock_date = safeStr(pp.lock_date || '');
+  var is_assumption = safeBool(pp.is_assumption, false);
+  var is_purchased_covered_loan = safeBool(pp.is_purchased_covered_loan, false);
+  var is_reverse_mortgage = safeBool(pp.is_reverse_mortgage, false);
+  var subject_to_reg_z = safeBool(pp.subject_to_reg_z, true);
 
   if (apr_pct === 0 && apor_pct === 0) {
     return {
       output_payload: {
         rate_spread_pct: 0, apr_pct: 0, apor_pct: 0,
         lien_type: lien_type || 'first', product_type: product_type || 'closed_end',
-        reportability_threshold_pct: FIRST_LIEN_THRESHOLD_PCT,
+        is_assumption: is_assumption, is_purchased_covered_loan: is_purchased_covered_loan,
+        is_reverse_mortgage: is_reverse_mortgage, subject_to_reg_z: subject_to_reg_z,
         is_reportable: false, hmda_report_code: 'NA', lock_date: lock_date,
-        regulatory_basis: '12 CFR §1003.4(a)(12); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
-        table_version: 'HMDA-FFIEC-RATE-SPREAD-2024-12CFR1003',
-        table_source: '12 CFR §1003.4(a)(12) (2018 HMDA Final Rule, effective Jan 2018); FFIEC Rate Spread Calculator (ffiec.gov/ratespread)',
+        regulatory_basis: '12 CFR §1003.4(a)(12)(i); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
+        table_version: 'HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003',
+        table_source: TABLE_SOURCE,
         pii_note: 'All inputs are processed locally in your browser. No data is transmitted.'
       },
       compliance_flags: []
@@ -480,16 +527,7 @@ function computeHmda(pp) {
   }
 
   var rate_spread_pct = r3(apr_pct - apor_pct);
-  var reportability_threshold_pct;
-  if (product_type === 'heloc' && lien_type === 'first') {
-    reportability_threshold_pct = HELOC_FIRST_LIEN_THRESHOLD_PCT;
-  } else if (lien_type === 'subordinate') {
-    reportability_threshold_pct = SUBORDINATE_LIEN_THRESHOLD_PCT;
-  } else {
-    reportability_threshold_pct = FIRST_LIEN_THRESHOLD_PCT;
-  }
-
-  var is_reportable = rate_spread_pct >= reportability_threshold_pct;
+  var is_reportable = subject_to_reg_z && !is_assumption && !is_purchased_covered_loan && !is_reverse_mortgage;
   var hmda_report_code = is_reportable ? rate_spread_pct.toFixed(3) : 'NA';
 
   var compliance_flags = [];
@@ -502,14 +540,15 @@ function computeHmda(pp) {
       rate_spread_pct: rate_spread_pct,
       apr_pct: apr_pct, apor_pct: apor_pct,
       lien_type: lien_type, product_type: product_type,
-      reportability_threshold_pct: reportability_threshold_pct,
+      is_assumption: is_assumption, is_purchased_covered_loan: is_purchased_covered_loan,
+      is_reverse_mortgage: is_reverse_mortgage, subject_to_reg_z: subject_to_reg_z,
       is_reportable: is_reportable,
       hmda_report_code: hmda_report_code,
       lock_date: lock_date,
-      apor_source_note: 'APOR must be sourced from FFIEC weekly table at ffiec.gov/ratespread for the applicable lock date and comparable transaction term.',
-      regulatory_basis: '12 CFR §1003.4(a)(12); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
-      table_version: 'HMDA-FFIEC-RATE-SPREAD-2024-12CFR1003',
-      table_source: '12 CFR §1003.4(a)(12) (2018 HMDA Final Rule FR 2015-26607, effective Jan 2018); FFIEC Rate Spread Calculator (ffiec.gov/ratespread); first-lien threshold 1.5pp; subordinate 3.5pp; HELOC first-lien 6.5pp',
+      apor_source_note: 'APOR must be sourced from FFIEC weekly table at ffiec.gov/ratespread for the date the rate is set and the comparable transaction term.',
+      regulatory_basis: '12 CFR §1003.4(a)(12)(i); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
+      table_version: 'HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003',
+      table_source: TABLE_SOURCE,
       pii_note: 'All inputs are processed locally in your browser. No data is transmitted.'
     },
     compliance_flags: compliance_flags
@@ -532,7 +571,11 @@ function runCompute() {
     apor_pct: parseFloat(document.getElementById('aporPct').value) || 0,
     lien_type: document.getElementById('lienType').value,
     product_type: document.getElementById('productType').value,
-    lock_date: document.getElementById('lockDate').value.trim()
+    lock_date: document.getElementById('lockDate').value.trim(),
+    is_assumption: document.getElementById('isAssumption').value === 'true',
+    is_purchased_covered_loan: document.getElementById('isPurchased').value === 'true',
+    is_reverse_mortgage: document.getElementById('isReverse').value === 'true',
+    subject_to_reg_z: document.getElementById('subjectRegZ').value === 'true'
   };
   var result = computeHmda(pp);
   var op = result.output_payload;
@@ -541,11 +584,11 @@ function runCompute() {
   var repColor = op.is_reportable ? 'var(--warn)' : 'var(--green)';
   var spreadHtml = '<div class="rc-title">HMDA Rate Spread</div>';
   spreadHtml += '<div style="font-size:2rem;font-family:JetBrains Mono,monospace;color:var(--bright);margin:6px 0">' + op.rate_spread_pct.toFixed(3) + ' pp</div>';
-  spreadHtml += '<span class="badge ' + (op.is_reportable ? 'badge-warn' : 'badge-green') + '">' + (op.is_reportable ? '&#9888; REPORTABLE' : '&#10003; Not Reportable (NA)') + '</span>';
+  spreadHtml += '<span class="badge ' + (op.is_reportable ? 'badge-warn' : 'badge-green') + '">' + (op.is_reportable ? '&#9888; REPORT THE SPREAD' : '&#10003; NA: rate spread does not apply') + '</span>';
   spreadHtml += '<div class="kv"><span class="kv-k">APR</span><span class="kv-v">' + op.apr_pct.toFixed(3) + '%</span></div>';
   spreadHtml += '<div class="kv"><span class="kv-k">APOR (lock date)</span><span class="kv-v">' + op.apor_pct.toFixed(3) + '%</span></div>';
   spreadHtml += '<div class="kv"><span class="kv-k">Rate spread</span><span class="kv-v">' + op.rate_spread_pct.toFixed(3) + ' pp</span></div>';
-  spreadHtml += '<div class="kv"><span class="kv-k">Reportability threshold</span><span class="kv-v">' + op.reportability_threshold_pct + ' pp</span></div>';
+  spreadHtml += '<div class="kv"><span class="kv-k">Rate spread applies</span><span class="kv-v">' + (op.is_reportable ? 'yes' : 'no (NA)') + '</span></div>';
   spreadHtml += '<div class="kv"><span class="kv-k">HMDA LAR field value</span><span class="kv-v">' + op.hmda_report_code + '</span></div>';
   spreadHtml += '<div class="kv"><span class="kv-k">Lien type</span><span class="kv-v">' + op.lien_type + '</span></div>';
   spreadHtml += '<div class="kv"><span class="kv-k">Product type</span><span class="kv-v">' + op.product_type + '</span></div>';
@@ -630,7 +673,7 @@ const mc = document.modelContext;
 if (mc) {
   Promise.resolve(mc.registerTool({
     name: 'compute_hmda_rate_spread',
-    description: 'Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and classifies against HMDA reportability thresholds: 1.5 pp (first lien), 3.5 pp (subordinate lien), 6.5 pp (HELOC). Outputs rate_spread_pct, lien classification, is_reportable flag, and HPML indicator (1.5 pp first / 3.5 pp sub, triggers escrow and appraisal requirements under TILA). Table version: FFIEC-RATE-SPREAD-METHODOLOGY-2023.',
+    description: 'Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and reports it for every covered loan subject to Regulation Z, as 12 CFR 1003.4(a)(12)(i) requires. There is no threshold: spreads below 1.5 pp and negative spreads are reported. hmda_report_code is the spread to three decimals, or NA for assumptions, purchased covered loans, reverse mortgages and loans not subject to Regulation Z. Outputs rate_spread_pct, is_reportable and hmda_report_code. Table version: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003.',
     title: 'Compute HMDA Rate Spread',
     inputSchema: {
       "type": "object",
@@ -650,6 +693,21 @@ if (mc) {
           "default": 0,
           "description": "Percentage value"
         },
+        "is_assumption": {
+          "type": "boolean",
+          "default": false,
+          "description": "True if the loan is an assumption; the rate-spread field is then NA."
+        },
+        "is_purchased_covered_loan": {
+          "type": "boolean",
+          "default": false,
+          "description": "True if the loan is a purchased covered loan; the rate-spread field is then NA."
+        },
+        "is_reverse_mortgage": {
+          "type": "boolean",
+          "default": false,
+          "description": "True if the loan is a reverse mortgage; the rate-spread field is then NA."
+        },
         "lien_type": {
           "description": "type not evidenced by kernel source"
         },
@@ -658,6 +716,11 @@ if (mc) {
         },
         "product_type": {
           "description": "type not evidenced by kernel source"
+        },
+        "subject_to_reg_z": {
+          "type": "boolean",
+          "default": true,
+          "description": "True if the loan is subject to Regulation Z (12 CFR part 1026). When false the rate-spread field is NA."
         }
       }
     },
@@ -676,7 +739,16 @@ if (mc) {
         "hmda_report_code": {
           "type": "string"
         },
+        "is_assumption": {
+          "type": "boolean"
+        },
+        "is_purchased_covered_loan": {
+          "type": "boolean"
+        },
         "is_reportable": {
+          "type": "boolean"
+        },
+        "is_reverse_mortgage": {
           "type": "boolean"
         },
         "lien_type": {
@@ -697,8 +769,8 @@ if (mc) {
         "regulatory_basis": {
           "type": "string"
         },
-        "reportability_threshold_pct": {
-          "type": "number"
+        "subject_to_reg_z": {
+          "type": "boolean"
         },
         "table_source": {
           "type": "string"
@@ -716,9 +788,13 @@ if (mc) {
       if (params.product_type === undefined) throw new Error('product_type is required; received ' + JSON.stringify(params.product_type) + '.');
       if (params.apor_pct !== undefined && params.apor_pct !== null) document.getElementById('aporPct').value = String(params.apor_pct);
       if (params.apr_pct !== undefined && params.apr_pct !== null) document.getElementById('aprPct').value = String(params.apr_pct);
+      if (params.is_assumption !== undefined && params.is_assumption !== null) document.getElementById('isAssumption').value = String(params.is_assumption === true);
+      if (params.is_purchased_covered_loan !== undefined && params.is_purchased_covered_loan !== null) document.getElementById('isPurchased').value = String(params.is_purchased_covered_loan === true);
+      if (params.is_reverse_mortgage !== undefined && params.is_reverse_mortgage !== null) document.getElementById('isReverse').value = String(params.is_reverse_mortgage === true);
       document.getElementById('lienType').value = (params.lien_type !== null && typeof params.lien_type === 'object') ? JSON.stringify(params.lien_type) : String(params.lien_type);
       document.getElementById('lockDate').value = (params.lock_date !== null && typeof params.lock_date === 'object') ? JSON.stringify(params.lock_date) : String(params.lock_date);
       document.getElementById('productType').value = (params.product_type !== null && typeof params.product_type === 'object') ? JSON.stringify(params.product_type) : String(params.product_type);
+      if (params.subject_to_reg_z !== undefined && params.subject_to_reg_z !== null) document.getElementById('subjectRegZ').value = String(params.subject_to_reg_z === true);
       await runCompute();
       return _lastResult;
       } catch (err) {
@@ -740,7 +816,7 @@ if (mc) {
   'use strict';
   var BUDGET = 30000;
   var RUN_TARGET = "runCompute";
-  var PREFILL = {"apor_pct":["aporPct","string"],"apr_pct":["aprPct","string"],"lien_type":["lienType","string"],"lock_date":["lockDate","string"],"product_type":["productType","string"]};
+  var PREFILL = {"apor_pct":["aporPct","string"],"apr_pct":["aprPct","string"],"is_assumption":["isAssumption","boolstring"],"is_purchased_covered_loan":["isPurchased","boolstring"],"is_reverse_mortgage":["isReverse","boolstring"],"lien_type":["lienType","string"],"lock_date":["lockDate","string"],"product_type":["productType","string"],"subject_to_reg_z":["subjectRegZ","boolstring"]};
   var PII_BANNER = 'All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.';
 
   function b64uDec(s) {
@@ -886,7 +962,7 @@ if (mc) {
   'use strict';
   var MAX = 1000000;
   var RUN_TARGET = "runCompute";
-  var PREFILL = {"apor_pct":["aporPct","string"],"apr_pct":["aprPct","string"],"lien_type":["lienType","string"],"lock_date":["lockDate","string"],"product_type":["productType","string"]};
+  var PREFILL = {"apor_pct":["aporPct","string"],"apr_pct":["aprPct","string"],"is_assumption":["isAssumption","boolstring"],"is_purchased_covered_loan":["isPurchased","boolstring"],"is_reverse_mortgage":["isReverse","boolstring"],"lien_type":["lienType","string"],"lock_date":["lockDate","string"],"product_type":["productType","string"],"subject_to_reg_z":["subjectRegZ","boolstring"]};
   var PII_BANNER = 'All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.';
 
   function fail(msg) {
