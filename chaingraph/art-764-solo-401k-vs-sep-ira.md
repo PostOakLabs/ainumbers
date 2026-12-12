@@ -8,7 +8,7 @@ Self-employed retirement-contribution comparator ported from ApexLogics Apex #11
 
 ## Inputs
 
-- tax_year (integer, required): Four-digit tax year selecting the pinned IRS limit table (2026 and 2027). An input, never a clock; other years are refused.
+- tax_year (integer, required): Four-digit tax year selecting the pinned IRS limit table (2026 only). An input, never a clock; other years are refused.
 - net_income_usd_cents (integer, required): Net self-employment profit in integer cents, 1..20000000000. Zero is refused (Apex silently defaulted 0 to 120000; DIFFERS D2).
 - age (integer, required): Age at end of tax year, 18..120. Decides the 414(v) and SECURE 2.0 catch-up bands; band edges pinned by boundary fixtures.
 - marginal_rate_bp (integer, required): Marginal rate in basis points of one, 0..10000 (2400 = 24%). Zero is honoured; Apex coerced 0 to 24% (DIFFERS D5).
@@ -20,11 +20,11 @@ Self-employed retirement-contribution comparator ported from ApexLogics Apex #11
 ```json
 {
   "tax_year": 2026,
-  "net_income_usd_cents": 12000000,
-  "age": 45,
-  "marginal_rate_bp": 2400,
-  "existing_employer_plan": false,
-  "existing_deferrals_cents": 0
+  "net_income_usd_cents": 24000000,
+  "age": 55,
+  "marginal_rate_bp": 3200,
+  "existing_employer_plan": true,
+  "existing_deferrals_cents": 1000000
 }
 ```
 
