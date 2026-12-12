@@ -1,0 +1,427 @@
+{
+  "tool_id": "art-807-erc3643-transfer-decision",
+  "version": "1.0.0",
+  "title": "ERC-3643 Transfer Decision Recompute",
+  "description": "Recomputes whether one proposed ERC-3643 (T-REX) transfer or mint would go through, from caller-declared state only: identity registry entries (identity present, investor country, claims with caller-declared validity), required claim topics, trusted issuers per topic, bound compliance modules and token state (paused, frozen wallets, frozen token amounts, balances, total supply). Gate order follows the reference implementation pinned at commit 2f0704d: for a transfer the pause gate, then either party frozen, then the amount against the sender's unfrozen balance, then receiver identity verification, then every bound module in declared order as a logical AND; a mint skips the first three. The output names the first failing gate (and the failing module or claim topics) while still reporting every gate. Four module rules are re-implemented from the pinned legacy compliance features: max balance per identity, supply limit on mints, country restriction and country whitelist, reading the receiver's registry country. Any other module can be declared as a pass-through outcome, which the node aggregates but does not judge. An optional fund covenant (jurisdiction allowlist, holder cap, lock-up date) is evaluated separately over the same state and any divergence from the token-level outcome is reported. Declared-state recompute only: no chain is read, claim signatures are not checked, and the node cannot confirm the declared state matches a deployed contract. The output is not legal advice and not a determination that a transfer is lawful. Malformed or missing inputs refuse with INPUT_REFUSED rather than being coerced: the required claim topics, the trusted-issuer map and the bound compliance modules are required inputs, so an absent or null one refuses with no decision and never ALLOWED, while an explicit empty list is the caller's own statement that nothing is required, trusted or bound. A mint without a supply-limit module also requires token_state: a deleted, null, non-object or empty token_state refuses with TOKEN_STATE_MISSING rather than evaluating against a defaulted empty state.",
+  "category": "evm-token-standard-recomputation",
+  "tags": [
+    "TODO_TAGS_REVIEW",
+    "TODO_AP2_EXPORT_REVIEW"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "chain_id": {
+        "type": "number"
+      },
+      "compliance_modules": {
+        "type": "array"
+      },
+      "fund_covenant": {},
+      "identity_registry": {
+        "type": "array"
+      },
+      "network_label": {
+        "type": "string"
+      },
+      "required_claim_topics": {
+        "type": "array"
+      },
+      "token_state": {
+        "type": "object"
+      },
+      "transfer": {
+        "type": "object"
+      },
+      "trusted_issuers": {
+        "type": "object"
+      }
+    }
+  },
+  "mcp_tool_definition": {
+    "name": "recompute_erc3643_transfer_decision",
+    "description": "Recomputes whether one proposed ERC-3643 (T-REX) transfer or mint would go through, from caller-declared state only: identity registry entries (identity present, investor country, claims with caller-declared validity), required claim topics, trusted issuers per topic, bound compliance modules and token state (paused, frozen wallets, frozen token amounts, balances, total supply). Gate order follows the reference implementation pinned at commit 2f0704d: for a transfer the pause gate, then either party frozen, then the amount against the sender's unfrozen balance, then receiver identity verification, then every bound module in declared order as a logical AND; a mint skips the first three. The output names the first failing gate (and the failing module or claim topics) while still reporting every gate. Four module rules are re-implemented from the pinned legacy compliance features: max balance per identity, supply limit on mints, country restriction and country whitelist, reading the receiver's registry country. Any other module can be declared as a pass-through outcome, which the node aggregates but does not judge. An optional fund covenant (jurisdiction allowlist, holder cap, lock-up date) is evaluated separately over the same state and any divergence from the token-level outcome is reported. Declared-state recompute only: no chain is read, claim signatures are not checked, and the node cannot confirm the declared state matches a deployed contract. The output is not legal advice and not a determination that a transfer is lawful. Malformed or missing inputs refuse with INPUT_REFUSED rather than being coerced: the required claim topics, the trusted-issuer map and the bound compliance modules are required inputs, so an absent or null one refuses with no decision and never ALLOWED, while an explicit empty list is the caller's own statement that nothing is required, trusted or bound. A mint without a supply-limit module also requires token_state: a deleted, null, non-object or empty token_state refuses with TOKEN_STATE_MISSING rather than evaluating against a defaulted empty state.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "chain_id": {
+          "type": "number"
+        },
+        "compliance_modules": {
+          "type": "array"
+        },
+        "fund_covenant": {},
+        "identity_registry": {
+          "type": "array"
+        },
+        "network_label": {
+          "type": "string"
+        },
+        "required_claim_topics": {
+          "type": "array"
+        },
+        "token_state": {
+          "type": "object"
+        },
+        "transfer": {
+          "type": "object"
+        },
+        "trusted_issuers": {
+          "type": "object"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/art-807-erc3643-transfer-decision.html",
+    "function_name": "TODO_FUNCTION_NAME_REVIEW",
+    "timeout_ms": 5000
+  },
+  "ap2_export": false,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "compliance_report": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "detail": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string",
+              "enum": [
+                "block_us",
+                "eu_only",
+                "later",
+                "lockup",
+                "max_balance",
+                "supply_cap"
+              ]
+            },
+            "passes": {
+              "type": "boolean",
+              "enum": [
+                false,
+                true
+              ]
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "country_restriction",
+                "country_whitelist",
+                "max_balance",
+                "pass_through",
+                "supply_limit"
+              ]
+            }
+          },
+          "required": [
+            "detail",
+            "id",
+            "passes",
+            "type"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "covenant_decision": {
+        "type": [
+          "null",
+          "string"
+        ],
+        "enum": [
+          "ALLOWED",
+          "DENIED",
+          null
+        ]
+      },
+      "covenant_divergence": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "NOT_DECLARED",
+          "token_allows_covenant_denies",
+          "token_denies_covenant_allows",
+          null
+        ]
+      },
+      "covenant_failures": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "decision": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "ALLOWED",
+          "DENIED",
+          null
+        ]
+      },
+      "declared_context": {
+        "type": "object",
+        "properties": {
+          "caveat": {
+            "type": "string"
+          },
+          "chain_id": {
+            "type": "string"
+          },
+          "network_label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "caveat",
+          "chain_id",
+          "network_label"
+        ],
+        "additionalProperties": false
+      },
+      "denied_by": {
+        "type": [
+          "null",
+          "string"
+        ]
+      },
+      "errors": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "failing_module": {
+        "type": [
+          "null",
+          "string"
+        ],
+        "enum": [
+          "block_us",
+          "eu_only",
+          "lockup",
+          "max_balance",
+          "supply_cap",
+          null
+        ]
+      },
+      "gates": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "detail": {
+              "type": "string"
+            },
+            "gate": {
+              "type": "string",
+              "enum": [
+                "COMPLIANCE_MODULE",
+                "FROZEN",
+                "IDENTITY_NOT_VERIFIED",
+                "INSUFFICIENT_UNFROZEN_BALANCE",
+                "TOKEN_PAUSED"
+              ]
+            },
+            "passes": {
+              "type": "boolean",
+              "enum": [
+                false,
+                true
+              ]
+            }
+          },
+          "required": [
+            "gate",
+            "passes"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "identity_report": {
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "operation": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "mint",
+          "transfer",
+          null
+        ]
+      },
+      "refusal_reasons": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "compliance_report",
+      "covenant_decision",
+      "covenant_divergence",
+      "covenant_failures",
+      "decision",
+      "declared_context",
+      "denied_by",
+      "errors",
+      "failing_module",
+      "gates",
+      "identity_report",
+      "operation",
+      "refusal_reasons"
+    ],
+    "additionalProperties": false
+  },
+  "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); tags, execution.function_name, ap2_export are TODO markers, no source found; category sourced from hub-categories.json cluster; output_schema derived from every fixture output_payload (union typing incl. null, MANIFEST-OUTPUTSCHEMA-ALL-FIXTURES-1) — review before treating as authoritative",
+  "author": "PostOakLabs",
+  "license": "CC-BY-4.0",
+  "input_example": {
+    "transfer": {
+      "from": "0x1111111111111111111111111111111111111111",
+      "to": "0x2222222222222222222222222222222222222222",
+      "amount": "100"
+    },
+    "identity_registry": [
+      {
+        "address": "0x1111111111111111111111111111111111111111",
+        "identity_present": true,
+        "country": 840,
+        "claims": [
+          {
+            "topic": 1,
+            "issuer": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "claim_valid": true
+          }
+        ]
+      },
+      {
+        "address": "0x2222222222222222222222222222222222222222",
+        "identity_present": true,
+        "country": 840,
+        "claims": [
+          {
+            "topic": 1,
+            "issuer": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "claim_valid": true
+          }
+        ]
+      }
+    ],
+    "required_claim_topics": [
+      1
+    ],
+    "trusted_issuers": {
+      "1": [
+        "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ]
+    },
+    "compliance_modules": [
+      {
+        "id": "max_balance",
+        "type": "max_balance",
+        "params": {
+          "max_balance": "1000"
+        }
+      }
+    ],
+    "token_state": {
+      "paused": false,
+      "frozen": {},
+      "frozen_tokens": {},
+      "balances": {
+        "0x1111111111111111111111111111111111111111": "500",
+        "0x2222222222222222222222222222222222222222": "0"
+      },
+      "total_supply": "500"
+    },
+    "chain_id": 1,
+    "network_label": "declared-example"
+  },
+  "output_example": {
+    "decision": "ALLOWED",
+    "denied_by": null,
+    "failing_module": null,
+    "operation": "transfer",
+    "gates": [
+      {
+        "gate": "TOKEN_PAUSED",
+        "passes": true
+      },
+      {
+        "gate": "FROZEN",
+        "passes": true,
+        "detail": "sender_frozen false, receiver_frozen false"
+      },
+      {
+        "gate": "INSUFFICIENT_UNFROZEN_BALANCE",
+        "passes": true,
+        "detail": "amount 100, unfrozen_balance 500"
+      },
+      {
+        "gate": "IDENTITY_NOT_VERIFIED",
+        "passes": true,
+        "detail": "failing_topics []"
+      },
+      {
+        "gate": "COMPLIANCE_MODULE",
+        "passes": true,
+        "detail": "all 1 modules pass"
+      }
+    ],
+    "identity_report": {
+      "identity_present": true,
+      "verified": true,
+      "failing_topics": [],
+      "topics": [
+        {
+          "topic": 1,
+          "trusted_issuer_count": 1,
+          "trusted_claim_found": true,
+          "trusted_claim_valid": true,
+          "satisfied": true
+        }
+      ]
+    },
+    "compliance_report": [
+      {
+        "id": "max_balance",
+        "type": "max_balance",
+        "passes": true,
+        "detail": "identity_balance_after 100 <= max_balance 1000"
+      }
+    ],
+    "covenant_decision": null,
+    "covenant_divergence": "NOT_DECLARED",
+    "covenant_failures": [],
+    "refusal_reasons": [],
+    "declared_context": {
+      "chain_id": "1",
+      "network_label": "declared-example",
+      "caveat": "Recomputed from caller-declared state only. No chain was read; the node cannot confirm that the declared registry, claims, modules or token state match any deployed contract. Not legal advice and not a determination that a transfer is lawful."
+    },
+    "errors": []
+  },
+  "example_execution_hash": "35861b554d2b1e1c17ca4da842cc84bd3c52e059df30700bda16833ec8baecaa"
+}
