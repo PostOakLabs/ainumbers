@@ -81,6 +81,28 @@ try {
   check('shape 4 read ({ <key> } = pp)', clean.read.has('channel'));
   check('clean kernel has zero unused-bound reads', clean.unusedBound.length === 0, JSON.stringify(clean.unusedBound));
 
+  // ---------------------------------------------------------------- layer 1a: every binding of a key counts
+  // KERNEL-INPUT-USAGE-SCANNER-FP-1. Inline sources through the SHIPPED classifyKernel(). The art-839
+  // shape: a same-line echo local (`const t = ...; return t ...`) is the earliest binding, a later
+  // `const tol = ...` is the genuinely used one.
+  console.log('layer 1a — every binding of a key is considered; same-line recurrence after the declaration counts');
+  const bindSrc = (body) => `export function compute(pp) {\n${body}\n}\n`;
+  const ub = (body, declared) => JSON.stringify(classifyKernel(bindSrc(body), declared).unusedBound);
+  check('(a) GREEN: early same-line echo binding + later used binding (art-839 shape) is not flagged',
+    ub("  const shell = {\n    k: (() => { const t = toInt(pp.k); return t === null ? null : Number(t); })(),\n  };\n  const tol = toInt(pp.k);\n  return tol > 1n ? shell : null;", ['k']) === '[]');
+  check('(a) GREEN: same-line recurrence alone (`const t = f(pp.k); return t;`) counts as used',
+    ub('  const t = f(pp.k); return t;', ['k']) === '[]');
+  check('(a) GREEN: early dead binding + later used binding is not flagged',
+    ub('  const a = f(pp.k);\n  const b = f(pp.k);\n  return b;', ['k']) === '[]');
+  check('(b) RED: a genuinely unused const read is still flagged',
+    ub('  const notice = pp.k;\n  return 1;', ['k']) === '["k"]');
+  check('(c) RED: art-224 dead-read shape (single binding, never recurs) is still flagged',
+    ub('  const notice_text = String(pp.k || "");\n  return { ok: true };', ['k']) === '["k"]');
+  check('(b) RED: every binding dead (two bindings, neither recurs) is still flagged',
+    ub('  const a = pp.k;\n  const b = pp.k;\n  return 1;', ['k']) === '["k"]');
+  check('(b) RED: the key name after `pp.` on the declaration line is not a recurrence (`const k = pp.k;`)',
+    ub('  const k = pp.k;\n  return 1;', ['k']) === '["k"]');
+
   // ---------------------------------------------------------------- layer 1b: section 25 private profile
   // KERNEL-INPUT-USAGE-PRIVATE-PROFILE-1. Inline sources through the SHIPPED classifyKernel().
   console.log('layer 1b — section 25 private-profile kernels count buildArtifact witness reads');
