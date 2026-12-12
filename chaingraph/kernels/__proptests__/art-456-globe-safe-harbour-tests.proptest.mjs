@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:9dd9ae74b1d4edde67ba59bd862dc96cd7a0623011b3e59070bf5fd6ccbf3669
+// kernel_digest_at_authoring: sha256:04af7516f906b1588db635d11ef471a2a6f6b0be8fa28054d321e81906094c62
 //
 // FV-PROPFLOOR-SHARD-B24-1 — property-test floor for art-456-globe-safe-harbour-tests.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (simplified_etr_value = covered_taxes/profit is a
@@ -50,6 +50,8 @@ function mkPP(rng) {
     profit_before_tax_eur: randRange(rng, -1e6, 5e6),
     simplified_covered_taxes: randRange(rng, 0, 1e6),
     fiscal_year: 2024,
+    fiscal_year_start: '2024-01-01',
+    fiscal_year_end: '2024-12-31',
     sbie_amount: randRange(rng, 0, 3e6),
   };
 }
@@ -100,8 +102,32 @@ function checkP3_sbieMonotone() {
   return { name: 'P3_routine_profits_pass_never_lost_when_sbie_amount_only_increases', trials: checked, violations };
 }
 
+// ---------- P5: Transition Period gate (SbS Package Ch.3 para 3) — outside the period or unplaceable ⇒ never MET, no tests ----------
+function checkP5_transitionGate() {
+  let violations = 0, checked = 0;
+  const ends = ['2029-06-30', '2029-07-01', '2030-01-01', '2028-12-31'];
+  for (let i = 0; i < TRIALS; i++) {
+    const pp = mkPP(rand);
+    const fy = 2020 + Math.floor(rand() * 12);
+    const end = ends[Math.floor(rand() * ends.length)];
+    const variant = Math.floor(rand() * 3);
+    const q = { ...pp, fiscal_year: fy, fiscal_year_start: `${fy}-01-01`, fiscal_year_end: end };
+    if (variant === 1) delete q.fiscal_year;
+    if (variant === 2) delete q.fiscal_year_end;
+    const r = compute(q).output_payload;
+    checked++;
+    const inPeriod = variant === 0 && fy <= 2027 && end <= '2029-06-30' && end >= `${fy}-01-01`;
+    if (inPeriod) {
+      if (r.safe_harbour_status === 'NOT_APPLICABLE' || r.safe_harbour_status === 'REFUSED' || r.tests.length !== 3) violations++;
+    } else if (r.safe_harbour_met || r.deemed_zero_topup || r.tests.length !== 0 || !['NOT_APPLICABLE', 'REFUSED'].includes(r.safe_harbour_status)) {
+      violations++;
+    }
+  }
+  return { name: 'P5_outside_or_unplaceable_fiscal_year_is_never_met_and_runs_no_test', trials: checked, violations };
+}
+
 // ---------- P4 (mandatory): ULP-boundary forcing ----------
-const BASE = { revenue_eur: 5e6, profit_before_tax_eur: 5e5, simplified_covered_taxes: 8e4, fiscal_year: 2024, sbie_amount: 5e5 };
+const BASE = { revenue_eur: 5e6, profit_before_tax_eur: 5e5, simplified_covered_taxes: 8e4, fiscal_year: 2024, fiscal_year_start: '2024-01-01', fiscal_year_end: '2024-12-31', sbie_amount: 5e5 };
 const ULP_BOUNDARY_CASES = [
   [{ ...BASE, revenue_eur: 10_000_000, profit_before_tax_eur: 999999.999999 }, 'profit 1 ULP-scale below the de-minimis 1,000,000 EUR threshold — de_minimis pass true'],
   [{ ...BASE, revenue_eur: 10_000_000, profit_before_tax_eur: 1_000_000 }, 'profit exactly at the de-minimis threshold — pass must be false (strictly <, not <=)'],
@@ -109,7 +135,8 @@ const ULP_BOUNDARY_CASES = [
   [{ ...BASE, profit_before_tax_eur: -0 }, 'profit negative zero — nonpositive_profit check must trigger (<=0), auto-pass'],
   [{ ...BASE, profit_before_tax_eur: 1e6, simplified_covered_taxes: 150000 }, 'simplified ETR exactly 15% (0.15) at fiscal_year 2024 threshold — pass must be true (>=, not >)'],
   [{ ...BASE, profit_before_tax_eur: 1e6, simplified_covered_taxes: 150000 - Number.EPSILON * 150000 }, 'simplified ETR 1 ULP-scale below 15% — pass must flip false'],
-  [{ ...BASE, fiscal_year: 2099 }, 'fiscal_year with no entry in the default rate table — no_rate_for_fiscal_year, ETR test treated as fail'],
+  [{ ...BASE, fiscal_year: 2022, fiscal_year_start: '2022-01-01', fiscal_year_end: '2022-12-31' }, 'in-period fiscal_year with no entry in the default rate table — no_rate_for_fiscal_year, ETR test treated as fail'],
+  [{ ...BASE, fiscal_year: 2099, fiscal_year_start: '2099-01-01', fiscal_year_end: '2099-12-31' }, 'fiscal_year 2099 begins after 2027-12-31 — outside the Transition Period, gated (no tests)'],
   [{ ...BASE, profit_before_tax_eur: Number.MAX_SAFE_INTEGER, simplified_covered_taxes: 1 }, 'profit at MAX_SAFE_INTEGER — ETR division must remain finite, not NaN'],
   [{ ...BASE, profit_before_tax_eur: 300, simplified_covered_taxes: 100 }, '100/300 classic non-exact double (0.333...) ETR division'],
   [{ ...BASE, profit_before_tax_eur: 1e6, sbie_amount: 1e6 }, 'profit exactly equals sbie_amount — routine_profits pass true (<=, not <)'],
@@ -120,6 +147,10 @@ function checkP4_forced() {
   for (const [pp, label] of ULP_BOUNDARY_CASES) {
     const r = compute(pp).output_payload;
     const etr = r.tests.find((t) => t.test_id === 'simplified_etr');
+    if (!etr) {
+      rows.push({ label, gated: r.safe_harbour_status, safe_harbour_met: r.safe_harbour_met, plausible: r.safe_harbour_met === false && r.tests.length === 0 });
+      continue;
+    }
     const plausible = typeof r.safe_harbour_met === 'boolean' && (etr.inputs.simplified_etr_value === null || Number.isFinite(etr.inputs.simplified_etr_value));
     rows.push({ label, de_minimis_pass: r.tests[0].pass, simplified_etr_pass: etr.pass, routine_profits_pass: r.tests[2].pass, safe_harbour_met: r.safe_harbour_met, plausible });
   }
@@ -135,6 +166,7 @@ if (!oracleOk) {
 results.properties.push(checkP1_safeHarbourOr());
 results.properties.push(checkP2_deMinimisAgreement());
 results.properties.push(checkP3_sbieMonotone());
+results.properties.push(checkP5_transitionGate());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
