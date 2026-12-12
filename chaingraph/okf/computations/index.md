@@ -717,6 +717,7 @@ status: stable
 - [Solana PDA Bump and ATA Audit](./art-780-solana-pda-ata-audit.md)
 - [x402 Exact Solana Payment Outcome Recompute](./art-781-x402-svm-payment-outcome.md)
 - [Modified Premium Calculator](./art-782-modified-premium.md)
+- [Qr Interop Uat Pack](./art-786-qr-interop-uat-pack.md)
 - [RFC 4180 CSV Parser](./art-788-csv-rfc4180-parser.md)
 - [Stablecoin Admin Role Lint](./art-789-stablecoin-admin-role-lint.md)
 - [Settlement-Fail Predictor](./art-79-settlement-fail-predictor.md)

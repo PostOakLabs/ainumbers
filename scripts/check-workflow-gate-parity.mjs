@@ -239,8 +239,6 @@ const NOT_A_GATE = new Map([
   ["automerge-label.yml",
     "pull_request: [labeled] automation that PERFORMS the merge (SO #37's label path); " +
     "it is not a required status check and blocks nothing."],
-  ["auto-arm.yml",
-    "arms labelled PRs; no merge gate."],
   ["deploy-docs.yml",
     "push main only — deploys the docs subdomain post-merge."],
   ["deploy-drift-check.yml",
@@ -1354,6 +1352,7 @@ const PREFLIGHT_ONLY = new Map([
   ["checklist-selftest.test.mjs", SELF_TEST],
   ["mutation-tier-split.test.mjs", SELF_TEST],
   ["run-mutation-tier.test.mjs", SELF_TEST],
+  ["run-mutation-tier-shards.test.mjs", SELF_TEST],
   ["art-27-agentic-readiness-diagnostic.exhaustive.mjs", SELF_TEST],
   ["ratchet-baseline.test.mjs", SELF_TEST],
   ["denominator-sentinel.test.mjs", SELF_TEST],
@@ -2477,7 +2476,6 @@ export function reversePresence(input, opts = {}) {
 // ⛔ AN ENTRY IS A DECLARATION, NOT A FIX; it changes no gate's wiring.
 const MAIN_WRITER = "Main-side single writer or post-merge regen step: it writes or republishes derived artifacts after the merge, so there is no PR-side verdict to mirror. Its freshness verdict reaches the queue through derived-artifacts.mjs --verify under DERIVED_ROOT.";
 const PUSH_ONLY = new Map([
-  ["auto-arm.mjs", "Arming automation, not a gate: it labels PRs and blocks nothing."],
   ["gen-openapi.mjs", "deploy-docs.yml's WRITE step (no --check), post-merge docs deploy. Its --check leg is in preflight and deploy-to-dreamhost.yml."],
   ["check-deploy-superseded.mjs", "Classifier for the deploy `supersede` job; always exits 0 (see CI_ONLY)."],
   ["run-proptests.mjs", "deploy-to-dreamhost.yml runs the --base/--head scoped form; preflight's 'Property-testing floor' gate runs the same script in merge_group (full scan, shard suffix), so the lint is not push-only."],

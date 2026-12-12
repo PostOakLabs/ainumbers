@@ -2603,6 +2603,8 @@ const GATES = [
   // `_`-prefix filename convention, and reproduces the near-miss the convention shape could not
   // catch before trusting the mutation gate below to build a complete sandbox.
   ['Mutation tier sandbox dependency self-test (SANDBOX-FILELIST-SWEEP-2)', 'node scripts/run-mutation-tier.test.mjs'],
+  // MUTATION-SHARD-BINPACK-1: the full-estate scan's bin-packed shard assignment fits 330 min.
+  ['Mutation tier shard bin-pack self-test (MUTATION-SHARD-BINPACK-1)', 'node scripts/run-mutation-tier-shards.test.mjs'],
   // MUTATION-TIERED-ROLLOUT-1: PR-incremental mutation gate, generalized from FV-STRYKER-PILOT-1
   // (board/done/FV-STRYKER-PILOT-1.md). Scoped to TOUCHED_KERNEL_IDS — the SAME touched-kernel-id
   // set the per-kernel `Kernel preflight (${id})` gates above already use — so a push touching

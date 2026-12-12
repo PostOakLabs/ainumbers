@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:7128ee0185f75fbe40c14da89571121926b7e634ea5764267e21766fe999983b
+// kernel_digest_at_authoring: sha256:e03ab0b875af4ba8f320e56553ac911e5db4bbb06bf35636e4f4b5c2fad24bdb
 //
 // FV-PROPFLOOR-SHARD-B2-1 — property-test floor for art-101-mica-art67-own-funds-calculator.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (fixed_overheads_annual/4 division, own_funds
@@ -47,7 +47,9 @@ function randRange(rng, lo, hi) { return lo + rng() * (hi - lo); }
 function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
 
 const SERVICE_CLASSES = ['advisory', 'trading-platform', 'custody-exchange'];
-const PERMANENT_MINIMUMS = { advisory: 50000, 'trading-platform': 125000, 'custody-exchange': 150000 };
+// Regulation (EU) 2023/1114 Annex IV: class 1 EUR 50 000, class 2 (custody, exchange) EUR 125 000,
+// class 3 (operation of a trading platform) EUR 150 000.
+const PERMANENT_MINIMUMS = { advisory: 50000, 'custody-exchange': 125000, 'trading-platform': 150000 };
 const TRIALS = 10000;
 
 // ---------- P1: monotone in own_funds_held (fixed service_class/overheads) ----------
@@ -102,6 +104,38 @@ function checkP3_bindingBasisAgreement() {
   return { name: 'P3_binding_basis_agreement_depends_only_on_class_and_overheads', trials: checked, violations };
 }
 
+// ---------- P5: an unrecognised service_class is INDETERMINATE, never a default amount ----------
+function checkP5_unknownClassIndeterminate() {
+  let violations = 0, checked = 0;
+  const unknowns = ['custody', 'exchange', 'trading_platform', 'Advisory', '', 'toString', '__proto__', 'constructor', 'class-2', 7];
+  for (const service_class of unknowns) {
+    for (let i = 0; i < 50; i++) {
+      const r = compute({ inputs: { service_class, fixed_overheads_annual: randRange(rand, 0, 2_000_000), own_funds_held: randRange(rand, 0, 500_000), own_funds_form: 'cet1' } });
+      checked++;
+      const o = r.output_payload;
+      if (o.status !== 'INDETERMINATE' || o.required_own_funds !== null || o.permanent_minimum !== null || o.surplus_shortfall !== null) violations++;
+      if (!r.compliance_flags.includes('SERVICE_CLASS_UNKNOWN') || r.compliance_flags.includes('OWN_FUNDS_SHORTFALL')) violations++;
+    }
+  }
+  return { name: 'P5_unknown_service_class_indeterminate_no_default_amount', trials: checked, violations };
+}
+
+// ---------- P6: an explicit null input gives the same answer as an absent one ----------
+function checkP6_nullEqualsAbsent() {
+  let violations = 0, checked = 0;
+  const keys = ['service_class', 'fixed_overheads_annual', 'own_funds_held', 'own_funds_form'];
+  for (let i = 0; i < 500; i++) {
+    const full = { service_class: pick(rand, SERVICE_CLASSES), fixed_overheads_annual: randRange(rand, 0, 2_000_000), own_funds_held: randRange(rand, 0, 500_000), own_funds_form: pick(rand, ['cet1', 'insurance']) };
+    for (const k of keys) {
+      const absent = { ...full }; delete absent[k];
+      const nulled = { ...full, [k]: null };
+      checked++;
+      if (JSON.stringify(compute({ inputs: absent })) !== JSON.stringify(compute({ inputs: nulled }))) violations++;
+    }
+  }
+  return { name: 'P6_null_input_equals_absent_input', trials: checked, violations };
+}
+
 // ---------- P4 (mandatory): ULP-boundary forcing ----------
 const ULP_BOUNDARY_CASES = [
   ['advisory', 0, 0, 'cet1', 'zero overheads, zero own_funds — required must equal permanent_minimum exactly'],
@@ -112,7 +146,7 @@ const ULP_BOUNDARY_CASES = [
   ['advisory', 199999.98, 0, 'cet1', 'foh_quarter = 49999.995 — 1 ULP below permanent_minimum boundary, must stay permanent-minimum'],
   ['advisory', 200000, 50000, 'cet1', 'foh_quarter exactly equals permanent_minimum — tie goes to permanent-minimum (strict >)'],
   ['custody-exchange', Number.MAX_SAFE_INTEGER, 0, 'cet1', 'MAX_SAFE_INTEGER overheads — required must scale, x/y*y!==x division-rounding case'],
-  ['trading-platform', 500000, 125000, 'cet1', 'own_funds_held equals required exactly — surplus_shortfall must be exactly 0, not epsilon-off'],
+  ['trading-platform', 500000, 150000, 'cet1', 'own_funds_held equals required exactly — surplus_shortfall must be exactly 0, not epsilon-off'],
   ['advisory', 0, -0, 'cet1', 'negative-zero own_funds_held — surplus_shortfall must equal -required exactly'],
 ];
 
@@ -138,6 +172,8 @@ if (!oracleOk) {
 results.properties.push(checkP1_monotoneOwnFundsHeld());
 results.properties.push(checkP2_boundedness());
 results.properties.push(checkP3_bindingBasisAgreement());
+results.properties.push(checkP5_unknownClassIndeterminate());
+results.properties.push(checkP6_nullEqualsAbsent());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);

@@ -53,6 +53,23 @@ name: Mutation Tier Scan (scheduled)
 # 16-shard era died at the job timeout, both quoted here so the next sizing
 # row inherits numbers, not guesses.
 #
+# WHY 35 SHARDS, BIN-PACKED: the 20-shard `i % N`
+# split ignored per-kernel weight. Runs 48438748328 (12-10) and 47683677881
+# (12-06) each lost one shard to the 330-min job timeout (shard 2 and shard 0)
+# while other shards of the same run finished in 31-65 min; actual shard time
+# was 31-244 min across runs 48438748328, 48166357033 and 47942329600. Shard 2
+# of run 48166357033 spent 181 of its 229 min on ONE kernel
+# (sim-01-lcr-nsfr-liquidity-stress-test, bound 500 min). Kernels now run
+# serially within a shard (--concurrency is Stryker's workers inside one
+# kernel), so the summed per-kernel timeout bound is the shard's worst case, and
+# run-mutation-tier.mjs assigns kernels longest-bound-first into the
+# least-loaded shard (binPackShards). The smallest count where every shard's
+# summed bound fits 330 min, with the open #3627 bounds applied, is 35 (20-33
+# leave multi-kernel shards over; sim-01 at 500 min and art-703 at 333 min
+# exceed 330 alone, so each sits alone on its shard). run-mutation-tier-
+# shards.test.mjs pins this count against the matrix, the "/35" names and
+# --shard-count.
+#
 # REPORT-ONLY, same shape as fullsuite-schedule.yml and
 # helm-guide-freshness-schedule.yml: no `pull_request` trigger, not a
 # required status check, `permissions: contents: read` throughout, nothing
@@ -379,7 +396,7 @@ jobs:
           retention-days: 10
 
   mutation-shard:
-    name: Full estate — shard ${{ matrix.shard }}/20
+    name: Full estate — shard ${{ matrix.shard }}/35
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && inputs.kernels == '' }}
     timeout-minutes: 330  # below the 360-min hosted-runner ceiling on purpose: an overrunning shard dies as a VISIBLE timeout on its own job, never as an unexplained 6h cancellation
     runs-on: ubuntu-latest
@@ -390,11 +407,11 @@ jobs:
       # Cap concurrent shards at 10 so pull_request checks keep the rest of the
       # runner pool: this scheduled scan is REPORT-ONLY (no pull_request trigger,
       # not a required check), so its wall time can yield to PR checks. The 20
-      # shards now run in ~2 waves (about 10 h wall time); the rest of the pool
+      # shards now run in ~4 waves (35 shards, 10 at a time); the rest of the pool
       # stays free for PR checks; no timeout-minutes is changed.
       max-parallel: 10
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]
     # Per-shard completion verdict: the scan step's own outcome, recorded by a
     # LATER step (`steps.verdict`) so a shard killed by `timeout-minutes` (or
     # cancelled another way) exports an EMPTY output — "shard did not
@@ -427,11 +444,11 @@ jobs:
       # deferral (a pre-push-hook-only marker in run-mutation-tier.mjs) does not apply to
       # the --all sweep — it RUNS every hookSkip-listed kernel under its
       # kernelTimeoutSeconds bound and floors it.
-      - name: 🧬 Mutation tier scan — shard ${{ matrix.shard }}/20
+      - name: 🧬 Mutation tier scan — shard ${{ matrix.shard }}/35
         id: scan
         continue-on-error: true
         run: |
-          node scripts/run-mutation-tier.mjs --all --shard ${{ matrix.shard }} 20 \
+          node scripts/run-mutation-tier.mjs --all --shard ${{ matrix.shard }} 35 \
             --concurrency 3 \
             --json "$RUNNER_TEMP/mutation-shard-${{ matrix.shard }}.json"
 
@@ -493,9 +510,53 @@ jobs:
           retention-days: 30
           compression-level: 6
 
+  # Solo over-330 job: art-703-mandate-authorization-gate (bound 333 min) cannot fit
+  # the 330-min shard timeout, so it is excluded from binPackShards (SOLO_OVERLIMIT in
+  # run-mutation-tier.mjs) and runs alone here. timeout-minutes = min(ceil(333 * 1.1), 360)
+  # = 360, the hosted-runner per-job ceiling. Owner decision: run the over-limit kernels solo.
+  # sim-01-lcr-nsfr-liquidity-stress-test (500 min > 360) is PARKED: not listed, no job here;
+  # its handling is unchanged from the 35-shard bin-pack. The scan JSON is written as
+  # mutation-shard-35.json so the summarize ratchet reads it with the shard JSONs
+  # (--shard-count 36 = 35 shards + this solo job). No bound is lowered, no mutant skipped.
+  mutation-solo-over-330:
+    name: Full estate — solo over-330 (art-703)
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && inputs.kernels == '' }}
+    timeout-minutes: 360
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: ⬢ Setup Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '20'
+
+      - name: 🧬 Mutation tier scan — solo art-703-mandate-authorization-gate
+        id: scan
+        continue-on-error: true
+        run: |
+          node scripts/run-mutation-tier.mjs --kernel art-703-mandate-authorization-gate \
+            --concurrency 3 \
+            --json "$RUNNER_TEMP/mutation-shard-35.json"
+
+      - name: ⬆ Upload solo scan JSON (ratchet input; absent when the job was killed)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutation-shard-35
+          path: ${{ runner.temp }}/mutation-shard-35.json
+          if-no-files-found: ignore
+          retention-days: 10
+
   summarize:
     name: Summarize full-estate scan
-    needs: mutation-shard
+    needs: [mutation-shard, mutation-solo-over-330]
     if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) && inputs.kernels == '' }}
     runs-on: ubuntu-latest
     permissions:
@@ -659,7 +720,7 @@ jobs:
           process.exit(red.length ? 1 : 0); // the verdict IS the exit code (a red verdict fails the step; outputs above were recorded first)
           RATCHET_EOF
           RATCHET_RC=0
-          node "$RUNNER_TEMP/ratchet.mjs" --shards-dir shards --baseline scripts/mutation-tier-baseline.json --shard-count 20 | tee "$RUNNER_TEMP/ratchet.out" || RATCHET_RC="${PIPESTATUS[0]}"
+          node "$RUNNER_TEMP/ratchet.mjs" --shards-dir shards --baseline scripts/mutation-tier-baseline.json --shard-count 36 | tee "$RUNNER_TEMP/ratchet.out" || RATCHET_RC="${PIPESTATUS[0]}"
           STATE="$(sed -n 's/^RATCHET-STATE: //p' "$RUNNER_TEMP/ratchet.out" | tail -n 1)"
           REASON="$(sed -n 's/^RATCHET-REASON: //p' "$RUNNER_TEMP/ratchet.out" | tail -n 1)"
           # Verdict-recovery fix (2026-10-26 nightly redrive): ratchet.mjs ends with process.exit() right
