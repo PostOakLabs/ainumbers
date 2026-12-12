@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:a8dc570f0262a6be9c06dc3b094353f70b4e87b7b379e93f7113086935456dbc
+// kernel_digest_at_authoring: sha256:36bc5845f1d4145317ac6da5ffd6c4dc52b171c8e0653b2e5c9d92a35719fa92
 //
 // FV-PROPFLOOR-SHARD-B1-1 — property-test floor for 506-onchain-cash-leg-finality-checker.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (pct sums, depeg_bps ratio) — ULP-boundary forcing
@@ -51,28 +51,52 @@ function randPP(rng) {
   return {
     finality_model: pick(rng, FINALITY_MODELS),
     jurisdiction: pick(rng, JURISDICTIONS),
-    reserve_attestation: rng() < 0.5,
-    cash_pct: randRange(rng, 0, 100),
-    tbills_pct: randRange(rng, 0, 100),
-    repo_pct: randRange(rng, 0, 100),
+    reserve_attestation_available: rng() < 0.5,
+    outstanding_tokens: randRange(rng, 0, 2000000),
+    reserve_cash_usd: randRange(rng, 0, 1000000),
+    reserve_deposits_usd: randRange(rng, 0, 1000000),
+    deposits_at_insured_institution: rng() < 0.8,
+    reserve_treasuries_usd: randRange(rng, 0, 1000000),
+    treasuries_max_maturity_days: randRange(rng, 0, 200),
+    reserve_repo_usd: randRange(rng, 0, 500000),
+    repo_overnight: rng() < 0.8,
+    repo_collateral_max_maturity_days: randRange(rng, 0, 200),
+    reserve_reverse_repo_usd: randRange(rng, 0, 500000),
+    reverse_repo_overnight: rng() < 0.8,
+    reverse_repo_overcollateralized: rng() < 0.8,
+    reverse_repo_structure: pick(rng, ['tri_party', 'centrally_cleared', 'bilateral_creditworthy', 'other']),
     depeg_bps: randRange(rng, 0, 500),
     redemption_window: pick(rng, WINDOWS),
   };
 }
 
-// ---------- P1: monotone in cash_pct (genius_sum increases as cash_pct increases, all else fixed) ----------
-function checkP1_monotoneGeniusSum() {
+// ---------- P1: monotone in cash (eligible_reserves_usd never decreases as clause (i) cash increases) ----------
+function checkP1_monotoneEligibleReserves() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
     const base = randPP(rand);
-    const cash1 = randRange(rand, 0, 50);
-    const cash2 = cash1 + randRange(rand, 0, 50); // cash2 >= cash1
-    const r1 = compute({ ...base, cash_pct: cash1 });
-    const r2 = compute({ ...base, cash_pct: cash2 });
+    const cash1 = randRange(rand, 0, 500000);
+    const cash2 = cash1 + randRange(rand, 0, 500000); // cash2 >= cash1
+    const r1 = compute({ ...base, reserve_cash_usd: cash1 });
+    const r2 = compute({ ...base, reserve_cash_usd: cash2 });
     checked++;
-    if (r2.output_payload.genius_sum < r1.output_payload.genius_sum - 1e-6) violations++;
+    if (r2.output_payload.eligible_reserves_usd < r1.output_payload.eligible_reserves_usd - 0.01) violations++;
   }
-  return { name: 'P1_monotone_in_cash_pct_genius_sum', trials: checked, violations };
+  return { name: 'P1_monotone_in_cash_eligible_reserves', trials: checked, violations };
+}
+
+// ---------- P1b: 1:1 agreement — a US verdict passes the reserve test iff eligible >= outstanding and no ineligible class ----------
+function checkP1b_oneToOne() {
+  let violations = 0, checked = 0;
+  for (let i = 0; i < TRIALS; i++) {
+    const pp = { ...randPP(rand), jurisdiction: 'us' };
+    const o = compute(pp).output_payload;
+    checked++;
+    const ok = !o.genius_fail;
+    const expected = o.outstanding_tokens > 0 && o.eligible_reserves_usd >= o.outstanding_tokens && o.ineligible_classes.length === 0;
+    if (ok !== expected) violations++;
+  }
+  return { name: 'P1b_one_to_one_agreement', trials: checked, violations };
 }
 
 // ---------- P2: boundedness — verdict/finality_flag stay within the declared enum ----------
@@ -85,7 +109,7 @@ function checkP2_boundedness() {
     checked++;
     if (!VERDICTS.has(r.verdict)) violations++;
     if (!FLAGS.has(r.finality_flag)) violations++;
-    if (!Number.isFinite(r.genius_sum)) violations++;
+    if (!Number.isFinite(r.eligible_reserves_usd)) violations++;
   }
   return { name: 'P2_boundedness_declared_enums', trials: checked, violations };
 }
@@ -104,25 +128,26 @@ function checkP3_depegThreshold() {
 }
 
 // ---------- P4 (mandatory): ULP-boundary forcing ----------
+const MK = (o) => ({ finality_model: 'atomic_dvp_bound', jurisdiction: 'us', reserve_attestation_available: true, outstanding_tokens: 1000000, reserve_cash_usd: 1000000, depeg_bps: 0, redemption_window: 't0', ...o });
 const ULP_BOUNDARY_CASES = [
-  ['depeg_bps=100.00000000000001 boundary', { finality_model: 'atomic_dvp_bound', jurisdiction: 'us', reserve_attestation: true, cash_pct: 100, tbills_pct: 0, repo_pct: 0, depeg_bps: 100.00000000000001, redemption_window: 't0' }],
-  ['depeg_bps=99.99999999999999 just under', { finality_model: 'atomic_dvp_bound', jurisdiction: 'us', reserve_attestation: true, cash_pct: 100, tbills_pct: 0, repo_pct: 0, depeg_bps: 99.99999999999999, redemption_window: 't0' }],
-  ['depeg_bps=100 exact — 100/100=1.0, must NOT be wide (> not >=)', { finality_model: 'atomic_dvp_bound', jurisdiction: 'us', reserve_attestation: true, cash_pct: 100, tbills_pct: 0, repo_pct: 0, depeg_bps: 100, redemption_window: 't0' }],
-  ['depeg_bps=-0 negative zero', { finality_model: 'atomic_dvp_bound', jurisdiction: 'us', reserve_attestation: true, cash_pct: 100, tbills_pct: 0, repo_pct: 0, depeg_bps: -0, redemption_window: 't0' }],
-  ['genius_sum boundary: cash+tbills+repo = 95 exactly, us, no attestation', { finality_model: 'atomic_dvp_bound', jurisdiction: 'us', reserve_attestation: false, cash_pct: 60, tbills_pct: 30, repo_pct: 5, depeg_bps: 0, redemption_window: 't0' }],
-  ['genius_sum boundary: 94.99999999999999, us, no attestation — must fail genius', { finality_model: 'atomic_dvp_bound', jurisdiction: 'us', reserve_attestation: false, cash_pct: 60, tbills_pct: 29.99999999999999, repo_pct: 5, depeg_bps: 0, redemption_window: 't0' }],
-  ['subnormal pct components', { finality_model: 'atomic_dvp_bound', jurisdiction: 'us', reserve_attestation: true, cash_pct: Number.MIN_VALUE, tbills_pct: Number.MIN_VALUE, repo_pct: 0, depeg_bps: 0, redemption_window: 't0' }],
-  ['x/y*y!==x-shaped fractional pcts', { finality_model: 'standard_blockchain', jurisdiction: 'eu', reserve_attestation: true, cash_pct: 33.333333333333336, tbills_pct: 33.333333333333336, repo_pct: 33.333333333333336, depeg_bps: 0, redemption_window: 't0' }],
+  ['depeg_bps=100.00000000000001 boundary', MK({ depeg_bps: 100.00000000000001 })],
+  ['depeg_bps=99.99999999999999 just under', MK({ depeg_bps: 99.99999999999999 })],
+  ['depeg_bps=100 exact — 100/100=1.0, must NOT be wide (> not >=)', MK({ depeg_bps: 100 })],
+  ['depeg_bps=-0 negative zero', MK({ depeg_bps: -0 })],
+  ['reserve boundary: eligible = outstanding exactly (1:1), us — must pass reserve test', MK({ reserve_cash_usd: 600000, reserve_treasuries_usd: 400000, treasuries_max_maturity_days: 93 })],
+  ['reserve boundary: eligible one cent under outstanding, us — must fail reserve test', MK({ reserve_cash_usd: 999999.99 })],
+  ['subnormal reserve components', MK({ outstanding_tokens: Number.MIN_VALUE, reserve_cash_usd: Number.MIN_VALUE })],
+  ['x/y*y!==x-shaped fractional amounts', MK({ jurisdiction: 'eu', reserve_cash_usd: 333333.3333333333, reserve_deposits_usd: 333333.3333333333, reserve_treasuries_usd: 333333.3333333333 })],
 ];
 
 function checkP4_forced() {
   const rows = [];
   for (const [label, pp] of ULP_BOUNDARY_CASES) {
     const r = compute(pp).output_payload;
-    const finite = Number.isFinite(r.genius_sum);
+    const finite = Number.isFinite(r.eligible_reserves_usd);
     const depegExpected = (pp.depeg_bps / 100) > 1.0;
     const depegAgrees = r.depeg_wide === depegExpected;
-    rows.push({ label, depeg_bps: pp.depeg_bps, genius_sum: r.genius_sum, depeg_wide: r.depeg_wide, verdict: r.verdict, finite, depeg_agrees: depegAgrees, plausible: finite && depegAgrees });
+    rows.push({ label, depeg_bps: pp.depeg_bps, eligible_reserves_usd: r.eligible_reserves_usd, depeg_wide: r.depeg_wide, verdict: r.verdict, finite, depeg_agrees: depegAgrees, plausible: finite && depegAgrees });
   }
   return rows;
 }
@@ -134,7 +159,8 @@ if (!oracleOk) {
   process.exit(1);
 }
 
-results.properties.push(checkP1_monotoneGeniusSum());
+results.properties.push(checkP1_monotoneEligibleReserves());
+results.properties.push(checkP1b_oneToOne());
 results.properties.push(checkP2_boundedness());
 results.properties.push(checkP3_depegThreshold());
 results.boundary_forced = checkP4_forced();

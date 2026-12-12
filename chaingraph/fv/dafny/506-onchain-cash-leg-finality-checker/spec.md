@@ -1,16 +1,21 @@
-# Proven properties
+# spec-reconciled
 
-1. The finality flag equals the finality classification derived from the finality model code.
-2. The finality pass flag is true exactly when the finality model code is not the traditional wire code.
-3. The quality sum equals the one-decimal rounding of the sum of cash, treasury bill, and repo percentages.
-4. The wide depeg flag is true exactly when the depeg spread in basis points exceeds one hundred.
-5. The MiCA gap flag equals the T-plus-two settlement window indicator.
-6. The critical flag is true exactly when the finality model is traditional wire, or the settlement is domestic with no reserve attestation and the liquid asset share is below ninety-five.
-7. The gaps flag is true exactly when either the wide depeg flag or the MiCA gap flag is true.
-8. The verdict is critical when the critical flag is true, elevated when only the gaps flag is true, and clear otherwise.
-9. A critical verdict holds exactly when the critical flag is true.
-10. An elevated verdict holds exactly when the critical flag is false and the gaps flag is true.
-11. A clear verdict holds exactly when both the critical flag and the gaps flag are false.
-12. A failed finality pass implies a critical verdict.
-13. A wide depeg implies the verdict is not clear.
-14. A MiCA gap implies the verdict is not clear.
+AGREED S1: eligible reserves are the sum of the amounts of the eight permitted classes that pass their eligibility test, rounded to cents. Ensures o.eligible_reserves_usd == RoundCents(eligible_total).  # pins output_payload.eligible_reserves_usd (kernel: r2(eligible_total))
+AGREED S2: outstanding tokens are the positive part of the outstanding input, rounded to cents. Ensures o.outstanding_tokens == RoundCents(outstanding).  # pins output_payload.outstanding_tokens (kernel: r2(num(outstanding_tokens)))
+AGREED S3: in the US the reserve shortfall is the positive part of outstanding minus eligible reserves, rounded to cents; outside the US it is 0. Ensures o.reserve_shortfall_usd == (if is_us then RoundCents(MaxR(0.0, outstanding - eligible_total)) else 0.0).  # pins output_payload.reserve_shortfall_usd (kernel: is_us ? r2(max(0, outstanding - eligible_total)) : 0)
+AGREED S4: genius_fail is a US coverage failure (no positive outstanding, or eligible below outstanding) or any holding in a non-permitted class with a positive amount. Ensures o.genius_fail == (is_us && ((!(outstanding > 0.0 && eligible_total >= outstanding)) || |ineligible| > 0)).  # pins output_payload.genius_fail (kernel: coverage_fail || ineligible_fail)
+AGREED S5: has_critical is a traditional-wire finality model or a GENIUS failure. Ensures o.has_critical == (finality_wire || o.genius_fail).  # pins output_payload.has_critical (kernel: finality_model == "traditional_wire" || genius_fail)
+AGREED S6: has_gaps is a wide depeg or a MiCA T+2 redemption window. Ensures o.has_gaps == (depeg_wide || mica_gap).  # pins output_payload.has_gaps (kernel: depeg_wide || mica_gap)
+AGREED S7: the verdict is FAIL when has_critical, else CONDITIONAL when has_gaps, else PASS. Ensures o.verdict == (if o.has_critical then "FAIL" else (if o.has_gaps then "CONDITIONAL" else "PASS")).  # pins output_payload.verdict
+AGREED S8: finality_flag is the table entry for finality_model, defaulting to FINALITY_BLOCKCHAIN. Ensures o.finality_flag == finality_flag.  # pins output_payload.finality_flag (kernel: FINALITY_MAP[finality_model].flag ?? default)
+AGREED S9: finality_pass is false only for traditional_wire, and true for the default and the other three models. Ensures o.finality_pass == finality_pass.  # pins output_payload.finality_pass (kernel: FINALITY_MAP[finality_model].pass ?? true)
+AGREED S10: ineligible_classes lists, in class order, every non-eligible class with a positive amount, including NOT_A_PERMITTED_CLASS. Ensures o.ineligible_classes == ineligible.  # pins output_payload.ineligible_classes (kernel: classes.filter(c => !c.eligible && c.amount > 0).map(c => c.id))
+AGREED S11: attestation_available is true only when the input is the boolean true. Ensures o.attestation_available == attestation.  # pins output_payload.attestation_available (kernel: reserve_attestation_available === true)
+AGREED S12: depeg_wide is depeg_bps/100 > 1.0, and false for a non-number. Ensures o.depeg_wide == depeg_wide.  # pins output_payload.depeg_wide (kernel: (depeg_bps / 100) > 1.0)
+AGREED S13: mica_gap is redemption_window == "t2_plus". Ensures o.mica_gap == mica_gap.  # pins output_payload.mica_gap (kernel: redemption_window === "t2_plus")
+AGREED S14: a FAIL verdict implies has_critical. Ensures (o.verdict == "FAIL") ==> o.has_critical.  # implication over output_payload.verdict and output_payload.has_critical
+AGREED S15: a GENIUS failure implies has_critical. Ensures o.genius_fail ==> o.has_critical.  # implication over output_payload.genius_fail and output_payload.has_critical
+R/AGREED: (none in either pass - compute(pp) has no throw; an absent number reads as 0 through num(), an absent string misses every comparison, and an absent boolean is false through === true, all of which the model decides on the tagged slots)
+TOL: eligible_reserves_usd, outstanding_tokens and reserve_shortfall_usd are rounded to cents on both sides; the model uses exact reals and the kernel doubles. The two public vectors carry integral cent values, so all 13 paths are exactly equal there; a tolerance of 0.011 covers a single-cent boundary difference and still rejects any wrong reserve sum.
+CHECK vs description: the tool description names cash-leg finality, reserve attestation, GENIUS reserve compliance and MiCA redemption conformance. The model pins all 13 output_payload fields plus the two implication behaviours; compliance_flags lives outside output_payload and is not twin-compared, and buildArtifact/execution_hash are outside compute(pp).
+LEFT OUT: compliance_flags (outside output_payload), buildArtifact and chain metadata (outside compute(pp)), presentation and flag text, and the numeric-string-in-numeric-field case (the model reads a present non-number as 0.0, which matches the kernel for null, objects and booleans but not for a numeric string). Infinity cannot appear in JSON.

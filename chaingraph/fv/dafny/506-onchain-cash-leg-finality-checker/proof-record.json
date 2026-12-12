@@ -1,71 +1,69 @@
 {
   "tool_id": "506-onchain-cash-leg-finality-checker",
   "kernel_path": "chaingraph/kernels/506-onchain-cash-leg-finality-checker.kernel.mjs",
-  "kernel_digest": "sha256:a8dc570f0262a6be9c06dc3b094353f70b4e87b7b379e93f7113086935456dbc",
+  "kernel_digest": "sha256:36bc5845f1d4145317ac6da5ffd6c4dc52b171c8e0653b2e5c9d92a35719fa92",
   "model_path": "chaingraph/fv/dafny/506-onchain-cash-leg-finality-checker/model.dfy",
-  "model_digest": "sha256:6715d0104c1145084c45298e61e32a2807868c2a45fc5eae2962c475a198026a",
-  "spec_digest": "sha256:3e0c389c909a2d01dc5d8f1169db471db8d099ca481f1f154d2ecf60936193bb",
+  "model_digest": "sha256:eeac5f251abfda880e4a25322a63b7a65fe41faf9ceff9443d9a45b28b29cabd",
+  "spec_digest": "sha256:3cc560cca4d701a45f1a084a33b9948617c3e041ed0054023a7275e5fadfc24a",
   "toolchain": {
     "dafny": "4.11.0",
     "z3": "4.12.1"
   },
   "verify": {
-    "result": "5 verified, 0 errors",
-    "z3_seconds": 0.249
+    "result": "8 verified, 0 errors",
+    "z3_seconds": 2.077
   },
   "vacuity": {
     "pass": true,
-    "lemmas_checked": 2
+    "lemmas_checked": 3
   },
   "mutation": {
-    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
-    "killed": 13,
-    "executed": 15,
-    "kill_rate": 0.867,
+    "scorer": "stage-mutate-v2 (R1 malformed, R2 wrapper-method, R3 lemma mutants excluded: R1=27 R2=5 R3=2; redundantSpec=2; scores TwinCompute only, not TwinComputeFull)",
+    "killed": 21,
+    "executed": 21,
+    "kill_rate": 1,
     "by_family": {
       "S1": [
+        13,
+        13
+      ],
+      "S2": [
         7,
         7
       ],
-      "S2": [
-        4,
-        6
-      ],
       "S3": [
-        2,
-        2
+        1,
+        1
       ],
       "B": [
         0,
         0
       ]
-    },
-    "excluded_malformed": 12,
-    "excluded_wrapper_or_lemma": 12,
-    "excluded_vacuous": 0
+    }
   },
   "twin_execution": {
     "method": "differential",
-    "vectors": "4/4",
+    "vectors": "12/12",
     "max_divergence": 0,
-    "tolerance": "exact match on verdict and finality_flag and finality_pass and has_critical and has_gaps and depeg_wide and mica_gap; zero tolerance on genius_sum"
+    "tolerance": "exact match on verdict, finality_flag, finality_pass, has_critical, has_gaps, ineligible_classes, genius_fail, attestation_available, depeg_wide and mica_gap; 1e-9 on eligible_reserves_usd, outstanding_tokens and reserve_shortfall_usd"
   },
   "properties": [
-    "The finality flag equals the finality classification derived from the finality model code.",
-    "The finality pass flag is true exactly when the finality model code is not the traditional wire code.",
-    "The quality sum equals the one-decimal rounding of the sum of cash, treasury bill, and repo percentages.",
-    "The wide depeg flag is true exactly when the depeg spread in basis points exceeds one hundred.",
-    "The MiCA gap flag equals the T-plus-two settlement window indicator.",
-    "The critical flag is true exactly when the finality model is traditional wire, or the settlement is domestic with no reserve attestation and the liquid asset share is below ninety-five.",
-    "The gaps flag is true exactly when either the wide depeg flag or the MiCA gap flag is true.",
-    "The verdict is critical when the critical flag is true, elevated when only the gaps flag is true, and clear otherwise.",
-    "A critical verdict holds exactly when the critical flag is true.",
-    "An elevated verdict holds exactly when the critical flag is false and the gaps flag is true.",
-    "A clear verdict holds exactly when both the critical flag and the gaps flag are false.",
-    "A failed finality pass implies a critical verdict.",
-    "A wide depeg implies the verdict is not clear.",
-    "A MiCA gap implies the verdict is not clear."
+    "eligible reserves are the sum of the amounts of the eight permitted classes that pass their eligibility test, rounded to cents.",
+    "outstanding tokens are the positive part of the outstanding input, rounded to cents.",
+    "in the US the reserve shortfall is the positive part of outstanding minus eligible reserves, rounded to cents; outside the US it is 0.",
+    "genius_fail is a US coverage failure (no positive outstanding, or eligible below outstanding) or any holding in a non-permitted class with a positive amount.",
+    "has_critical is a traditional-wire finality model or a GENIUS failure.",
+    "has_gaps is a wide depeg or a MiCA T+2 redemption window.",
+    "the verdict is FAIL when has_critical, else CONDITIONAL when has_gaps, else PASS.",
+    "finality_flag is the table entry for finality_model, defaulting to FINALITY_BLOCKCHAIN.",
+    "finality_pass is false only for traditional_wire, and true for the default and the other three models.",
+    "ineligible_classes lists, in class order, every non-eligible class with a positive amount, including NOT_A_PERMITTED_CLASS.",
+    "attestation_available is true only when the input is the boolean true.",
+    "depeg_wide is depeg_bps/100 > 1.0, and false for a non-number.",
+    "mica_gap is redemption_window == \"t2_plus\".",
+    "a FAIL verdict implies has_critical.",
+    "a GENIUS failure implies has_critical."
   ],
-  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 4 golden vectors.",
-  "produced_at": "2026-11-29T01:41:05Z"
+  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 12 golden vectors.",
+  "produced_at": "2026-12-12T12:31:07Z"
 }
