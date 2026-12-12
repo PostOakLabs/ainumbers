@@ -136,7 +136,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <div class="wrap">
   <div class="eyebrow">OpenChainGraph Suite &middot; ART-227 &middot; Fair Lending &#38; Adverse Action &#20262;</div>
   <h1>Adverse Action Notice Validator</h1>
-  <p class="sub">Validates adverse action notices for Reg B compliance (12 CFR &sect;1002.9). Checks reason count limits (max 4), prohibited vague codes (CFPB Circular 2023-03), required content fields, and FCRA &sect;615(a) credit-score disclosure rights when a credit report was used. Table: REG-B-ADVERSE-ACTION-2024-CFPB-CIRC-2023-03.</p>
+  <p class="sub">Validates adverse action notices for Reg B compliance (12 CFR &sect;1002.9). Flags more than four reasons as a warning (official comment 9(b)(2)-1), checks prohibited vague codes (CFPB Circular 2023-03), required content fields, and FCRA &sect;615(a) credit-score disclosure rights when a credit report was used. Table: REG-B-ADVERSE-ACTION-2024-CFPB-CIRC-2023-03.</p>
   <div style="margin-bottom:6px">
     <span class="flag info">Reg B &sect;1002.9</span>
     <span class="flag info">FCRA &sect;615(a)</span>
@@ -240,7 +240,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-227-validate-adverse-action-notice.kernel.mjs">art-227-validate-adverse-action-notice.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:74463b7230ff069a46ee9b8a95e5269e5219fa45604666a28c6e277a5d4595ad</li>
+  <li>Kernel digest: sha256:be9fba15dd54178b6a67a49bd257ac0bd67e06d23ea57c9271d14fcf9b4cca1d</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-227-validate-adverse-action-notice.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-227-validate-adverse-action-notice.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-227-validate-adverse-action-notice.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -250,7 +250,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/74463b7230ff069a46ee9b8a95e5269e5219fa45604666a28c6e277a5d4595ad.json">74463b7230ff069a46ee9b8a95e5269e5219fa45604666a28c6e277a5d4595ad</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/be9fba15dd54178b6a67a49bd257ac0bd67e06d23ea57c9271d14fcf9b4cca1d.json">be9fba15dd54178b6a67a49bd257ac0bd67e06d23ea57c9271d14fcf9b4cca1d</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=ef1cd77aea03ff48c4c737686c32750158c1759411a933e3db97758116703977">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -392,7 +392,7 @@ var MANIFEST = {
       properties: {
         action_taken: { type: 'string', enum: ['denied','counteroffer','incomplete','approved'], description: 'Credit decision type' },
         reason_code_source: { type: 'string', enum: ['fico','vantagescore','generic'], description: 'Score model whose reason codes are used' },
-        reasons: { type: 'array', items: { type: 'object', properties: { code: { type: 'string' }, source: { type: 'string' } } }, description: 'Reason codes on the notice (max 4)' },
+        reasons: { type: 'array', items: { type: 'object', properties: { code: { type: 'string' }, source: { type: 'string' } } }, description: 'Reason codes on the notice (more than 4 raises a warning only)' },
         credit_score_used: { type: 'boolean', description: 'True if a credit report was used in the decision' },
         notice_includes_creditor_name: { type: 'boolean' },
         notice_includes_action_taken: { type: 'boolean' },
@@ -451,7 +451,9 @@ function computeValidate(pp) {
   var reason_count = reasons.length;
   checks.reason_count_ok = reason_count >= 1 && reason_count <= 4;
   if (reason_count === 0) violations.push({ code: 'REG_B_NO_REASONS', message: 'At least one principal reason required per Reg B §1002.9(b)(2)' });
-  if (reason_count > 4) violations.push({ code: 'REG_B_TOO_MANY_REASONS', message: 'Maximum 4 principal reasons per Reg B §1002.9(b)(2); ' + reason_count + ' provided' });
+  // Official comment 9(b)(2)-1: no mandated number of reasons; more than four is not likely to be helpful. Warning only.
+  var warnings = [];
+  if (reason_count > 4) warnings.push({ code: 'REG_B_TOO_MANY_REASONS', message: 'Official comment 9(b)(2)-1: no specific number of reasons is mandated, but more than four is not likely to be helpful to the applicant; ' + reason_count + ' provided' });
 
   // Check: vague codes
   var vague_codes_found = [];
@@ -494,6 +496,7 @@ function computeValidate(pp) {
       notice_required: true,
       violation_count: violations.length,
       violations: violations,
+      warnings: warnings,
       checks: checks,
       reason_count: reason_count,
       vague_codes_found: vague_codes_found,
