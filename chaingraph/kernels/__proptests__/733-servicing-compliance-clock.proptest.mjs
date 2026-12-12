@@ -6,7 +6,7 @@
 // totality claim is made over it. Properties below run over a committed
 // mulberry32 seed (deterministic) plus a fixed corpus of structural cases.
 //
-// kernel_digest_at_authoring: sha256:e7eac9a4322542b6e39434f60df84cdc6eb24ceee9887b282aadc16f319bb4ea
+// kernel_digest_at_authoring: sha256:e0d9717a05f71958da63f2950f2dcfbc49463bd47a7849307780a7c6b58c3b32
 // spec: VALON reduction map §B2 item 1 (research/VALON-AI-INVENTORY-AND-AINUMBERS-REDUCTION-MAP-2026-10-05.md)
 //   — servicing-compliance timeline checker: per-rule due dates and clock states
 //   from event dates + values, every output carrying its paragraph citation;
@@ -50,6 +50,9 @@ const FED = (y) => {
 function isBD(dt) { const w = dt.getUTCDay(); if (w === 0 || w === 6) return false; return !FED(dt.getUTCFullYear()).has(dateToIso(dt)); }
 function addBD(iso, n) {
   const d = isoToDate(iso); let left = n;
+  // Independent statement of the rule: the first business day AFTER a weekend or
+  // holiday trigger is business day 1 (a business-day trigger is day 0).
+  if (n > 0 && !isBD(d)) left = n - 1;
   for (let g = 0; g < 400; g++) {
     if (!isBD(d)) { d.setUTCDate(d.getUTCDate() + 1); continue; }
     if (left === 0) return dateToIso(d);
