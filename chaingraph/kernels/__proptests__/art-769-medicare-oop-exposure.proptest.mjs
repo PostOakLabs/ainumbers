@@ -2,7 +2,7 @@
 // Authored against the APEXPORT-152 porting payload (GRADES PASS-PENDING-XV 2026-10-18,
 // builder-verifies-at-land 50/50) and the 2026-11-13 adjudication (Plan G ceiling null,
 // worst_case_spend_multiplier input, tier-6 refusal kept).
-// kernel_digest_at_authoring: sha256:8da5afef94905e85214f687d89d290ee3e272913db2e52d117496d7f30b859d1
+// kernel_digest_at_authoring: sha256:21305a532500453917821c69238e5434006d6c18e67b26d093357e5cc7b2191b
 // spec: board/claimed/APEX-PORT-152-LAND-RESUME-1.md (SPEC.md §12 compute binding, §17 kernel identity)
 // human_sign_off: PENDING
 //

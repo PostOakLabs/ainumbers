@@ -3,7 +3,7 @@
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV
 // 2026-10-18; builder-verifies-at-land: all payload vectors re-executed through the
 // landed kernel compute() with zero mismatches, 2026-11-13).
-// kernel_digest_at_authoring: sha256:1484250d3fddfc6ee88c17bc0308f135f4e58922497b12f97d1003ae038b4fdd
+// kernel_digest_at_authoring: sha256:918d07823a123715335bda6f926714d7b8791a52c7bddc965e93c03724c869ca
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
