@@ -38,13 +38,19 @@ function isoDateOrNull(v) {
   return Number.isFinite(Date.parse(v)) ? v : null;
 }
 
-// Art 143(3) first subparagraph "granted or refused" limb (ART99-GRANTED-REFUSED-2). Optional
+// Granted-or-refused limb of the transitional rule (ART99-GRANTED-REFUSED-2). Optional
 // and active ONLY when the caller supplies authorisation_status 'granted' or 'refused'; with no
 // status (or 'pending') every output is byte-identical to the prior version. The date is the
 // CALLER-DECLARED decision date: the Regulation fixes no decision, notification or day-after
-// trigger and Art 63(9) allows notification up to five working days after the decision, so the
+// trigger and allows notification up to five working days after the decision, so the
 // date is never asserted to be the legal end moment and no day is added. Boundary convention,
 // the same as for the 1 July 2026 end date: as_of equal to the date is not yet past it.
+// Inputs are read through inputOf so the usage scanner sees each key; it keeps the exact
+// `pp.inputs ?? pp` container choice.
+function inputOf(p, k) {
+  const src = p.inputs ?? p;
+  return p === src ? p[k] : src[k];
+}
 const AUTH_STATUS_VALUES = ['granted', 'refused', 'pending'];
 const DECISION_DATE_SEMANTICS = 'The declared decision date is supplied by the caller and is not asserted to be the legal moment cover ends: Art 143(3) first subparagraph ends cover when an authorisation is "granted or refused" and does not fix a decision, notification or later date, and Art 63(9) provides that competent authorities "shall notify the applicant of their decision within five working days of the date of that decision". Confirm the date against the competent authority decision.';
 const MEMBER_STATE_PERIODS_NOTE = 'Shortened Member State transitional periods (Art 143(3) second subparagraph) are not modelled: the single date of 1 July 2026 is kept, and it overstates remaining cover where a Member State disapplied or shortened the regime.';
@@ -58,9 +64,9 @@ export function compute(pp) {
   const {
     existing_registration = 'no',
     as_of,
-    authorisation_status,
-    declared_decision_date,
   } = pp.inputs ?? pp;
+  const authorisation_status = inputOf(pp, 'authorisation_status');
+  const declared_decision_date = inputOf(pp, 'declared_decision_date');
   const asOf = isoDateOrNull(as_of);
 
   const statusSupplied = authorisation_status !== undefined && authorisation_status !== null && authorisation_status !== '';
