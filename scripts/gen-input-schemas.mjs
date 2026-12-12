@@ -105,6 +105,11 @@ const UNIT_SUFFIX_DESCRIPTIONS = [
   ['_usd_mm', 'Amount in millions of US dollars'],
   ['_usd', 'Amount in US dollars'],
   ['_pctile', 'Percentile value'],
+  // MANIFEST-SCHEMA-GEN-STUB-CURE-1: this stub is known to be unreliable (the suffix does
+  // not evidence the unit; several kernels read a fraction from a `_pct` field). It is
+  // left byte-identical on purpose: rewording it re-derives every owned manifest with a
+  // `_pct` field (50+ published tool definitions). The unit is corrected per manifest
+  // through x_schema_overrides; a generator-wide reword is a separate, Tim-released row.
   ['_pct', 'Percentage value'],
   ['_bps', 'Amount in basis points'],
   ['_bn', 'Amount in billions'],
@@ -508,8 +513,56 @@ export function foldXNullDistinct(schema, paths) {
   return out;
 }
 
-/** Fold a manifest's home into a freshly derived schema (no-op without a home). */
+// ── x_schema_overrides fold (MANIFEST-SCHEMA-GEN-STUB-CURE-1) ────────────────
+// A reviewed correction to a derived schema (a unit label, a range, a stronger
+// type, a `required` the kernel needs) used to be impossible: a hand edit of an
+// owned block went red in --check and the next --refresh-owned regen overwrote
+// it. The top-level manifest sibling `x_schema_overrides` is the hand-curated
+// home (same doctrine as x_null_distinct): this generator folds it into both
+// schema slots, and --check byte-matches disk against derivation-plus-fold.
+//   { "properties": { "<read field>": { "description": "...", "minimum": 0, ... } },
+//     "required_add": ["<read field>", ...] }
+// Honesty fences: a home may only NAME fields in the kernel-evidenced read set
+// (never add a property); `required` may only GROW (never trimmed below what the
+// derivation computed); a property override is a shallow key merge and never
+// carries `required` or `properties` (no structural rewrites).
+const OVERRIDE_FORBIDDEN_KEYS = new Set(['required', 'properties']);
+
+export function schemaOverridesHome(manifest) {
+  const h = manifest?.x_schema_overrides;
+  if (h === undefined) return null;
+  const bad = (m) => new Error(`x_schema_overrides invalid (tool ${manifest?.tool_id}): ${m}`);
+  if (!h || typeof h !== 'object' || Array.isArray(h)) throw bad('must be an object');
+  for (const k of Object.keys(h)) if (k !== 'properties' && k !== 'required_add') throw bad(`unknown key "${k}" (allowed: properties, required_add)`);
+  if (h.properties !== undefined) {
+    if (!h.properties || typeof h.properties !== 'object' || Array.isArray(h.properties)) throw bad('properties must be an object');
+    for (const [f, o] of Object.entries(h.properties)) {
+      if (!o || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).length === 0) throw bad(`properties.${f} must be a non-empty object`);
+      for (const k of Object.keys(o)) if (OVERRIDE_FORBIDDEN_KEYS.has(k)) throw bad(`properties.${f}.${k} is not overridable`);
+    }
+  }
+  if (h.required_add !== undefined && (!Array.isArray(h.required_add) || !h.required_add.every((x) => typeof x === 'string' && x.length > 0))) throw bad('required_add must be an array of field names');
+  return h;
+}
+
+/** Apply the overrides home onto a freshly derived schema (mutates + returns it). */
+export function applySchemaOverrides(manifest, schema) {
+  const h = schemaOverridesHome(manifest);
+  if (!h) return schema;
+  for (const [f, o] of Object.entries(h.properties || {})) {
+    if (!schema.properties[f]) throw new Error(`x_schema_overrides names "${f}", which is not in the kernel-evidenced read set (tool ${manifest?.tool_id}) — a home may only name derived properties`);
+    schema.properties[f] = { ...schema.properties[f], ...JSON.parse(JSON.stringify(o)) };
+  }
+  for (const f of h.required_add || []) {
+    if (!schema.properties[f]) throw new Error(`x_schema_overrides.required_add names "${f}", which is not in the kernel-evidenced read set (tool ${manifest?.tool_id})`);
+    if (!schema.required.includes(f)) schema.required = [...schema.required, f].sort();
+  }
+  return schema;
+}
+
+/** Fold a manifest's homes into a freshly derived schema (no-op without a home). */
 export function foldHomeIntoInputSchema(manifest, inputSchema) {
+  applySchemaOverrides(manifest, inputSchema);
   const paths = nullDistinctHome(manifest);
   return paths.length ? foldXNullDistinct(inputSchema, paths) : inputSchema;
 }
@@ -631,14 +684,14 @@ export async function foldOwnedManifest(repoRoot, item, opts = {}) {
   const home = nullDistinctHome(onDisk);
   // --refresh-owned (explicit, with --only): a manifest with no x_null_distinct
   // home is refreshed from the fresh derivation alone; every other key is kept.
-  if (!home.length && !opts.refreshOwned) return { error: `${mf}: no top-level x_null_distinct home — owned manifests are only redrafted through the fold landing path` };
+  if (!home.length && !onDisk.x_schema_overrides && !opts.refreshOwned) return { error: `${mf}: no top-level x_null_distinct home (or x_schema_overrides) — owned manifests are only redrafted through the fold landing path` };
   if (!onDisk.input_schema?.properties || !isOwnedMark(provenanceMark(onDisk))) {
     return { error: `${mf}: not a provenance-marked derived schema — refusing to redraft` };
   }
   if (!onDisk.mcp_tool_definition) return { error: `${mf} lacks mcp_tool_definition — cannot keep the two schema writers in parity` };
   const { inputSchema } = deriveInputSchema(repoRoot, item.kernelFile);
   const folded = JSON.parse(JSON.stringify(inputSchema));
-  foldXNullDistinct(folded, home);
+  foldHomeIntoInputSchema(onDisk, folded);
   onDisk.input_schema = folded;
   onDisk.mcp_tool_definition.inputSchema = JSON.parse(JSON.stringify(folded));
   onDisk.input_schema_provenance = PROVENANCE; // re-stamp: the mark's date is the shape's, unchanged by the fold
