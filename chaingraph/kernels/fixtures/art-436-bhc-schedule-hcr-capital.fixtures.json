@@ -1,6 +1,6 @@
 {
   "tool_id": "art-436-bhc-schedule-hcr-capital",
-  "note": "Vector 1 (RSSD-1073757) is a synthetic non-GSIB top-tier BHC passing all Basel III standardized minimums and the (inapplicable) eSLR check. Vector 2 (RSSD-2200001) is a synthetic GSIB-scale BHC exercising the eSLR buffer path (is_gsib=true, eslr_buffer_pct=0.02) with SLR comfortably above the combined 3%+2% requirement. Y-9C has no public taxonomy (§0.2); these are synthetic, not CDR-sourced. golden_hash computed at fixture generation time via the shared _hash.mjs executionHash().",
+  "note": "Vector 1 (RSSD-1073757) is a synthetic non-GSIB top-tier BHC passing all Basel III standardized minimums and the (inapplicable) eSLR check, output unchanged by the buffer cure. The GSIB vectors (RSSD-2200001, synthetic) exercise the eSLR buffer path of 12 CFR 217.11 as amended by 90 FR 55248 (effective 2026-04-01): the holding company leverage buffer is 50 percent of its own most recent method 1 surcharge, no cap, no fixed default; each expected eslr value is derived in the vector derivation field from the rule, never from kernel output. Y-9C has no public taxonomy (§0.2); these are synthetic, not CDR-sourced. golden_hash computed at fixture generation time via the shared _hash.mjs executionHash().",
   "vectors": [
     {
       "name": "synthetic-non-gsib-passing",
@@ -57,6 +57,7 @@
     },
     {
       "name": "synthetic-gsib-eslr-passing",
+      "derivation": "surcharge 1.0% -> buffer 0.5 x 1.0% = 0.5%; required SLR 3% + 0.5% = 3.5%; SLR 3.75% >= 3.5% so pass. Replaces the old fixed-2% vector.",
       "policy_parameters": {
         "entity_id": "RSSD-2200001",
         "reporting_period": "2026-03-31",
@@ -67,7 +68,7 @@
         "tier2_capital_usd": 8000000000,
         "total_rwa_usd": 900000000000,
         "total_leverage_exposure_usd": 1600000000000,
-        "eslr_buffer_pct": 0.02
+        "method1_surcharge_pct": 0.01
       },
       "output_payload": {
         "entity_id": "RSSD-2200001",
@@ -99,15 +100,249 @@
         },
         "eslr": {
           "applicable": true,
-          "buffer_pct": 0.02,
-          "required_slr_pct": 0.05,
-          "pass": false,
+          "buffer_pct": 0.005,
+          "required_slr_pct": 0.035,
+          "pass": true,
+          "buffer_source": "half_of_method1_surcharge",
+          "method1_surcharge_pct": 0.01,
+          "refusal": null,
           "final_rule_citation": "eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)"
         },
         "boundary_note": "Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.",
         "taxonomy_note": "No public XBRL edit taxonomy exists for FR Y-9C (§0.2); capital-component field names mirror the FR Y-9/FFIEC BHCK consolidated mnemonic convention, hand-encoded from FR Y-9C instruction text."
       },
-      "golden_hash": "48b2a6c0e70be391ac405441058b58b6153c5a3406f998885ef56057805a9694"
+      "golden_hash": "2ff287d033fbf5b02e6fdf6264078cb0f0529fd7e25b1cf17ddc0969db460d7a"
+    },
+    {
+      "name": "synthetic-gsib-surcharge-3pct",
+      "derivation": "surcharge 3.0% -> buffer 1.5%; required 3% + 1.5% = 4.5%; SLR 3.75% < 4.5% so shortfall.",
+      "policy_parameters": {
+        "entity_id": "RSSD-2200001",
+        "reporting_period": "2026-03-31",
+        "constants_version": "basel3-std-2026.1",
+        "is_gsib": true,
+        "cet1_capital_usd": 55000000000,
+        "additional_tier1_capital_usd": 5000000000,
+        "tier2_capital_usd": 8000000000,
+        "total_rwa_usd": 900000000000,
+        "total_leverage_exposure_usd": 1600000000000,
+        "method1_surcharge_pct": 0.03
+      },
+      "output_payload": {
+        "entity_id": "RSSD-2200001",
+        "reporting_period": "2026-03-31",
+        "report_form": "FR Y-9C",
+        "schedule": "HC-R",
+        "constants_version": "basel3-std-2026.1",
+        "is_gsib": true,
+        "cet1_capital_usd": 55000000000,
+        "additional_tier1_capital_usd": 5000000000,
+        "tier1_capital_usd": 60000000000,
+        "tier2_capital_usd": 8000000000,
+        "total_capital_usd": 68000000000,
+        "total_rwa_usd": 900000000000,
+        "total_leverage_exposure_usd": 1600000000000,
+        "ratios": {
+          "cet1_ratio_pct": 0.061111,
+          "cet1_min_pct": 0.045,
+          "cet1_pass": true,
+          "tier1_ratio_pct": 0.066667,
+          "tier1_min_pct": 0.06,
+          "tier1_pass": true,
+          "total_capital_ratio_pct": 0.075556,
+          "total_capital_min_pct": 0.08,
+          "total_capital_pass": false,
+          "supplementary_leverage_ratio_pct": 0.0375,
+          "slr_min_pct": 0.03,
+          "slr_pass": true
+        },
+        "eslr": {
+          "applicable": true,
+          "buffer_pct": 0.015,
+          "required_slr_pct": 0.045,
+          "pass": false,
+          "buffer_source": "half_of_method1_surcharge",
+          "method1_surcharge_pct": 0.03,
+          "refusal": null,
+          "final_rule_citation": "eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)"
+        },
+        "boundary_note": "Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.",
+        "taxonomy_note": "No public XBRL edit taxonomy exists for FR Y-9C (§0.2); capital-component field names mirror the FR Y-9/FFIEC BHCK consolidated mnemonic convention, hand-encoded from FR Y-9C instruction text."
+      },
+      "golden_hash": "3427621ddfb8d6b7922dee0a69182d8ab1f552820bcdb31bfcac7a92a0dc68b5"
+    },
+    {
+      "name": "synthetic-gsib-surcharge-4p5pct-no-cap",
+      "derivation": "surcharge 4.5% -> buffer 2.25%, above 2% and with no 1% cap at the holding company (the cap applies only to a subsidiary state member bank); required 3% + 2.25% = 5.25%; SLR 3.75% < 5.25% so shortfall.",
+      "policy_parameters": {
+        "entity_id": "RSSD-2200001",
+        "reporting_period": "2026-03-31",
+        "constants_version": "basel3-std-2026.1",
+        "is_gsib": true,
+        "cet1_capital_usd": 55000000000,
+        "additional_tier1_capital_usd": 5000000000,
+        "tier2_capital_usd": 8000000000,
+        "total_rwa_usd": 900000000000,
+        "total_leverage_exposure_usd": 1600000000000,
+        "method1_surcharge_pct": 0.045
+      },
+      "output_payload": {
+        "entity_id": "RSSD-2200001",
+        "reporting_period": "2026-03-31",
+        "report_form": "FR Y-9C",
+        "schedule": "HC-R",
+        "constants_version": "basel3-std-2026.1",
+        "is_gsib": true,
+        "cet1_capital_usd": 55000000000,
+        "additional_tier1_capital_usd": 5000000000,
+        "tier1_capital_usd": 60000000000,
+        "tier2_capital_usd": 8000000000,
+        "total_capital_usd": 68000000000,
+        "total_rwa_usd": 900000000000,
+        "total_leverage_exposure_usd": 1600000000000,
+        "ratios": {
+          "cet1_ratio_pct": 0.061111,
+          "cet1_min_pct": 0.045,
+          "cet1_pass": true,
+          "tier1_ratio_pct": 0.066667,
+          "tier1_min_pct": 0.06,
+          "tier1_pass": true,
+          "total_capital_ratio_pct": 0.075556,
+          "total_capital_min_pct": 0.08,
+          "total_capital_pass": false,
+          "supplementary_leverage_ratio_pct": 0.0375,
+          "slr_min_pct": 0.03,
+          "slr_pass": true
+        },
+        "eslr": {
+          "applicable": true,
+          "buffer_pct": 0.0225,
+          "required_slr_pct": 0.0525,
+          "pass": false,
+          "buffer_source": "half_of_method1_surcharge",
+          "method1_surcharge_pct": 0.045,
+          "refusal": null,
+          "final_rule_citation": "eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)"
+        },
+        "boundary_note": "Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.",
+        "taxonomy_note": "No public XBRL edit taxonomy exists for FR Y-9C (§0.2); capital-component field names mirror the FR Y-9/FFIEC BHCK consolidated mnemonic convention, hand-encoded from FR Y-9C instruction text."
+      },
+      "golden_hash": "2d5150b9ab7714a5ea4ec4e7ea2ed319859aaae892730ee2d49fa88217dae29c"
+    },
+    {
+      "name": "synthetic-gsib-missing-surcharge-refused",
+      "derivation": "GSIB with neither method1_surcharge_pct nor eslr_buffer_pct: fail closed, no default buffer; buffer and required SLR are null, pass false, flag BHCHCR_ESLR_METHOD1_SURCHARGE_MISSING.",
+      "policy_parameters": {
+        "entity_id": "RSSD-2200001",
+        "reporting_period": "2026-03-31",
+        "constants_version": "basel3-std-2026.1",
+        "is_gsib": true,
+        "cet1_capital_usd": 55000000000,
+        "additional_tier1_capital_usd": 5000000000,
+        "tier2_capital_usd": 8000000000,
+        "total_rwa_usd": 900000000000,
+        "total_leverage_exposure_usd": 1600000000000
+      },
+      "output_payload": {
+        "entity_id": "RSSD-2200001",
+        "reporting_period": "2026-03-31",
+        "report_form": "FR Y-9C",
+        "schedule": "HC-R",
+        "constants_version": "basel3-std-2026.1",
+        "is_gsib": true,
+        "cet1_capital_usd": 55000000000,
+        "additional_tier1_capital_usd": 5000000000,
+        "tier1_capital_usd": 60000000000,
+        "tier2_capital_usd": 8000000000,
+        "total_capital_usd": 68000000000,
+        "total_rwa_usd": 900000000000,
+        "total_leverage_exposure_usd": 1600000000000,
+        "ratios": {
+          "cet1_ratio_pct": 0.061111,
+          "cet1_min_pct": 0.045,
+          "cet1_pass": true,
+          "tier1_ratio_pct": 0.066667,
+          "tier1_min_pct": 0.06,
+          "tier1_pass": true,
+          "total_capital_ratio_pct": 0.075556,
+          "total_capital_min_pct": 0.08,
+          "total_capital_pass": false,
+          "supplementary_leverage_ratio_pct": 0.0375,
+          "slr_min_pct": 0.03,
+          "slr_pass": true
+        },
+        "eslr": {
+          "applicable": true,
+          "buffer_pct": null,
+          "required_slr_pct": null,
+          "pass": false,
+          "buffer_source": "REFUSED_NO_SURCHARGE_INPUT",
+          "method1_surcharge_pct": null,
+          "refusal": "BHCHCR_ESLR_METHOD1_SURCHARGE_MISSING: a GSIB holding company must declare method1_surcharge_pct (12 CFR 217.11: buffer is 50 percent of the most recent method 1 surcharge); no default is applied",
+          "final_rule_citation": "eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)"
+        },
+        "boundary_note": "Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.",
+        "taxonomy_note": "No public XBRL edit taxonomy exists for FR Y-9C (§0.2); capital-component field names mirror the FR Y-9/FFIEC BHCK consolidated mnemonic convention, hand-encoded from FR Y-9C instruction text."
+      },
+      "golden_hash": "bcef1ccbe8d05f94c40ffec0f574a00b3e728acd13b609194df994d15459ccc0"
+    },
+    {
+      "name": "synthetic-gsib-null-surcharge-refused",
+      "derivation": "null surcharge is not a declaration (never coerced to 0): same refusal as a missing input.",
+      "policy_parameters": {
+        "entity_id": "RSSD-2200001",
+        "reporting_period": "2026-03-31",
+        "constants_version": "basel3-std-2026.1",
+        "is_gsib": true,
+        "cet1_capital_usd": 55000000000,
+        "additional_tier1_capital_usd": 5000000000,
+        "tier2_capital_usd": 8000000000,
+        "total_rwa_usd": 900000000000,
+        "total_leverage_exposure_usd": 1600000000000,
+        "method1_surcharge_pct": null
+      },
+      "output_payload": {
+        "entity_id": "RSSD-2200001",
+        "reporting_period": "2026-03-31",
+        "report_form": "FR Y-9C",
+        "schedule": "HC-R",
+        "constants_version": "basel3-std-2026.1",
+        "is_gsib": true,
+        "cet1_capital_usd": 55000000000,
+        "additional_tier1_capital_usd": 5000000000,
+        "tier1_capital_usd": 60000000000,
+        "tier2_capital_usd": 8000000000,
+        "total_capital_usd": 68000000000,
+        "total_rwa_usd": 900000000000,
+        "total_leverage_exposure_usd": 1600000000000,
+        "ratios": {
+          "cet1_ratio_pct": 0.061111,
+          "cet1_min_pct": 0.045,
+          "cet1_pass": true,
+          "tier1_ratio_pct": 0.066667,
+          "tier1_min_pct": 0.06,
+          "tier1_pass": true,
+          "total_capital_ratio_pct": 0.075556,
+          "total_capital_min_pct": 0.08,
+          "total_capital_pass": false,
+          "supplementary_leverage_ratio_pct": 0.0375,
+          "slr_min_pct": 0.03,
+          "slr_pass": true
+        },
+        "eslr": {
+          "applicable": true,
+          "buffer_pct": null,
+          "required_slr_pct": null,
+          "pass": false,
+          "buffer_source": "REFUSED_NO_SURCHARGE_INPUT",
+          "method1_surcharge_pct": null,
+          "refusal": "BHCHCR_ESLR_METHOD1_SURCHARGE_MISSING: a GSIB holding company must declare method1_surcharge_pct (12 CFR 217.11: buffer is 50 percent of the most recent method 1 surcharge); no default is applied",
+          "final_rule_citation": "eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)"
+        },
+        "boundary_note": "Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.",
+        "taxonomy_note": "No public XBRL edit taxonomy exists for FR Y-9C (§0.2); capital-component field names mirror the FR Y-9/FFIEC BHCK consolidated mnemonic convention, hand-encoded from FR Y-9C instruction text."
+      },
+      "golden_hash": "7749c71760d0d5ffccef0ed199f88471f412206aebe6716d26db0ee3a4aece8d"
     }
   ]
 }
