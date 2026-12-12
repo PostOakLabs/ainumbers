@@ -4,11 +4,11 @@
 // art-27-agentic-readiness-diagnostic.json`) cites a class-A "verified by exhaustive
 // enumeration (all 531,441 inputs)" claim. The original enumeration ran 2026-08-09 from a
 // harness at workspace-root `research/FV-A2-AGENTIC-READINESS-enumeration-harness.mjs`
-// (`board/done/FV-A2-AGENTIC-READINESS.md`) — OUTSIDE this repository, because that WU's
-// fence (`board/done/FV-A2-AGENTIC-READINESS.md`) restricted it to
+// (row FV-A2-AGENTIC-READINESS) — OUTSIDE this repository, because that WU's
+// fence (row FV-A2-AGENTIC-READINESS) restricted it to
 // WRITE-workspace-root-`research/`-only, no `repo/` writes. That was a correct, deliberate
 // scope for a research-pilot row; the consequence, found and reported under SO #25 rather
-// than silently fixed (`board/done/FV-EVIDENCE-VECTOR-1.md`), is that nobody outside that
+// than silently fixed (row FV-EVIDENCE-VECTOR-1), is that nobody outside that
 // one session's machine can re-run the sweep the badge cites — a promise, not a proof (SO #0).
 // This file is that sweep, ported in-repo and CI-rerunnable, per `ART27-HARNESS-INREPO-1`.
 //

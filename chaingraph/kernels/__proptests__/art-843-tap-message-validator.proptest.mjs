@@ -1,6 +1,6 @@
 // art-843-tap-message-validator — class-K property-test FLOOR.
 // kernel_digest_at_authoring: sha256:21620c0d82bb37b194635a5398d98a2657501776390cf37fdc29f661fa5dd81e
-// spec: board/claimed/TAP-MESSAGE-VALIDATOR-NODE-1.md
+// spec: TAP-MESSAGE-VALIDATOR-NODE-1 row
 // human_sign_off: PENDING
 //
 // ZERO external dependencies — Node built-ins plus the in-repo _pbt-common.mjs helpers only.

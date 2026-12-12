@@ -3,7 +3,7 @@
 // 7F adjudication (APEX-DIFFER-RULING-1 2026-11-02; confirmed 2026-11-13): DIFFERS-04 official wins,
 // DIFFERS-06 corporate deduction retained and flagged as a disclosed open legal question.
 // kernel_digest_at_authoring: sha256:6d83f8dc0cf5f4459dea7103f7ef5666695670004ec94a3efba9dcf4d0edc3b1
-// spec: board/claimed/APEX-PORT-139-LAND-RESUME-1.md (SPEC.md section 12 compute binding, section 17 kernel identity)
+// spec: APEX-PORT-139-LAND-RESUME-1 row (SPEC.md section 12 compute binding, section 17 kernel identity)
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.

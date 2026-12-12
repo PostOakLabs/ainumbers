@@ -9,7 +9,7 @@
 //
 // kernel_digest_at_authoring: sha256:8a45e6e92437b794e7087e2b86ca9e15027ca56a2bbe83cb744c8a65fd7f28bb
 // spec: event-contract declared settlement terms lint against a caller policy
-//   (board/queued/EVENT-TERMS-LINT-RESUME-1.md; pinned primary text mapped in
+//   (EVENT-TERMS-LINT-RESUME-1 row; pinned primary text mapped in
 //   research/EVENT-TERMS-LINT-PIN-2026-10-30.md — rule_key ids only in source,
 //   citations live in node metadata per KERNEL-CITATION-CLASS-1).
 // human_sign_off: PENDING
