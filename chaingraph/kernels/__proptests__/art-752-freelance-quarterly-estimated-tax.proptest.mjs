@@ -2,7 +2,7 @@
 // (FV-PBT-FLOOR-BUILD-SPEC.md). Authored against the APEXPORT-116 porting payload
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV 2026-10-07,
 // Builder-verifies-at-land 19/19).
-// kernel_digest_at_authoring: sha256:5fe02008851f9211e0952edc9d0b99ab09485f0b1f7d9452b408961d0bc5e3cf
+// kernel_digest_at_authoring: sha256:dfdb4911453573c03fb5caab4057849a9e93f3740aba02eb33a640792224e003
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
@@ -189,6 +189,30 @@ function checkP6SafeHarbor() {
   return { name: 'P6 safe harbor restated (min 100% prior / 90% current, quarterly split)', checked, violations };
 }
 
+// P7 — IRC 6654(d)(1)(C) 110% leg restated: strictly above $150,000 ($75,000 for mfs).
+function checkP7Safe110() {
+  let checked = 0, violations = 0;
+  const rng = mulberry32(75207);
+  for (let i = 0; i < 80; i++) {
+    const pp = { ...drawPP(rng), prior_year_tax: Math.round(rng() * 100_000) + 1 };
+    const mfs = rng() < 0.5;
+    const th = mfs ? 75000 : 150000;
+    const agi = th + pick(rng, [-1, 0, 1, 50000]);
+    const run = compute({ ...pp, filing_status: mfs ? 'mfs' : pp.filing_status, prior_year_agi: agi });
+    const cur = 0.9 * run.output_payload.total_federal_tax;
+    const rate = agi > th ? 1.1 : 1.0;
+    const want = round2(Math.min(pp.prior_year_tax * rate, cur));
+    checked += 2;
+    if (Math.round(Math.abs(run.output_payload.safe_harbor_total - want) * 100) > 1) { violations++; console.log(`P7 violation: safe_harbor_total ${run.output_payload.safe_harbor_total} vs ${want} (agi ${agi}, th ${th})`); }
+    if (run.compliance_flags.includes('SAFE_HARBOR_110_LEG_UNEVALUATED')) { violations++; console.log('P7 violation: UNEVALUATED flag with AGI given'); }
+    // short prior year: 90% of current only, flagged.
+    const s = compute({ ...pp, prior_year_agi: agi, prior_year_full_year_return: false });
+    checked++;
+    if (!s.compliance_flags.includes('PRIOR_YEAR_LEG_INAPPLICABLE') || Math.round(Math.abs(s.output_payload.safe_harbor_total - round2(0.9 * s.output_payload.total_federal_tax)) * 100) > 1) { violations++; console.log('P7 violation: short prior year not 90% + flag'); }
+  }
+  return { name: 'P7 110% leg strict > 150000 (75000 mfs); short prior year -> 90% + flag', checked, violations };
+}
+
 // ---------- run ----------
 let oracle;
 try {
@@ -203,6 +227,7 @@ const properties = [
   checkP4DomainCoercion(),
   checkP5SSCap(),
   checkP6SafeHarbor(),
+  checkP7Safe110(),
 ];
 console.log(`[${KERNEL_ID}] class-K floor property test`);
 const ok = summarize(KERNEL_ID, oracle, properties);
