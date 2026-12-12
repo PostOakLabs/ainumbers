@@ -1,6 +1,6 @@
 # Social Security Claiming-Age Optimizer
 
-Models Social Security claiming-age tradeoffs from a claimant's own PIA/FRA statement figures: early-claim reduction and delayed-retirement-credit factors, earnings-test withholding below FRA, lifetime present value at 62/FRA/70/chosen age, and the 62-vs-70 undiscounted break-even age. The annual earnings-test exempt amount defaults to the 2026 figure of $24,480 (SSA, Exempt Amounts Under the Earnings Test) and is overridable via claimant.earningsTestAnnualLimit, so a claimant can supply the amount from their own statement. Only the $1-for-$2 withholding below full retirement age is modeled; the year-of-attainment $1-for-$3 rule is out of scope. Root node of the retirement-decumulation-decisions chain. No SSA API, no PII stored. NaN-safe. Zero network.
+Models Social Security claiming-age tradeoffs from a claimant's own PIA/FRA statement figures: early-claim reduction and delayed-retirement-credit factors, earnings-test withholding below FRA, lifetime present value at 62/FRA/70/chosen age, and the 62-vs-70 undiscounted break-even age. The annual earnings-test exempt amount is keyed by claimant.earningsYear (2026: $24,480; 2027: $25,560, 91 FR 67380); an omitted year means 2026, a year outside the table is refused by name, and claimant.earningsTestAnnualLimit overrides the table with an amount from the claimant's own statement. Only the $1-for-$2 withholding below full retirement age is modeled; the higher exempt amount and $1-for-$3 rule of the year of attainment are out of scope. Root node of the retirement-decumulation-decisions chain. No SSA API, no PII stored. NaN-safe. Zero network.
 
 - Page: https://ainumbers.co/chaingraph/art-282-social-security-claiming-optimizer.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-282-social-security-claiming-optimizer.md
@@ -17,6 +17,7 @@ Models Social Security claiming-age tradeoffs from a claimant's own PIA/FRA stat
 - claimAge (integer, optional)
 - earningsTestAnnualLimit (integer, optional)
 - earningsTestLimitSource (string, optional)
+- earningsTestYear (integer, optional)
 - fullRetirementAge (integer, optional)
 - lifetimePV (number, optional)
 - longevityAge (integer, optional)
