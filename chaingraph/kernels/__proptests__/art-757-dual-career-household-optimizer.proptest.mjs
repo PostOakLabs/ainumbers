@@ -2,7 +2,7 @@
 // (FV-PBT-FLOOR-BUILD-SPEC.md). Authored against the APEXPORT-92 porting payload
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV
 // 2026-10-14, Builder-verifies-at-land 22/22 per Tim 2026-10-18T21:20Z).
-// kernel_digest_at_authoring: sha256:8f5b2da9598d9189d358d6b204ef11fc72a93d36b073efc724f321913b4f5093
+// kernel_digest_at_authoring: sha256:14a399874014fc371a016873faa3104ec8df691ee9dc067ce383d2fade71e325
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
 // float_sensitive: PARTIAL — the kernel deliberately keeps the Apex page's float
