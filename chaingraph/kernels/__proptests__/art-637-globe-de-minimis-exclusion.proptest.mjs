@@ -6,7 +6,7 @@
 // WINDOW is bounded and its paths are enumerated exhaustively below. The MONEY AXIS is not
 // bounded and NO totality claim is made over it.
 //
-// kernel_digest_at_authoring: sha256:f15d513b3387a912f17ff6e10150595086fb1cb79cc8e858e25fcf457844db54
+// kernel_digest_at_authoring: sha256:467c5697ccbc236cc63dd296a5688f07b68114d07b4790a7826eed6a2e180cc7
 // spec: research/PILLAR2-DEMINIMIS-K-1.spec.md (Art 5.5, OECD GloBE Model Rules Dec 2021)
 // human_sign_off: PENDING
 //
@@ -404,6 +404,80 @@ function checkNoSilentDefaults() {
 }
 
 // ---------------------------------------------------------------------------------------
+// WINDOW MEMBERSHIP HOLDS — the four Art 5.5.2 membership holds, each on rows where BOTH
+// Art 5.5.1 limbs read met, so the hold is the only thing withholding availability. Each
+// case must raise its own flag (read from compliance_flags), raise manual_review_required
+// and withhold availability. Without the hold every case below would be granted.
+// ---------------------------------------------------------------------------------------
+function checkWindowMembershipHolds() {
+  let checked = 0;
+  let violations = 0;
+  const detail = [];
+
+  const row = (fy, rev, inc) => (fy === null
+    ? { globe_revenue_eur: rev, globe_income_or_loss_eur: inc }
+    : { fiscal_year: fy, globe_revenue_eur: rev, globe_income_or_loss_eur: inc });
+
+  const cases = [
+    {
+      label: 'year-less row (no fiscal_year on one row)',
+      flag: 'FISCAL_YEAR_MISSING_ON_ROW',
+      params: pp([row(2025, 1000, 1000), row(2026, 1000, 1000), row(null, 1000, 1000)]),
+    },
+    {
+      label: 'future year above the current Fiscal Year',
+      flag: 'YEAR_OUTSIDE_AVERAGING_WINDOW',
+      params: pp([row(2025, 1000, 1000), row(2026, 1000, 1000), row(2027, 1000, 1000)]),
+    },
+    {
+      label: 'stale year below the window floor',
+      flag: 'YEAR_OUTSIDE_AVERAGING_WINDOW',
+      params: pp([row(2019, 1000, 1000), row(2025, 1000, 1000), row(2026, 1000, 1000)]),
+    },
+    {
+      label: 'duplicate current Fiscal Year',
+      flag: 'DUPLICATE_FISCAL_YEAR',
+      params: pp([row(2025, 1000, 1000), row(2026, 1000, 1000), row(2026, 1000, 1000)]),
+    },
+    {
+      label: 'four years against a three-year window',
+      flag: 'WINDOW_OVERFILLED',
+      params: pp([row(2023, 1000, 1000), row(2024, 1000, 1000), row(2025, 1000, 1000), row(2026, 1000, 1000)], { pp: { max_years: 4 } }),
+    },
+  ];
+
+  for (const c of cases) {
+    const res = compute(c.params);
+    const out = res.output_payload;
+    const flags = Array.isArray(res.compliance_flags) ? res.compliance_flags : [];
+    // Guard: both limbs must read met, otherwise availability is withheld for another
+    // reason and a green result would not prove the hold exists.
+    checked++;
+    if (out.revenue_test_met !== true || out.income_test_met !== true) {
+      violations++;
+      detail.push(`${c.label}: both Art 5.5.1 limbs must read met so the hold is isolated (revenue ${out.revenue_test_met}, income ${out.income_test_met})`);
+      continue;
+    }
+    checked++;
+    if (!flags.includes(c.flag)) {
+      violations++;
+      detail.push(`${c.label}: ${c.flag} not raised (flags ${JSON.stringify(flags)})`);
+    }
+    checked++;
+    if (out.manual_review_required !== true) {
+      violations++;
+      detail.push(`${c.label}: manual_review_required was not raised`);
+    }
+    checked++;
+    if (out.de_minimis_available !== false || out.deemed_zero_topup !== false) {
+      violations++;
+      detail.push(`${c.label}: availability granted over rows whose window membership is not established`);
+    }
+  }
+  return { name: 'window_membership_holds_isolated', checked, violations, detail };
+}
+
+// ---------------------------------------------------------------------------------------
 // P26/P28 — DECLARATION PARITY. The thresholds applied must be the ones supplied as
 // versioned policy parameters (never a kernel constant), and every arithmetic step this
 // kernel performs must map to exactly one rounding_steps entry in the node shard.
@@ -440,9 +514,16 @@ function checkVersionedParametersDriveTheMath() {
   try {
     shard = JSON.parse(fs.readFileSync(shardPath, 'utf8'));
   } catch (e) {
-    checked++;
-    violations++;
-    detail.push(`could not read the node shard to check rounding_steps parity: ${String((e && e.message) || e)}`);
+    // The mutation-tier sandbox copies only the kernel/proptest import closure + fixtures, never
+    // graph/nodes/. Inside that sandbox (path carries .stryker-tmp) the shard parity check is not
+    // runnable; the normal proptest run (CI, preflight) still reads the shard and fails hard on a
+    // missing or unreadable file, so the check is not weakened outside the sandbox.
+    const inMutationSandbox = e && e.code === 'ENOENT' && shardPath.includes('.stryker-tmp');
+    if (!inMutationSandbox) {
+      checked++;
+      violations++;
+      detail.push(`could not read the node shard to check rounding_steps parity: ${String((e && e.message) || e)}`);
+    }
   }
   if (shard) {
     const steps = Array.isArray(shard.rounding_steps) ? shard.rounding_steps : [];
@@ -535,6 +616,7 @@ const properties = [
   checkPartialWindowExhaustive(),
   checkConjunctionAcrossBothAverages(),
   checkNoSilentDefaults(),
+  checkWindowMembershipHolds(),
   checkVersionedParametersDriveTheMath(),
   checkFixturesMatchIndependentOracle(),
   checkDeterminism(),

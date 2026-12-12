@@ -131,6 +131,20 @@ export function renderGuard(html) {
   return html;
 }
 
+/**
+ * A vintage whose pinned source is a notice of proposed rulemaking (scheme
+ * us-fr-nprm) is a proposal, not a value in force: its effective_from is the
+ * Federal Register publication date, so a date range would read as a rule in
+ * force. Returns the replacement text, or null for any other source scheme.
+ * The citation ("91 FR 14952") is read from the existing source id.
+ */
+export function proposedLabel(entry) {
+  if (!entry.source || entry.source.scheme !== 'us-fr-nprm') return null;
+  const m = /^(\d+)-FR-(\d+)/.exec(String(entry.source.id));
+  const cite = m ? `${m[1]} FR ${m[2]}` : String(entry.source.id);
+  return `proposed (NPRM ${cite}) and not in force`;
+}
+
 function factRows(entries, retrieval) {
   const cur = currentByFact(entries);
   const facts = [...cur.keys()].sort((a, b) => a.localeCompare(b));
@@ -140,9 +154,9 @@ function factRows(entries, retrieval) {
     const successor = entry.successor_expected_by === null
       ? 'none scheduled'
       : `next value expected by ${esc(entry.successor_expected_by)}`;
-    const inForce = entry.effective_to === null
+    const inForce = proposedLabel(entry) ?? (entry.effective_to === null
       ? `from ${esc(entry.effective_from)}, no scheduled end`
-      : `from ${esc(entry.effective_from)} through ${esc(entry.effective_to)}`;
+      : `from ${esc(entry.effective_from)} through ${esc(entry.effective_to)}`);
     return `
         <tr>
           <td><code>${esc(fact)}</code></td>
@@ -168,7 +182,7 @@ function historyRows(entries, retrieval) {
           <td>${esc(e.vintage)}</td>
           <td class="num">${esc(formatValue(e.value))}</td>
           <td>${esc(e.unit)}</td>
-          <td>${esc(e.effective_from)} to ${esc(e.effective_to === null ? 'open' : e.effective_to)}</td>
+          <td>${esc(proposedLabel(e) ?? `${e.effective_from} to ${e.effective_to === null ? 'open' : e.effective_to}`)}</td>
           <td>${esc(e.source.id)}, retrieved ${esc(retrieval.get(e.source.clause_digest))}</td>
           <td>${esc(e.entered_at)} by ${esc(e.entered_by)}</td>
         </tr>`).join('');

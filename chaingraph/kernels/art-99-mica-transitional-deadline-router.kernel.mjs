@@ -48,6 +48,7 @@ export function compute(pp) {
   let window_months = null;
   let decision;
   const compliance_flags = [];
+  let expired = false;
 
   if (asOf === null) {
     // No evaluation date supplied: no window and no file/wind-down verdict can be computed.
@@ -55,16 +56,27 @@ export function compute(pp) {
     compliance_flags.push('AS_OF_REQUIRED');
   } else {
     const diffMs = new Date(TRANSITIONAL_END).getTime() - new Date(asOf).getTime();
-    window_months = Math.round(diffMs / (1000 * 60 * 60 * 24 * 30.44));
-
-    if (existing_registration === 'no' && window_months < 1) {
-      decision = 'wind-down';
+    if (diffMs < 0) {
+      // The transitional rule allows continuation "until 1 July 2026" at the latest, so any
+      // as_of after that date is past the transitional regime. There is no remaining
+      // window (never a negative or "-0" month count) and no "file" verdict: a provider
+      // without a MiCA authorisation can no longer rely on the transitional regime.
+      window_months = 0;
+      decision = 'transitional-expired';
+      compliance_flags.push('TRANSITIONAL_PERIOD_EXPIRED');
+      expired = true;
     } else {
-      decision = 'file';
-    }
+      window_months = Math.round(diffMs / (1000 * 60 * 60 * 24 * 30.44));
 
-    if (window_months < 1 && window_months > -12) compliance_flags.push('DEADLINE_IMMINENT');
-    if (decision === 'wind-down') compliance_flags.push('WIND_DOWN_PATH');
+      if (existing_registration === 'no' && window_months < 1) {
+        decision = 'wind-down';
+      } else {
+        decision = 'file';
+      }
+
+      if (window_months < 1) compliance_flags.push('DEADLINE_IMMINENT');
+      if (decision === 'wind-down') compliance_flags.push('WIND_DOWN_PATH');
+    }
   }
 
   // FLAG-MIRROR doctrine (AUTHORING-STANDARD, flag-mirror section): the conditional
@@ -74,10 +86,15 @@ export function compute(pp) {
     as_of: asOf,
     transitional_end_date: TRANSITIONAL_END,
     window_months,
-    file_by_preconditions: [
-      'Submit authorization application to NCA before transitional end',
-      'Ensure Art 62 application pack complete',
-    ],
+    file_by_preconditions: expired
+      ? [
+          'Transitional period ended on 1 July 2026, so cease providing crypto-asset services in the Union until authorised under Article 63',
+          'Ensure Art 62 application pack complete',
+        ]
+      : [
+          'Submit authorization application to NCA before transitional end',
+          'Ensure Art 62 application pack complete',
+        ],
     decision,
     warnings: compliance_flags.slice(),
     state_specific_notes: 'Art 143(3) MiCA Reg. (EU) 2023/1114: providers lawfully serving before 30 December 2024 may continue until 1 July 2026 or until their Article 63 authorisation is granted or refused, whichever is sooner. Member States may disapply or shorten the regime (Art 143(3) second subparagraph); the ESMA grandfathering list records national expectations, some of which may not yet be in national law.',

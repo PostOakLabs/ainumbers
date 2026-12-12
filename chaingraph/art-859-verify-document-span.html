@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
+<title>Verify Document Span · OpenChainGraph · AINumbers.co</title>
+<meta name="description" content="Check that one input value is bound to a stated cell or JSON pointer in a document you supply, with the digest, locator, exact text and normalization steps reported.">
+<meta name="robots" content="index, follow">
+<meta name="ain:category" content="run">
+<link rel="canonical" href="https://ainumbers.co/chaingraph/art-859-verify-document-span.html">
+<link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-859-verify-document-span.md">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Sora:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#080E1A;--bg-2:#0D1627;--bg-3:#111E35;--border:#1E2F4A;--muted:#3A5270;--body:#6888A8;
+  --text:#A8C4DE;--bright:#D4E8F8;--white:#EEF6FD;--teal:#14B8A6;--teal-dim:rgba(20,184,166,.12);
+  --radius:6px;--radius-lg:10px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Sora',sans-serif;font-weight:300;font-size:14px;line-height:1.7}
+h1,h2,h3{font-family:'DM Serif Display',serif;font-weight:400;line-height:1.2}
+a{color:inherit;text-decoration:none}
+.container{max-width:1060px;margin:0 auto;padding:0 1.5rem}
+nav{padding:0 1.5rem;height:52px;border-bottom:1px solid var(--border);background:rgba(8,14,26,.92);position:sticky;top:0;backdrop-filter:blur(8px)}
+.nav-inner{max-width:1060px;margin:0 auto;height:100%;display:flex;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:9px}
+.logo-name{font-family:'JetBrains Mono',monospace;font-size:.88rem;font-weight:600;color:var(--bright)}
+.logo-ai{color:var(--teal)}.logo-co{color:var(--muted);font-size:.75rem}
+.nav-bc{font-family:'JetBrains Mono',monospace;font-size:.52rem;color:var(--muted);display:flex;align-items:center;gap:.5rem}
+.nav-bc a{color:var(--body)}.nav-bc a:hover{color:var(--teal)}
+.hero{padding:2.5rem 0 2rem;border-bottom:1px solid var(--border)}
+.hero h1{font-size:clamp(1.6rem,3vw,2.3rem);color:var(--white);margin-bottom:.6rem}
+.hero-desc{font-size:.82rem;color:var(--body);max-width:680px;line-height:1.8}
+.pii-notice{font-family:'JetBrains Mono',monospace;font-size:.62rem;color:var(--muted);background:var(--bg-3);border:1px solid var(--border);border-left:3px solid var(--teal);border-radius:4px;padding:.7rem .9rem;margin-bottom:1.25rem}
+.panel{background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.25rem;margin-bottom:1.25rem}
+.panel-label{font-family:'JetBrains Mono',monospace;font-size:.5rem;letter-spacing:.16em;text-transform:uppercase;color:var(--teal);margin-bottom:.9rem}
+label{display:block;font-family:'JetBrains Mono',monospace;font-size:.62rem;color:var(--bright);margin-bottom:.35rem}
+.help{font-size:.68rem;color:var(--muted);margin-bottom:.5rem}
+textarea,input[type=text]{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:.7rem;padding:.6rem;outline:none}
+textarea:focus,input[type=text]:focus{border-color:var(--teal)}
+textarea{min-height:220px;resize:vertical}
+button{font-family:'JetBrains Mono',monospace;font-size:.66rem;background:var(--teal-dim);color:var(--teal);border:1px solid rgba(20,184,166,.35);border-radius:var(--radius);padding:.55rem 1rem;cursor:pointer;letter-spacing:.05em}
+button:hover{background:rgba(20,184,166,.22)}
+.verdict{font-family:'JetBrains Mono',monospace;font-size:.8rem;padding:.8rem 1rem;border-radius:var(--radius);margin:.9rem 0}
+.verdict.ok{color:#34D399;background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.4)}
+.verdict.bad{color:#F87171;background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.4)}
+.badge{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:.56rem;border:1px solid var(--border);border-radius:3px;padding:.15rem .5rem;margin:0 .35rem .35rem 0;color:var(--body)}
+.badge.ok{color:#34D399;border-color:rgba(52,211,153,.4)}
+.badge.bad{color:#F87171;border-color:rgba(248,113,113,.4)}
+table{width:100%;border-collapse:collapse;font-family:'JetBrains Mono',monospace;font-size:.64rem}
+th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid var(--border);color:var(--text)}
+th{color:var(--muted);font-weight:400;text-transform:uppercase;letter-spacing:.1em;font-size:.52rem}
+pre{background:#06101e;border:1px solid var(--border);border-radius:var(--radius);padding:12px;overflow-x:auto;font-family:'JetBrains Mono',monospace;font-size:.66rem;color:var(--text);margin-top:10px;max-height:380px;white-space:pre-wrap;word-break:break-all}
+.kv{display:flex;justify-content:space-between;gap:1rem;font-family:'JetBrains Mono',monospace;font-size:.66rem;padding:.3rem 0;border-bottom:1px dashed var(--border)}
+.kv-k{color:var(--muted)}.kv-v{color:var(--bright)}
+footer{border-top:1px solid var(--border);padding:1.75rem 1.5rem;margin-top:1.5rem;font-family:'JetBrains Mono',monospace;font-size:.52rem;color:var(--muted)}
+</style>
+<!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-859-verify-document-span.kernel.mjs. -->
+<meta name="kernel-digest" content="sha256:56f944ce0a0dcf87323aa5bf8e818d9bf57b76c58453ae7b6250ffc4a9e5bbc9">
+<style>
+/* OCG-CHROME-CSS:v1 */
+:where(:root){--bg-2:#0D1627;--border:#1E2F4A;--border-2:#263855;--muted:#3A5270;--body:#6888A8;--text:#A8C4DE;--bright:#D4E8F8;--teal:#14B8A6;--gold:#D4A847;--radius:6px}
+/* Canonical nav — derived from chaingraph-hub.html */
+nav{position:sticky;top:0;z-index:100;background:rgba(8,14,26,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:0;height:auto}
+.nav-inner{max-width:1440px;margin:0 auto;display:flex;align-items:center;justify-content:flex-start;flex-wrap:nowrap;gap:16px;padding:0 24px;height:58px}
+.logo{display:flex;align-items:center;gap:10px;flex-shrink:0;text-decoration:none;color:inherit}
+.logo-name{font-family:'JetBrains Mono',monospace;font-size:.95rem;font-weight:500;color:var(--bright);letter-spacing:-.02em;line-height:1}
+.logo-ai{color:var(--teal)}
+.logo-co{color:var(--muted);font-size:.8rem}
+.nav-breadcrumb{font-family:'JetBrains Mono',monospace;font-size:.62rem;color:var(--muted);display:flex;align-items:center;gap:6px}
+.nav-breadcrumb a{color:var(--body);transition:color .15s}
+.nav-breadcrumb a:hover{color:var(--teal)}
+.nav-right{display:flex;align-items:center;gap:10px;margin-left:auto;flex-shrink:0}
+.nav-pill{background:none;border:1px solid var(--border-2);border-radius:var(--radius);color:var(--body);font-size:.65rem;padding:.3rem .75rem;font-family:'JetBrains Mono',monospace;letter-spacing:.04em;transition:border-color .15s,color .15s;display:inline-block}
+.nav-pill:hover{border-color:var(--text);color:var(--text)}
+.nav-cta{background:var(--gold);color:#080E1A;border:none;border-radius:var(--radius);font-size:.65rem;font-family:'JetBrains Mono',monospace;font-weight:600;letter-spacing:.06em;padding:.35rem .85rem;display:inline-block;transition:opacity .15s}
+.nav-cta:hover{opacity:.85}
+@media(max-width:768px){.nav-pill{display:none}}
+@media(max-width:480px){.nav-inner{gap:10px;padding:0 14px}.nav-breadcrumb{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap}.nav-breadcrumb>:not(:last-child){display:none}.nav-breadcrumb>:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+/* Canonical footer — derived from chaingraph-hub.html */
+footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;margin:0;font-family:'Sora',sans-serif;color:var(--text)}
+.footer-inner{max-width:1440px;margin:0 auto;padding:0 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}
+.footer-brand{font-family:'JetBrains Mono',monospace;font-size:.85rem;font-weight:500;color:var(--bright)}
+.footer-brand-mark{display:flex;align-items:center;gap:8px}
+.footer-brand span{color:var(--muted)}
+.footer-cc{font-size:.65rem;color:var(--muted);margin-top:4px}
+.footer-cols{display:grid;grid-template-columns:repeat(4,auto);gap:2rem 2.5rem}
+@media(max-width:700px){.footer-cols{grid-template-columns:repeat(2,1fr)}}
+.footer-col{display:flex;flex-direction:column}
+.footer-col-label{font-family:'JetBrains Mono',monospace;font-size:.44rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-bottom:.55rem}
+.footer-col a{display:block;font-size:.68rem;color:var(--body);margin-bottom:.3rem;transition:color .12s}
+.footer-col a:hover{color:var(--teal)}
+.social-row{display:flex;gap:12px;margin-top:10px}
+.social-row a{color:var(--muted);display:inline-flex;transition:color .12s}
+.social-row a:hover{color:var(--teal)}
+.social-row svg{width:18px;height:18px;fill:currentColor}
+.related-topics{max-width:900px;margin:0 auto}
+
+</style>
+</head>
+<body>
+<nav>
+  <div class="nav-inner">
+    <a href="../index.html" class="logo">
+      <svg width="28" height="28" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-label="AINumbers.co mark">
+        <rect width="48" height="48" rx="9" fill="var(--bg-2)"/>
+        <rect x="1" y="1" width="46" height="46" rx="8" fill="none" stroke="var(--border)" stroke-width="1"/>
+        <rect x="9"  y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity="1"/>
+        <rect x="20" y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".45"/>
+        <rect x="31" y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".15"/>
+        <rect x="9"  y="20" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".6"/>
+        <rect x="20" y="20" width="8" height="8" rx="1.5" fill="var(--gold)" opacity=".9"/>
+        <rect x="31" y="20" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".3"/>
+        <rect x="9"  y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".2"/>
+        <rect x="20" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".35"/>
+        <rect x="31" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".7"/>
+      </svg>
+      <div class="logo-name"><span class="logo-ai">AI</span>Numbers<span class="logo-co">.co</span></div>
+    </a>
+    <div class="nav-breadcrumb">
+      <a href="../index.html">All Tools</a>
+      <span>›</span>
+      <a href="chaingraph-hub.html">OpenChainGraph Suite</a>
+      <span>›</span>
+      <span style="color:var(--gold)">ART-859 · Verify Document Span</span>
+    </div>
+    <div class="nav-right">
+      <a href="chaingraph-hub.html" class="nav-pill">ChainGraph Hub</a>
+      <a href="../start.html" class="nav-cta">Start</a>
+    </div>
+  </div>
+</nav>
+<div class="hero"><div class="container">
+  <h1>Verify Document Span</h1>
+  <p class="hero-desc">Checks that one input value is bound to a stated place in a document you supply. You paste or load a span record (profile ocg-document-span@1), the document text, and optionally the policy parameters the record points into. Four steps run in order: the document digest and byte count match the record, the stated cell or JSON pointer resolves, the extracted text equals the recorded text exactly, and that text, after one declared normalization, equals the value at the record pointer. A pass means the value is bound to this document at this location. It does not show the document is accurate, genuine or from any particular origin.</p>
+</div></div>
+<div class="container">
+  <div class="pii-notice">🔒 All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only. Sending a document to the hosted MCP tool sends it to a server; this page does not.</div>
+
+  <div class="panel">
+    <div class="panel-label">Span record</div>
+    <label for="recIn">Span record (JSON)</label>
+    <div class="help">One record of type document-span: pointer, source_ref (a file name, never a path), and a proof with the document digest, locator, extractor, lexical text and normalization. Normalization is one of string-exact, decimal-plain, integer-plain or date-iso. Grouping separators, currency symbols, parentheses, exponents and non-calendar dates are refused, never guessed.</div>
+    <textarea id="recIn" spellcheck="false" style="min-height:300px"></textarea>
+  </div>
+
+  <div class="panel">
+    <div class="panel-label">Document</div>
+    <label for="docIn">Document text (CSV or JSON)</label>
+    <div class="help">Leave empty to check the record alone: the result is then at best external, meaning self-consistent and not checked against any file. The digest is computed here with WebCrypto and passed to the check, because the proof-checked kernel does not hash documents. Documents are limited to 1,000,000 bytes by the shared CSV parser.</div>
+    <textarea id="docIn" spellcheck="false" style="min-height:160px"></textarea>
+    <div id="docWarn" class="help" style="color:#F59E0B"></div>
+    <div style="margin-top:10px"><label for="docFile">Or load a file</label><input type="file" id="docFile" accept=".csv,.json,text/csv,application/json"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-label">Policy parameters</div>
+    <label for="polIn">Policy parameters the record pointer binds into (JSON, optional)</label>
+    <div class="help">Step 4 compares the normalized text with the value at the record pointer in this object. Without it, step 4 cannot run and the result is external. This page knows the extractor digest of the shared CSV parser only; a record naming any other extractor digest is reported as failed.</div>
+    <textarea id="polIn" spellcheck="false" style="min-height:90px"></textarea>
+    <div style="margin-top:14px">
+      <button onclick="runCheck()">&#9654; Check span</button>
+      <button onclick="loadSample()" style="margin-left:8px">Load sample</button>
+    </div>
+  </div>
+
+  <div class="panel" id="resultsPanel" style="display:none">
+    <div class="panel-label">Result</div>
+    <div id="verdict" class="verdict"></div>
+    <div id="flagRow"></div>
+    <div id="kvDiv"></div>
+    <div class="help" style="margin-top:10px">This does not show the document is accurate.</div>
+    <div class="panel-label" style="margin-top:16px">Execution Hash (SHA-256)</div>
+    <div class="kv"><span class="kv-k">execution_hash</span><span class="kv-v" id="execHash">,</span></div>
+    <div style="margin-top:12px">
+      <button onclick="exportArtifact()">Export §4 Artifact</button>
+    </div>
+    <div class="help" style="margin-top:6px">The exported artifact carries the document text you supplied in its policy parameters.</div>
+    <pre id="artifactPre" style="display:none"></pre>
+  </div>
+
+  <div class="panel" id="basisPanel">
+    <div class="panel-label">Basis and declarations</div>
+    <div class="help">The CSV locator follows the RFC 4180 grammar through the shared CSV parser, and the JSON locator follows RFC 6901 pointer evaluation. The result is bound to this document at this location and to nothing else: no issuer, no origin, no accuracy.</div>
+    <div class="help" style="margin-top:8px">The result is verified only when all four steps ran and passed. It is external only when no document was supplied, or no policy parameters were supplied, and the record is complete and well formed. Every other case is failed with a named reason code. A row key that appears in more than one record is refused as ambiguous. Header names and key columns named constructor or __proto__ are ordinary names.</div>
+    <div class="help" style="margin-top:8px">Declared split: the document sha256 is computed by this page and passed in, and the extractor digest list is the one this page carries. A pointer that resolves to a private-input commitment is refused in this version.</div>
+  </div>
+</div>
+<!--PROOF-LINKS-->
+<details class="proof-links">
+  <summary>Verification artifacts</summary>
+  <ul>
+  <li>Kernel source: <a href="kernels/art-859-verify-document-span.kernel.mjs">art-859-verify-document-span.kernel.mjs</a></li>
+  <li>Kernel digest: sha256:56f944ce0a0dcf87323aa5bf8e818d9bf57b76c58453ae7b6250ffc4a9e5bbc9</li>
+  <li>Golden fixtures: <a href="kernels/fixtures/art-859-verify-document-span.fixtures.json">fixtures</a></li>
+  <li>Property tests: <a href="kernels/__proptests__/art-859-verify-document-span.proptest.mjs">proptest</a></li>
+  <li>zk receipt: proof deferred</li>
+  <li>Proof status: deferred</li>
+  <li>Formal verification tier: not published</li>
+  <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
+  <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
+  <li>Formal verification source: formal proof not published</li>
+  <li>On-chain registry record: <a href="../registry/kernel/56f944ce0a0dcf87323aa5bf8e818d9bf57b76c58453ae7b6250ffc4a9e5bbc9.json">56f944ce0a0dcf87323aa5bf8e818d9bf57b76c58453ae7b6250ffc4a9e5bbc9</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=da1fef9cf24713832bebf0ace17cfe1b42e7847ed8cade4373d4049b5bdb6b96">record this example execution hash</a></li>
+  <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
+  </ul>
+</details>
+<!--/PROOF-LINKS-->
+
+<!-- ASK-AGENT:BEGIN generator=scripts/check-ask-agent-block.mjs manifest=manifests/art-859-verify-document-span.manifest.json -->
+<section id="ask-agent" style="max-width:900px;margin:32px auto 0;border:1px solid var(--border);border-radius:10px;padding:14px 18px;background:var(--bg-2)">
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <h2 style="margin:0;font-size:.85rem;font-family:'JetBrains Mono',monospace;letter-spacing:.04em">Ask your agent</h2>
+    <button type="button" aria-label="Copy the ask-your-agent paragraph" onclick="(function(b){var t=document.getElementById('ask-agent-copy').textContent;function d(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);}if(navigator.clipboard&amp;&amp;navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(d,function(){});}else{var r=document.createRange();r.selectNodeContents(document.getElementById('ask-agent-copy'));var s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();d();}})(this)" style="margin-left:auto;background:none;border:1px solid var(--border-2);border-radius:6px;color:var(--body);font-family:'JetBrains Mono',monospace;font-size:.62rem;padding:.3rem .8rem;cursor:pointer">Copy</button>
+  </div>
+  <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
+  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `compute_verify_document_span`. Task: Check that one input value is bound to a stated cell or JSON pointer in a supplied document: digest and byte count, locator, exact text, then one declared normalization against the policy value.
+Call it with arguments: {"policy_parameters":{"record":{"type":"document-span","pointer":"/reserve_usd","source_ref":"bank-statement.csv","proof":{"profile":"ocg-document-span@1","document":{"sha256":"d1607e4dc9d86f6d6e791621c7412308d3e87a6aad78ebca43f64aca57eead46","media_type":"text/csv","bytes":135},"locator":{"scheme":"csv-rfc4180-cell","record":0,"column":2,"header":"balance"},"extractor":{"tool_id":"art-788-csv-rfc4180-parser","kernel_digest":"sha256:c34b449deffbcaba90e9e3d2df644f2bf51f90b1f9b31a00025de8ab6a836152"},"lexical":"1250000.00","normalization":"decimal-plain"}},"published_kernel_digests":["c34b449deffbcaba90e9e3d2df644f2bf51f90b1f9b31a00025de8ab6a836152"],"document_text":"account_id,date,balance,note\r\nOP-003,2026-10-31,42.50,adjustment\r\nOP-001,2026-10-31,1250000.00,opening\r\nOP-002,2026-10-31,900,payment\r\n","document_sha256_computed":"d1607e4dc9d86f6d6e791621c7412308d3e87a6aad78ebca43f64aca57eead46","target_policy_parameters":{"reserve_usd":1250000}}}
+Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string.
+Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
+PII rule: All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.
+Over MCP, the run happens on the AINumbers worker. No AINumbers server stores your inputs.
+Open the tool with the sample prefilled: https://ainumbers.co/chaingraph/art-859-verify-document-span.html#p=v1.H4sIAAAAAAAA_wGvA1D8eyJyZWNvcmQiOnsidHlwZSI6ImRvY3VtZW50LXNwYW4iLCJwb2ludGVyIjoiL3Jlc2VydmVfdXNkIiwic291cmNlX3JlZiI6ImJhbmstc3RhdGVtZW50LmNzdiIsInByb29mIjp7InByb2ZpbGUiOiJvY2ctZG9jdW1lbnQtc3BhbkAxIiwiZG9jdW1lbnQiOnsic2hhMjU2IjoiZDE2MDdlNGRjOWQ4NmY2ZDZlNzkxNjIxYzc0MTIzMDhkM2U4N2E2YWFkNzhlYmNhNDNmNjRhY2E1N2VlYWQ0NiIsIm1lZGlhX3R5cGUiOiJ0ZXh0L2NzdiIsImJ5dGVzIjoxMzV9LCJsb2NhdG9yIjp7InNjaGVtZSI6ImNzdi1yZmM0MTgwLWNlbGwiLCJyZWNvcmQiOjAsImNvbHVtbiI6MiwiaGVhZGVyIjoiYmFsYW5jZSJ9LCJleHRyYWN0b3IiOnsidG9vbF9pZCI6ImFydC03ODgtY3N2LXJmYzQxODAtcGFyc2VyIiwia2VybmVsX2RpZ2VzdCI6InNoYTI1NjpjMzRiNDQ5ZGVmZmJjYWJhOTBlOWUzZDJkZjY0NGYyYmY1MWY5MGIxZjliMzFhMDAwMjVkZThhYjZhODM2MTUyIn0sImxleGljYWwiOiIxMjUwMDAwLjAwIiwibm9ybWFsaXphdGlvbiI6ImRlY2ltYWwtcGxhaW4ifX0sInB1Ymxpc2hlZF9rZXJuZWxfZGlnZXN0cyI6WyJjMzRiNDQ5ZGVmZmJjYWJhOTBlOWUzZDJkZjY0NGYyYmY1MWY5MGIxZjliMzFhMDAwMjVkZThhYjZhODM2MTUyIl0sImRvY3VtZW50X3RleHQiOiJhY2NvdW50X2lkLGRhdGUsYmFsYW5jZSxub3RlXHJcbk9QLTAwMywyMDI2LTEwLTMxLDQyLjUwLGFkanVzdG1lbnRcclxuT1AtMDAxLDIwMjYtMTAtMzEsMTI1MDAwMC4wMCxvcGVuaW5nXHJcbk9QLTAwMiwyMDI2LTEwLTMxLDkwMCxwYXltZW50XHJcbiIsImRvY3VtZW50X3NoYTI1Nl9jb21wdXRlZCI6ImQxNjA3ZTRkYzlkODZmNmQ2ZTc5MTYyMWM3NDEyMzA4ZDNlODdhNmFhZDc4ZWJjYTQzZjY0YWNhNTdlZWFkNDYiLCJ0YXJnZXRfcG9saWN5X3BhcmFtZXRlcnMiOnsicmVzZXJ2ZV91c2QiOjEyNTAwMDB9famSTimvAwAA</pre>
+</section>
+<!-- ASK-AGENT:END -->
+
+<footer>
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <div class="footer-brand-mark">
+        <svg width="20" height="20" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-label="AINumbers.co mark">
+          <rect width="48" height="48" rx="9" fill="var(--bg-2)"/>
+          <rect x="1" y="1" width="46" height="46" rx="8" fill="none" stroke="var(--border)" stroke-width="1"/>
+          <rect x="9"  y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity="1"/>
+          <rect x="20" y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".45"/>
+          <rect x="31" y="9"  width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".15"/>
+          <rect x="9"  y="20" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".6"/>
+          <rect x="20" y="20" width="8" height="8" rx="1.5" fill="var(--gold)" opacity=".9"/>
+          <rect x="31" y="20" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".3"/>
+          <rect x="9"  y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".2"/>
+          <rect x="20" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".35"/>
+          <rect x="31" y="31" width="8" height="8" rx="1.5" fill="var(--teal)" opacity=".7"/>
+        </svg>
+        <span style="color:var(--teal)">AI</span>Numbers<span>.co</span> &middot; OpenChainGraph Suite
+      </div>
+      <div class="footer-cc"><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" style="color:inherit">CC BY 4.0</a> &middot; Zero PII &middot; Client-side only</div>
+      <div class="social-row">
+        <a href="https://x.com/ai_numbers" target="_blank" rel="noopener noreferrer" aria-label="AINumbers on X (Twitter)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/></svg>
+        </a>
+        <a href="https://github.com/PostOakLabs/ainumbers" target="_blank" rel="noopener noreferrer" aria-label="AINumbers on GitHub">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.302 3.438 9.8 8.205 11.385.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+        </a>
+      </div>
+    </div>
+    <div class="footer-cols">
+      <div class="footer-col">
+        <div class="footer-col-label">Platform</div>
+        <a href="../start.html">Start Here</a>
+        <a href="../front-to-back.html">Front-to-Back Prompts</a>
+        <a href="../prompts.html">Prompt Library</a>
+        <a href="chaingraph-hub.html">ChainGraph Hub</a>
+        <a href="rfp-evidence-desk.html">RFP Evidence Desk</a>
+        <a href="openchain-graph-spec.html">Spec v0.8.13</a>
+        <a href="openchain-graph-explainer.html">OCG Explainer</a>
+        <a href="ocg-sandbox.html">Sandbox</a>
+        <a href="ocg-chain-builder.html">Chain Builder</a>
+        <a href="ocg-legacy-vs-ocg.html">For Stakeholders</a>
+        <a href="ocg-integration-guide.html">Integration Guide</a>
+        <a href="ocg-guide-export.html">Export Profiles</a>
+        <a href="../helm.html">Helm</a>
+        <a href="../convert.html">Conversion Suite</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-label">Hubs</div>
+        <a href="../hub-for-hubs.html">Hubs and Guides</a>
+        <a href="visual-explainers-hub.html">Visual Explainers</a>
+        <a href="education-hub.html">Learn OpenChainGraph</a>
+        <a href="../guides/web3-hub.html">Web3 Hub</a>
+        <a href="../guides/canton-tmf-hub.html">Canton</a>
+        <a href="../guides/ethereum-hub.html">Ethereum</a>
+        <a href="../guides/stablecoin-reserve-hub.html">Stablecoin Reserve</a>
+        <a href="../guides/token-standards-hub.html">Token Standards</a>
+        <a href="../guides/tradetech-hub.html">TradeTech</a>
+        <a href="../guides/capital-markets-settlement-hub.html">Capital Markets Settlement</a>
+        <a href="../guides/broker-dealer-ops-hub.html">Broker-Dealer Ops</a>
+        <a href="../guides/treasury-liquidity-hub.html">Treasury and Strategy</a>
+        <a href="../guides/wealthtech-hub.html">WealthTech</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-label">Developers</div>
+        <a href="../mcp.html">MCP Docs</a>
+        <a href="../mcp-playground.html">MCP Playground</a>
+        <a href="../webmcp.html">WebMCP</a>
+        <a href="../mcp-benchmark.html">MCP Benchmark</a>
+        <a href="https://mcp.ainumbers.co/mcp" target="_blank">MCP Server &#8599;</a>
+        <a href="https://github.com/PostOakLabs/ainumbers-mcp-apps" target="_blank" rel="noopener">MCP Repo &#8599;</a>
+        <a href="../openapi.json" target="_blank">openapi.json</a>
+        <a href="chaingraph.json" target="_blank">chaingraph.json</a>
+        <a href="okf/index.md" target="_blank">OKF bundle</a>
+        <a href="standard/SPEC.md" target="_blank">OCG SPEC.md</a>
+        <a href="../llms.txt" target="_blank">llms.txt</a>
+        <a href="../verification-desk.html">Verification Desk</a>
+        <a href="verify.html">Artifact Verifier</a>
+        <a href="../ledger/index.html">Receipt Ledger</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-label">About</div>
+        <a href="../infrastructure.html">Infrastructure Map</a>
+        <a href="../tools.html">All Tools</a>
+        <a href="../about.html">About</a>
+        <a href="../methods.html">Methods</a>
+        <a href="../fv-explainer.html">FV Process Explainer</a>
+        <a href="../errata.html">FV Errata</a>
+        <a href="../suggest.html">Suggest</a>
+        <a href="agent-staircase-explainer.html">Agent Staircase</a>
+        <a href="../privacy.html">Privacy</a>
+        <a href="../contact.html">Contact</a>
+        <a href="../sitemap.html">Sitemap</a>
+        <a href="https://postoaklabs.com" target="_blank" rel="noopener">PostOakLabs.com &#8599;</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+var TOOL_ID = 'art-859-verify-document-span';
+
+// ---- kernel logic, embedded verbatim from the art-859 kernel (pure) ----
+
+/* ===== inlined _csv (RISC0 guest provides only _hash; bundle import is unavailable in-guest) ===== */
+// _csv.bundle.mjs - RFC 4180 CSV parse + column summary bundle (SHARED-CSV-AND-PAGE-XML-1).
+//
+// PURPOSE: a reusable, zero-import, guest-safe pure-JS module implementing:
+//   - an RFC 4180 parser: quoted fields, embedded commas, embedded CRLF inside
+//     quotes, doubled quotes ("") decoding to one literal quote, records
+//     separated by CRLF (a bare LF is accepted as a record terminator and
+//     reported via the `bare_lf` flag; a CR NOT followed by LF is a structured
+//     refusal, LONE_CR — RFC 4180 2.1/2.2 define the record break as CRLF and
+//     a bare CR is never a field or record character).
+//   - a header map: the first record becomes the column-name row; records are
+//     addressable by name via recordsAsObjects().
+//   - declared caps on input bytes (UTF-8, counted by a pure-JS byte-length
+//     counter — the guest has no TextEncoder and GUEST-BUILTIN-GATE-1 forbids
+//     it), record count and column count, each enforced BEFORE parsing with a
+//     structured refusal (INPUT_TOO_LARGE / TOO_MANY_ROWS / TOO_MANY_COLUMNS),
+//     never a silent truncation and never an unbounded loop.
+//   - the estate's CSV-injection guard, inlined verbatim from
+//     chaingraph/kernels/_csv_injection.mjs (its `sanitizeCsvField` /
+//     `serializeCsvField` bodies are byte-identical to that file's), so any
+//     value this module emits toward an export surface carries the OWASP
+//     formula-prefix mitigation from the single existing SSOT rather than a
+//     re-derived regex.
+//
+// VALUES ARE STRINGS. Every parsed field is returned exactly as the bytes
+// decode — no numeric coercion of any kind (numeric parsing belongs to
+// _money and the wave kernels; a parser that guesses types is a defect).
+//
+// NO ENGINE TRANSCENDENTALS, no Date, no regex with catastrophic backtracking
+// (the parser is a single forward pass with one character of lookahead).
+// Only string compare, charCodeAt and index arithmetic appear — all
+// IEEE-754/V8/QuickJS/RV32IM-portable.
+//
+// COMPOSITION CONTRACT (ACCT-INFRA-KERNELS-BUILD-SPEC.md Sec 4): this bundle is
+// inlined VERBATIM into consuming kernels between sentinel comments, never
+// imported at runtime — the RISC0 guest provides only `_hash`. It carries no
+// `meta`/`compute` export and is not itself an OCG node.
+//
+// GUEST-BUILTIN-GATE-1: no TextEncoder/atob/btoa/URL anywhere below.
+
+const _csv = (function () {
+'use strict';
+
+// ===================== declared caps (SHARED-CSV-AND-PAGE-XML-1) ============
+//
+// Enforced before any parsing work, in this order: bytes, then rows, then
+// columns. Each overage is a named structured refusal naming the cap and the
+// measured value — never a silent clamp, never a throw.
+
+const MAX_BYTES = 1000000;   // 1 MB of UTF-8 input
+const MAX_ROWS = 10000;      // data records, header excluded
+const MAX_COLS = 512;        // fields per record
+
+// ===================== UTF-8 byte length (pure JS, no TextEncoder) ==========
+//
+// Counts the UTF-8 byte length of a string with the same surrogate semantics
+// as the ART595-ART590-UTF8-FIX-1 encoder: unpaired surrogates encode as
+// U+FFFD (3 bytes). This is a LENGTH counter only — it produces no bytes, so
+// it is not a second encoder.
+
+function utf8ByteLength(str) {
+  let bytes = 0;
+  for (let i = 0; i < str.length; i++) {
+    let code = str.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        i++;            // surrogate pair: 4 bytes
+        bytes += 4;
+        continue;
+      }
+      code = 0xfffd;    // unpaired high surrogate: 3 bytes as U+FFFD
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      code = 0xfffd;    // lone low surrogate: 3 bytes as U+FFFD
+    }
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code < 0x10000) bytes += 3;
+    else bytes += 4;
+  }
+  return bytes;
+}
+
+// ===================== CSV-injection guard (inlined SSOT) ===================
+//
+// Byte-identical port of chaingraph/kernels/_csv_injection.mjs (WORKBOOK-1-
+// BUILD-SPEC.md Sec WB-5, the estate's single CSV-injection SSOT, itself factored
+// from chaingraph/workbook/workbook.mjs). OWASP CSV Injection cheat sheet: a
+// field whose first character is one of = + - @ TAB CR is a formula trigger in
+// Excel/Sheets/LibreOffice even when the field is quoted — quoting alone does
+// NOT neutralize it. Mitigation is to prefix such a field with a literal
+// single quote before quoting.
+
+const CSV_INJECTION_RE = /^[=+\-@\t\r]/;
+
+// True if `raw` (stringified) would be interpreted as a formula by a
+// spreadsheet importer unless prefixed.
+function isCsvInjectionRisk(raw) {
+  const s = raw === null || raw === undefined ? '' : String(raw);
+  return CSV_INJECTION_RE.test(s);
+}
+
+// Prefixes a dangerous leading character with `'` (OWASP mitigation). Safe
+// fields pass through verbatim.
+function sanitizeCsvField(raw) {
+  let s = raw === null || raw === undefined ? '' : String(raw);
+  if (CSV_INJECTION_RE.test(s)) s = `'${s}`;
+  return s;
+}
+
+// Full RFC 4180 field serialization: sanitize, then quote if the field needs
+// it (contains a quote/comma/CR/LF, or was sanitized).
+function serializeCsvField(raw) {
+  const wasRisk = isCsvInjectionRisk(raw);
+  let s = sanitizeCsvField(raw);
+  const mustQuote = wasRisk || /[",\r\n]/.test(s);
+  if (mustQuote) s = `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+function serializeCsvRow(row) {
+  return row.map(serializeCsvField).join(',');
+}
+
+function serializeCsvRows(rows) {
+  return rows.map(serializeCsvRow).join('\r\n') + '\r\n';
+}
+
+// ===================== RFC 4180 parse (single forward pass) =================
+//
+// Grammar implemented (RFC 4180 Section 2, with the two declared deviations
+// stated in the header: bare LF accepted and flagged; bare CR refused):
+//   file      = [header CRLF] record *(CRLF record) [CRLF]
+//   record    = field *(COMMA field)
+//   field     = escaped / non-escaped
+//   escaped   = DQUOTE *(TEXTDATA / COMMA / CR / LF / 2DQUOTE) DQUOTE
+//
+// A quote inside a non-escaped field is a refusal (QUOTE_IN_UNQUOTED_FIELD):
+// RFC 4180 2.5-2.6 allow double-quotes ONLY inside an escaped field, and the
+// common spreadsheet reading of `a"b` as literal `a"b` is a guess this parser
+// declines to make. Nothing after a record's closing DQUOTE but a comma or a
+// record break is refused for the same reason (CHAR_AFTER_QUOTE).
+
+function parseCsv(text, opts) {
+  const options = opts || {};
+  const header = options.header !== false; // default: first record is the header
+  const maxBytes = options.max_bytes == null ? MAX_BYTES : options.max_bytes;
+  const maxRows = options.max_rows == null ? MAX_ROWS : options.max_rows;
+  const maxCols = options.max_cols == null ? MAX_COLS : options.max_cols;
+
+  if (typeof text !== 'string') {
+    return { ok: false, error: 'NOT_A_STRING', records: [], header: null, flags: {}, bounds: boundsOf(maxBytes, maxRows, maxCols, 0, 0, 0) };
+  }
+
+  // BOM: a leading U+FEFF is stripped and REPORTED (flag bom_stripped), not
+  // silently kept as the first header cell's first character — a kept BOM
+  // poisons the first column name for every downstream header map.
+  const flags = {};
+  let body = text;
+  if (body.length > 0 && body.charCodeAt(0) === 0xfeff) {
+    body = body.slice(1);
+    flags.bom_stripped = true;
+  }
+
+  const byteCount = utf8ByteLength(body);
+  if (byteCount > maxBytes) {
+    return { ok: false, error: 'INPUT_TOO_LARGE', records: [], header: null, flags, bounds: boundsOf(maxBytes, maxRows, maxCols, byteCount, 0, 0) };
+  }
+
+  // Empty input: zero records, not an error (an empty upload is a decision a
+  // caller may legitimately need to hash), with an explicit empty flag.
+  if (body.length === 0) {
+    flags.empty_input = true;
+    return { ok: true, error: null, records: [], header: null, flags, bounds: boundsOf(maxBytes, maxRows, maxCols, 0, 0, 0) };
+  }
+
+  const records = [];
+  const fields = [];
+  let field = '';
+  let inQuotes = false;
+  let fieldWasQuoted = false;
+  let justClosedQuote = false; // last significant char of this field was a closing DQUOTE
+  let rowHasContent = false;
+  let i = 0;
+  const n = body.length;
+
+  while (i < n) {
+    const c = body.charCodeAt(i);
+
+    if (inQuotes) {
+      if (c === 0x22) { // DQUOTE
+        if (i + 1 < n && body.charCodeAt(i + 1) === 0x22) {
+          field += '"'; // doubled quote decodes to one literal quote
+          i += 2;
+        } else {
+          inQuotes = false; // closing quote; next char must be , CR LF or EOF
+          justClosedQuote = true;
+          i++;
+        }
+      } else {
+        field += body[i]; // any other character, including CR and LF, is literal
+        i++;
+      }
+      continue;
+    }
+
+    if (c === 0x22) { // opening quote — legal only at a field start
+      if (field.length !== 0) {
+        return refuse('QUOTE_IN_UNQUOTED_FIELD', records, header, flags, fieldWasQuoted, maxBytes, maxRows, maxCols, byteCount);
+      }
+      inQuotes = true;
+      fieldWasQuoted = true;
+      rowHasContent = true;
+      justClosedQuote = false;
+      i++;
+      continue;
+    }
+
+    if (c === 0x2c) { // comma: end of field
+      fields.push(field);
+      field = '';
+      fieldWasQuoted = false;
+      justClosedQuote = false;
+      rowHasContent = true;
+      i++;
+      continue;
+    }
+
+    if (c === 0x0d) { // CR
+      if (i + 1 < n && body.charCodeAt(i + 1) === 0x0a) { // CRLF: end of record
+        i += 2;
+        const done = endRecord(records, fields, field, header, maxRows, maxCols);
+        if (done.error) return refuse(done.error, records, header, flags, fieldWasQuoted, maxBytes, maxRows, maxCols, byteCount, done.detail);
+        field = '';
+        fieldWasQuoted = false;
+        justClosedQuote = false;
+        rowHasContent = false;
+        continue;
+      }
+      return refuse('LONE_CR', records, header, flags, fieldWasQuoted, maxBytes, maxRows, maxCols, byteCount);
+    }
+
+    if (c === 0x0a) { // bare LF: accepted record terminator, flagged
+      flags.bare_lf = true;
+      i++;
+      const done = endRecord(records, fields, field, header, maxRows, maxCols);
+      if (done.error) return refuse(done.error, records, header, flags, fieldWasQuoted, maxBytes, maxRows, maxCols, byteCount, done.detail);
+      field = '';
+      fieldWasQuoted = false;
+      justClosedQuote = false;
+      rowHasContent = false;
+      continue;
+    }
+
+    // A double-quote is not legal mid-field in an unquoted field (RFC 4180
+    // Section 2.5-2.6), and neither is any character between a field's
+    // closing DQUOTE and its field terminator ("a","b"x — CHAR_AFTER_QUOTE);
+    // every other character is literal TEXTDATA.
+    if (justClosedQuote) {
+      return refuse('CHAR_AFTER_QUOTE', records, header, flags, fieldWasQuoted, maxBytes, maxRows, maxCols, byteCount);
+    }
+    field += body[i];
+    rowHasContent = true;
+    i++;
+  }
+
+  // End of input: flush the final field/record (a trailing CRLF already
+  // flushed it; `rowHasContent`/length checks keep an empty trailing record
+  // from being invented).
+  if (inQuotes) {
+    return refuse('QUOTE_NOT_CLOSED', records, header, flags, fieldWasQuoted, maxBytes, maxRows, maxCols, byteCount);
+  }
+  if (field.length !== 0 || fields.length !== 0 || rowHasContent) {
+    const done = endRecord(records, fields, field, header, maxRows, maxCols);
+    if (done.error) return refuse(done.error, records, header, flags, fieldWasQuoted, maxBytes, maxRows, maxCols, byteCount, done.detail);
+  }
+
+  // header map: split the first record off when requested.
+  let headerRow = null;
+  let dataRows = records;
+  if (header && records.length > 0) {
+    headerRow = records[0];
+    dataRows = records.slice(1);
+  }
+
+  return {
+    ok: true, error: null,
+    header: headerRow,
+    records: header ? dataRows : records,
+    raw_record_count: records.length,
+    flags,
+    bounds: boundsOf(maxBytes, maxRows, maxCols, byteCount, dataRows.length, headerRow ? headerRow.length : (records[0] ? records[0].length : 0)),
+  };
+}
+
+// Flush one completed record. Refuses ragged rows against the FIRST record's
+// width (RFC 4180 2.2: each record "SHOULD contain the same number of
+// fields"; this parser declares SHOULD as MUST and refuses, naming both
+// counts) and enforces the row/column caps as named refusals.
+function endRecord(records, fields, lastField, headerMode, maxRows, maxCols) {
+  const record = fields.concat([lastField]);
+  fields.length = 0; // consume the shared field buffer on EVERY path — a stale buffer would append prior records' fields to the next one
+  // A record composed solely of one empty unquoted field is the empty-line
+  // case only when nothing preceded it; RFC 4180 has no empty records, so a
+  // truly empty line is skipped (and would already have been flushed by the
+  // preceding record break).
+  if (record.length === 1 && record[0] === '' ) {
+    return { error: null };
+  }
+  if (records.length > 0 && record.length !== records[0].length) {
+    return { error: 'RAGGED_ROW', detail: { row_index: records.length, expected: records[0].length, got: record.length } };
+  }
+  if (record.length > maxCols) {
+    return { error: 'TOO_MANY_COLUMNS', detail: { row_index: records.length, max_cols: maxCols, got: record.length } };
+  }
+  if (records.length >= maxRows) {
+    return { error: 'TOO_MANY_ROWS', detail: { max_rows: maxRows } };
+  }
+  records.push(record);
+  return { error: null };
+}
+
+function refuse(error, records, header, flags, fieldWasQuoted, maxBytes, maxRows, maxCols, byteCount, detail) {
+  const width = records.length > 0 ? records[0].length : (detail && detail.expected) || 0;
+  return {
+    ok: false, error, detail: detail || null,
+    header: header && records.length > 0 ? records[0] : null,
+    records: header ? records.slice(1) : records,
+    flags, bounds: boundsOf(maxBytes, maxRows, maxCols, byteCount, records.length, width),
+  };
+}
+
+function boundsOf(maxBytes, maxRows, maxCols, bytesUsed, rowsUsed, colsUsed) {
+  return { max_bytes: maxBytes, max_rows: maxRows, max_cols: maxCols, bytes_used: bytesUsed, rows_used: rowsUsed, cols_used: colsUsed };
+}
+
+// ===================== header map + column summary ==========================
+
+// Address records by column name: the header row's names map to field indexes.
+// Duplicate column names are a structured refusal (DUPLICATE_COLUMN) — an
+// ambiguous map is worse than no map. Returns {ok, objects, columns} or
+// {ok:false, error, detail}.
+function recordsAsObjects(parsed) {
+  if (!parsed || !parsed.ok) return { ok: false, error: parsed ? parsed.error : 'NO_PARSE', objects: [], columns: [] };
+  if (!Array.isArray(parsed.header)) return { ok: false, error: 'NO_HEADER', objects: [], columns: [] };
+  const seen = Object.create(null);
+  for (let i = 0; i < parsed.header.length; i++) {
+    const name = parsed.header[i];
+    if (Object.prototype.hasOwnProperty.call(seen, name)) {
+      return { ok: false, error: 'DUPLICATE_COLUMN', detail: { column: name, first_index: seen[name], duplicate_index: i }, objects: [], columns: parsed.header };
+    }
+    seen[name] = i;
+  }
+  const objects = [];
+  for (let r = 0; r < parsed.records.length; r++) {
+    const rec = parsed.records[r];
+    const obj = Object.create(null);
+    for (let c = 0; c < parsed.header.length; c++) {
+      obj[parsed.header[c]] = rec[c];
+    }
+    objects.push(obj);
+  }
+  return { ok: true, error: null, objects, columns: parsed.header };
+}
+
+// Per-column summary over the parsed data records: name, non_empty_count,
+// empty_count, min_length, max_length, all_quoted is NOT tracked (quoting is
+// a serialization detail, not data) — length stats are over the decoded
+// string values. Deterministic, capped inputs only.
+function columnSummary(parsed) {
+  if (!parsed || !parsed.ok) return { ok: false, error: parsed ? parsed.error : 'NO_PARSE', columns: [] };
+  const width = parsed.header ? parsed.header.length : (parsed.records.length > 0 ? parsed.records[0].length : 0);
+  const cols = [];
+  for (let c = 0; c < width; c++) {
+    cols.push({
+      index: c,
+      name: parsed.header ? parsed.header[c] : null,
+      non_empty_count: 0,
+      empty_count: 0,
+      min_length: -1,
+      max_length: 0,
+    });
+  }
+  for (let r = 0; r < parsed.records.length; r++) {
+    const rec = parsed.records[r];
+    for (let c = 0; c < cols.length; c++) {
+      const v = rec[c];
+      if (v === '') {
+        cols[c].empty_count++;
+      } else {
+        cols[c].non_empty_count++;
+        const len = v.length;
+        if (cols[c].min_length === -1 || len < cols[c].min_length) cols[c].min_length = len;
+        if (len > cols[c].max_length) cols[c].max_length = len;
+      }
+    }
+  }
+  for (let c = 0; c < cols.length; c++) {
+    if (cols[c].min_length === -1) cols[c].min_length = 0; // column entirely empty
+  }
+  return { ok: true, error: null, columns: cols };
+}
+
+return Object.freeze({
+  MAX_BYTES, MAX_ROWS, MAX_COLS, CSV_INJECTION_RE,
+  utf8ByteLength,
+  isCsvInjectionRisk, sanitizeCsvField, serializeCsvField, serializeCsvRow, serializeCsvRows,
+  parseCsv, recordsAsObjects, columnSummary,
+});
+})();
+
+// Export retained ONLY for this bundle's own PBT floor to import and exercise
+// internals directly (chaingraph/kernels/__proptests__/art-788-*.proptest.mjs).
+// Consuming kernels NEVER import this — they inline the IIFE above verbatim
+// between sentinel comments and destructure the local `_csv` const, per the
+// composition contract (ACCT-INFRA-KERNELS-BUILD-SPEC.md Sec 4.1 rule 1). This
+// export line sits OUTSIDE the inlined region by construction, so the
+// inlined copy in art-788's kernel.mjs stays byte-identical to everything
+// above it, sentinel to sentinel.
+/* ===== END inlined _csv ===== */
+
+const { parseCsv, utf8ByteLength } = _csv;
+
+const PROFILE_ID = 'ocg-document-span@1';
+const RECORD_TYPE = 'document-span';
+
+// ---- own-key helpers ----
+function ownGet(obj, key) {
+  if (obj === null || typeof obj !== 'object') return undefined;
+  return Object.hasOwn(obj, key) ? obj[key] : undefined;
+}
+function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+
+// ---- RFC 6901 ----
+function decodeToken(raw) {
+  let out = '';
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (c === '~') {
+      const next = raw[i + 1];
+      if (next === '0') { out += '~'; i++; continue; }
+      if (next === '1') { out += '/'; i++; continue; }
+      return null;
+    }
+    out += c;
+  }
+  return out;
+}
+
+function resolveJsonPointer(pointer, doc) {
+  if (typeof pointer !== 'string') return { ok: false, reason: 'POINTER_NOT_A_STRING' };
+  if (pointer === '') return { ok: true, value: doc };
+  if (!pointer.startsWith('/')) return { ok: false, reason: 'POINTER_ILL_FORMED' };
+  let cur = doc;
+  const raws = pointer.split('/').slice(1);
+  for (const raw of raws) {
+    const token = decodeToken(raw);
+    if (token === null) return { ok: false, reason: 'POINTER_ILL_FORMED' };
+    if (cur === null || typeof cur !== 'object') return { ok: false, reason: 'POINTER_MISS' };
+    if (Array.isArray(cur)) {
+      const idx = /^[0-9]+$/.test(token) ? Number(token) : -1;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= cur.length) return { ok: false, reason: 'POINTER_MISS' };
+      cur = cur[idx];
+      continue;
+    }
+    if (!Object.hasOwn(cur, token)) return { ok: false, reason: 'POINTER_MISS' };
+    cur = ownGet(cur, token);
+  }
+  return { ok: true, value: cur };
+}
+
+// ---- normalization (refusal first; closed list of four) ----
+const DECIMAL_RE = /^[+-]?[0-9]+(\.[0-9]+)?$/;
+const INTEGER_RE = /^[+-]?[0-9]+$/;
+const DATE_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+const COMMITMENT_RE = /^sha256:[0-9a-f]{64}$/;
+
+function daysInMonth(year, month) {
+  if (month === 1 || month === 3 || month === 5 || month === 7 || month === 8 || month === 10 || month === 12) return 31;
+  if (month === 4 || month === 6 || month === 9 || month === 11) return 30;
+  if (year % 4 !== 0) return 28;
+  if (year % 100 !== 0) return 29;
+  if (year % 400 !== 0) return 28;
+  return 29;
+}
+
+function normalize(lexical, rule) {
+  if (rule === 'string-exact') return { ok: true, value: lexical };
+  if (rule === 'decimal-plain') {
+    if (!DECIMAL_RE.test(lexical)) return { ok: false, code: 'REFUSED_DECIMAL_GRAMMAR' };
+    const value = Number(lexical);
+    if (!Number.isFinite(value)) return { ok: false, code: 'REFUSED_DECIMAL_NOT_FINITE' };
+    return { ok: true, value };
+  }
+  if (rule === 'integer-plain') {
+    if (!INTEGER_RE.test(lexical)) return { ok: false, code: 'REFUSED_INTEGER_GRAMMAR' };
+    const value = Number(lexical);
+    if (!Number.isSafeInteger(value)) return { ok: false, code: 'REFUSED_INTEGER_NOT_SAFE' };
+    return { ok: true, value };
+  }
+  if (rule === 'date-iso') {
+    if (!DATE_RE.test(lexical)) return { ok: false, code: 'REFUSED_DATE_FORMAT' };
+    const year = Number(lexical.slice(0, 4));
+    const month = Number(lexical.slice(5, 7));
+    const day = Number(lexical.slice(8, 10));
+    if (month < 1 || month > 12) return { ok: false, code: 'REFUSED_DATE_NOT_CALENDAR' };
+    if (day < 1 || day > daysInMonth(year, month)) return { ok: false, code: 'REFUSED_DATE_NOT_CALENDAR' };
+    return { ok: true, value: lexical };
+  }
+  return { ok: false, code: 'REFUSED_NORMALIZATION_OFF_LIST' };
+}
+
+// Step 4 compares the normalized value with the policy value. The normalized value is always a
+// string or a finite number, and the canonical form of such a primitive is injective, so primitive
+// equality of the same JSON type is the same test as equality of canonical digests (no in-guest hash).
+function sameCanonicalValue(a, b) {
+  if (typeof a === 'string') return typeof b === 'string' && a === b;
+  if (typeof a === 'number') return typeof b === 'number' && a === b;
+  return false;
+}
+
+// ---- record shape (mirrors chaingraph/standard/ocg-document-span-v1.schema.json) ----
+const MEDIA_TYPES = ['text/csv', 'application/json'];
+const NORMALIZATIONS = ['string-exact', 'decimal-plain', 'integer-plain', 'date-iso'];
+const HEX64_RE = /^[0-9a-f]{64}$/;
+const KERNEL_DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+const TOOL_ID_RE = /^art-[0-9]+-[a-z0-9-]+$/;
+const POINTER_RE = /^(\/([^/~]|~[01])*)*$/;
+const SOURCE_REF_RE = /^[^/\\]+$/;
+
+function isPlainInteger(v) {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0;
+}
+
+function checkRecordShape(record) {
+  if (!isObj(record)) return { ok: false, reason_code: 'RECORD_SHAPE_NOT_AN_OBJECT', detail: {} };
+  if (ownGet(record, 'type') !== RECORD_TYPE) return { ok: false, reason_code: 'RECORD_SHAPE_TYPE', detail: { path: 'type' } };
+  const pointer = ownGet(record, 'pointer');
+  if (typeof pointer !== 'string' || !POINTER_RE.test(pointer)) return { ok: false, reason_code: 'RECORD_SHAPE_POINTER', detail: { path: 'pointer' } };
+  const sourceRef = ownGet(record, 'source_ref');
+  if (typeof sourceRef !== 'string' || !SOURCE_REF_RE.test(sourceRef)) return { ok: false, reason_code: 'RECORD_SHAPE_SOURCE_REF', detail: { path: 'source_ref' } };
+  const proof = ownGet(record, 'proof');
+  if (!isObj(proof)) return { ok: false, reason_code: 'RECORD_SHAPE_PROOF', detail: { path: 'proof' } };
+  if (ownGet(proof, 'profile') !== PROFILE_ID) return { ok: false, reason_code: 'RECORD_SHAPE_PROFILE', detail: { path: 'proof.profile' } };
+  const document = ownGet(proof, 'document');
+  if (!isObj(document)) return { ok: false, reason_code: 'RECORD_SHAPE_DOCUMENT', detail: { path: 'proof.document' } };
+  if (typeof ownGet(document, 'sha256') !== 'string' || !HEX64_RE.test(ownGet(document, 'sha256'))) {
+    return { ok: false, reason_code: 'RECORD_SHAPE_DOCUMENT_DIGEST', detail: { path: 'proof.document.sha256' } };
+  }
+  if (!MEDIA_TYPES.includes(ownGet(document, 'media_type'))) {
+    return { ok: false, reason_code: 'RECORD_SHAPE_MEDIA_TYPE', detail: { path: 'proof.document.media_type' } };
+  }
+  if (!isPlainInteger(ownGet(document, 'bytes')) || ownGet(document, 'bytes') < 1) {
+    return { ok: false, reason_code: 'RECORD_SHAPE_DOCUMENT_BYTES', detail: { path: 'proof.document.bytes' } };
+  }
+  const locator = ownGet(proof, 'locator');
+  if (!isObj(locator)) return { ok: false, reason_code: 'RECORD_SHAPE_LOCATOR', detail: { path: 'proof.locator' } };
+  const scheme = ownGet(locator, 'scheme');
+  if (scheme === 'csv-rfc4180-cell') {
+    if (!isPlainInteger(ownGet(locator, 'record'))) return { ok: false, reason_code: 'RECORD_SHAPE_LOCATOR_RECORD', detail: { path: 'proof.locator.record' } };
+    if (!isPlainInteger(ownGet(locator, 'column'))) return { ok: false, reason_code: 'RECORD_SHAPE_LOCATOR_COLUMN', detail: { path: 'proof.locator.column' } };
+    const header = ownGet(locator, 'header');
+    if (typeof header !== 'string' || header.length < 1) return { ok: false, reason_code: 'RECORD_SHAPE_LOCATOR_HEADER', detail: { path: 'proof.locator.header' } };
+    const rowKey = ownGet(locator, 'row_key');
+    if (rowKey !== undefined && rowKey !== null) {
+      if (!isObj(rowKey)) return { ok: false, reason_code: 'RECORD_SHAPE_ROW_KEY', detail: { path: 'proof.locator.row_key' } };
+      const rkColumn = ownGet(rowKey, 'column');
+      if (typeof rkColumn !== 'string' || rkColumn.length < 1) return { ok: false, reason_code: 'RECORD_SHAPE_ROW_KEY_COLUMN', detail: { path: 'proof.locator.row_key.column' } };
+      if (typeof ownGet(rowKey, 'value') !== 'string') return { ok: false, reason_code: 'RECORD_SHAPE_ROW_KEY_VALUE', detail: { path: 'proof.locator.row_key.value' } };
+    }
+  } else if (scheme === 'json-pointer') {
+    const sub = ownGet(locator, 'pointer');
+    if (typeof sub !== 'string' || !POINTER_RE.test(sub)) return { ok: false, reason_code: 'RECORD_SHAPE_LOCATOR_POINTER', detail: { path: 'proof.locator.pointer' } };
+  } else {
+    return { ok: false, reason_code: 'RECORD_SHAPE_LOCATOR_SCHEME', detail: { path: 'proof.locator.scheme' } };
+  }
+  const extractor = ownGet(proof, 'extractor');
+  if (!isObj(extractor)) return { ok: false, reason_code: 'RECORD_SHAPE_EXTRACTOR', detail: { path: 'proof.extractor' } };
+  const toolId = ownGet(extractor, 'tool_id');
+  if (typeof toolId !== 'string' || !TOOL_ID_RE.test(toolId)) return { ok: false, reason_code: 'RECORD_SHAPE_EXTRACTOR_TOOL_ID', detail: { path: 'proof.extractor.tool_id' } };
+  const kernelDigest = ownGet(extractor, 'kernel_digest');
+  if (typeof kernelDigest !== 'string' || !KERNEL_DIGEST_RE.test(kernelDigest)) return { ok: false, reason_code: 'RECORD_SHAPE_EXTRACTOR_DIGEST', detail: { path: 'proof.extractor.kernel_digest' } };
+  if (typeof ownGet(proof, 'lexical') !== 'string') return { ok: false, reason_code: 'RECORD_SHAPE_LEXICAL', detail: { path: 'proof.lexical' } };
+  if (!NORMALIZATIONS.includes(ownGet(proof, 'normalization'))) return { ok: false, reason_code: 'RECORD_SHAPE_NORMALIZATION', detail: { path: 'proof.normalization' } };
+  return { ok: true };
+}
+
+// ---- the report (SPEC section 23.2 shape plus reason_code/detail) ----
+function report(record, structural, verifiable, reasonCode, detail) {
+  const rec = isObj(record) ? record : null;
+  const proof = rec === null ? undefined : ownGet(rec, 'proof');
+  const pointer = rec === null ? undefined : ownGet(rec, 'pointer');
+  const type = rec === null ? undefined : ownGet(rec, 'type');
+  const profile = isObj(proof) ? ownGet(proof, 'profile') : undefined;
+  return {
+    pointer: pointer === undefined ? null : pointer,
+    type: type === undefined ? null : type,
+    profile: profile === undefined ? null : profile,
+    structural,
+    verifiable,
+    reason_code: reasonCode,
+    detail: detail || {},
+  };
+}
+
+// o: { documentText (string|undefined), documentDigest (hex|undefined), policy (object|undefined),
+//      digestHexes (array|undefined) }
+function verifyDocumentSpan(record, o) {
+  const shape = checkRecordShape(record);
+  if (!shape.ok) return report(record, 'fail', 'failed', shape.reason_code, shape.detail);
+
+  const proof = ownGet(record, 'proof');
+  const document = ownGet(proof, 'document');
+  const locator = ownGet(proof, 'locator');
+  const extractor = ownGet(proof, 'extractor');
+  const lexical = ownGet(proof, 'lexical');
+  const normalization = ownGet(proof, 'normalization');
+
+  let policyValue;
+  let policyPresent = false;
+  if (o.policy !== undefined) {
+    const resolved = resolveJsonPointer(ownGet(record, 'pointer'), o.policy);
+    if (!resolved.ok) return report(record, 'fail', 'failed', 'POINTER_NOT_IN_POLICY', { pointer_reason: resolved.reason });
+    if (typeof resolved.value === 'string' && COMMITMENT_RE.test(resolved.value)) {
+      return report(record, 'fail', 'failed', 'PRIVATE_INPUT_COMMITMENT_REFUSED', {});
+    }
+    policyValue = resolved.value;
+    policyPresent = true;
+  }
+
+  if (o.documentText === undefined) {
+    if (policyPresent) {
+      const norm = normalize(lexical, normalization);
+      if (!norm.ok) return report(record, 'fail', 'failed', norm.code, {});
+      if (!sameCanonicalValue(norm.value, policyValue)) {
+        return report(record, 'pass', 'failed', 'STEP4_DIGEST_MISMATCH', { from: 'lexical-only' });
+      }
+    }
+    return report(record, 'pass', 'external', policyPresent ? 'SELF_CONSISTENT_WITH_POLICY' : 'SELF_CONSISTENT_NO_POLICY', {});
+  }
+
+  // Step 1: the caller-computed document digest binds; the declared byte count must agree.
+  if (o.documentDigest !== ownGet(document, 'sha256')) {
+    return report(record, 'fail', 'failed', 'DOCUMENT_DIGEST_MISMATCH', {});
+  }
+  const byteLength = utf8ByteLength(o.documentText);
+  if (byteLength !== ownGet(document, 'bytes')) {
+    return report(record, 'fail', 'failed', 'DOCUMENT_BYTES_MISMATCH', { declared: ownGet(document, 'bytes'), measured: byteLength });
+  }
+
+  // Step 2: extraction. One parser for CSV (the inlined shared bundle), an RFC 6901 walk for JSON.
+  let extracted;
+  if (ownGet(document, 'media_type') === 'text/csv') {
+    const parsed = parseCsv(o.documentText);
+    if (!parsed.ok) return report(record, 'fail', 'failed', 'CSV_PARSE_REFUSED', { error: parsed.error, detail: parsed.detail === undefined ? null : parsed.detail });
+    const header = parsed.header;
+    if (!Array.isArray(header) || header.length === 0) return report(record, 'fail', 'failed', 'CSV_NO_HEADER', {});
+    const seen = new Map();
+    for (let i = 0; i < header.length; i++) {
+      const name = header[i];
+      if (typeof name !== 'string') return report(record, 'fail', 'failed', 'CSV_HEADER_NOT_A_STRING', { index: i });
+      if (seen.has(name)) return report(record, 'fail', 'failed', 'DUPLICATE_HEADER', { column: name, first_index: seen.get(name), duplicate_index: i });
+      seen.set(name, i);
+    }
+    if (ownGet(locator, 'scheme') !== 'csv-rfc4180-cell') return report(record, 'fail', 'failed', 'LOCATOR_SCHEME_MEDIA_TYPE_MISMATCH', {});
+    const recordIndex = ownGet(locator, 'record');
+    const columnIndex = ownGet(locator, 'column');
+    if (recordIndex >= parsed.records.length || columnIndex >= header.length) {
+      return report(record, 'fail', 'failed', 'CELL_OUT_OF_RANGE', { record: recordIndex, column: columnIndex, records: parsed.records.length, columns: header.length });
+    }
+    if (header[columnIndex] !== ownGet(locator, 'header')) {
+      return report(record, 'fail', 'failed', 'HEADER_NAME_MISMATCH', { declared: ownGet(locator, 'header'), actual: header[columnIndex] });
+    }
+    const rowKey = ownGet(locator, 'row_key');
+    if (rowKey !== undefined && rowKey !== null) {
+      const keyColumn = ownGet(rowKey, 'column');
+      const keyValue = ownGet(rowKey, 'value');
+      if (!seen.has(keyColumn)) return report(record, 'fail', 'failed', 'ROW_KEY_COLUMN_NOT_IN_HEADER', { column: keyColumn });
+      const keyIndex = seen.get(keyColumn);
+      let rowKeyOccurrences = 0;
+      for (let r = 0; r < parsed.records.length; r++) {
+        if (parsed.records[r][keyIndex] === keyValue) rowKeyOccurrences++;
+      }
+      if (rowKeyOccurrences > 1) return report(record, 'fail', 'failed', 'ROW_KEY_AMBIGUOUS', { column: keyColumn, value: keyValue, occurrences: rowKeyOccurrences });
+      if (rowKeyOccurrences === 0) return report(record, 'fail', 'failed', 'ROW_KEY_NOT_FOUND', { column: keyColumn, value: keyValue });
+      if (parsed.records[recordIndex][keyIndex] !== keyValue) return report(record, 'fail', 'failed', 'ROW_KEY_VALUE_MISMATCH', { record: recordIndex, column: keyColumn });
+    }
+    extracted = parsed.records[recordIndex][columnIndex];
+  } else {
+    let doc;
+    try {
+      doc = JSON.parse(o.documentText);
+    } catch (e) {
+      return report(record, 'fail', 'failed', 'JSON_PARSE_REFUSED', { error: String(e && e.message ? e.message : e) });
+    }
+    if (ownGet(locator, 'scheme') !== 'json-pointer') return report(record, 'fail', 'failed', 'LOCATOR_SCHEME_MEDIA_TYPE_MISMATCH', {});
+    const resolved = resolveJsonPointer(ownGet(locator, 'pointer'), doc);
+    if (!resolved.ok) return report(record, 'fail', 'failed', 'POINTER_MISS', { pointer_reason: resolved.reason });
+    if (typeof resolved.value !== 'string') {
+      return report(record, 'fail', 'failed', 'POINTER_TARGET_NOT_STRING', { js_type: resolved.value === null ? 'null' : typeof resolved.value });
+    }
+    extracted = resolved.value;
+  }
+
+  // The extractor digest must be on the supplied published list; an unknown digest is failed.
+  if (o.digestHexes === undefined) return report(record, 'fail', 'failed', 'DIGEST_LIST_UNAVAILABLE', {});
+  if (!o.digestHexes.includes(ownGet(extractor, 'kernel_digest').slice('sha256:'.length))) {
+    return report(record, 'fail', 'failed', 'EXTRACTOR_DIGEST_UNKNOWN', { digest: ownGet(extractor, 'kernel_digest') });
+  }
+
+  // Step 3: byte-for-byte equality with the recorded lexical.
+  if (extracted !== lexical) return report(record, 'pass', 'failed', 'LEXICAL_MISMATCH', { extracted, recorded: lexical });
+
+  // Step 4: declared normalization, then the binding to the policy value.
+  const norm = normalize(lexical, normalization);
+  if (!norm.ok) return report(record, 'fail', 'failed', norm.code, {});
+  if (!policyPresent) return report(record, 'pass', 'external', 'SELF_CONSISTENT_NO_POLICY', {});
+  if (!sameCanonicalValue(norm.value, policyValue)) return report(record, 'pass', 'failed', 'STEP4_DIGEST_MISMATCH', { from: 'document' });
+  return report(record, 'pass', 'verified', 'ALL_FOUR_STEPS_PASSED', {});
+}
+
+const DIGEST_SPLIT = 'document sha256 and the published kernel digest list are supplied by the caller (page WebCrypto or worker); the kernel compares them and does not hash the document in-guest';
+
+function refusalPayload(code) {
+  const flags = ['INPUT_REFUSED'];
+  return {
+    output_payload: {
+      pointer: null, type: null, profile: null,
+      structural: 'fail', verifiable: 'failed', reason_code: code, detail: {},
+      digest_split: DIGEST_SPLIT, warnings: flags.slice(),
+    },
+    compliance_flags: flags,
+  };
+}
+
+/**
+ * compute(pp): pure verifier.
+ * pp.record                       span record (any value; a malformed record is reported failed)
+ * pp.document_text                optional string: the document as text
+ * pp.document_sha256_computed     64 lower-case hex; required when document_text is supplied
+ * pp.target_policy_parameters     optional object: the policy_parameters the record's pointer binds into
+ * pp.published_kernel_digests     optional array of 64 lower-case hex digests (no sha256: prefix)
+ * Wrong types are refused with a named code, never coerced.
+ */
+function compute(pp) {
+  if (!isObj(pp)) return refusalPayload('REFUSED_INPUT_NOT_AN_OBJECT');
+  const record = ownGet(pp, 'record');
+  if (record === undefined) return refusalPayload('REFUSED_INPUT_RECORD_ABSENT');
+  const documentText = ownGet(pp, 'document_text');
+  if (documentText !== undefined && typeof documentText !== 'string') return refusalPayload('REFUSED_INPUT_DOCUMENT_TEXT_TYPE');
+  const documentDigest = ownGet(pp, 'document_sha256_computed');
+  if (documentDigest !== undefined && (typeof documentDigest !== 'string' || !HEX64_RE.test(documentDigest))) {
+    return refusalPayload('REFUSED_INPUT_DOCUMENT_DIGEST');
+  }
+  if (documentText !== undefined && documentDigest === undefined) return refusalPayload('REFUSED_INPUT_DOCUMENT_DIGEST');
+  const policy = ownGet(pp, 'target_policy_parameters');
+  if (policy !== undefined && !isObj(policy)) return refusalPayload('REFUSED_INPUT_POLICY_TYPE');
+  const digestHexes = ownGet(pp, 'published_kernel_digests');
+  if (digestHexes !== undefined) {
+    if (!Array.isArray(digestHexes)) return refusalPayload('REFUSED_INPUT_DIGEST_LIST_TYPE');
+    for (let i = 0; i < digestHexes.length; i++) {
+      if (typeof digestHexes[i] !== 'string' || !HEX64_RE.test(digestHexes[i])) return refusalPayload('REFUSED_INPUT_DIGEST_LIST_TYPE');
+    }
+  }
+  const rep = verifyDocumentSpan(record, { documentText, documentDigest, policy, digestHexes });
+  const compliance_flags = [];
+  if (rep.verifiable === 'failed') compliance_flags.push('SPAN_FAILED');
+  if (rep.verifiable === 'external') compliance_flags.push('SPAN_EXTERNAL_NOT_CHECKED_AGAINST_DOCUMENT');
+  const warnings = compliance_flags.slice();
+  rep.digest_split = DIGEST_SPLIT;
+  rep.warnings = warnings;
+  return { output_payload: rep, compliance_flags };
+}
+
+
+
+// ── hashability walk (D6) ────────────────────────────────────────────────────────
+// Mirrors the classes _hash.mjs assertIJson() refuses before canonicalizing.
+const HASH_MAX_DEPTH = 512;        // _hash.mjs MAX_DEPTH
+const HASH_MAX_ELEMENTS = 1000000; // _hash.mjs MAX_ELEMENTS
+
+function findHashRefusal(v, path, depth, budget) {
+  if (depth > budget.maxDepth) return { reason: 'REFUSED_INPUT_HASH_LIMIT', detail: path + ': too_deep' };
+  if (++budget.n > budget.maxElements) return { reason: 'REFUSED_INPUT_HASH_LIMIT', detail: path + ': too_many_values' };
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) return { reason: 'REFUSED_INPUT_UNSAFE_NUMBER', detail: path + ': non_finite' };
+    if (Number.isInteger(v) && !Number.isSafeInteger(v)) return { reason: 'REFUSED_INPUT_UNSAFE_NUMBER', detail: path + ': unsafe_integer' };
+    return null;
+  }
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      const r = findHashRefusal(v[i], path + '[' + i + ']', depth + 1, budget);
+      if (r !== null) return r;
+    }
+    return null;
+  }
+  if (v !== null && typeof v === 'object') {
+    const ks = Object.keys(v).sort();
+    for (let i = 0; i < ks.length; i++) {
+      const r = findHashRefusal(v[ks[i]], path + '.' + ks[i], depth + 1, budget);
+      if (r !== null) return r;
+    }
+    return null;
+  }
+  return null;
+}
+
+function bytesToHexStr(bytes) { return Array.from(bytes).map(function (b) { return b.toString(16).padStart(2, '0'); }).join(''); }
+function cgCanon(v) { return Array.isArray(v) ? v.map(cgCanon) : (v && typeof v === 'object') ? Object.keys(v).sort().reduce(function (o, k) { o[k] = cgCanon(v[k]); return o; }, {}) : v; }
+async function sha256Hex(text) {
+  var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return bytesToHexStr(new Uint8Array(buf));
+}
+// Mirrors the kernel buildArtifact: an unhashable preimage mints a null hash plus the reason instead of throwing.
+async function computeExecHash(pp, op) {
+  var bad = findHashRefusal({ policy_parameters: pp, output_payload: op }, 'pp', 1, { maxDepth: HASH_MAX_DEPTH, maxElements: HASH_MAX_ELEMENTS, n: 0 });
+  if (bad !== null) return { hash: null, refusal: bad };
+  return { hash: await sha256Hex(JSON.stringify(cgCanon({ policy_parameters: pp, output_payload: op }))), refusal: null };
+}
+
+// The extractor digest of the shared CSV parser; the only digest this page carries.
+var KNOWN_EXTRACTOR_DIGESTS = ['c34b449deffbcaba90e9e3d2df644f2bf51f90b1f9b31a00025de8ab6a836152'];
+
+var _lastResult = null;
+var SAMPLE_DOC = 'account_id,date,balance,note\r\nOP-001,2026-10-31,1250000.00,opening\r\nOP-002,2026-10-31,900,payment\r\nOP-003,2026-10-31,42.50,adjustment\r\n';
+var SAMPLE_RECORD = {
+  "type": "document-span",
+  "pointer": "/cash_balance",
+  "source_ref": "bank-statement.csv",
+  "proof": {
+    "profile": "ocg-document-span@1",
+    "document": { "sha256": "9d431fbc93449357ae49494d1d8fef3209527333119d62739792b96eb7dd85a3", "media_type": "text/csv", "bytes": 135 },
+    "locator": { "scheme": "csv-rfc4180-cell", "record": 1, "column": 2, "header": "balance", "row_key": { "column": "account_id", "value": "OP-002" } },
+    "extractor": { "tool_id": "art-788-csv-rfc4180-parser", "kernel_digest": "sha256:c34b449deffbcaba90e9e3d2df644f2bf51f90b1f9b31a00025de8ab6a836152" },
+    "lexical": "900",
+    "normalization": "integer-plain"
+  }
+};
+var SAMPLE_POLICY = { "cash_balance": 900 };
+
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+function loadSample() {
+  document.getElementById('recIn').value = JSON.stringify(SAMPLE_RECORD, null, 2);
+  document.getElementById('docIn').value = SAMPLE_DOC;
+  document.getElementById('polIn').value = JSON.stringify(SAMPLE_POLICY, null, 2);
+  updateWarn();
+}
+
+function updateWarn() {
+  var t = document.getElementById('docIn').value;
+  document.getElementById('docWarn').textContent = t.length > 0 && utf8ByteLength(t) < 1024
+    ? 'This document is under 1 KB. A digest of a short, guessable file can be confirmed by guessing.' : '';
+}
+
+function parseOpt(id, label) {
+  var raw = document.getElementById(id).value;
+  if (raw.trim() === '') return { ok: true, value: undefined };
+  try { return { ok: true, value: JSON.parse(raw) }; } catch (e) { return { ok: false, label: label }; }
+}
+
+async function runCheck() {
+  var panel = document.getElementById('resultsPanel');
+  var v = document.getElementById('verdict');
+  panel.style.display = 'block';
+  var rec = parseOpt('recIn', 'span record');
+  var pol = parseOpt('polIn', 'policy parameters');
+  if (!rec.ok || rec.value === undefined) { v.className = 'verdict bad'; v.textContent = 'The span record is missing or is not valid JSON; nothing computed.'; return; }
+  if (!pol.ok) { v.className = 'verdict bad'; v.textContent = 'The policy parameters are not valid JSON; nothing computed.'; return; }
+  var docText = document.getElementById('docIn').value;
+  var pp = { record: rec.value, published_kernel_digests: KNOWN_EXTRACTOR_DIGESTS.slice() };
+  if (docText !== '') { pp.document_text = docText; pp.document_sha256_computed = await sha256Hex(docText); }
+  if (pol.value !== undefined) pp.target_policy_parameters = pol.value;
+  var bad = findHashRefusal(pp, 'pp', 1, { maxDepth: HASH_MAX_DEPTH, maxElements: HASH_MAX_ELEMENTS, n: 0 });
+  var r = compute(pp);
+  var o = r.output_payload;
+  _lastResult = { pp: pp, output_payload: o, compliance_flags: r.compliance_flags };
+  if (o.verifiable === 'verified') { v.className = 'verdict ok'; v.textContent = 'BOUND , all four steps passed: the value is bound to this document at this location.'; }
+  else if (o.verifiable === 'external') { v.className = 'verdict bad'; v.textContent = 'EXTERNAL , the record is self-consistent (' + o.reason_code + '); it has not been checked against the document.'; }
+  else { v.className = 'verdict bad'; v.textContent = 'FAILED , ' + o.reason_code + '.'; }
+  document.getElementById('flagRow').innerHTML = r.compliance_flags.map(function (f) { return '<span class="badge bad">' + esc(f) + '</span>'; }).join('');
+  var kv = [['verifiable', o.verifiable], ['structural', o.structural], ['reason_code', o.reason_code], ['pointer', o.pointer === null ? 'n/a' : o.pointer], ['detail', JSON.stringify(o.detail)]];
+  document.getElementById('kvDiv').innerHTML = kv.map(function (x) { return '<div class="kv"><span class="kv-k">' + x[0] + '</span><span class="kv-v">' + esc(x[1]) + '</span></div>'; }).join('');
+  var h = bad !== null ? { hash: null, refusal: bad } : await computeExecHash(pp, o);
+  document.getElementById('execHash').textContent = h.hash === null ? 'null (' + h.refusal.reason + ')' : h.hash;
+  document.getElementById('artifactPre').style.display = 'none';
+}
+
+async function exportArtifact() {
+  if (!_lastResult) return;
+  var __generatedAtCapture = new Date().toISOString();
+  var hr = await computeExecHash(_lastResult.pp, _lastResult.output_payload);
+  var artifact = {
+    '@context': 'https://ainumbers.co/chaingraph/context/v0.3/context.jsonld',
+    chaingraph_version: '0.4.0',
+    mandate_type: 'compliance_control',
+    tool_id: TOOL_ID,
+    tool_version: '1.0.0',
+    generated_at: __generatedAtCapture,
+    execution_hash: hr.hash,
+    chain: { parent_hashes: [], parent_tool_ids: [], chain_depth: 0 },
+    policy_parameters: _lastResult.pp,
+    output_payload: _lastResult.output_payload,
+    compliance_flags: _lastResult.compliance_flags,
+    compute_mode: 'browser',
+    compute_proof_ready: 'deferred',
+    audit_signature: { payloadType: 'application/vnd.openchain.graph+json;version=0.4', payload: '', signatures: [], client_side_executed: true, zero_pii_verified: true, deterministic_run: true }
+  };
+  if (hr.refusal !== null) artifact.hash_refusal = { reason: hr.refusal.reason, detail: hr.refusal.detail };
+  document.getElementById('artifactPre').textContent = JSON.stringify(artifact, null, 2);
+  document.getElementById('artifactPre').style.display = 'block';
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(artifact, null, 2)], { type: 'application/json' }));
+  a.download = TOOL_ID + '.json';
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+document.getElementById('docIn').addEventListener('input', updateWarn);
+document.getElementById('docFile').addEventListener('change', function (ev) {
+  var f = ev.target.files && ev.target.files[0];
+  if (!f) return;
+  var rd = new FileReader();
+  rd.onload = function () { document.getElementById('docIn').value = String(rd.result); updateWarn(); };
+  rd.readAsText(f);
+});
+loadSample();
+</script>
+</body></html>
