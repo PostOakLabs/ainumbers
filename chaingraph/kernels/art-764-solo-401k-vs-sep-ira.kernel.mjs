@@ -11,7 +11,7 @@
 //
 // AS-OF IS AN INPUT, NEVER A CLOCK: the Apex page hardcoded the 2026 limits in
 // page source (LIMITS, apex112.html lines 241-244). Here `tax_year` is a required
-// integer input selecting the LIMITS_BY_TAX_YEAR table; only 2026 is populated.
+// integer input selecting the LIMITS_BY_TAX_YEAR table; 2026 and 2027 are populated.
 // A tax year with no published limit table is a NO_LIMITS_FOR_TAX_YEAR refusal,
 // never a silent fallback to 2026. This is the APEXPORT-110B explicit-as-of
 // pattern; it is what makes the computation deterministic and zkVM-promotable.
@@ -45,7 +45,7 @@ export const meta = {
   mandate_type: 'compensation_assessment', gpu: false,
 };
 
-/** Published IRS dollar limitations by tax year, in integer cents. 2026 only. */
+/** Published IRS dollar limitations by tax year, in integer cents. 2026 and 2027. */
 const LIMITS_BY_TAX_YEAR = {
   2026: {
     // 402(g)(1) elective-deferral limitation for 401(k)/403(b)/457/TSP, 2026.
@@ -77,11 +77,37 @@ const LIMITS_BY_TAX_YEAR = {
     // 414(v)(2)(E)(ii) SIMPLE super catch-up for age 60-63, 2026.
     // "The limitation under section 414(v)(2)(E)(ii) ... remains $5,250."
     simple_ira_catchup_6063_cents: 525_000,
+    // Label reported when the SEP annual cap binds (kept verbatim for 2026).
+    sep_cap_binding_label: 'sep_annual_cap_72000',
+  },
+  // 2027 row: IRS Notice 2026-66, "2027 Amounts Relating to Retirement Plans and IRAs,
+  // as Adjusted for Changes in Cost-of-Living" (https://www.irs.gov/pub/irs-drop/n-26-66.pdf).
+  2027: {
+    // 402(g)(1): "is increased from $24,500 to $25,500."
+    solo_401k_employee_deferral_cents: 2_550_000,
+    // 414(v)(2)(B)(i): "is increased from $8,000 to $8,500."
+    solo_401k_catchup_5059_64plus_cents: 850_000,
+    // 414(v)(2)(E)(i): "increases from $11,250 to $11,750."
+    solo_401k_catchup_6063_cents: 1_175_000,
+    // 415(c)(1)(A): "is increased in 2027 from $72,000 to $75,000."
+    section415c_cents: 7_500_000,
+    // SEP / profit-sharing ceiling: 25% rate per IRC 404(h)(1)(C) and 415(c), as observed
+    // 2026-12-06 in the 2027 row; the dollar cap is the 415(c)(1)(A) amount, $75,000,
+    // as 2026 mirrors 415(c) at $72,000 (IRS Notice 2026-66).
+    sep_pct_bp: 2_500,
+    sep_annual_cap_cents: 7_500_000,
+    // 408(p)(2)(E)(i)(III): "is increased from $17,000 to $17,500."
+    simple_ira_base_cents: 1_750_000,
+    // 414(v)(2)(B)(ii): "remains $4,000."
+    simple_ira_catchup_5059_64plus_cents: 400_000,
+    // 414(v)(2)(E)(ii): "remains $5,250."
+    simple_ira_catchup_6063_cents: 525_000,
+    sep_cap_binding_label: 'sep_annual_cap_75000',
   },
 };
 
 /** Supported tax years. A year absent here is a refusal, never a silent fallback. */
-const SUPPORTED_TAX_YEARS = [2026];
+const SUPPORTED_TAX_YEARS = [2026, 2027];
 
 /**
  * Non-tax-year-indexed rates. Basis points of one (10000 = 100%).
@@ -234,7 +260,7 @@ export function compute(pp) {
   // --- SEP-IRA. Apex line 277: min(netComp * 0.25, 72000).
   const sepRateAmount = applyBp(netEarnings, L.sep_pct_bp);
   const sepContribution = Math.min(sepRateAmount, L.sep_annual_cap_cents);
-  const sepBinding = sepRateAmount <= L.sep_annual_cap_cents ? 'sep_25pct_of_net_earnings' : 'sep_annual_cap_72000';
+  const sepBinding = sepRateAmount <= L.sep_annual_cap_cents ? 'sep_25pct_of_net_earnings' : L.sep_cap_binding_label;
 
   // --- SIMPLE IRA. Apex lines 282-285: employee = min(base + catchup, netIncome),
   // employer = 2% nonelective of net income; Apex taxes only the employee portion.
