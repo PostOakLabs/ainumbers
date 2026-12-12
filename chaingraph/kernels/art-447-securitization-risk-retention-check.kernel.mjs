@@ -43,7 +43,7 @@ export function compute(pp) {
 
   const totalExposureMusd = Math.max(0, safeNum(pp.total_securitized_exposure_musd, 0));
   const retainedAmountMusd = Math.max(0, safeNum(pp.retained_amount_musd, 0));
-  // Raw percentage drives the "not less than 5 percent" test (Reg (EU) 2017/2402 Art. 6(1); 12 CFR 244.4); the 2-dp value is display only.
+  // Raw percentage drives the minimum-retention test (not less than 5 percent); the 2-dp value is display only.
   const rawRetentionPct = totalExposureMusd > 0 ? (retainedAmountMusd / totalExposureMusd) * 100 : null;
   const actualRetentionPct = rawRetentionPct === null ? null : r2(rawRetentionPct);
 

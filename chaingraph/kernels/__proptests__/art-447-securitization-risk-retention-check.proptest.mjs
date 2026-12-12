@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:a66d2cc4d5bd5f27099654b4fb468afdc82e9475939ba609ce087cd31a3ac0b9
+// kernel_digest_at_authoring: sha256:5110fbc10c3d1e4d52869a2b59e5a54fd33ffdfaaa5fcf6c49d1950229e94bb4
 //
 // FV-PROPFLOOR-SHARD-B24-1 — property-test floor for art-447-securitization-risk-retention-check.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (retained/total exposure amounts feed a percentage

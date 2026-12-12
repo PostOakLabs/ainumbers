@@ -75,7 +75,7 @@
  * integer operations; 2dp display strings come from integer division plus
  * string padding, never toFixed() on a float.
  *
- * CAP ROUNDING. Every percentage cap is floored to the whole cent (15 U.S.C. 1673(a): garnishment
+ * CAP ROUNDING. Every percentage cap is floored to the whole cent (garnishment
  * "may not exceed" the percentage). State cap rounding follows federal convention; governing state
  * rule not verified.
  *
@@ -201,7 +201,7 @@ function isNonEmptyString(v) { return typeof v === 'string' && v.trim().length >
 function str(v, fallback) { return isNonEmptyString(v) ? v.trim() : fallback; }
 function arr(v) { return Array.isArray(v) ? v : []; }
 function obj(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
-// 15 U.S.C. 1673(a): garnishment "may not exceed" the stated percentage, so a whole-cent cap rounds DOWN (floor), never to nearest.
+// Garnishment "may not exceed" the stated percentage, so a whole-cent cap rounds DOWN (floor), never to nearest.
 // State cap rounding follows federal convention; governing state rule not verified.
 function pctOf(minor, pct) { return Math.floor((minor * pct) / 100); }
 

@@ -34,8 +34,8 @@ export function compute(params) {
   const two_year_rbc_ratio   = _finite(p.two_year_rbc_ratio, null);   // two years ago %
 
   // RBC Ratio = TAC / ACL * 100  (expressed as % of ACL). Display only: the action-level
-  // tests below compare TAC against exact multiples of ACL (NAIC Model Act #312: TAC "less than"
-  // 2.0 / 1.5 / 1.0 / 0.70 times ACL), never against the 2-dp rounded ratio.
+  // tests below compare TAC against exact multiples of ACL (TAC "less than" 2.0 / 1.5 / 1.0 / 0.70
+  // times ACL), never against the 2-dp rounded ratio.
   let rbc_ratio_pct = 0;
   if (authorized_control_level > 0) {
     rbc_ratio_pct = _round2((total_adjusted_capital / authorized_control_level) * 100);

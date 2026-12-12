@@ -56,7 +56,7 @@ export function compute(pp) {
   const t1_restricted_share_ok = t1_total > 0 ? t1_restricted * 5 < t1_total : true;
   const t1_restricted_pct = t1_total > 0 ? Math.round((t1_restricted / t1_total) * 10000) / 100 : 0;
 
-  // Directive 2009/138/EC Art. 138(1)/139(1): non-compliance is own funds below the requirement. Exact test on the unrounded amounts; the 2-dp ratios are display only.
+  // Non-compliance is own funds below the requirement. Exact test on the unrounded amounts; the 2-dp ratios are display only.
   const scr_breached = scr > 0 && own_funds < scr;
   const mcr_breached = mcr > 0 && own_funds < mcr;
   const tiering_ok   = t1_total_limit_ok && tier3_limit_ok && t2_tier3_limit_ok && t1_restricted_share_ok;

@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:e95c75e063a26580876e98d4ccf7d601865cd100547a59e482342b4986a25f36
+// kernel_digest_at_authoring: sha256:0a6d6cbcd8ddba00d521053a5dc8ef1f3d8ec699f28245b5dbaeecbd7f12d1c1
 //
 // FV-PROPFLOOR-SHARD-B9-1 — property-test floor for art-254-compute-rbc-action-level.
 // Class B (bounded-numeric), FLOAT-SENSITIVE — total_adjusted_capital/authorized_control_level raw

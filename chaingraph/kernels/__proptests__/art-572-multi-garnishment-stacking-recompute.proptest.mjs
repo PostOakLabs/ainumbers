@@ -1,6 +1,6 @@
 // art-572-multi-garnishment-stacking-recompute.proptest.mjs -- FV property-test FLOOR
 // (FV-PROPFLOOR-SHARD-C29-1).
-// kernel_digest_at_authoring: sha256:4a36e0df6da18e86e1239ed0bfe0e34586c502f54841b4e11a5fa7209e5566eb
+// kernel_digest_at_authoring: sha256:561b677c223f5fd818d793f249a1cd26e90a7e93502539c2a54cd518c5126780
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md Sec3, class C). NOT a proof, NOT Dafny.

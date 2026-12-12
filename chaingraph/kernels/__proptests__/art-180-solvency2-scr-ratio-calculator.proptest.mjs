@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:673c0484d47c46c40d9e85b319e7ab8fba6ca1130a61a08c387aab7e557512b1
+// kernel_digest_at_authoring: sha256:9a9c4c97bc8e83a7d66495519cde234a9cc7cbd9b506b19b8732dd857ea43bd7
 //
 // ART180-SII-TIERING-LIMITS-FIX-1 — property-test floor for art-180-solvency2-scr-ratio-calculator.
 // Class B (bounded ratio calculator). float-sensitive: yes -- division into coverage ratios
