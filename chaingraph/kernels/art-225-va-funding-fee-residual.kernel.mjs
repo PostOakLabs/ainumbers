@@ -21,7 +21,7 @@ export const meta = {
 //
 // DTI benchmark: 41% (VA Pamphlet 26-7 §4.6; exceeding it triggers residual review).
 //
-// Funding fee table structure (38 USC §3729(a)(2)):
+// Funding fee table structure (source: see table_source_funding_fee below):
 //   Regular military (Active/Reserves/National Guard):
 //     First use: purchase 0% down → 2.15%; 5-9.99% → 1.50%; >=10% → 1.25%
 //     Subsequent use: purchase 0% down → 3.30%; 5-9.99% → 1.50%; >=10% → 1.25%
