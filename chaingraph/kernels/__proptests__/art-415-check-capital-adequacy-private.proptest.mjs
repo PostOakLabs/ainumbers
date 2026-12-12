@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:d9d1e41500307a06d833d4cb7cf27afd4f6dfe58d7d5cf616d8bc42495553605
+// kernel_digest_at_authoring: sha256:2196c2e28963a416a8a4ce06dcdec21bed05f89782ffcf59673a1799049e3c64
 //
 // FV-PROPFLOOR-SHARD-B23-1 — property-test floor for art-415-check-capital-adequacy-private.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (private ratios compared against fixed minima, the

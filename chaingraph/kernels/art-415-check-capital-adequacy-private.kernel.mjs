@@ -39,8 +39,8 @@ export const meta = {
   mcp_name:     'check_capital_adequacy_private',
   mandate_type: 'analytics_mandate',
   gpu:          false,
-  // §25 profile marker: buildArtifact's first argument is the PRIVATE WITNESS
-  // (capital_inputs/salt), not policy_parameters (commitment only).
+  // §25 profile marker — see art-413's identical note. buildArtifact's first argument is the
+  // PRIVATE WITNESS (capital_inputs/salt), not policy_parameters (commitment only).
   private_input_profile: 'ocg-private-input@1',
 };
 
@@ -66,7 +66,7 @@ const WELL_TOTAL_U = toU(10.0);
 const WELL_LEV_U   = toU(5.0);
 const SCB_FLOOR_U  = toU(2.5);
 
-const REFUSAL_DETAIL = {
+const REFUSAL_DETAIL = new Map(Object.entries({
   SOLVENCY2_NOT_MODELLED: 'Solvency II SCR coverage is not modelled by this check; use calculate_solvency2_scr_ratio (art-180).',
   REGIME_REQUIRED: 'regime is required and must be us_capital_rules; there is no default regime.',
   REGIME_NOT_MODELLED: 'Only regime us_capital_rules is modelled; no other regime is evaluated.',
@@ -80,9 +80,9 @@ const REFUSAL_DETAIL = {
   INCONSISTENT_CAPITAL_TIERS: 'cet1_capital cannot exceed tier1_capital, and tier1_capital cannot exceed total_capital.',
   INVALID_CCYB: 'ccyb_pct must be a finite number from 0 to 2.5.',
   INVALID_DIRECTIVE_FLAG: 'capital_directive must be true or false.',
-};
+}));
 
-const refusal = (code) => ({ refused: true, refusal_code: code, refusal_detail: REFUSAL_DETAIL[code] });
+const refusal = (code) => ({ refused: true, refusal_code: code, refusal_detail: REFUSAL_DETAIL.get(code) });
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -165,7 +165,7 @@ function capitalAdequacyPrivate(ci, cfg) {
   };
 }
 
-// §25.1 commitment = sha256(salt || cgCanon(input_value)), hex-encoded, "sha256:"-prefixed.
+// §25.1 commitment = sha256(salt ‖ cgCanon(input_value)), hex-encoded, "sha256:"-prefixed.
 async function commitPrivateInput(saltHex, inputValue) {
   if (typeof saltHex !== 'string' || saltHex.length < 64 || !/^[0-9a-f]+$/i.test(saltHex)) {
     throw new Error('salt must be a hex string of at least 256 bits (64 hex chars)');
@@ -180,9 +180,10 @@ async function commitPrivateInput(saltHex, inputValue) {
   return 'sha256:' + Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// Satisfies gate harnesses expecting a `compute` export without ever recomputing the verdict from
-// policy_parameters alone (SPEC.md §18.3). Defined BEFORE buildArtifact so check-engine-parity.mjs's
-// bundler (which extracts everything textually preceding `export async function buildArtifact`) captures it.
+// See art-413's identical note: satisfies gate harnesses expecting a `compute` export without
+// ever recomputing the verdict from policy_parameters alone (SPEC.md §18.3). Defined BEFORE
+// buildArtifact so check-engine-parity.mjs's bundler (which extracts everything textually
+// preceding `export async function buildArtifact`) captures it.
 export function compute(pp) {
   const p = pp || {};
   return {

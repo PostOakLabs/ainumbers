@@ -11,11 +11,11 @@ Checks a privately held eligible-capital and risk-weighted-assets figure against
 - capital_inputs (object, required): PRIVATE witness: capital figures in one currency unit. Never appears in the artifact; only its salted commitment does.
 - salt (string, required): Hex salt of at least 64 characters (256 bits) for the sha256-salted@1 commitment.
 - regime (string, required): Required. Only us_capital_rules is modelled; Solvency II and any other regime are named refusals.
-- entity_class (string, required): Required. standard = not subject to 12 CFR 225.8 or 238.170 (Table 1, 2.5 percent plus countercyclical buffer). scb_holding_company = subject to 225.8 or 238.170 (requires scb_pct and gsib_surcharge_pct).
+- entity_class (string, required): Required. standard uses Table 1; scb_holding_company (subject to 12 CFR 225.8 or 238.170) also needs scb_pct and gsib_surcharge_pct.
 - ccyb_pct (number, optional): Applicable countercyclical capital buffer amount in percent of risk-weighted assets. Defaults to 0.
 - scb_pct (number, optional): Stress capital buffer requirement in percent (12 CFR 225.8 / 238.170; floor 2.5). Required for scb_holding_company, refused for standard.
 - gsib_surcharge_pct (number, optional): GSIB surcharge in percent (0 if none). Required for scb_holding_company, refused for standard.
-- capital_directive (boolean, optional): True if the institution is subject to a written agreement, order, capital directive or prompt corrective action directive (blocks well capitalized). Defaults to false.
+- capital_directive (boolean, optional): True if a written agreement, order, capital directive or PCA directive applies (blocks well capitalized). Defaults to false.
 
 ## Outputs
 
