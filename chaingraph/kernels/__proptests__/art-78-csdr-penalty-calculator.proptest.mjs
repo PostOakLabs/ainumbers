@@ -132,7 +132,7 @@ function checkP4_forced() {
 
 // ---------- P5: an unrecognized asset_class is refused with a named error, never defaulted to the equity rate ----------
 function checkP5_unknownClassRefused() {
-  const bad = ['unknown_class', 'cash', '', 'EQUITY', '__proto__', 'constructor', 'toString'];
+  const bad = ['unknown_class', 'Cash', 'sme', '','EQUITY', '__proto__', 'constructor', 'toString'];
   let violations = 0;
   for (const ac of bad) {
     for (const pp of [{ fail: { asset_class: ac, reference_price: 100000, fail_days: 5 } }, { open_fails: [{ asset_class: ac, reference_price: 1, fail_days: 1 }] }]) {
@@ -140,6 +140,50 @@ function checkP5_unknownClassRefused() {
     }
   }
   return { name: 'P5_unknown_asset_class_refused_with_named_error', trials: bad.length * 2, violations };
+}
+
+// ---------- P6: Annex row 8 (cash) and Art 3 per-day prices: named refusals and exact day-by-day sums ----------
+function expectCode(pp, code) {
+  try { compute(pp); return false; } catch (e) { return e.code === code; }
+}
+function checkP6_cashAndDailyPrices() {
+  let violations = 0, checked = 0;
+  const cash = { asset_class: 'cash', reference_price: 1000000, fail_days: 2 };
+  const cases = [
+    [{ fail: { ...cash } }, 'CSDR_CASH_RATE_REQUIRED'],
+    [{ fail: { ...cash, overnight_rate_pct: '3.6', day_count_basis: 360 } }, 'CSDR_CASH_RATE_REQUIRED'],
+    [{ fail: { ...cash, overnight_rate_pct: 3.6 } }, 'CSDR_CASH_DAY_COUNT_REQUIRED'],
+    [{ fail: { ...cash, overnight_rate_pct: 3.6, day_count_basis: 364 } }, 'CSDR_CASH_DAY_COUNT_REQUIRED'],
+    [{ open_fails: [{ ...cash, overnight_rate_pct: 3.6 }] }, 'CSDR_CASH_DAY_COUNT_REQUIRED'],
+    [{ fail: { asset_class: 'equity', fail_days: 3, daily_reference_prices: [1, 2] } }, 'CSDR_DAILY_PRICE_MISMATCH'],
+    [{ fail: { asset_class: 'equity', fail_days: 2.5, daily_reference_prices: [1, 2] } }, 'CSDR_DAILY_PRICE_MISMATCH'],
+    [{ fail: { asset_class: 'equity', fail_days: 2, daily_reference_prices: [1, 'x'] } }, 'CSDR_DAILY_PRICE_MISMATCH'],
+    [{ fail: { asset_class: 'equity', fail_days: 2, daily_reference_prices: 5 } }, 'CSDR_DAILY_PRICE_MISMATCH'],
+  ];
+  for (const [pp, code] of cases) { checked++; if (!expectCode(pp, code)) violations++; }
+  // cash floor: any non-positive overnight rate prices at exactly 0
+  for (const pct of [0, -0.0001, -5, -100]) {
+    checked++;
+    const o = compute({ fail: { ...cash, overnight_rate_pct: pct, day_count_basis: 360 } }).output_payload;
+    if (o.penalty_amount !== 0 || o.daily_rate_bps !== 0) violations++;
+  }
+  // per-day sum equals the day-by-day rate x price, and a flat array equals the scalar form
+  for (let i = 0; i < 2000; i++) {
+    const f = mkFail(rand);
+    const n = 1 + Math.floor(rand() * 8);
+    const prices = Array.from({ length: n }, () => randRange(rand, 0, 1000000));
+    const o = compute({ fail: { ...f, fail_days: n, daily_reference_prices: prices } }).output_payload;
+    const keep = 1 - Math.min(1, Math.max(0, f.partial_settled_pct));
+    let sum = 0;
+    for (const p of prices) sum += (RATES[f.asset_class] / 10000) * (p * keep);
+    checked++;
+    if (o.penalty_amount !== +sum.toFixed(2)) violations++;
+    const flat = compute({ fail: { ...f, fail_days: n, daily_reference_prices: Array(n).fill(prices[0]) } }).output_payload.penalty_amount;
+    const scalar = compute({ fail: { ...f, fail_days: n, reference_price: prices[0] } }).output_payload.penalty_amount;
+    checked++;
+    if (Math.abs(flat - scalar) > 0.011) violations++;
+  }
+  return { name: 'P6_cash_row_floor_refusals_and_per_day_reference_price', trials: checked, violations };
 }
 
 const oracleOk = runFixtureOracle();
@@ -152,6 +196,7 @@ results.properties.push(checkP1_penaltyNonNegative());
 results.properties.push(checkP2_penaltyMonotonicInFailDays());
 results.properties.push(checkP3_penaltyExactFormula());
 results.properties.push(checkP5_unknownClassRefused());
+results.properties.push(checkP6_cashAndDailyPrices());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
