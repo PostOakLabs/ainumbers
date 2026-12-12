@@ -12,13 +12,18 @@ const TOOL_VERSION = '1.0.0';
 // Asset type definitions — GENIUS Act, Pub. L. 119-27 (S.1582), Section 4(a)
 // eligibility: 'permitted' | 'conditional' | 'prohibited'
 // maturityRequired: true = maturityDays field must be ≤ maxMaturityDays
+// Limits follow the reserve-asset clause: Treasury bills, notes or bonds with a
+// remaining or issued maturity of 93 days or less (tbill, tnote_tbond); repurchase
+// agreements with an overnight maturity (repo_treasury: 1 day). The clause names no
+// agency/GSE security class, so agency_mbs keeps its existing conditional handling
+// and no maturity limit is stated for it.
 const ASSET_TYPES = [
   { value:'us_coins_currency',   label:'US coins and currency',                    eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'demand_deposit',      label:'Demand deposit — insured depository inst.',eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'tbill',               label:'US Treasury Bill',                         eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
-  { value:'tnote_tbond',         label:'US Treasury Note / Bond',                  eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
-  { value:'agency_mbs',          label:'US agency / GSE securities',               eligibility:'conditional', maturityRequired:false, maxMaturityDays:null },
-  { value:'repo_treasury',       label:'Repo secured by US Treasuries',            eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
+  { value:'tnote_tbond',         label:'US Treasury Note / Bond',                  eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
+  { value:'agency_mbs',         label:'US agency / GSE securities',               eligibility:'conditional', maturityRequired:false, maxMaturityDays:null },
+  { value:'repo_treasury',       label:'Repo secured by US Treasuries',            eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:1    },
   { value:'mmmf',                label:'Money market mutual fund (Treasury-only)', eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'fed_reserve_balance', label:'Federal Reserve balance / master account', eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'other_fiat',          label:'Foreign fiat currency / foreign T-bills',  eligibility:'prohibited',  maturityRequired:false, maxMaturityDays:null },
@@ -65,8 +70,15 @@ export function compute(pp) {
   const assets     = assetsProvided ? pp.assets : [];
   const aicpaAnswers = pp.aicpa_answers ?? {};
 
-  const totalLiab    = tokens * price;
-  const totalReserve = assets.reduce((s, a) => s + Number(a.usd ?? 0), 0);
+  // Exact coverage (reserves must back outstanding tokens on an at least 1 to 1 basis):
+  // amounts are summed and compared in integer cents, never as a float `< 1`, so
+  // reserves that equal the outstanding amount to the cent can never read short.
+  const toCents      = (v) => Math.round(Number(v ?? 0) * 100);
+  const liabCents    = toCents(tokens * price);
+  const reserveCents = assets.reduce((s, a) => s + toCents(a.usd), 0);
+  const totalLiab    = liabCents / 100;
+  const totalReserve = reserveCents / 100;
+  const reserveShort = reserveCents < liabCents;
   // Explicit-absence handling (art-582/art-512 sibling pattern): a coverage ratio
   // that cannot be computed is never a ratio of zero. A missing or non-positive
   // outstanding-tokens input, or an absent reserve input, yields an explicitly
@@ -74,7 +86,7 @@ export function compute(pp) {
   // against 1 manufactures a RESERVE_DEFICIENCY finding about an issuer about
   // whom nothing was measured.
   const coverageComputable = assetsProvided && tokensProvided && tokens > 0;
-  const coverageRatio = coverageComputable ? totalReserve / totalLiab : null;
+  const coverageRatio = coverageComputable ? reserveCents / liabCents : null;
 
   // Per-asset eligibility analysis
   const assetResults = assets.map(a => {
@@ -117,10 +129,10 @@ export function compute(pp) {
   // Failing dimensions — measured failures only. An uncomputable coverage ratio
   // is never listed here: the absence is named in the determination and flags.
   const failingDimensions = [];
-  if (coverageRatio !== null && coverageRatio < 1) {
+  if (coverageRatio !== null && reserveShort) {
     failingDimensions.push({
       dim: 'Coverage ratio < 100%',
-      detail: `Reserves (${totalReserve.toFixed(2)}) cover only ${(coverageRatio * 100).toFixed(2)}% of outstanding tokens. Shortfall: ${(totalLiab - totalReserve).toFixed(2)}.`,
+      detail: `Reserves (${totalReserve.toFixed(2)}) cover only ${(coverageRatio * 100).toFixed(2)}% of outstanding tokens. Shortfall: ${((liabCents - reserveCents) / 100).toFixed(2)}.`,
       ref: 'GENIUS Act, Pub. L. 119-27 (S.1582) §4(a)',
     });
   }
@@ -136,7 +148,7 @@ export function compute(pp) {
   // Determination — measured hard failures first; an uncomputable coverage ratio
   // yields INDETERMINATE (the sibling pattern), never a deficiency verdict.
   const highWeightAicpaFail = AICPA_ITEMS.filter(i => i.weight > 1).some(i => aicpaAnswers[i.id] === false);
-  const hasMeasuredHardFail = (coverageRatio !== null && coverageRatio < 1) || prohibitedTotal > 0 || highWeightAicpaFail;
+  const hasMeasuredHardFail = (coverageRatio !== null && reserveShort) || prohibitedTotal > 0 || highWeightAicpaFail;
   const hasMeasuredWarn = conditionalTotal > 0 || aicpaScore < 0.80;
   let determination;
   if (hasMeasuredHardFail) determination = 'FAIL';
@@ -166,7 +178,7 @@ export function compute(pp) {
     coverage_ratio_pct:     coverageRatio === null ? null : parseFloat((coverageRatio * 100).toFixed(4)),
     total_reserves_usd:     totalReserve,
     total_liabilities_usd:  totalLiab,
-    reserve_shortfall_usd:  coverageRatio === null ? null : parseFloat(Math.max(0, totalLiab - totalReserve).toFixed(2)),
+    reserve_shortfall_usd:  coverageRatio === null ? null : Math.max(0, liabCents - reserveCents) / 100,
     prohibited_assets_usd:  prohibitedTotal,
     conditional_assets_usd: conditionalTotal,
     aicpa_2025_score_pct:   Math.round(aicpaScore * 100),
