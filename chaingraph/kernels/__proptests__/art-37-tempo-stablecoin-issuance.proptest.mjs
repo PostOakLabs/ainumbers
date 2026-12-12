@@ -53,7 +53,7 @@ const TRIALS = 6000;
 function mkPP(rng) {
   return {
     tokenName: 'Token' + Math.floor(rng() * 1000),
-    currencyCode: pick(rng, ['USD', 'EUR', 'usd', 'GBP']),
+    currencyCode: pick(rng, ['USD', 'EUR', 'usd', 'GBP', 'BTC', 'XXX']),
     supplyCap: pick(rng, [0, 1000, 1_000_000]),
     issuerLei: pick(rng, [null, 'LEI0000000000000000']),
     roleIssuer: randBool(rng),
@@ -101,7 +101,8 @@ function checkP3_currencyPassCaseInsensitive() {
     const pp = mkPP(rand);
     const r = compute(pp);
     checked++;
-    const expected = (pp.currencyCode ?? '').toUpperCase() === 'USD';
+    // GENIUS Act §2(22): any national currency (ISO 4217) passes; BTC (crypto) and XXX (no currency) do not.
+    const expected = ['USD', 'EUR', 'GBP'].includes((pp.currencyCode ?? '').toUpperCase());
     if (r.output_payload.genius.currency_pass !== expected) violations++;
   }
   return { name: 'P3_currency_pass_is_case_insensitive_usd_match', trials: checked, violations };

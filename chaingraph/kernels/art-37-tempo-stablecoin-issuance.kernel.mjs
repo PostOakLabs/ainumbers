@@ -27,6 +27,19 @@ export const meta = {
   gpu:          false,
 };
 
+// GENIUS Act, Pub. L. 119-27, §2(22): a payment stablecoin is redeemable "for a fixed amount of
+// monetary value"; the Act does not limit the denomination to USD. The gate therefore accepts any
+// ISO 4217 national-currency code (fund, metal, testing and crypto codes are not national currencies).
+const ISO4217_NATIONAL = new Set((
+  'AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD ' +
+  'CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD ' +
+  'GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT ' +
+  'LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR ' +
+  'NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP ' +
+  'STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF ' +
+  'XPF YER ZAR ZMW ZWG'
+).split(' '));
+
 function isFilled(v) { return v != null && !(typeof v === 'string' && v.trim() === ''); }
 
 export function compute(pp) {
@@ -46,7 +59,7 @@ export function compute(pp) {
   const ofacEnabled      = !!pp.ofacEnabled;
 
   // GENIUS checks
-  const currency_pass      = currencyCode === 'USD';
+  const currency_pass      = ISO4217_NATIONAL.has(currencyCode);
   const supply_cap_pass    = supplyCap > 0;
   const rbac_pass          = roleIssuer && rolePause;
   const burn_blocked_warn  = !roleBurnBlocked;  // true = warn present
@@ -96,7 +109,7 @@ export function compute(pp) {
 
   // Compliance flags (filter nulls)
   const compliance_flags = [
-    currency_pass  ? 'CURRENCY_CODE_USD_PASS'      : 'CURRENCY_CODE_FAIL',
+    currency_pass  ? (currencyCode === 'USD' ? 'CURRENCY_CODE_USD_PASS' : 'CURRENCY_CODE_NATIONAL_PASS') : 'CURRENCY_CODE_FAIL',
     rbac_pass      ? 'RBAC_ISSUER_PAUSE_PASS'       : 'RBAC_FAIL',
     freeze_pass    ? 'FREEZE_CAPABILITY_PASS'        : 'FREEZE_CAPABILITY_FAIL',
     ofac_pass      ? 'OFAC_SDN_SCREENING_PASS'       : 'OFAC_SDN_SCREENING_FAIL',

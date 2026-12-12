@@ -597,6 +597,17 @@ function checkRow(badge, label, citation) {
   </div>`;
 }
 
+// GENIUS Act, Pub. L. 119-27, §2(22): redeemable for "a fixed amount of monetary value"; any ISO 4217 national currency passes.
+const ISO4217_NATIONAL = new Set((
+  'AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD ' +
+  'CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD ' +
+  'GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT ' +
+  'LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR ' +
+  'NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP ' +
+  'STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF ' +
+  'XPF YER ZAR ZMW ZWG'
+).split(' '));
+
 async function runCompliance() {
   // Read TIP-20 tab
   const tokenName = document.getElementById('tokenName').value.trim() || 'ExampleUSD';
@@ -619,7 +630,7 @@ async function runCompliance() {
 
   // GENIUS PPSI checks
   const genius = {
-    currency_pass: currencyCode === 'USD',
+    currency_pass: ISO4217_NATIONAL.has(currencyCode),
     supply_cap_pass: supplyCap > 0,
     rbac_pass: roleIssuer && rolePause,
     burn_blocked_warn: !roleBurnBlocked,
@@ -692,7 +703,7 @@ async function runCompliance() {
     policy_parameters: { execution_backend: 'js', input_parameters: inputParameters },
     output_payload: outputPayload,
     compliance_flags: [
-      genius.currency_pass ? 'CURRENCY_CODE_USD_PASS' : 'CURRENCY_CODE_FAIL',
+      genius.currency_pass ? (currencyCode === 'USD' ? 'CURRENCY_CODE_USD_PASS' : 'CURRENCY_CODE_NATIONAL_PASS') : 'CURRENCY_CODE_FAIL',
       genius.rbac_pass ? 'RBAC_ISSUER_PAUSE_PASS' : 'RBAC_FAIL',
       genius.freeze_pass ? 'FREEZE_CAPABILITY_PASS' : 'FREEZE_CAPABILITY_FAIL',
       genius.ofac_pass ? 'OFAC_SDN_SCREENING_PASS' : 'OFAC_SDN_SCREENING_FAIL',
