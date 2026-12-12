@@ -26,8 +26,9 @@ export const meta = {
 //    LTV 90.01-95%:  base <= $726,200 → 0.50%;  base > $726,200 → 0.70%  (same per ML2023-05 table)
 //    LTV > 95%:      base <= $726,200 → 0.55%;  base > $726,200 → 0.75%
 //  Term <= 15 years:
-//    LTV <= 90.00%:  base <= $726,200 → 0.15%;  base > $726,200 → 0.40%
-//    LTV > 90.00%:   base <= $726,200 → 0.40%;  base > $726,200 → 0.65%
+//    LTV <= 78.00%:  base <= $726,200 → 0.15%;  base > $726,200 → 0.15%
+//    LTV 78.01-90%:  base <= $726,200 → 0.15%;  base > $726,200 → 0.40%
+//    LTV > 90.00%:  base <= $726,200 → 0.40%;  base > $726,200 → 0.65%
 //
 // Qualifying ratios per HUD Handbook 4000.1 §II.A.5:
 //   Front-end (housing) DTI: 31% guideline (may exceed with compensating factors to 40%).
@@ -45,6 +46,8 @@ const MIP_LOAN_THRESHOLD = 726200;
 
 function annualMipRate(base_loan, ltv, term_years) {
   if (term_years <= 15) {
+    // ML 2023-05 p.3: base > $726,200 and LTV <= 78.00% is 15 bps (11 years)
+    if (ltv <= 78.00 && base_loan > MIP_LOAN_THRESHOLD) return 0.0015;
     if (ltv <= 90.00) return base_loan <= MIP_LOAN_THRESHOLD ? 0.0015 : 0.0040;
     return base_loan <= MIP_LOAN_THRESHOLD ? 0.0040 : 0.0065;
   }
