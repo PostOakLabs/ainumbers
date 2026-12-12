@@ -6,6 +6,21 @@ Grade a firm EMIR Refit reporting readiness across five dimensions: ISO 20022 fo
 - Markdown twin: https://ainumbers.co/chaingraph/art-158-emir-reporting-readiness-diagnostic.md
 - MCP tool: run_emir_reporting_fit (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- iso20022_cutover_done (boolean, required)
+- upi_sourcing_configured (boolean, required)
+- uti_sharing_sla_met (boolean, required)
+- reconciliation_tolerance_set (boolean, required)
+- lifecycle_action_controls (boolean, required)
+
+## Outputs
+
+- grade (string, optional)
+- score (number, optional)
+- gaps (array, optional)
+- dimensions (object, optional)
+
 ## Sample
 
 ```json

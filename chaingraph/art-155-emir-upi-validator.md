@@ -6,6 +6,20 @@ Validate EMIR Refit UPI format (ISO 4914, 12-character alphanumeric via ANNA Der
 - Markdown twin: https://ainumbers.co/chaingraph/art-155-emir-upi-validator.md
 - MCP tool: validate_emir_upi (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- upi (string, required): Unique Product Identifier (ISO 4914, 12-char alphanumeric)
+- asset_class (string, required): EMIR asset class: IR, CR, EQ, CO, FX
+- instrument_type (string, required): Instrument type (e.g. IRS, CDS, OPT)
+
+## Outputs
+
+- upi_format_valid (boolean, optional)
+- asset_class_valid (boolean, optional)
+- instrument_type_present (boolean, optional)
+- classification_consistent (boolean, optional)
+- errors (array, optional)
+
 ## Sample
 
 ```json

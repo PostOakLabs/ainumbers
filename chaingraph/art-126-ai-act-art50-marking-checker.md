@@ -6,6 +6,22 @@ Check c2pa.actions for a c2pa.created action whose IPTC digitalSourceType is in 
 - Markdown twin: https://ainumbers.co/chaingraph/art-126-ai-act-art50-marking-checker.md
 - MCP tool: check_ai_act_art50_marking (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- actions (array, required)
+- machine_readable_marking_present (boolean, required)
+- is_deepfake (boolean, optional)
+- deepfake_disclosure_present (boolean, optional)
+
+## Outputs
+
+- art50_conformant (boolean, optional)
+- ai_marking_present (boolean, optional)
+- source_type_recognized (boolean, optional)
+- deepfake_disclosure_ok (boolean, optional)
+- source_type (string,null, optional)
+- gaps (array, optional)
+
 ## Sample
 
 ```json
