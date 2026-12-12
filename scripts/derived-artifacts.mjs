@@ -936,7 +936,7 @@ export const COVERED = [
     // declarations passed; the openapi-url fix makes real writes visible, so the
     // full write-set is declared here and in the api-catalog/jwks entries —
     // the three paths are legitimately shared across the three entries.
-    artifacts: ['.well-known/ai-catalog.json', '.well-known/api-catalog', '.well-known/jwks.json'],
+    artifacts: ['.well-known/ai-catalog.json', '.well-known/ard.json', '.well-known/api-catalog', '.well-known/jwks.json'],
     // prAbsentOk: the artifact BY DESIGN does not exist on a PR checkout (SO #35
     // single-writer; derived-artifacts-regen.yml writes it on main after merge and
     // a PR is forbidden to commit it). --check-paths skips it in a PR context only;
@@ -946,16 +946,16 @@ export const COVERED = [
     // Explicit `writes` (counts precedent): the generator has ONE shared regen
     // command for both artifacts, so static resolution attributes BOTH paths to
     // EACH entry — declare the single path each entry owns.
-    writes: ['.well-known/ai-catalog.json'],
+    writes: ['.well-known/ai-catalog.json', '.well-known/ard.json'],
     share: 'n/a (new 2026-09-05, AI-CATALOG-1)',
   },
   {
     id: 'api-catalog',
     regen: 'node scripts/gen-wellknown-catalogs.mjs',
     gate: 'node scripts/gen-wellknown-catalogs.mjs --check',
-    artifacts: ['.well-known/api-catalog', '.well-known/ai-catalog.json', '.well-known/jwks.json'],
+    artifacts: ['.well-known/api-catalog', '.well-known/ai-catalog.json', '.well-known/ard.json', '.well-known/jwks.json'],
     prAbsentOk: true, // see the ai-catalog entry above
-    writes: ['.well-known/api-catalog', '.well-known/ai-catalog.json', '.well-known/jwks.json'],
+    writes: ['.well-known/api-catalog', '.well-known/ai-catalog.json', '.well-known/ard.json', '.well-known/jwks.json'],
     share: 'n/a (new 2026-09-05, AI-CATALOG-1)',
   },
   {
@@ -969,9 +969,9 @@ export const COVERED = [
     id: 'jwks',
     regen: 'node scripts/gen-wellknown-catalogs.mjs',
     gate: 'node scripts/gen-wellknown-catalogs.mjs --check',
-    artifacts: ['.well-known/jwks.json', '.well-known/ai-catalog.json', '.well-known/api-catalog'],
+    artifacts: ['.well-known/jwks.json', '.well-known/ai-catalog.json', '.well-known/ard.json', '.well-known/api-catalog'],
     prAbsentOk: true, // see the ai-catalog entry above
-    writes: ['.well-known/jwks.json', '.well-known/ai-catalog.json', '.well-known/api-catalog'],
+    writes: ['.well-known/jwks.json', '.well-known/ai-catalog.json', '.well-known/ard.json', '.well-known/api-catalog'],
     share: 'n/a (new 2026-09-05, A2A-CARD-SIGN-1)',
   },
   {
@@ -2427,6 +2427,33 @@ function runVerifyGates(passLabel, opts = {}) {
   return { failed, skipped };
 }
 
+/**
+ * makeDerivedOutScratch — TEMP-DIR-LEAK-CLEANUP-1. Creates the `derived-out-*` scratch base for
+ * `--out` and returns { tmpBase, wt, cleanup }. cleanup() removes the throwaway worktree and the
+ * base once; it also runs from an exit listener and SIGINT/SIGTERM handlers, so process.exit()
+ * and a kill leave nothing in tmpdir(). Calling cleanup() unregisters the listeners.
+ */
+export function makeDerivedOutScratch(repo, env) {
+  const tmpBase = mkdtempSync(join(tmpdir(), 'derived-out-'));
+  const wt = join(tmpBase, 'wt');
+  let done = false;
+  const onSigint = () => { cleanup(); process.exit(130); };
+  const onSigterm = () => { cleanup(); process.exit(143); };
+  function cleanup() {
+    if (done) return;
+    done = true;
+    process.removeListener('exit', cleanup);
+    process.removeListener('SIGINT', onSigint);
+    process.removeListener('SIGTERM', onSigterm);
+    try { execSync(`git worktree remove --force ${JSON.stringify(wt)}`, { cwd: repo, env, stdio: 'pipe' }); } catch { /* may never have registered */ }
+    try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
+  process.on('exit', cleanup);
+  process.on('SIGINT', onSigint);
+  process.on('SIGTERM', onSigterm);
+  return { tmpBase, wt, cleanup };
+}
+
 const isMain = process.argv[1] &&
   resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
 
@@ -2485,13 +2512,14 @@ if (isMain) {
       process.exit(2);
     }
     const OUT = resolve(out);
-    const tmpBase = mkdtempSync(join(tmpdir(), 'derived-out-'));
-    const wt = join(tmpBase, 'wt');
     // gitEnv() (GIT-ENV-LEAK-SWEEP-1): the worktree spawns must not inherit the
     // ambient GIT_* environment under the pre-push hook, and must never see the
     // scratch mount (DERIVED_ROOT) — a nested regen must re-derive, not recurse.
     const envNoDerived = gitEnv();
     delete envNoDerived.DERIVED_ROOT;
+    // TEMP-DIR-LEAK-CLEANUP-1: tmpBase is removed on a normal end, a throw, process.exit()
+    // and SIGINT/SIGTERM (see makeDerivedOutScratch).
+    const { wt, cleanup: outCleanup } = makeDerivedOutScratch(REPO, envNoDerived);
     try {
       execSync(`git worktree add --detach ${JSON.stringify(wt)} HEAD`, { cwd: REPO, env: envNoDerived, stdio: 'pipe' });
       console.log(`▶ ephemeral regen pass in throwaway worktree ${wt} …`);
@@ -2512,8 +2540,7 @@ if (isMain) {
       console.log(`✓ derived-artifacts --out: ${copied} artifact(s) copied to ${OUT}` +
         (missing.length ? `\n  ⚠ absent after regen (overlay falls back to the checkout for these): ${missing.join(', ')}` : ''));
     } finally {
-      try { execSync(`git worktree remove --force ${JSON.stringify(wt)}`, { cwd: REPO, env: envNoDerived, stdio: 'pipe' }); } catch { /* best effort */ }
-      try { rmSync(tmpBase, { recursive: true, force: true }); } catch { /* best effort */ }
+      outCleanup();
     }
   } else if (arg === '--verify' && process.argv[3] === '--self-test') {
     // MERGEGROUP-DERIVED-REGEN-FIX-1 — embedded self-test for the ephemeral
@@ -2547,6 +2574,26 @@ if (isMain) {
 
     const d = runVerifyGates('selftest', { list, ephemeral: true, awareSet: new Set([AWARE]), exec: okExec });
     d.failed.length === 0 && d.skipped.length === 1 || fail(`green ephemeral run must not fail, got failed=${JSON.stringify(d.failed)} skipped=${JSON.stringify(d.skipped)}`);
+
+    // TEMP-DIR-LEAK-CLEANUP-1: the `--out` scratch base leaves nothing in tmpdir() after a normal
+    // end or a thrown error, and its exit/signal listeners are unregistered afterwards.
+    {
+      const listenerCount = () => process.listeners('exit').length + process.listeners('SIGINT').length + process.listeners('SIGTERM').length;
+      const base0 = listenerCount();
+      const leakEnv = gitEnv();
+      delete leakEnv.DERIVED_ROOT;
+      const s1 = makeDerivedOutScratch(REPO, leakEnv);
+      mkdirSync(s1.wt, { recursive: true });
+      writeFileSync(join(s1.wt, 'x'), '1');
+      listenerCount() === base0 + 3 || fail(`makeDerivedOutScratch must register 3 listeners, got ${listenerCount() - base0}`);
+      s1.cleanup();
+      !existsSync(s1.tmpBase) || fail(`derived-out scratch survived a normal cleanup: ${s1.tmpBase}`);
+      let s2 = null;
+      try { s2 = makeDerivedOutScratch(REPO, leakEnv); throw new Error('regen boom'); } catch { s2.cleanup(); }
+      !existsSync(s2.tmpBase) || fail(`derived-out scratch survived a thrown error: ${s2.tmpBase}`);
+      listenerCount() === base0 || fail('derived-out cleanup listeners must be unregistered after cleanup');
+      console.log('✓ self-test (leak): derived-out scratch removed after a normal end and a thrown error, listeners unregistered');
+    }
 
     // REGEN-REPORT-UNION-1: pass 1 rewrote a manifest and the writer's report names it; a
     // content red after pass 1 forces the classification pass, whose writer re-run finds
