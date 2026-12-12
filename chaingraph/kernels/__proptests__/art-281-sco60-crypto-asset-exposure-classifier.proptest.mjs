@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:27ca4b94e8f9b63be974894cab2c35fdb00b72b8c405455fead9dc3a6de0cdd9
+// kernel_digest_at_authoring: sha256:2590e8978af8218211c4676f99c4fba8e53fcd8ecbb381b0aa22bddb88bd9ae8
 //
 // FV-PROPFLOOR-SHARD-B10-1 — property-test floor for art-281-sco60-crypto-asset-exposure-classifier.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (infra_addon_pct_applied is Math.min-capped
@@ -102,6 +102,10 @@ function checkP3_limitAgreement() {
       ? (pp.position.group2_exposure_amount / pp.position.bank_tier1_capital) * 100 > 1
       : false;
     if (r.output_payload.group2_limit_breached !== expected) violations++;
+    // SCO60.118: above 2% every Group 2 position is 2b; hard breach iff pct > 2 exactly.
+    const pct = (pp.position.group2_exposure_amount / pp.position.bank_tier1_capital) * 100;
+    if (r.output_payload.group2_hard_limit_breached !== (pct > 2)) violations++;
+    if (pct > 2 && pp.position.classification === 'hedged_position' && r.output_payload.group !== '2b') violations++;
   }
   return { name: 'P3_group2_limit_breached_matches_fixed_1pct_tier1_threshold', trials: checked, violations };
 }
