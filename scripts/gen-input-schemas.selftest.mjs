@@ -30,7 +30,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { deriveInputSchema, checkDerivedSchemas, wouldFlipToEmittable, foldOwnedManifest, PROVENANCE, TYPE_NOT_EVIDENCED } from './gen-input-schemas.mjs';
+import { deriveInputSchema, checkDerivedSchemas, wouldFlipToEmittable, foldOwnedManifest, mechanicalDescription, PROVENANCE, TYPE_NOT_EVIDENCED } from './gen-input-schemas.mjs';
 import { illegalTypeViolations } from './check-manifest-schema.mjs';
 import { gitEnv } from './_git-env-lib.mjs';
 
@@ -337,6 +337,50 @@ async function main() {
     check('--refresh-owned: provenance and every non-derived key kept',
       refreshed.manifest?.input_schema_provenance === PROVENANCE && JSON.stringify(refreshed.manifest?.keep_me) === JSON.stringify(staleManifest.keep_me)
       && refreshed.manifest?.mcp_tool_definition?.name === 'fx_905');
+
+    // ── MANIFEST-SCHEMA-GEN-STUB-CURE-1: x_schema_overrides home survives regen ──
+    console.log('x_schema_overrides (reviewed correction survives regen; --check byte-matches derivation+fold):');
+    const { applySchemaOverrides, schemaOverridesHome } = await import('./gen-input-schemas.mjs');
+    const ovr = JSON.parse(JSON.stringify(pristine));
+    ovr.x_schema_overrides = { properties: { floor_usd: { description: 'Floor in US dollars, e.g. 250', minimum: 0 } }, required_add: ['floor_usd'] };
+    const ovrSchema = deriveInputSchema(tmp, 'chaingraph/kernels/fx-901-enum-inference.kernel.mjs').inputSchema;
+    foldHomeIntoInputSchema(ovr, ovrSchema);
+    check('override replaces description and adds minimum, keeps derived default',
+      ovrSchema.properties.floor_usd.description === 'Floor in US dollars, e.g. 250' && ovrSchema.properties.floor_usd.minimum === 0 && ovrSchema.properties.floor_usd.default === 250,
+      JSON.stringify(ovrSchema.properties.floor_usd));
+    check('required_add grows required (sorted), never shrinks', ovrSchema.required.includes('floor_usd') && ovrSchema.required.includes('risk_level'), JSON.stringify(ovrSchema.required));
+    ovr.input_schema = JSON.parse(JSON.stringify(ovrSchema));
+    ovr.mcp_tool_definition.inputSchema = JSON.parse(JSON.stringify(ovrSchema));
+    fs.writeFileSync(path.join(tmp, 'manifests', 'fx-901-enum-inference.manifest.json'), JSON.stringify(ovr, null, 2) + '\n', 'utf8');
+    const ovrGreen = checkDerivedSchemas(tmp);
+    check('--check GREEN when schema == derivation + overrides home', !ovrGreen.problems.some((p) => p.includes('fx-901')), JSON.stringify(ovrGreen.problems)); // fx-905 is the deliberately stale refresh fixture above
+    const ovrItem = { toolId: 'fx-901-enum-inference', kernelFile: 'chaingraph/kernels/fx-901-enum-inference.kernel.mjs', manifest: 'manifests/fx-901-enum-inference.manifest.json' };
+    const ovrRefreshed = await foldOwnedManifest(tmp, ovrItem, { refreshOwned: true });
+    check('regen (--refresh-owned) KEEPS the override (not overwritten)',
+      JSON.stringify(ovrRefreshed.manifest?.input_schema) === JSON.stringify(ovr.input_schema), JSON.stringify(ovrRefreshed).slice(0, 200));
+    const ovrNoFlag = await foldOwnedManifest(tmp, ovrItem);
+    check('overrides home alone lets the owned manifest be redrafted without --refresh-owned', !ovrNoFlag.error, ovrNoFlag.error);
+    const ovrTamper = JSON.parse(JSON.stringify(ovr));
+    ovrTamper.input_schema.properties.floor_usd.minimum = 5;
+    fs.writeFileSync(path.join(tmp, 'manifests', 'fx-901-enum-inference.manifest.json'), JSON.stringify(ovrTamper, null, 2) + '\n', 'utf8');
+    const ovrRed = checkDerivedSchemas(tmp);
+    check('--check RED on hand edit that disagrees with the overrides home', ovrRed.problems.some((p) => p.includes('drifted')), JSON.stringify(ovrRed.problems));
+    const throws = (fn) => { try { fn(); return false; } catch { return true; } };
+    check('override naming a field outside the read set -> RED (never invents)',
+      throws(() => applySchemaOverrides({ tool_id: 'x', x_schema_overrides: { properties: { ghost: { description: 'x' } } } }, JSON.parse(JSON.stringify(ovrSchema)))));
+    check('required_add naming a field outside the read set -> RED',
+      throws(() => applySchemaOverrides({ tool_id: 'x', x_schema_overrides: { required_add: ['ghost'] } }, JSON.parse(JSON.stringify(ovrSchema)))));
+    check('override may not carry required/properties (no structural rewrite)',
+      throws(() => schemaOverridesHome({ tool_id: 'x', x_schema_overrides: { properties: { floor_usd: { required: [] } } } })));
+    check('unknown home key refused (no required_remove escape hatch)',
+      throws(() => schemaOverridesHome({ tool_id: 'x', x_schema_overrides: { required_remove: ['a'] } })));
+    check('_pct stub text unchanged by this row (a reword would re-derive 50+ published manifests)',
+      mechanicalDescription('cet1_min_pct') === 'Percentage value', mechanicalDescription('cet1_min_pct'));
+    const pctOvr = { tool_id: 'x', x_schema_overrides: { properties: { cet1_min_pct: { description: 'Fraction, e.g. 0.045 for 4.5%' } } } };
+    const pctSchema = { type: 'object', required: [], properties: { cet1_min_pct: { description: 'Percentage value' } } };
+    applySchemaOverrides(pctOvr, pctSchema);
+    check('override can correct the stale _pct unit label', pctSchema.properties.cet1_min_pct.description === 'Fraction, e.g. 0.045 for 4.5%');
+    fs.writeFileSync(path.join(tmp, 'manifests', 'fx-901-enum-inference.manifest.json'), JSON.stringify(homeManifest, null, 2) + '\n', 'utf8');
 
     // ── WebMCP flip guard ──
     console.log('WebMCP flip guard:');
