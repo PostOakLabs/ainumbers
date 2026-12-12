@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:fdefc00a406661e194bea25330e113e996c7bfc3ae6c0d103cac27d8f5649c12
+// kernel_digest_at_authoring: sha256:203d25dc728268a570ba1147dd4fe8723f4d05a8e1b5d51d17208765c389e604
 //
 // FV-PROPFLOOR-SHARD-B7-1 — property-test floor for art-233-check-card-act-ability-to-pay.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (annual_income/12 division through r4 rounding,
@@ -107,6 +107,22 @@ function checkP4_resultRequiresCosignerAgreement() {
   return { name: 'P4_requires_cosigner_matches_result_label', trials: checked, violations };
 }
 
+// ---------- P6: penalty safe harbor is $30/$41 (86 FR 60360); the vacated 89 FR 19128 amounts ($8/$32/$43) never appear; rule_note names the 2025-04-15 N.D. Tex. vacatur ----------
+function checkP6_safeHarborRule() {
+  let violations = 0, checked = 0;
+  const inputs = [{}, ...Array.from({ length: 200 }, () => mkPP(rand))];
+  for (const pp of inputs) {
+    const r = compute(pp).output_payload;
+    const sh = r.penalty_fee_safe_harbor;
+    checked++;
+    if (sh.first_violation !== 30 || sh.subsequent_within_6_cycles !== 41 || sh.table_version !== '2022-01-01') violations++;
+    if (sh.legal_status !== 'UNSETTLED') violations++;
+    if (!sh.rule_note.includes('2025-04-15') || !sh.rule_note.includes('N.D. Tex.')) violations++;
+    for (const v of Object.values(sh)) if (typeof v === 'number' && [8, 32, 43].includes(v)) violations++;
+  }
+  return { name: 'P6_safe_harbor_30_41_never_vacated_amounts', trials: checked, violations };
+}
+
 // ---------- P5 (mandatory): ULP-boundary forcing ----------
 const ULP_BOUNDARY_CASES = [
   [{ monthly_debt_obligations: 4500, monthly_housing_payment: 0, requested_credit_limit: 100, minimum_payment_pct: 0.01, annual_income: 120000 }, 'dti_ratio engineered exactly at 0.45 boundary — method_b_sufficient must be true (boundary is <=)'],
@@ -139,6 +155,7 @@ results.properties.push(checkP1_dtiThresholdAgreement());
 results.properties.push(checkP2_under21Agreement());
 results.properties.push(checkP3_monthlyIncomeRoundTrip());
 results.properties.push(checkP4_resultRequiresCosignerAgreement());
+results.properties.push(checkP6_safeHarborRule());
 results.boundary_forced = checkP5_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
