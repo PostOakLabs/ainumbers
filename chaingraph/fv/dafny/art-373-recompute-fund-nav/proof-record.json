@@ -1,0 +1,71 @@
+{
+  "tool_id": "art-373-recompute-fund-nav",
+  "kernel_path": "chaingraph/kernels/art-373-recompute-fund-nav.kernel.mjs",
+  "kernel_digest": "sha256:3814c169b6e2757ca9d93f31022a7c6234d75676d9a66c7d253f672a4a4ae8ac",
+  "model_path": "chaingraph/fv/dafny/art-373-recompute-fund-nav/model.dfy",
+  "model_digest": "sha256:2fae48734229a92808adf8516714a318f6062b1f5b1f5ca80b3cd6639e4c9398",
+  "spec_digest": "sha256:6c852002389d90585583eb6bd636d3355f632e4c5be9639711e145026f0e1390",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "30 verified, 0 errors",
+    "z3_seconds": 1.891
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 6
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 26,
+    "executed": 26,
+    "kill_rate": 1,
+    "by_family": {
+      "S1": [
+        14,
+        14
+      ],
+      "S2": [
+        11,
+        11
+      ],
+      "S3": [
+        1,
+        1
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 3,
+    "excluded_wrapper_or_lemma": 37,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "4/4",
+    "max_divergence": 0,
+    "tolerance": "exact match on all replayed fields; no numeric tolerance fields"
+  },
+  "properties": [
+    "The model guarantees `o.holdings_value == sumSeq(o.line_base)`. Pins holdings_value as the sum of the per-line BASE values, not the local ones.",
+    "The model guarantees `|o.line_base| == |qty|`. Pins one base value per holding line.",
+    "The model guarantees `|o.line_local| == |qty|`. Pins one local value per holding line.",
+    "The model guarantees `o.holdings_value == holdingsSumFrom(qty, price, hfx, 0)`. Pins quantity x price x supplied FX, in that order.",
+    "The model guarantees `o.accrued_income_total == accBaseSum(acc, 0, 0)`. Pins the income side of the accrual split.",
+    "The model guarantees `o.accrued_expense_total == accBaseSum(acc, 1, 0)`. Pins the expense side of the accrual split.",
+    "The model guarantees `o.liabilities_total == liabSumFrom(liab_amt, liab_fx, 0)`. Pins liability amount x supplied FX.",
+    "The model guarantees `o.total_assets == o.holdings_value + o.accrued_income_total`. Pins total_assets = holdings + accrued income.",
+    "The model guarantees `o.total_liabilities == o.liabilities_total + o.accrued_expense_total`. Pins total_liabilities = liabilities + accrued expense.",
+    "The model guarantees `o.net_assets == o.total_assets - o.total_liabilities`. Pins net_assets as the signed difference.",
+    "The model guarantees `o.shares_fixed == shares`. Pins the shares_outstanding echo.",
+    "The model guarantees `o.structural == (shares <= 0)`. Pins the structural guard at shares_outstanding <= 0.",
+    "The model guarantees `(o.nav == NoInt) == o.structural`. Pins nav_per_share null exactly when the structural guard fires.",
+    "The model guarantees `!o.structural ==> o.nav == HasInt(roundFixed(divFixed(o.net_assets, shares), places, mode_code))`. Pins NAV per share as net assets over shares, rounded at the declared places and mode."
+  ],
+  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 4 golden vectors.",
+  "produced_at": "2026-12-04T18:29:16Z"
+}
