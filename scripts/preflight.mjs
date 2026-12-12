@@ -1832,6 +1832,9 @@ const GATES = [
   // (assemble-chaingraph.mjs --refusal-status, run last by the regen workflow).
   ['chaingraph.json shard freshness (CGSHARD-1)', 'node scripts/assemble-chaingraph.mjs --check'],
   ['Assembly classifier verdict proof (ASSEMBLE-CHAIN-CLASSIFY-1)', 'node scripts/assemble-chaingraph.selftest.mjs'],
+  ['Structural carrier gate controls (RED+GREEN, MQ-STRUCTURAL-CHAIN-REFUSAL-GATE-1)', 'node scripts/check-structural-carrier.selftest.mjs'],
+  // Advisory locally and on pull_request (a PR cannot carry the monolith); merge_group runs it --mode block in scripts-verify.yml.
+  ['Structural carrier gate (advisory; merge_group HARD in CI)', 'node scripts/check-structural-carrier.mjs --mode advisory'],
   ['Node/chain shard registration (NODE-REGISTRATION-GAP-1, node case blocking)', 'node scripts/check-shard-assembly.mjs'],
   ['Branch-aware shard-registration proof (SHARD-GATE-PRE-ASSEMBLE-1)', 'node scripts/check-shard-assembly.test.mjs'],
   ['Unassembled-shard diff fixture proof (CHAINORDER-GATE-1)', 'node scripts/lib-shard-order.test.mjs'],
@@ -2599,6 +2602,8 @@ const GATES = [
   // `_`-prefix filename convention, and reproduces the near-miss the convention shape could not
   // catch before trusting the mutation gate below to build a complete sandbox.
   ['Mutation tier sandbox dependency self-test (SANDBOX-FILELIST-SWEEP-2)', 'node scripts/run-mutation-tier.test.mjs'],
+  // MUTATION-SHARD-BINPACK-1: the full-estate scan's bin-packed shard assignment fits 330 min.
+  ['Mutation tier shard bin-pack self-test (MUTATION-SHARD-BINPACK-1)', 'node scripts/run-mutation-tier-shards.test.mjs'],
   // MUTATION-TIERED-ROLLOUT-1: PR-incremental mutation gate, generalized from FV-STRYKER-PILOT-1
   // (board/done/FV-STRYKER-PILOT-1.md). Scoped to TOUCHED_KERNEL_IDS — the SAME touched-kernel-id
   // set the per-kernel `Kernel preflight (${id})` gates above already use — so a push touching
@@ -2864,6 +2869,8 @@ const GATES = [
   ['No copyright-year splash (INDEX-SIMPLIFY-1)', 'node scripts/check-no-copyright-year.mjs'],
   ['CSP consistency (FOOTER-1)',   'node scripts/check-csp-consistency.mjs'],
   ['Internal-lang leak (INTERNAL-LANG-LEAK-1)', 'node scripts/check-internal-lang-leak.mjs'],
+  ['No new internal research/ paths (PUBLIC-RESEARCH-PATH-GUARD-1)', 'node scripts/check-no-internal-research-paths.mjs'],
+  ['No new internal research/ paths self-test (RED+GREEN)', 'node scripts/check-no-internal-research-paths.selftest.mjs'],
   ['Verify-path no-egress (AV-NOEGRESS-1)', 'node scripts/check-verify-no-egress.mjs'],
   ['Site static egress scan (EGRESS-SITE-1)', 'node scripts/check-site-egress.mjs'],
   ['Ledger hermetic',              'node scripts/check-ledger-hermetic.mjs'],

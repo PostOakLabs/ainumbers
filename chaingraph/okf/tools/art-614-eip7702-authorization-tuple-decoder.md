@@ -30,7 +30,7 @@ A hash-anchored OpenChainGraph artifact (decision, not context).
 
 **Consumes:** [Authorization Payload Linter](./art-700-authorization-payload-linter.md)
 
-**Feeds:** _terminal node_
+**Feeds:** [ERC-4337 UserOperation Math](./art-613-erc4337-userop-math.md)
 
 ## Attested computation
 
