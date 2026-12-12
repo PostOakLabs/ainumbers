@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:f2beca9ef027189ddc810d8ad3f1f3fb2105ee53a8a4e810241c8ca132b5194a
+// kernel_digest_at_authoring: sha256:ef88eabbbef932c8ffb7ebb23ce261e828cebac3d4dea545ac6352d496e12082
 //
 // FV-PROPFLOOR-SHARD-B23-1 — property-test floor for art-414-compute-rbc-action-level-private.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (private rbc_ratio_pct = (tac/acl)*100 feeds a

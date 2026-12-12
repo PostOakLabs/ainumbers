@@ -47,12 +47,13 @@ function rbcTierPrivate(rbc_components) {
   const tacFinite = Number.isFinite(tac) ? tac : 0;
   const aclFinite = Number.isFinite(acl) ? acl : 0;
 
-  const rbc_ratio_pct = aclFinite > 0 ? Math.round((tacFinite / aclFinite) * 100 * 100) / 100 : 0;
+  // Exact comparison of TAC against multiples of ACL (no rounding of the ratio): TAC/ACL*100 >= pct <=> TAC*100 >= ACL*pct.
+  const atLeast = (pct) => aclFinite > 0 ? tacFinite * 100 >= aclFinite * pct : 0 >= pct;
 
   let tier = ACTION_LEVELS[0];
   for (const al of ACTION_LEVELS) {
-    const aboveMin = al.min === null || rbc_ratio_pct >= al.min;
-    const belowMax = al.max === null || rbc_ratio_pct < al.max;
+    const aboveMin = al.min === null || atLeast(al.min);
+    const belowMax = al.max === null || !atLeast(al.max);
     if (aboveMin && belowMax) { tier = al; break; }
   }
   return tier;
