@@ -21,20 +21,27 @@ export const meta = {
 // engine transcendentals); and the 62-vs-70 undiscounted break-even age. Pure
 // arithmetic, NaN-safe, zero network, zero PII (no SSN/name ever accepted).
 //
-// EARNINGS-TEST EXEMPT AMOUNT. The default below is the 2026 annual exempt
-// amount for a claimant who attains normal retirement age AFTER 2026
-// ($24,480, SSA Exempt Amounts Under the Earnings Test, retrieved 2026-08-23).
-// v1.0.0 shipped $23,400 -- the 2025 amount carrying a 2026 label -- which
-// overstated withheld benefit by up to $540 a year for a below-FRA claimant
-// with earnings above the limit.
+// EARNINGS-TEST EXEMPT AMOUNT, KEYED BY EARNINGS YEAR. The lower annual exempt
+// amount (claimants who attain normal retirement age AFTER the earnings year)
+// is looked up in the table below by `claimant.earningsYear`; an omitted year
+// means 2026. A year that is given but not in the table is REFUSED by name
+// (earnings_year_not_in_table) -- never extrapolated, never silently mapped to
+// another year. 2026: $24,480 (SSA Exempt Amounts Under the Earnings Test,
+// retrieved 2026-08-23). 2027: $25,560 ($2,130 a month), 91 FR 67380 (FR Doc.
+// 2026-21796, 2026-10-26). v1.0.0 shipped $23,400 -- the 2025 amount carrying a
+// 2026 label.
 //
-// The default is now OVERRIDABLE via `claimant.earningsTestAnnualLimit`, so a
-// claimant in a later year, or one attaining NRA in the current year (whose
-// higher exempt amount and $1-for-$3 rate are out of scope here), can supply
-// the figure from their own SSA statement rather than wait for a code change.
-// Only the $1-for-$2 withholding below FRA is modeled (Sec.203(f)); the
-// year-of-NRA-attainment $1-for-$3 rule is declared out of scope.
-const SS_EARNINGS_TEST_ANNUAL_LIMIT_DEFAULT = 24480;
+// `claimant.earningsTestAnnualLimit` still OVERRIDES the table (the supplied
+// figure is used and labelled user_supplied), so a claimant can supply the
+// figure from their own SSA statement.
+// Only the $1-for-$2 withholding below FRA is modeled (Sec.203(f)). The
+// higher exempt amount and $1-for-$3 rate of the year the claimant attains NRA
+// are out of scope here and are NOT modeled; an override does not add them.
+const SS_EARNINGS_TEST_LOWER_LIMIT_BY_YEAR = {
+  2026: 24480,
+  2027: 25560,
+};
+const SS_EARNINGS_TEST_DEFAULT_YEAR = 2026;
 
 function fraYears(birthYear) {
   const y = Number.isFinite(Number(birthYear)) ? Number(birthYear) : 1960;
@@ -90,8 +97,22 @@ export function compute(pp) {
   // negative entry falls back to the default rather than producing a negative
   // withholding threshold.
   const suppliedLimit = g(claimant.earningsTestAnnualLimit, -1);
-  const earningsTestAnnualLimit = suppliedLimit >= 0 ? suppliedLimit : SS_EARNINGS_TEST_ANNUAL_LIMIT_DEFAULT;
-  const earningsTestLimitSource = suppliedLimit >= 0 ? 'user_supplied' : 'pinned_default_2026';
+  const yearGiven = claimant.earningsYear !== undefined && claimant.earningsYear !== null;
+  const earningsYear = yearGiven ? Number(claimant.earningsYear) : SS_EARNINGS_TEST_DEFAULT_YEAR;
+  const tableHit = Number.isInteger(earningsYear)
+    && Object.prototype.hasOwnProperty.call(SS_EARNINGS_TEST_LOWER_LIMIT_BY_YEAR, String(earningsYear));
+  if (suppliedLimit < 0 && !tableHit) {
+    return {
+      output_payload: {
+        refusal: 'earnings_year_not_in_table',
+        requestedEarningsYear: yearGiven ? claimant.earningsYear : null,
+        supportedEarningsYears: Object.keys(SS_EARNINGS_TEST_LOWER_LIMIT_BY_YEAR).map(Number),
+      },
+      compliance_flags: ['SS_EARNINGS_YEAR_NOT_SUPPORTED'],
+    };
+  }
+  const earningsTestAnnualLimit = suppliedLimit >= 0 ? suppliedLimit : SS_EARNINGS_TEST_LOWER_LIMIT_BY_YEAR[earningsYear];
+  const earningsTestLimitSource = suppliedLimit >= 0 ? 'user_supplied' : 'year_table_' + earningsYear;
 
   const fra = fraYears(birthYear);
 
@@ -137,6 +158,7 @@ export function compute(pp) {
       breakEvenAge62vs70: breakEvenAge,
       earningsTestAnnualLimit,
       earningsTestLimitSource,
+      earningsTestYear: earningsYear,
       longevityAge,
     },
     compliance_flags,
