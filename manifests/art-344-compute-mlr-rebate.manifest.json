@@ -1,8 +1,8 @@
 {
   "tool_id": "art-344-compute-mlr-rebate",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": "MLR Rebate Calculator",
-  "description": "Medical Loss Ratio numerator/denominator, credibility-adjustment tier, 3-year premium-weighted averaging, and rebate math per 45 CFR 158 (ACA MLR rule). Classifies member life-years into non-credible / partially-credible / fully-credible bands, computes the current-year adjusted MLR and the 3-year average against the market threshold (80% individual/small-group, 85% large-group), and applies the de minimis payment floor.",
+  "description": "Medical Loss Ratio numerator/denominator, credibility adjustment from the 45 CFR 158.232 Tables 1 and 2 on 3-year aggregate life-years (zeroed under 158.232(d)), 3-year aggregation per 158.220(b) with three-decimal MLR rounding per 158.221(a), de minimis per 158.243 (per group policy on the policyholder path, per subscriber otherwise), State higher standard per 158.211(a), and rebate calculation per 158.240. Returns credibility_tier, three_yr_average_mlr_pct, credibility_adjustment_zeroed, threshold_basis, rebate_owed, rebate_amount.",
   "category": "consumer-lending-and-payroll-calculators",
   "tags": [
     "TODO_TAGS_REVIEW",
@@ -10,10 +10,15 @@
   ],
   "input_schema": {
     "type": "object",
-    "required": [
-      "market"
-    ],
     "properties": {
+      "average_deductible": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Average per-person deductible in USD for the Table 2 factor; omitted or null elects a factor of 1.0"
+      },
       "earned_premium": {
         "type": "number",
         "default": 0
@@ -22,38 +27,99 @@
         "type": "number",
         "default": 0
       },
+      "group_rebate_recipient": {
+        "type": "string",
+        "default": "policyholder",
+        "description": "Who receives a group rebate, for the de minimis floor; 'subscriber' selects the $5 floor, any other value is treated as 'policyholder'"
+      },
       "incurred_claims": {
         "type": "number",
         "default": 0
       },
       "market": {
-        "description": "type not evidenced by kernel source"
+        "type": "string",
+        "default": "individual",
+        "description": "Market: 'individual', 'small_group' or 'large_group'; any other value is treated as 'individual'"
       },
       "member_life_years": {
         "type": "number",
         "default": 0
       },
-      "prior_year_1_adjusted_mlr_pct": {
-        "type": "number",
+      "preliminary_mlr_pct": {
+        "type": [
+          "number",
+          "null"
+        ],
         "default": null,
-        "description": "Percentage value"
+        "description": "Percentage value; preliminary MLR for the reporting year; omitted or null uses the single-year MLR computed from the inputs"
+      },
+      "prior_year_1_adjusted_mlr_pct": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Percentage value; prior year 1 MLR before adjustment; omitted or null leaves the year out of the aggregation"
       },
       "prior_year_1_earned_premium": {
         "type": "number",
         "default": 0
       },
-      "prior_year_2_adjusted_mlr_pct": {
-        "type": "number",
+      "prior_year_1_life_years": {
+        "type": [
+          "number",
+          "null"
+        ],
         "default": null,
-        "description": "Percentage value"
+        "description": "Prior year 1 member life-years; omitted or null counts as 0 and is flagged"
+      },
+      "prior_year_1_preliminary_mlr_pct": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Percentage value; prior year 1 preliminary MLR; omitted or null uses prior_year_1_adjusted_mlr_pct"
+      },
+      "prior_year_2_adjusted_mlr_pct": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Percentage value; prior year 2 MLR before adjustment; omitted or null leaves the year out of the aggregation"
       },
       "prior_year_2_earned_premium": {
         "type": "number",
         "default": 0
       },
+      "prior_year_2_life_years": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Prior year 2 member life-years; omitted or null counts as 0 and is flagged"
+      },
+      "prior_year_2_preliminary_mlr_pct": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Percentage value; prior year 2 preliminary MLR; omitted or null uses prior_year_2_adjusted_mlr_pct"
+      },
       "quality_improvement_expenditures": {
         "type": "number",
         "default": 0
+      },
+      "rebate_recipient_count": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Recipient count for the 158.243 de minimis test; if absent, member_life_years is a flagged proxy, except the group policyholder path (indeterminate)"
       },
       "reinsurance_recoveries": {
         "type": "number",
@@ -71,6 +137,14 @@
         "type": "number",
         "default": 0
       },
+      "state_mlr_standard_pct": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Percentage value; State higher MLR standard; used only when above the federal threshold, otherwise ignored and flagged"
+      },
       "state_taxes_fees": {
         "type": "number",
         "default": 0
@@ -79,13 +153,18 @@
   },
   "mcp_tool_definition": {
     "name": "compute_mlr_rebate",
-    "description": "Medical Loss Ratio numerator/denominator, credibility-adjustment tier, 3-year premium-weighted averaging, and rebate math per 45 CFR 158 (ACA MLR rule). Classifies member life-years into non-credible / partially-credible / fully-credible bands, computes the current-year adjusted MLR and the 3-year average against the market threshold (80% individual/small-group, 85% large-group), and applies the de minimis payment floor.",
+    "description": "Compute MLR numerator/denominator, credibility adjustment from Tables 1 and 2 on 3-year aggregate life-years (zeroed under 158.232(d)), 3-year aggregate MLR rounded to three decimals, and rebate owed against the market or State threshold.",
     "inputSchema": {
       "type": "object",
-      "required": [
-        "market"
-      ],
       "properties": {
+        "average_deductible": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Average per-person deductible in USD for the Table 2 factor; omitted or null elects a factor of 1.0"
+        },
         "earned_premium": {
           "type": "number",
           "default": 0
@@ -94,38 +173,99 @@
           "type": "number",
           "default": 0
         },
+        "group_rebate_recipient": {
+          "type": "string",
+          "default": "policyholder",
+          "description": "Who receives a group rebate, for the de minimis floor; 'subscriber' selects the $5 floor, any other value is treated as 'policyholder'"
+        },
         "incurred_claims": {
           "type": "number",
           "default": 0
         },
         "market": {
-          "description": "type not evidenced by kernel source"
+          "type": "string",
+          "default": "individual",
+          "description": "Market: 'individual', 'small_group' or 'large_group'; any other value is treated as 'individual'"
         },
         "member_life_years": {
           "type": "number",
           "default": 0
         },
-        "prior_year_1_adjusted_mlr_pct": {
-          "type": "number",
+        "preliminary_mlr_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
           "default": null,
-          "description": "Percentage value"
+          "description": "Percentage value; preliminary MLR for the reporting year; omitted or null uses the single-year MLR computed from the inputs"
+        },
+        "prior_year_1_adjusted_mlr_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Percentage value; prior year 1 MLR before adjustment; omitted or null leaves the year out of the aggregation"
         },
         "prior_year_1_earned_premium": {
           "type": "number",
           "default": 0
         },
-        "prior_year_2_adjusted_mlr_pct": {
-          "type": "number",
+        "prior_year_1_life_years": {
+          "type": [
+            "number",
+            "null"
+          ],
           "default": null,
-          "description": "Percentage value"
+          "description": "Prior year 1 member life-years; omitted or null counts as 0 and is flagged"
+        },
+        "prior_year_1_preliminary_mlr_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Percentage value; prior year 1 preliminary MLR; omitted or null uses prior_year_1_adjusted_mlr_pct"
+        },
+        "prior_year_2_adjusted_mlr_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Percentage value; prior year 2 MLR before adjustment; omitted or null leaves the year out of the aggregation"
         },
         "prior_year_2_earned_premium": {
           "type": "number",
           "default": 0
         },
+        "prior_year_2_life_years": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Prior year 2 member life-years; omitted or null counts as 0 and is flagged"
+        },
+        "prior_year_2_preliminary_mlr_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Percentage value; prior year 2 preliminary MLR; omitted or null uses prior_year_2_adjusted_mlr_pct"
+        },
         "quality_improvement_expenditures": {
           "type": "number",
           "default": 0
+        },
+        "rebate_recipient_count": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Recipient count for the 158.243 de minimis test; if absent, member_life_years is a flagged proxy, except the group policyholder path (indeterminate)"
         },
         "reinsurance_recoveries": {
           "type": "number",
@@ -142,6 +282,14 @@
         "risk_corridors_net": {
           "type": "number",
           "default": 0
+        },
+        "state_mlr_standard_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "description": "Percentage value; State higher MLR standard; used only when above the federal threshold, otherwise ignored and flagged"
         },
         "state_taxes_fees": {
           "type": "number",
@@ -166,67 +314,126 @@
   "output_schema": {
     "type": "object",
     "properties": {
-      "adjusted_earned_premium": {
-        "type": "integer"
+      "market": {
+        "type": "string"
       },
-      "adjusted_incurred_claims": {
-        "type": "integer"
+      "reporting_year": {
+        "type": "number"
       },
       "constants_version": {
         "type": "string"
       },
-      "credibility_adjustment_pct_points": {
-        "type": "integer"
-      },
-      "credibility_tier": {
-        "type": "string"
-      },
-      "current_year_adjusted_mlr_pct": {
+      "adjusted_incurred_claims": {
         "type": "number"
       },
-      "de_minimis": {
-        "type": "boolean"
-      },
-      "market": {
-        "type": "string"
-      },
-      "member_life_years": {
-        "type": "integer"
-      },
-      "note": {
-        "type": "string"
+      "adjusted_earned_premium": {
+        "type": "number"
       },
       "raw_mlr_pct": {
         "type": "number"
       },
-      "rebate_amount": {
+      "member_life_years": {
+        "type": "number"
+      },
+      "aggregate_life_years": {
+        "type": "number"
+      },
+      "aggregate_raw_mlr_pct": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "credibility_tier": {
+        "type": "string"
+      },
+      "credibility_adjustment_pct_points": {
+        "type": "number"
+      },
+      "base_credibility_factor_pct": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "deductible_factor": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "deductible_factor_basis": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "credibility_adjustment_zeroed": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "current_year_adjusted_mlr_pct": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "three_yr_average_mlr_pct": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "years_included_in_average": {
         "type": "integer"
+      },
+      "threshold_pct": {
+        "type": "number"
+      },
+      "threshold_basis": {
+        "type": "string"
       },
       "rebate_owed": {
         "type": "boolean"
       },
       "rebate_pct_points": {
-        "type": "integer"
+        "type": "number"
+      },
+      "rebate_amount": {
+        "type": "number"
+      },
+      "de_minimis": {
+        "type": "boolean"
+      },
+      "de_minimis_threshold_usd": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "rebate_per_recipient": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "unpaid_de_minimis_rebate": {
+        "type": [
+          "number",
+          "null"
+        ]
       },
       "regulatory_basis": {
         "type": "string"
       },
-      "reporting_year": {
-        "type": "integer"
-      },
-      "three_yr_average_mlr_pct": {
-        "type": "number"
-      },
-      "threshold_pct": {
-        "type": "integer"
-      },
-      "years_included_in_average": {
-        "type": "integer"
+      "note": {
+        "type": "string"
       }
     }
   },
   "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); tags, execution.function_name, ap2_export are TODO markers, no source found; category sourced from hub-categories.json cluster; output_schema is best-effort single-sample typing — review before treating as authoritative",
-  "input_schema_provenance": "derived-from-kernel-reads 2026-09-01",
   "author": "PostOakLabs",
   "license": "CC-BY-4.0",
   "input_example": {
@@ -254,18 +461,28 @@
     "adjusted_earned_premium": 4800000,
     "raw_mlr_pct": 88.75,
     "member_life_years": 100000,
+    "aggregate_life_years": 100000,
+    "aggregate_raw_mlr_pct": 88.75,
     "credibility_tier": "fully_credible",
     "credibility_adjustment_pct_points": 0,
-    "current_year_adjusted_mlr_pct": 88.75,
-    "three_yr_average_mlr_pct": 88.75,
+    "base_credibility_factor_pct": null,
+    "deductible_factor": null,
+    "deductible_factor_basis": null,
+    "credibility_adjustment_zeroed": null,
+    "current_year_adjusted_mlr_pct": 88.8,
+    "three_yr_average_mlr_pct": 88.8,
     "years_included_in_average": 1,
     "threshold_pct": 85,
+    "threshold_basis": "federal",
     "rebate_owed": false,
     "rebate_pct_points": 0,
     "rebate_amount": 0,
     "de_minimis": false,
-    "regulatory_basis": "45 CFR 158 (ACA Medical Loss Ratio rule): numerator/denominator 158.140-158.162, credibility adjustment 158.230-158.232, 3-year averaging 158.221, rebate calculation 158.240, de minimis 158.243.",
-    "note": "Credibility-adjustment table is a REPRESENTATIVE linear taper, not the exact CMS deductible-banded schedule -- confirm the precise add-on against the current CMS MLR credibility-adjustment table before filing. De minimis check approximates per-enrollee rebate using member_life_years as the enrollee-count proxy."
+    "de_minimis_threshold_usd": null,
+    "rebate_per_recipient": null,
+    "unpaid_de_minimis_rebate": null,
+    "regulatory_basis": "45 CFR 158 (ACA Medical Loss Ratio rule): numerator/denominator 158.140-158.162, 3-year aggregation 158.220(b), credibility on aggregate life-years 158.230-158.231, credibility adjustment 158.232 (Tables 1 and 2, zero adjustment under 158.232(d)), MLR rounding 158.221(a), rebate calculation 158.240, de minimis 158.243, State higher standard 158.211(a).",
+    "note": "Credibility is judged on 3-year aggregate life-years; the adjustment is the Table 1 base factor times the Table 2 deductible factor, zero when every year in the aggregation has at least 1,000 life-years and a preliminary MLR below the applicable standard (158.232(d)); it is added once to the 3-year aggregate MLR, rounded to three decimals (158.221(a)(2)). De minimis is tested on the average rebate per group policy (policyholder path) or per subscriber; absent a recipient count the even-premium life-year proxy is used on the individual and subscriber paths, and the group policyholder path is left indeterminate and flagged. Not modelled: risk adjustment, risk corridors and reinsurance placement, the 158.240(d) rebate liability limit, the student and merged markets, a Secretary-adjusted standard, and per-enrollee redistribution of unpaid de minimis rebates. Prior-year MLR inputs are pre-adjustment figures."
   },
-  "example_execution_hash": "1950ff6ae8740a57db51596fe0d38354ef005f79bac0d87176fd10fd94d0b6a3"
+  "example_execution_hash": "277fdfae27b8915ffbe4c131f37d0803c29851df8c7b2c6cc20c61fe428780a5"
 }

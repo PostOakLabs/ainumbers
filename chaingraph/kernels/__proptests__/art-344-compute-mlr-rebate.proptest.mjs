@@ -1,10 +1,12 @@
-// kernel_digest_at_authoring: sha256:cbfd7b14ca5eea94ba5e2f06b9b61ae2e75e52cb321068fd05eaad7b4969ee28
+// kernel_digest_at_authoring: sha256:a8fe02a72fd786e0e6b06f60879b60e8a0b8fc6c3ae6e93ecb29afd71aa9b547
 //
-// FV-PROPFLOOR-SHARD-B21-1 — property-test floor for art-344-compute-mlr-rebate.
-// Class B (bounded-numeric), FLOAT:YES — dollar/pct ratios, r2 rounding, 3-year
-// premium-weighted averaging. ULP-boundary forcing mandatory. Zero external
-// dependencies (mulberry32 PRNG + explicit boundary arrays), same shape as the
-// B1/B12 harness. This file is READ-ONLY with respect to the kernel it imports.
+// FV-PROPFLOOR — property-test floor for art-344-compute-mlr-rebate.
+// Class B (bounded-numeric), FLOAT:YES — dollar/pct ratios, 3-decimal MLR rounding
+// per 158.221(a)(2), one credibility adjustment on the 3-year aggregate (Table 1
+// base factor x Table 2 deductible factor per 158.232, zeroed under 158.232(d)).
+// ULP-boundary forcing mandatory. Zero external dependencies (mulberry32 PRNG +
+// explicit boundary arrays), same shape as the B1/B12 harness. This file is
+// READ-ONLY with respect to the kernel it imports.
 //
 // human_sign_off: PENDING (this row does not sign — manifest-level signature per spec §4)
 //
@@ -43,6 +45,8 @@ function mulberry32(seed) {
 const rand = mulberry32(0x3440A1);
 const TRIALS = 8000;
 const MARKETS = ['individual', 'small_group', 'large_group'];
+const FEDERAL_THRESHOLD_PCT = { individual: 80, small_group: 80, large_group: 85 };
+const ADJUSTMENT_MAX_PCT_POINTS = 8.3 * 1.736; // Table 1 max 8.3 x Table 2 max 1.736 = 14.4088
 function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
 function range(rng, lo, hi) { return lo + rng() * (hi - lo); }
 
@@ -68,10 +72,19 @@ function mkPP(rng) {
     prior_year_1_earned_premium: rng() < 0.5 ? 0 : range(rng, 0, earned_premium),
     prior_year_2_adjusted_mlr_pct: rng() < 0.5 ? null : range(rng, 60, 100),
     prior_year_2_earned_premium: rng() < 0.5 ? 0 : range(rng, 0, earned_premium),
+    prior_year_1_life_years: rng() < 0.5 ? null : Math.floor(range(rng, 0, 120000)),
+    prior_year_2_life_years: rng() < 0.5 ? null : Math.floor(range(rng, 0, 120000)),
+    average_deductible: rng() < 0.5 ? null : range(rng, 0, 15000),
+    preliminary_mlr_pct: rng() < 0.5 ? null : range(rng, 55, 95),
+    prior_year_1_preliminary_mlr_pct: rng() < 0.5 ? null : range(rng, 55, 95),
+    prior_year_2_preliminary_mlr_pct: rng() < 0.5 ? null : range(rng, 55, 95),
+    state_mlr_standard_pct: rng() < 0.5 ? null : range(rng, 60, 95),
+    rebate_recipient_count: rng() < 0.5 ? null : Math.floor(range(rng, 1, 200000)),
+    group_rebate_recipient: rng() < 0.5 ? 'policyholder' : 'subscriber',
   };
 }
 
-// ---------- P1: credibility_adjustment_pct_points is bounded to [0,8] ----------
+// ---------- P1: adjustment within [0, 8.3 x 1.736] and 0 unless partially credible with 158.232(d) defeated ----------
 function checkP1_credibilityAdjustmentBounded() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
@@ -79,9 +92,13 @@ function checkP1_credibilityAdjustmentBounded() {
     const r = compute(pp);
     checked++;
     const v = r.output_payload.credibility_adjustment_pct_points;
-    if (!(v >= 0 && v <= 8)) violations++;
+    if (!(v >= 0 && v <= ADJUSTMENT_MAX_PCT_POINTS + 1e-9)) violations++;
+    const tier = r.output_payload.credibility_tier;
+    const zeroed = r.output_payload.credibility_adjustment_zeroed;
+    if (tier !== 'partially_credible' && v !== 0) violations++;
+    if (zeroed === true && v !== 0) violations++;
   }
-  return { name: 'P1_credibility_adjustment_bounded_0_to_8', trials: checked, violations };
+  return { name: 'P1_credibility_adjustment_bounded_0_to_14_4088_and_zero_outside_partially_credible_or_zeroed', trials: checked, violations };
 }
 
 // ---------- P2: rebate_owed is the exact boolean of rebate_amount > 0 ----------
@@ -127,8 +144,108 @@ function checkP4_rawMlrMonotoneInClaims() {
   return { name: 'P4_raw_mlr_pct_nondecreasing_in_incurred_claims', trials: checked, violations };
 }
 
-// ---------- P5 (mandatory, float-sensitive): forced ULP-boundary cases on adjusted_earned_premium ----------
-function checkP5_forced() {
+// ---------- P5: regulatory MLR is a multiple of 0.1 percent (three decimals of the ratio, 158.221(a)(2)) ----------
+function checkP5_regulatoryMlrDecile() {
+  let violations = 0, checked = 0;
+  for (let i = 0; i < TRIALS; i++) {
+    const pp = mkPP(rand);
+    const r = compute(pp);
+    const v = r.output_payload.three_yr_average_mlr_pct;
+    if (v === null) continue;
+    checked++;
+    const scaled = Math.round(v * 10);
+    if (Math.abs(v * 10 - scaled) > 1e-6) violations++;
+  }
+  return { name: 'P5_regulatory_mlr_pct_multiple_of_0_1', trials: checked, violations };
+}
+
+// ---------- P6: rebate_amount > 0 iff the regulatory MLR is below threshold_pct ----------
+function checkP6_rebate_iff_below_threshold() {
+  let violations = 0, checked = 0;
+  for (let i = 0; i < TRIALS; i++) {
+    const pp = mkPP(rand);
+    const r = compute(pp);
+    const { three_yr_average_mlr_pct: mlr, threshold_pct: thr, rebate_amount } = r.output_payload;
+    if (mlr === null) { checked++; if (rebate_amount !== 0) violations++; continue; }
+    checked++;
+    if ((rebate_amount > 0) !== (mlr < thr)) violations++;
+  }
+  return { name: 'P6_rebate_positive_iff_regulatory_mlr_below_threshold', trials: checked, violations };
+}
+
+// ---------- P7: threshold_pct is never below the 158.210 federal figure; a supplied HIGHER state standard IS the threshold ----------
+function checkP7_thresholdFlooredAndStateSubstituted() {
+  let violations = 0, checked = 0, higherSeen = 0;
+  for (let i = 0; i < TRIALS; i++) {
+    const pp = mkPP(rand);
+    const r = compute(pp);
+    checked++;
+    const { threshold_pct: thr, threshold_basis: basis } = r.output_payload;
+    const fed = FEDERAL_THRESHOLD_PCT[pp.market];
+    if (!(thr >= fed)) violations++;
+    if (basis === 'state_higher') {
+      higherSeen++;
+      if (thr !== pp.state_mlr_standard_pct) violations++;
+    } else if (thr !== fed) violations++;
+  }
+  return { name: 'P7_threshold_at_least_federal_and_higher_state_substituted', trials: checked, violations, state_higher_observations: higherSeen };
+}
+
+// ---------- P8: unpaid_de_minimis_rebate equals rebate_amount iff de_minimis, else null ----------
+function checkP8_unpaidMirror() {
+  let violations = 0, checked = 0, mirrorSeen = 0;
+  for (let i = 0; i < TRIALS; i++) {
+    const pp = mkPP(rand);
+    const r = compute(pp);
+    checked++;
+    const { de_minimis, unpaid_de_minimis_rebate, rebate_amount } = r.output_payload;
+    if (de_minimis) {
+      mirrorSeen++;
+      if (unpaid_de_minimis_rebate !== rebate_amount) violations++;
+    } else if (unpaid_de_minimis_rebate !== null) violations++;
+  }
+  return { name: 'P8_unpaid_de_minimis_equals_rebate_iff_de_minimis', trials: checked, violations, mirror_observations: mirrorSeen };
+}
+
+// ---------- P9: adjustment is non-increasing in aggregate life-years at a fixed deductible ----------
+function checkP9_adjustmentNonIncreasingInLifeYears() {
+  let violations = 0, checked = 0;
+  const ladder = [1000, 2500, 5000, 10000, 25000, 50000, 74999, 75000, 100000];
+  for (let i = 0; i < Math.floor(TRIALS / 8); i++) {
+    const pp = mkPP(rand);
+    let prev = Infinity;
+    for (const ly of ladder) {
+      const r = compute({ ...pp, member_life_years: ly, prior_year_1_life_years: null, prior_year_2_life_years: null, preliminary_mlr_pct: 55 });
+      const adj = r.output_payload.credibility_adjustment_pct_points;
+      checked++;
+      if (adj > prev + 1e-9) violations++;
+      prev = adj;
+    }
+  }
+  return { name: 'P9_adjustment_non_increasing_in_aggregate_life_years', trials: checked, violations };
+}
+
+// ---------- P10: Table 1 and Table 2 anchors (exact values at each listed point) ----------
+function checkP10_tableAnchors() {
+  const rows = [];
+  const base = { ...mkPP(rand), market: 'individual', earned_premium: 10000000, federal_taxes_fees: 500000, state_taxes_fees: 0, incurred_claims: 7000000, quality_improvement_expenditures: 0, reinsurance_recoveries: 0, risk_adjustment_net: 0, risk_corridors_net: 0, prior_year_1_adjusted_mlr_pct: null, prior_year_1_earned_premium: 0, prior_year_2_adjusted_mlr_pct: null, prior_year_2_earned_premium: 0, average_deductible: null, preliminary_mlr_pct: 80, state_mlr_standard_pct: null };
+  const table1 = [[1000, 8.3], [2500, 5.2], [5000, 3.7], [10000, 2.6], [25000, 1.6], [50000, 1.2]];
+  for (const [ly, expected] of table1) {
+    const r = compute({ ...base, member_life_years: ly });
+    const got = r.output_payload.credibility_adjustment_pct_points;
+    rows.push({ label: `table1_base_factor_at_${ly}_life_years`, expected, got, ok: Math.abs(got - expected) < 1e-9, plausible: true });
+  }
+  const table2 = [[2499, 1], [2500, 1.164], [5000, 1.402], [7500, 1.569], [10000, 1.736], [12000, 1.736]];
+  for (const [ded, expected] of table2) {
+    const r = compute({ ...base, member_life_years: 10000, average_deductible: ded });
+    const got = r.output_payload.credibility_adjustment_pct_points;
+    rows.push({ label: `table2_deductible_factor_at_${ded}`, expected: Math.round(2.6 * expected * 10000) / 10000, got, ok: Math.abs(got - Math.round(2.6 * expected * 10000) / 10000) < 1e-9, plausible: true });
+  }
+  return rows;
+}
+
+// ---------- P11 (mandatory, float-sensitive): forced ULP-boundary cases, incl. aggregate-life-year boundaries spread across years ----------
+function checkP11_forced() {
   const rows = [];
   const base = {
     market: 'individual', reporting_year: 2026,
@@ -146,12 +263,19 @@ function checkP5_forced() {
     { ...base, earned_premium: 0, federal_taxes_fees: 0, state_taxes_fees: -0, incurred_claims: 0, label: 'adjusted_earned_premium is negative zero — <=0 gate must still trip' },
     // adjusted_earned_premium a denormal-scale positive value
     { ...base, earned_premium: Number.MIN_VALUE, federal_taxes_fees: 0, state_taxes_fees: 0, incurred_claims: 0, label: 'adjusted_earned_premium is a denormal (Number.MIN_VALUE) — must stay finite' },
-    // member_life_years exactly at non-credible/partially-credible boundary (1000)
-    { ...base, earned_premium: 5000000, federal_taxes_fees: 100000, state_taxes_fees: 50000, incurred_claims: 4000000, member_life_years: 1000, label: 'member_life_years exactly 1000 — lower partially-credible boundary' },
-    { ...base, earned_premium: 5000000, federal_taxes_fees: 100000, state_taxes_fees: 50000, incurred_claims: 4000000, member_life_years: 999, label: 'member_life_years exactly 999 — non_credible (just below boundary)' },
-    // member_life_years exactly at fully-credible boundary (75000)
-    { ...base, earned_premium: 5000000, federal_taxes_fees: 100000, state_taxes_fees: 50000, incurred_claims: 4000000, member_life_years: 75000, label: 'member_life_years exactly 75000 — fully_credible boundary' },
-    { ...base, earned_premium: 5000000, federal_taxes_fees: 100000, state_taxes_fees: 50000, incurred_claims: 4000000, member_life_years: 74999, label: 'member_life_years exactly 74999 — partially_credible (just below boundary)' },
+    // aggregate life-years exactly at non-credible/partially-credible boundary (current year 1000, no priors)
+    { ...base, earned_premium: 5000000, federal_taxes_fees: 100000, state_taxes_fees: 50000, incurred_claims: 4000000, member_life_years: 1000, label: 'aggregate life-years exactly 1000 (single year) — lower partially-credible boundary' },
+    { ...base, earned_premium: 5000000, federal_taxes_fees: 100000, state_taxes_fees: 50000, incurred_claims: 4000000, member_life_years: 999, label: 'aggregate life-years exactly 999 (single year) — non_credible' },
+    // aggregate boundary spread across years: 999 total = 999 current + 0 prior included without life-years
+    { ...base, earned_premium: 5000000, federal_taxes_fees: 100000, state_taxes_fees: 50000, incurred_claims: 4000000, member_life_years: 999, prior_year_1_adjusted_mlr_pct: 78, prior_year_1_earned_premium: 2000000, prior_year_1_life_years: null, label: 'aggregate life-years 999 spread across years (prior counts 0, life-years missing) — non_credible' },
+    // aggregate boundary spread across years: 1000 total = 500 current + 500 prior
+    { ...base, earned_premium: 5000000, federal_taxes_fees: 100000, state_taxes_fees: 50000, incurred_claims: 4000000, member_life_years: 500, prior_year_1_adjusted_mlr_pct: 78, prior_year_1_earned_premium: 2000000, prior_year_1_life_years: 500, label: 'aggregate life-years 1000 spread across two years (500 + 500) — partially_credible' },
+    // aggregate boundary spread across years: 74999 total = 49999 current + 25000 prior
+    { ...base, earned_premium: 5000000, federal_taxes_fees: 100000, state_taxes_fees: 50000, incurred_claims: 4000000, member_life_years: 49999, prior_year_1_adjusted_mlr_pct: 78, prior_year_1_earned_premium: 2000000, prior_year_1_life_years: 25000, label: 'aggregate life-years 74999 spread across two years — partially_credible just below full credibility' },
+    // aggregate boundary spread across years: 75000 total = 50000 current + 25000 prior
+    { ...base, earned_premium: 5000000, federal_taxes_fees: 100000, state_taxes_fees: 50000, incurred_claims: 4000000, member_life_years: 50000, prior_year_1_adjusted_mlr_pct: 78, prior_year_1_earned_premium: 2000000, prior_year_1_life_years: 25000, label: 'aggregate life-years 75000 spread across two years — fully_credible boundary' },
+    // single-year fully-credible boundary (75000)
+    { ...base, earned_premium: 5000000, federal_taxes_fees: 100000, state_taxes_fees: 50000, incurred_claims: 4000000, member_life_years: 74999, label: 'aggregate life-years exactly 74999 (single year) — partially_credible' },
     // negative adjusted_earned_premium (taxes exceed premium)
     { ...base, earned_premium: 100000, federal_taxes_fees: 80000, state_taxes_fees: 30000, incurred_claims: 50000, label: 'adjusted_earned_premium strictly negative' },
   ];
@@ -175,10 +299,15 @@ results.properties.push(checkP1_credibilityAdjustmentBounded());
 results.properties.push(checkP2_rebateOwedExact());
 results.properties.push(checkP3_deMinimisImpliesRebateOwed());
 results.properties.push(checkP4_rawMlrMonotoneInClaims());
-results.boundary_forced = checkP5_forced();
+results.properties.push(checkP5_regulatoryMlrDecile());
+results.properties.push(checkP6_rebate_iff_below_threshold());
+results.properties.push(checkP7_thresholdFlooredAndStateSubstituted());
+results.properties.push(checkP8_unpaidMirror());
+results.properties.push(checkP9_adjustmentNonIncreasingInLifeYears());
+results.boundary_forced = [...checkP10_tableAnchors(), ...checkP11_forced()];
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
-const anyBoundaryImplausible = results.boundary_forced.some((b) => !b.plausible);
+const anyBoundaryImplausible = results.boundary_forced.some((b) => !b.plausible || b.ok === false);
 
 console.log(JSON.stringify({
   fixture_oracle_passed: oracleOk,
