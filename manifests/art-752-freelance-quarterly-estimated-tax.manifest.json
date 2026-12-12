@@ -2,7 +2,7 @@
   "tool_id": "art-752-freelance-quarterly-estimated-tax",
   "version": "1.0.0",
   "title": "Freelance Quarterly Estimated Tax Calculator",
-  "description": "Port of ApexLogics Apex #116 (AL-123) Freelance Quarterly Estimated Tax Calculator into the AINumbers chaingraph shape. From gross freelance income, business expenses, other income, a filing status (single/mfj), an elective state bucket (none/low/mid/high = 0/3/5/9.3%, an illustrative assumption rather than a jurisdiction lookup), prior-year federal tax and year-to-date payments, the node computes net SE income, SE tax (12.4% Social Security capped at the 2026 wage base $184,500 plus 2.9% Medicare on 92.35% of net earnings), AGI after the employer-equivalent half of SE tax, federal income tax on the 2026 brackets after the 2026 standard deduction ($16,100 single / $32,200 MFJ), equal quarterly installments of the annual total with the 2026 due dates, and the safe harbor (lesser of 100% prior-year or 90% current-year federal tax). One constant was corrected to the official source at porting: Q2 2026 ships as June 15, 2026 per IRS Form 1040-ES, where Apex listed June 16 (payload DIFFERS.md D1). Three Apex omissions ride flagged rather than silently patched: the 0.9% Additional Medicare Tax, the 110% high-earner safe-harbor prong and the $1,000 de minimis exemption (DIFFERS.md D2-D4, report items R2-R3). Port provenance: Apex page https://apexlogics.org/tools/116-freelance-quarterly-estimated-tax/ fetched 2026-10-06 (30,666 bytes), tasking APEXPORT-116 (GRADES PASS-PENDING-XV 2026-10-07, Builder-verifies-at-land 19/19 vectors), landed by APEX-PORT-116-LAND-1 on 2026-10-20.",
+  "description": "Port of ApexLogics Apex #116 (AL-123) Freelance Quarterly Estimated Tax Calculator into the AINumbers chaingraph shape. From gross freelance income, business expenses, other income, a filing status (single/mfj), an elective state bucket (none/low/mid/high = 0/3/5/9.3%, an illustrative assumption rather than a jurisdiction lookup), prior-year federal tax and year-to-date payments, the node computes net SE income, SE tax (12.4% Social Security capped at the 2026 wage base $184,500 plus 2.9% Medicare on 92.35% of net earnings), AGI after the employer-equivalent half of SE tax, federal income tax on the 2026 brackets after the 2026 standard deduction ($16,100 single / $32,200 MFJ), equal quarterly installments of the annual total with the 2026 due dates, and the safe harbor (lesser of the prior-year leg or 90% of current-year federal tax; the prior-year leg is 100% of prior-year tax, or 110% when the optional prior_year_agi is strictly above $150,000, or $75,000 for filing status mfs; a short or absent prior year drops to 90% of current-year tax with a flag, and an absent prior_year_agi leaves the 100% leg flagged as unevaluated). One constant was corrected to the official source at porting: Q2 2026 ships as June 15, 2026 per IRS Form 1040-ES, where Apex listed June 16 (payload DIFFERS.md D1). Two Apex omissions ride flagged rather than silently patched: the 0.9% Additional Medicare Tax and the $1,000 de minimis exemption (DIFFERS.md D2, D4, report items R2-R3); the 110% high-earner safe-harbor prong is now implemented. Port provenance: Apex page https://apexlogics.org/tools/116-freelance-quarterly-estimated-tax/ fetched 2026-10-06 (30,666 bytes), tasking APEXPORT-116 (GRADES PASS-PENDING-XV 2026-10-07, Builder-verifies-at-land 19/19 vectors), landed by APEX-PORT-116-LAND-1 on 2026-10-20.",
   "category": "personal-finance",
   "ap2_export": true,
   "tags": [
@@ -43,9 +43,10 @@
         "type": "string",
         "enum": [
           "single",
-          "mfj"
+          "mfj",
+          "mfs"
         ],
-        "description": "Filing status (Apex select filingStatus). 'single' = Single / Married Filing Separately; 'mfj' = Married Filing Jointly."
+        "description": "Filing status. 'single' = Single; 'mfj' = Married Filing Jointly; 'mfs' = Married Filing Separately (priced on the single schedule; selects the $75,000 prior-year AGI test for the 110% safe harbor)."
       },
       "state": {
         "type": "string",
@@ -64,6 +65,14 @@
       "ytd_paid": {
         "type": "number",
         "description": "Year-to-date estimated payments already made in USD (Apex input ytdPaid, default 0, min 0)."
+      },
+      "prior_year_agi": {
+        "type": "number",
+        "description": "Optional. Adjusted gross income shown on the preceding-year return in USD. The prior-year safe-harbor leg is 110% of prior-year tax when this is strictly greater than 150000 (75000 for filing_status 'mfs'), else 100%. Absent: the leg stays at 100% and is flagged SAFE_HARBOR_110_LEG_UNEVALUATED."
+      },
+      "prior_year_full_year_return": {
+        "type": "boolean",
+        "description": "Optional. Set false when the preceding year was not a 12-month year or no return was filed: the prior-year leg then does not apply and the safe harbor is 90% of current-year tax, flagged PRIOR_YEAR_LEG_INAPPLICABLE. Set true with prior_year_tax 0 for a filed 12-month $0-tax year (safe harbor 0)."
       }
     }
   },
@@ -98,9 +107,10 @@
           "type": "string",
           "enum": [
             "single",
-            "mfj"
+            "mfj",
+            "mfs"
           ],
-          "description": "Filing status (Apex select filingStatus). 'single' = Single / Married Filing Separately; 'mfj' = Married Filing Jointly."
+          "description": "Filing status. 'single' = Single; 'mfj' = Married Filing Jointly; 'mfs' = Married Filing Separately (priced on the single schedule; selects the $75,000 prior-year AGI test for the 110% safe harbor)."
         },
         "state": {
           "type": "string",
@@ -119,6 +129,14 @@
         "ytd_paid": {
           "type": "number",
           "description": "Year-to-date estimated payments already made in USD (Apex input ytdPaid, default 0, min 0)."
+        },
+        "prior_year_agi": {
+          "type": "number",
+          "description": "Optional. Adjusted gross income shown on the preceding-year return in USD. The prior-year safe-harbor leg is 110% of prior-year tax when this is strictly greater than 150000 (75000 for filing_status 'mfs'), else 100%. Absent: the leg stays at 100% and is flagged SAFE_HARBOR_110_LEG_UNEVALUATED."
+        },
+        "prior_year_full_year_return": {
+          "type": "boolean",
+          "description": "Optional. Set false when the preceding year was not a 12-month year or no return was filed: the prior-year leg then does not apply and the safe harbor is 90% of current-year tax, flagged PRIOR_YEAR_LEG_INAPPLICABLE. Set true with prior_year_tax 0 for a filed 12-month $0-tax year (safe harbor 0)."
         }
       }
     },
@@ -136,7 +154,7 @@
     "timeout_ms": 5000
   },
   "source": "chaingraph/kernels/art-752-freelance-quarterly-estimated-tax.kernel.mjs",
-  "input_schema_provenance": "Each property is exactly the policy_parameters member the kernel reads; all seven are required and mirror the Apex page inputs (grossIncome, expenses, otherIncome, filingStatus, state, priorYearTax, ytdPaid). Unknown state keys price at rate 0 and non-mfj statuses price as single — the Apex page fallback, restated by the property-test floor.",
+  "input_schema_provenance": "Each property is exactly the policy_parameters member the kernel reads; the first seven are required and mirror the Apex page inputs (grossIncome, expenses, otherIncome, filingStatus, state, priorYearTax, ytdPaid); prior_year_agi and prior_year_full_year_return are optional safe-harbor inputs. Unknown state keys price at rate 0 and non-mfj statuses (including mfs) price as single — the Apex page fallback, restated by the property-test floor.",
   "author": "PostOakLabs",
   "license": "CC-BY-4.0",
   "input_example": {
