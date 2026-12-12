@@ -330,7 +330,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <span class="elig-chip elig-conditional">~ Conditional</span>
       <span class="elig-chip elig-prohibited">✗ Prohibited</span>
     </div>
-    <p style="font-family:'JetBrains Mono',monospace;font-size:.46rem;color:var(--muted);margin:.5rem 0 .85rem">GENIUS Act S.394 §4(a) permitted assets: US coins/currency, demand deposits at insured depository institutions, T-bills/notes/bonds, repo secured by US Treasuries (≤93 days), MMMF investing solely in permitted assets. Conditional: state-licensed may hold additional assets subject to state rules.</p>
+    <p style="font-family:'JetBrains Mono',monospace;font-size:.46rem;color:var(--muted);margin:.5rem 0 .85rem">GENIUS Act S.394 §4(a) permitted assets: US coins/currency, demand deposits at insured depository institutions, T-bills/notes/bonds (≤93 days), overnight repo secured by US Treasuries, MMMF investing solely in permitted assets. Conditional: state-licensed may hold additional assets subject to state rules.</p>
 
     <div style="display:flex;gap:.5rem;margin-bottom:.85rem;flex-wrap:wrap">
       <button class="demo-btn" onclick="loadDemo()">Load synthetic reserve portfolio</button>
@@ -606,9 +606,9 @@ const ASSET_TYPES = [
   { value:'us_coins_currency',    label:'US coins and currency',                    eligibility:'permitted',    maturityRequired:false, maxMaturityDays:null,  note:'Physical USD and US Mint coins' },
   { value:'demand_deposit',       label:'Demand deposit — insured depository inst.',eligibility:'permitted',    maturityRequired:false, maxMaturityDays:null,  note:'FDIC/NCUA-insured demand deposits' },
   { value:'tbill',                label:'US Treasury Bill',                         eligibility:'permitted',    maturityRequired:true,  maxMaturityDays:93,    note:'T-Bills ≤93 days to maturity' },
-  { value:'tnote_tbond',          label:'US Treasury Note / Bond',                  eligibility:'permitted',    maturityRequired:false, maxMaturityDays:null,  note:'All maturities — no maturity limit in S.394 §4(a)' },
+  { value:'tnote_tbond',          label:'US Treasury Note / Bond',                  eligibility:'permitted',    maturityRequired:true,  maxMaturityDays:93,    note:'Notes and bonds with a remaining or issued maturity of 93 days or less' },
   { value:'agency_mbs',           label:'US agency / GSE securities',               eligibility:'conditional', maturityRequired:false, maxMaturityDays:null,  note:'Permitted only for insured depository institution issuers' },
-  { value:'repo_treasury',        label:'Repo secured by US Treasuries',            eligibility:'permitted',    maturityRequired:true,  maxMaturityDays:93,    note:'Overnight or term repo ≤93 days, fully collateralised by Treasuries' },
+  { value:'repo_treasury',        label:'Repo secured by US Treasuries',            eligibility:'permitted',    maturityRequired:true,  maxMaturityDays:1,     note:'Overnight repo (1 day), collateralised by Treasury bills of 93 days or less' },
   { value:'mmmf',                 label:'Money market mutual fund (Treasury-only)',  eligibility:'permitted',    maturityRequired:false, maxMaturityDays:null,  note:'MMMF investing solely in permitted assets (SEC Rule 2a-7)' },
   { value:'fed_reserve_balance',  label:'Federal Reserve balance / master account', eligibility:'permitted',    maturityRequired:false, maxMaturityDays:null,  note:'Reserve balances at a Federal Reserve Bank' },
   { value:'other_fiat',           label:'Foreign fiat currency / foreign T-bills',  eligibility:'prohibited',  maturityRequired:false, maxMaturityDays:null,  note:'Not permitted under S.394 §4(a)' },
@@ -795,9 +795,14 @@ async function runAttestation() {
   statusEl.style.color='var(--teal)';
   statusEl.textContent='Running…';
 
-  const totalLiab = tokens * price;
-  const totalReserve = _assets.reduce((s,a)=>s+a.usd,0);
-  const coverageRatio = totalLiab > 0 ? totalReserve / totalLiab : 0;
+  /* Exact coverage: amounts are summed and compared in integer cents, never as a float ratio below 1 */
+  const toCents = v => Math.round(Number(v || 0) * 100);
+  const liabCents = toCents(tokens * price);
+  const reserveCents = _assets.reduce((s,a)=>s+toCents(a.usd),0);
+  const reserveShort = reserveCents < liabCents;
+  const totalLiab = liabCents / 100;
+  const totalReserve = reserveCents / 100;
+  const coverageRatio = liabCents > 0 ? reserveCents / liabCents : 0;
 
   /* Per-asset eligibility */
   const assetResults = _assets.map(a => {
@@ -839,7 +844,7 @@ async function runAttestation() {
 
   /* Failing dimensions */
   const failingDimensions = [];
-  if (coverageRatio < 1) {
+  if (reserveShort) {
     failingDimensions.push({
       dim: 'Coverage ratio < 100%',
       detail: `Reserves (${fmt(totalReserve)}) cover only ${(coverageRatio*100).toFixed(2)}% of outstanding tokens (${fmt(totalLiab)} required). Shortfall: ${fmt(totalLiab - totalReserve)}.`,
@@ -859,7 +864,7 @@ async function runAttestation() {
 
   const highWeightAicpaFail = AICPA_ITEMS.filter(i=>i.weight>1).some(i=>_aicpaAnswers[i.id]===false);
   let determination;
-  if (coverageRatio < 1 || prohibitedTotal > 0 || highWeightAicpaFail) determination = 'FAIL';
+  if (reserveShort || prohibitedTotal > 0 || highWeightAicpaFail) determination = 'FAIL';
   else if (conditionalTotal > 0 || aicpaScore < 0.8) determination = 'WARN';
   else determination = 'PASS';
 

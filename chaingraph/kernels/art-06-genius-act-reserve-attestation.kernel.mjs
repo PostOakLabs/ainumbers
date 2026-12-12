@@ -12,11 +12,11 @@ const TOOL_VERSION = '1.0.0';
 // Asset type definitions — GENIUS Act, Pub. L. 119-27 (S.1582), Section 4(a)
 // eligibility: 'permitted' | 'conditional' | 'prohibited'
 // maturityRequired: true = maturityDays field must be ≤ maxMaturityDays
-// Limits follow §4(a)(1)(A): (iii) Treasury bills, notes or bonds with a remaining
-// or issued maturity of 93 days or less (tbill, tnote_tbond); (iv)/(v) repurchase
+// Limits follow the reserve-asset clause: Treasury bills, notes or bonds with a
+// remaining or issued maturity of 93 days or less (tbill, tnote_tbond); repurchase
 // agreements with an overnight maturity (repo_treasury: 1 day). The clause names no
-// agency/GSE security class (only (vii), regulator-approved assets), so agency_mbs
-// keeps its existing conditional handling and no maturity limit is stated for it.
+// agency/GSE security class, so agency_mbs keeps its existing conditional handling
+// and no maturity limit is stated for it.
 const ASSET_TYPES = [
   { value:'us_coins_currency',   label:'US coins and currency',                    eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'demand_deposit',      label:'Demand deposit — insured depository inst.',eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
@@ -70,7 +70,7 @@ export function compute(pp) {
   const assets     = assetsProvided ? pp.assets : [];
   const aicpaAnswers = pp.aicpa_answers ?? {};
 
-  // Exact coverage (GENIUS §4(a)(1)(A): reserves "on an at least 1 to 1 basis"):
+  // Exact coverage (reserves must back outstanding tokens on an at least 1 to 1 basis):
   // amounts are summed and compared in integer cents, never as a float `< 1`, so
   // reserves that equal the outstanding amount to the cent can never read short.
   const toCents      = (v) => Math.round(Number(v ?? 0) * 100);
