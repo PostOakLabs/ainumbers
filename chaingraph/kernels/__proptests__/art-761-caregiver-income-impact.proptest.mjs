@@ -30,7 +30,7 @@
 // nonempty domain_errors), never a throw and never a silent default; P5 the
 // DIFFERS-D3 cure: a legitimate 0 is kept (all-zero pp succeeds and prices to
 // 0, never rewritten to a default); P6 the vintage table restated (2025 ->
-// 176100/24180, 2026 -> 184500/24864, 2027 refused) and the user-supplied
+// 176100/24180, 2026 -> 184500/24864, 2027 -> 192300/26040, 2028 refused) and the user-supplied
 // benefit override surfaces user_supplied + its flag; P7 the compliance-flag
 // surface (UI-range flags are flags, not refusals; care-at/after-retirement;
 // SS cap reached; setback strategy push above 5%).
@@ -108,8 +108,8 @@ function checkP2FormulaRestated() {
     const red = pp.income_reduction_pct / 100;
     const ytr = pp.retirement_age - pp.current_age;
     const yac = Math.max(0, ytr - pp.care_years);
-    const base = pp.ss_average_annual_benefit_usd ?? { 2025: 24180, 2026: 24864 }[Number(pp.as_of.slice(0, 4))];
-    const wageBase = { 2025: 176100, 2026: 184500 }[Number(pp.as_of.slice(0, 4))];
+    const base = pp.ss_average_annual_benefit_usd ?? { 2025: 24180, 2026: 24864, 2027: 26040 }[Number(pp.as_of.slice(0, 4))];
+    const wageBase = { 2025: 176100, 2026: 184500, 2027: 192300 }[Number(pp.as_of.slice(0, 4))];
     const gap = fv(pp.salary_usd * red * (pp.contribution_401k_pct / 100), r, pp.care_years) * Math.pow(1 + r, yac);
     const setback = fv(pp.salary_usd * (pp.career_setback_pct / 100), 0.02, yac);
     const annualSS = base * ((pp.salary_usd * red) / wageBase) * Math.min(pp.care_years / 35, 0.15);
@@ -164,7 +164,7 @@ function checkP4DomainRefusal() {
     ['as_of missing', { ...basePP(), as_of: undefined }],
     ['as_of not ISO', { ...basePP(), as_of: '2026-13-45' }],
     ['as_of not a date', { ...basePP(), as_of: 'not-a-date' }],
-    ['vintage 2027', { ...basePP(), as_of: '2027-01-01' }],
+    ['vintage 2028', { ...basePP(), as_of: '2028-01-01' }],
     ['vintage 2024', { ...basePP(), as_of: '2024-12-31' }],
     ['salary missing', { ...basePP(), salary_usd: undefined }],
     ['salary negative', { ...basePP(), salary_usd: -1 }],
@@ -218,6 +218,8 @@ function checkP6VintageAndOverride() {
     ['2025-12-31', 176100, 24180, 'pinned_official_2025'],
     ['2026-01-01', 184500, 24864, 'pinned_official_2026'],
     ['2026-12-31', 184500, 24864, 'pinned_official_2026'],
+    ['2027-01-01', 192300, 26040, 'pinned_official_2027'],
+    ['2027-12-31', 192300, 26040, 'pinned_official_2027'],
   ];
   for (const [asOf, wageBase, benefit, source] of rows) {
     const out = compute({ ...basePP(), as_of: asOf }).output_payload;
