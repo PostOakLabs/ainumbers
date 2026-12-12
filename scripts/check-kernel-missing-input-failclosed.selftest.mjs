@@ -163,6 +163,55 @@ function enforceControls(script, tag) {
   return wrong;
 }
 
+// --material controls (OC-FAILOPEN-WU1): planted kernels with a manifest input_example and NO fixtures
+// file (so the stage-1/2 sweep never sees them). Verdict-less numeric drops must be REPORTED; refusing and
+// disclosing kernels must not.
+function plantMat(id, { required, example, kernelSrc }) {
+  writeFileSync(join(kdir, `${id}.kernel.mjs`), kernelSrc);
+  writeFileSync(join(mdir, `${id}.manifest.json`), JSON.stringify({ tool_id: id, input_schema: { type: 'object', required }, input_example: example }));
+}
+// RED: art-251 shape, numeric payout silently drops 50000 -> 0, no verdict field at all.
+plantMat('mat-r1-payout', { required: ['coverage_amount', 'index_value'], example: { coverage_amount: 50000, index_value: 120 },
+  kernelSrc: `export function compute(pp) { const c = Number.isFinite(pp.coverage_amount) ? pp.coverage_amount : 0; return { output_payload: { payout_amount: c } }; }\n` });
+// RED: boolean flips (art-252 shape).
+plantMat('mat-r2-bool', { required: ['exhaustion_point'], example: { exhaustion_point: 100, loss: 50 },
+  kernelSrc: `export function compute(pp) { const e = pp.exhaustion_point ?? 0; return { output_payload: { exhausted: 50 >= e } }; }\n` });
+// RED: defaulted flag present but FALSE does not count as disclosure.
+plantMat('mat-r3-false-flag', { required: ['rate'], example: { rate: 5 },
+  kernelSrc: `export function compute(pp) { const r = pp.rate ?? 0; return { output_payload: { fee: r * 10, rate_defaulted: false } }; }\n` });
+// GREEN: refuses with a REFUSED_INPUT_ token.
+plantMat('mat-g1-refuses', { required: ['coverage_amount'], example: { coverage_amount: 50000 },
+  kernelSrc: `export function compute(pp) { if (pp.coverage_amount === undefined) return { output_payload: { payout_amount: 0, status: 'REFUSED_INPUT_COVERAGE_AMOUNT' } }; return { output_payload: { payout_amount: pp.coverage_amount, status: 'ok' } }; }\n` });
+// GREEN: discloses the default (art-496 shape).
+plantMat('mat-g2-discloses', { required: ['fee_rate'], example: { fee_rate: 0.5 },
+  kernelSrc: `export function compute(pp) { const d = pp.fee_rate === undefined; return { output_payload: { fee: (d ? 0.1 : pp.fee_rate) * 100, fee_rate_defaulted: d } }; }\n` });
+// GREEN: throws (structured refusal) and a rejected_inputs entry.
+plantMat('mat-g3-throws', { required: ['x'], example: { x: 1 }, kernelSrc: `export function compute(pp) { if (pp.x === undefined) throw new Error('missing x'); return { output_payload: { y: pp.x } }; }\n` });
+plantMat('mat-g4-rejected', { required: ['x'], example: { x: 1 }, kernelSrc: `export function compute(pp) { return { output_payload: { y: pp.x ?? 0, rejected_inputs: pp.x === undefined ? ['x'] : [] } }; }\n` });
+// GREEN: optional-only drop moves nothing (field not required) and a required field the output ignores.
+plantMat('mat-g5-ignored', { required: ['a'], example: { a: 1, b: 2 }, kernelSrc: `export function compute(pp) { return { output_payload: { y: pp.b } }; }\n` });
+
+function materialControls(script, tag) {
+  const wrong = [];
+  const jsonPath = join(tmp, `${tag}.material.json`);
+  const r = spawnSync(process.execPath, [script, '--material', '--root', tmp, '--json', jsonPath], { encoding: 'utf8' });
+  if (r.status !== 0) return [`--material exited ${r.status}, expected 0 (advisory): ${(r.stderr || '').slice(0, 200)}`];
+  const rep = JSON.parse(readFileSync(jsonPath, 'utf8'));
+  const state = Object.fromEntries(rep.kernels.map((k) => [k.id, k.state]));
+  for (const id of ['mat-r1-payout', 'mat-r2-bool', 'mat-r3-false-flag']) if (state[id] !== 'REPORT') wrong.push(`${id}: expected REPORT, got ${state[id]}`);
+  for (const id of ['mat-g1-refuses', 'mat-g2-discloses', 'mat-g3-throws', 'mat-g4-rejected', 'mat-g5-ignored']) if (state[id] !== 'CLEAN') wrong.push(`${id}: expected CLEAN, got ${state[id]}`);
+  if (rep.kernels_with_reports !== 3) wrong.push(`kernels_with_reports ${rep.kernels_with_reports}, expected 3`);
+  const r1 = rep.kernels.find((k) => k.id === 'mat-r1-payout');
+  if (!r1 || !r1.reports.some((x) => x.field === 'coverage_amount' && x.changed.includes('payout_amount'))) wrong.push('mat-r1-payout: payout_amount change on coverage_amount not named');
+  if (!/MATERIAL-DIFF kernels: 3 /.test(r.stdout || '')) wrong.push('summary line does not show 3 kernels');
+  // advisory contract: no baseline, no enforce
+  for (const bad of [['--enforce', jsonPath], ['--write-baseline', join(tmp, 'x.json')]]) {
+    const b = spawnSync(process.execPath, [script, '--material', '--root', tmp, ...bad], { encoding: 'utf8' });
+    if (b.status !== 2) wrong.push(`--material ${bad[0]} exited ${b.status}, expected 2`);
+  }
+  return wrong;
+}
+
 let failed = 0;
 try {
   // RED: a deliberately broken checker (never records a fail-open case) must be caught.
@@ -187,6 +236,17 @@ try {
   } else {
     console.log(`RED  ok: broken checker detected by enforce-mode controls (${redEnf.length} failed as they must)`);
   }
+  // RED for --material: a copy that never records a report must be caught by the planted REDs.
+  const brokenMatPath = join(tmp, 'broken-material-checker.mjs');
+  const brokenMat = src.replace('out.reports.push(', 'void (');
+  if (brokenMat === src) throw new Error('selftest cannot break --material: marker `out.reports.push(` not found');
+  writeFileSync(brokenMatPath, brokenMat.replace("resolve(HERE, '..')", JSON.stringify(resolve(HERE, '..'))).replace("'./lib/verdict-read.mjs'", JSON.stringify(verdictUrl)));
+  const redMat = materialControls(brokenMatPath, 'redmat');
+  if (redMat.length === 0) { console.error('RED control did not go red: the broken --material checker was not detected.'); failed++; }
+  else console.log(`RED  ok: broken --material checker detected (${redMat.length} control(s) failed as they must)`);
+  const greenMat = materialControls(REAL, 'greenmat');
+  if (greenMat.length) { console.error('GREEN --material controls failed:', greenMat.join('; ')); failed++; }
+  else console.log('GREEN ok: --material reports r1 (numeric-only payout drop), r2 (boolean flip), r3 (false defaulted flag); g1..g5 (refuse, disclose, throw, rejected_inputs, ignored field) stay CLEAN; exit 0; no baseline accepted');
   const greenEnf = enforceControls(REAL, 'greenenf');
   if (greenEnf.length) {
     console.error('GREEN enforce-mode controls failed:', greenEnf.join('; '));
