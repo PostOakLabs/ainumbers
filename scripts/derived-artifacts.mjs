@@ -2137,6 +2137,10 @@ export const DERIVED_ROOT_GATES = new Set([
   // hard in every context. Membership here is classification-only: the gate is not COVERED, so
   // runVerifyGates never runs it and never skips it for non-awareness.
   'node scripts/check-ledger-hermetic.mjs',                  // ledger hermetic (names kernel-digests.json; reads page source only)
+  // PR-3673-CURE-1 (DERIVED-READER-COVERAGE-1): the agent-kit gate reads the hand-authored
+  // .well-known/agent-skills/index.json (a committed skills index, never regen-written). Membership is
+  // classification-only, like the ledger gate above; the --self-test sibling is a fixture proof and stays out.
+  'node scripts/check-agent-kit.mjs',                        // agent kit freshness + schema (reads .well-known/agent-skills/index.json)
   // WEBMCP-SIGNED-EXPIRY-1 (DERIVED-READER-COVERAGE-1): the snapshot freshness gate reads
   // .well-known/webmcp-signed.json through derivedResolve, so a merge_group overlay judges the
   // assembled tree. The file itself is hand-signed (EXCLUDED, never regen-written); the gate is not

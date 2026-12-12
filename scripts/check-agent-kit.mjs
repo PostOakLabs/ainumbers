@@ -112,7 +112,12 @@ for (const rel of genB.keys()) {
 const SKILL_ALLOWED_KEYS = new Set(['name', 'description', 'license', 'metadata']);
 const NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-for (const skillPath of ['agent-kit/skill/SKILL.md', 'agent-kit/claude-plugin/skills/ainumbers/SKILL.md']) {
+for (const skillPath of [
+  'agent-kit/skill/SKILL.md',
+  'agent-kit/claude-plugin/skills/ainumbers/SKILL.md',
+  'agent-kit/claude-plugin/skills/receipt-labelling/SKILL.md',
+  'agent-kit/claude-plugin/skills/no-held-credentials/SKILL.md',
+]) {
   const text = genA.get(skillPath)?.toString('utf8');
   if (text === undefined) {
     fail(`skill: ${skillPath} not among emitted artifacts`);
@@ -264,6 +269,43 @@ const pluginJson = JSON.parse(readFileSync(join(repoRoot, 'agent-kit', 'claude-p
 const pluginErr = validate(schema, pluginJson, 'plugin.json');
 if (pluginErr) fail(`plugin.json fails the vendored claude-plugin schema: ${pluginErr}`);
 
+// --- agent-skills index digests (AINUMBERS-SKILLS-PLUGIN-1) -------------------
+// Recompute sha256 from the COMMITTED skill bytes and compare with the committed
+// index; any drift between index.json and the skill files is red.
+
+const indexPath = join(repoRoot, '.well-known', 'agent-skills', 'index.json');
+if (!existsSync(indexPath)) {
+  fail('agent-skills: .well-known/agent-skills/index.json is missing');
+} else {
+  const idx = JSON.parse(readFileSync(indexPath, 'utf8'));
+  if (!Array.isArray(idx.skills) || idx.skills.length === 0) fail('agent-skills: index.json has no skills[]');
+  const site = 'https://ainumbers.co/';
+  const seen = new Set();
+  for (const s of idx.skills ?? []) {
+    seen.add(s.url);
+    if (typeof s.url !== 'string' || !s.url.startsWith(site)) {
+      fail(`agent-skills: ${s.name} url must start with ${site}`);
+      continue;
+    }
+    const file = join(repoRoot, s.url.slice(site.length));
+    if (!existsSync(file)) {
+      fail(`agent-skills: ${s.name} url points at a file not in the tree: ${s.url}`);
+      continue;
+    }
+    const want = `sha256:${createHash('sha256').update(readFileSync(file)).digest('hex')}`;
+    if (s.digest !== want) fail(`agent-skills: ${s.name} digest drift: index has ${s.digest}, bytes hash to ${want}`);
+  }
+  // every plugin skill must be listed, directly or via a byte-identical twin
+  // (the plugin's ainumbers skill is the same bytes as agent-kit/skill/SKILL.md).
+  const listedDigests = new Set((idx.skills ?? []).map((s) => s.digest));
+  for (const [p, buf] of genA) {
+    if (!(p.startsWith('agent-kit/claude-plugin/skills/') && p.endsWith('/SKILL.md'))) continue;
+    const direct = [...seen].some((u) => u.endsWith('/' + p));
+    const twin = listedDigests.has(`sha256:${createHash('sha256').update(buf).digest('hex')}`);
+    if (!direct && !twin) fail(`agent-skills: ${p} is not listed in index.json`);
+  }
+}
+
 rmSync(tmpBase, { recursive: true, force: true });
 
 // --- self-test: RED+GREEN mutation control (GATE-SELFTEST-META-1) ------------
@@ -306,6 +348,7 @@ if (process.argv.includes('--self-test')) {
   const fxRoot = join(fx, 'root');
   const repoTree = resolve(scriptDir, '..');
   cpTree(join(repoTree, 'agent-kit'), join(fxRoot, 'agent-kit'));
+  cpTree(join(repoTree, '.well-known', 'agent-skills'), join(fxRoot, '.well-known', 'agent-skills'));
   cp(schemaPath, join(fxRoot, 'chaingraph', 'standard', 'vendor', 'claude-plugin.schema.json'));
   assert(run(fxRoot) === 0, 'GREEN: faithful copy of the emitted tree passes');
 

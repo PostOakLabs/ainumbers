@@ -31,6 +31,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 // `--out <dir>` redirects emission (used by check-agent-kit.mjs to regenerate
 // into a temp dir for the byte-compare; default writes into the repo tree).
@@ -262,6 +263,105 @@ function commandMd(prompt) {
   ].join('\n');
 }
 
+// --- AINUMBERS-SKILLS-PLUGIN-1: marketplace, license, .mcp.json, extra skills --
+
+/** Extra plugin skills. Hand-written bodies live here (one source), emitted once. */
+const EXTRA_SKILLS = [
+  {
+    name: 'receipt-labelling',
+    description:
+      'How to label an AINumbers receipt. An execution_hash proves that fixed inputs produced a fixed output under a named kernel; ' +
+      'it does not prove the inputs were true, the policy was right, or anyone approved the result. Use when quoting, summarising or relaying a receipt.',
+    body: [
+      '# Receipt labelling',
+      '',
+      'An AINumbers receipt carries an execution_hash. Quote it with the label below so a reader knows what it covers.',
+      '',
+      '## What the hash proves',
+      '- The same policy_parameters and the same output_payload hash to the same value on any machine.',
+      '- The result came from the named kernel and version, so anyone can recompute it and compare.',
+      '- The artifact was not edited after the hash was taken. Any changed byte changes the hash.',
+      '',
+      '## What the hash leaves open',
+      '- Whether the input figures were true. The kernel computes on what it was given.',
+      '- Whether the policy parameters suit the reader\'s situation or the governing rule.',
+      '- Whether a person reviewed, approved or signed the result.',
+      '- Any statement about when the run happened, unless a separate time anchor is attached.',
+      '',
+      '## How to word it',
+      '- Say "recomputed receipt" after you have run verify_execution_hash and it matched.',
+      '- Say "unverified receipt" when you only copied the hash from somewhere.',
+      '- Give the hash, the tool name and the ledger link together, so the reader can re-check offline.',
+      '- Keep the verdict and the receipt label in separate sentences. The label describes the run; the verdict describes the numbers.',
+      '',
+    ].join('\n'),
+  },
+  {
+    name: 'no-held-credentials',
+    description:
+      'AINumbers is verify-only. It holds no keys, tokens or accounts for the user and signs nothing on their behalf. ' +
+      'Use when a task asks the agent to paste a secret, connect an account, or sign or send something through AINumbers tools.',
+    body: [
+      '# No held credentials',
+      '',
+      'The AINumbers MCP server at ' + MCP_URL + ' needs no sign-in. It computes receipts from the inputs in the request and returns them.',
+      '',
+      '## What this means for the agent',
+      '- Never ask the user for an API key, seed phrase, private key, password or bearer token for any AINumbers tool.',
+      '- Never put a secret into policy_parameters or any tool argument. Arguments are echoed into the receipt.',
+      '- Use synthetic or already public data. Do not paste personal data.',
+      '- If a task needs a signature or a funds movement, say so and hand the receipt back to the user. AINumbers verifies; it does not sign or send.',
+      '',
+      '## Checking the claim',
+      '- Run verify_execution_hash on any receipt before relying on it.',
+      '- Link the ledger entry so the user can re-verify without contacting anyone.',
+      '',
+    ].join('\n'),
+  },
+];
+
+function extraSkillMd(s) {
+  if (s.description.length > 1024) throw new Error(`${s.name} description exceeds 1024 chars`);
+  return [
+    '---',
+    `name: ${s.name}`,
+    `description: ${s.description}`,
+    `license: ${kit.license}`,
+    'metadata:',
+    '  openclaw:',
+    '    requires:',
+    '      bins: []',
+    '---',
+    '',
+    s.body,
+  ].join('\n');
+}
+
+function marketplaceJson() {
+  return {
+    name: kit.name,
+    owner: { name: 'Post Oak Labs' },
+    metadata: { description: kit.description },
+    plugins: [
+      { name: kit.name, source: './', description: kit.description, version: kit.kit_version, license: kit.license },
+    ],
+  };
+}
+
+function licenseText() {
+  return [
+    'Creative Commons Attribution 4.0 International (CC BY 4.0)',
+    '',
+    `Copyright Post Oak Labs. The content of this plugin (${kit.name}) is licensed under CC BY 4.0.`,
+    'You may share and adapt it for any purpose, including commercially, if you give appropriate credit,',
+    'link to the license, and indicate if changes were made.',
+    '',
+    'Full legal code: https://creativecommons.org/licenses/by/4.0/legalcode',
+    'Summary: https://creativecommons.org/licenses/by/4.0/',
+    '',
+  ].join('\n');
+}
+
 // --- emit --------------------------------------------------------------------
 
 const emitted = new Map(); // repo-relative path -> Buffer
@@ -282,6 +382,34 @@ emit('agent-kit/goose-deeplink.txt', gooseDeeplink());
 emit(
   'agent-kit/ainumbers-skill.zip',
   buildStoreZip([{ name: 'SKILL.md', data: Buffer.from(skillMd(), 'utf8') }]),
+);
+
+emit('agent-kit/claude-plugin/.claude-plugin/marketplace.json', sortedStringify(marketplaceJson()));
+emit('agent-kit/claude-plugin/LICENSE', licenseText());
+emit('agent-kit/claude-plugin/.mcp.json', sortedStringify(mcpServerBlock()));
+for (const s of EXTRA_SKILLS) emit(`agent-kit/claude-plugin/skills/${s.name}/SKILL.md`, extraSkillMd(s));
+
+// agent-skills discovery index (v0.2.0 shape). Digests are computed here from the
+// exact emitted SKILL.md bytes; check-agent-kit.mjs recomputes them independently.
+const SITE = String(kit.estate.site).replace(/\/+$/, '');
+const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
+const indexSkills = [
+  { name: kit.name, path: 'agent-kit/skill/SKILL.md', description: kit.description },
+  ...EXTRA_SKILLS.map((s) => ({
+    name: s.name,
+    path: `agent-kit/claude-plugin/skills/${s.name}/SKILL.md`,
+    description: s.description,
+  })),
+].map((s) => ({
+  name: s.name,
+  type: 'skill-md',
+  description: s.description,
+  url: `${SITE}/${s.path}`,
+  digest: `sha256:${sha256(emitted.get(s.path))}`,
+}));
+emit(
+  '.well-known/agent-skills/index.json',
+  sortedStringify({ $schema: 'https://schemas.agentskills.io/discovery/0.2.0/schema.json', skills: indexSkills }),
 );
 
 for (const [rel, buf] of [...emitted].sort()) {
