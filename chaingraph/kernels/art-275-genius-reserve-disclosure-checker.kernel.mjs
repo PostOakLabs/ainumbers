@@ -26,10 +26,10 @@ const ASSET_TYPES = [
   { value:'us_coins_currency',   label:'US coins and currency',                    eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'demand_deposit',      label:'Demand deposit — insured depository inst.',eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'tbill',               label:'US Treasury Bill',                         eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
-  // GENIUS Act §4(a)(1)(A)(iii): Treasury bills, notes, or bonds with a remaining maturity of 93 days or less (or issued with a maturity of 93 days or less).
+  // Statutory limit: Treasury bills, notes or bonds count only at a remaining maturity of 93 days or less (or issued at 93 days or less).
   { value:'tnote_tbond',         label:'US Treasury Note / Bond',                  eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
   { value:'agency_mbs',          label:'US agency / GSE securities',               eligibility:'conditional', maturityRequired:false, maxMaturityDays:null },
-  // GENIUS Act §4(a)(1)(A)(iv)-(v): repurchase / reverse repurchase agreements "with an overnight maturity" (1 day).
+  // Statutory limit: repurchase and reverse repurchase agreements count only with an overnight maturity (1 day).
   { value:'repo_treasury',       label:'Repo secured by US Treasuries',            eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:1    },
   { value:'mmmf',                label:'Money market mutual fund (Treasury-only)', eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'fed_reserve_balance', label:'Federal Reserve balance / master account', eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
