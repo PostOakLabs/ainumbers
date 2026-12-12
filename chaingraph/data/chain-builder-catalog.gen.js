@@ -6450,7 +6450,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "GENIUS Act Reserve-Disclosure Conformance Monitor",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-582-genius-reserve-disclosure-conformance-monitor.html",
-    "description": "Checks a monthly PPSI reserve disclosure against two statute-derived GENIUS Act S.394 §4 requirements: 1:1 reserve coverage arithmetic and a",
+    "description": "Checks a monthly PPSI reserve disclosure against statute-derived GENIUS Act S.394 §4 requirements: 1:1 reserve coverage arithmetic and attes",
     "consumes": [],
     "feeds": [],
     "status": "live"
