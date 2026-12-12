@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:f556fe228c509722b2474c79cd0d05f8a277829efd26eb46b5a4572f8487224e
+// kernel_digest_at_authoring: sha256:b50174681be7269346117e00d23e463f3b3af98961b75ddb199eaecf19ae3c1d
 //
 // FV-PROPFLOOR-SHARD-B13-1 — property-test floor for art-37-tempo-stablecoin-issuance.
 // Class B (bounded-numeric). ⚠ FIX-2 CARRY CORRECTION: the WU row lists this kernel as

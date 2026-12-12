@@ -27,8 +27,8 @@ export const meta = {
   gpu:          false,
 };
 
-// GENIUS Act, Pub. L. 119-27, §2(22): a payment stablecoin is redeemable "for a fixed amount of
-// monetary value"; the Act does not limit the denomination to USD. The gate therefore accepts any
+// The Act defines a payment stablecoin by redemption for a fixed amount of monetary value and
+// does not limit the denomination to USD. The gate therefore accepts any
 // ISO 4217 national-currency code (fund, metal, testing and crypto codes are not national currencies).
 const ISO4217_NATIONAL = new Set((
   'AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD ' +
