@@ -103,8 +103,8 @@ export function compute(pp) {
       dimension:   s.dimension,
       current_score: s.score,
       action:
-        s.dimension === 'list_coverage'       ? 'Run sanc-list-coverage chain — remediate missing lists and nexus gaps' :
-        s.dimension === 'match_calibration'   ? 'Run sanc-fuzzy-calibration chain — calibrate threshold to minimise false negatives' :
+        s.dimension === 'list_coverage'       ? 'Run sanctions-list-coverage chain — remediate missing lists and nexus gaps' :
+        s.dimension === 'match_calibration'   ? 'Run sanctions-fuzzy-calibration chain — calibrate threshold to minimise false negatives' :
         s.dimension === 'alert_tuning'        ? 'Review alert generation rules — calibrate suppression rules to reduce false positives without reducing recall' :
         s.dimension === 'escalation_workflow' ? 'Define and document alert review SLA and escalation path' :
         'Commission independent model validation of the screening engine',
