@@ -434,13 +434,15 @@ var ELIGIBLE_ASSET_ITEMS = {
   insured_demand_deposit:                    { item: 3, label: 'Demand deposits / insured shares at insured depository institutions' },
   treasury_bill_93d_or_less:                 { item: 4, label: 'Treasury bills with 93 days or less remaining maturity' },
   short_term_repo_collateralized_treasuries: { item: 5, label: 'Short-term repurchase/reverse-repurchase agreements collateralized by Treasuries' },
+  treasury_bill_note_or_bond_93d_or_less:    { item: 4, label: 'Treasury bills, notes, or bonds with a remaining maturity of 93 days or less, or issued with a maturity of 93 days or less', maxDays: 93 },
+  overnight_repo_collateralized_treasuries:  { item: 5, label: 'Overnight repurchase/reverse-repurchase agreements collateralized by Treasury bills, notes, or bonds', maxDays: 1 },
   government_mmf_solely_foregoing:           { item: 6, label: 'Government money market funds invested solely in the foregoing' },
   other_occ_approved:                        { item: 7, label: 'Other similarly liquid, federal-government-issued assets as approved by the OCC (catch-all)' },
   tokenized_foregoing:                       { item: 8, label: 'Tokenized forms of the foregoing' }
 };
 var ELIGIBLE_ASSET_REF = 'GENIUS Act statutory eligible-asset enumeration (8 items), implemented for permitted payment stablecoin issuers by 12 CFR 15.11(b) (OCC final rule 2026-10-21, effective 2027-01-18); catch-all item 7 always INDETERMINATE, never auto-matched.';
 
-function flagAssetClass(assetClass) {
+function flagAssetClass(assetClass, maturityDays) {
   if (assetClass === 'non_eligible') {
     return { verdict: 'DOES_NOT_MATCH', item: null, label: null, detail: 'Caller explicitly declared this line outside the statutory eligible-asset enumeration.' };
   }
@@ -450,6 +452,9 @@ function flagAssetClass(assetClass) {
   }
   if (known.item === 7) {
     return { verdict: 'INDETERMINATE', item: 7, label: known.label, detail: 'Item 7 is the catch-all ("other similarly liquid, federal-government-issued assets as approved by the OCC") — a human judgment call, always INDETERMINATE, never auto-matched.' };
+  }
+  if (known.maxDays != null && maturityDays !== undefined && maturityDays !== null && isFinite(Number(maturityDays)) && Number(maturityDays) > known.maxDays) {
+    return { verdict: 'DOES_NOT_MATCH', item: known.item, label: known.label, detail: 'Maturity ' + Number(maturityDays) + ' days exceeds the ' + known.maxDays + '-day limit of statutory eligible-asset item ' + known.item + ': ' + known.label + '.' };
   }
   return { verdict: 'MATCHES_CRITERION', item: known.item, label: known.label, detail: 'Matches statutory eligible-asset item ' + known.item + ': ' + known.label + '.' };
 }
@@ -594,14 +599,14 @@ function compute(pp) {
   // requirement in 12 CFR 15.11(c). The recompute and cross-check above are informational.
 
   var genius_eligible_holdings = breakdown.map(function(line, idx) {
-    var flag = flagAssetClass(line && line.asset_class);
+    var flag = flagAssetClass(line && line.asset_class, line && line.maturity_bucket_days);
     return { line_index: idx, asset_class: (line && line.asset_class) == null ? null : line.asset_class, amount_usd: isFinite(Number(line && line.amount_usd)) ? Number(line.amount_usd) : null, verdict: flag.verdict, statutory_item: flag.item, statutory_item_label: flag.label, detail: flag.detail, ref: ELIGIBLE_ASSET_REF };
   });
 
   var CONCENTRATION_REF = 'Counterparty concentration limit of 40 percent of reserve assets per counterparty, 12 CFR 15.11(c)(2)(ii)(A) (OCC final rule 2026-10-21, 12 CFR Part 15, effective 2027-01-18); US Government exposures and directly held coin and currency are exempt under (c)(2)(ii)(B)(1) and the preamble direct-holding clarification.';
   var CONCENTRATION_NOTE = 'Counterparty concentration limit: 40 percent of reserve assets per counterparty, 12 CFR 15.11(c)(2)(ii)(A) (OCC final rule 2026-10-21, effective 2027-01-18). Exposures to the United States Government and directly held U.S. coin and currency are marked exempt and excluded from the test per (c)(2)(ii)(B)(1) and the preamble direct-holding clarification. The custody exemption (15.11(c)(2)(ii)(B)(2) with 15.11(d)) and the centrally cleared repo exemption ((B)(3)) cannot be determined from the declared inputs and are not modelled: an exceeding result is a prompt to check those exemptions, not a finding. Federal Reserve account balances are evaluated against the limit, not exempt, because the final rule and its preamble do not exempt them.';
   function concentrationExemptBasis(assetClass) {
-    if (assetClass === 'treasury_bill_93d_or_less') return 'Exempt under 12 CFR 15.11(c)(2)(ii)(B)(1): exposure to the United States Government.';
+    if (assetClass === 'treasury_bill_93d_or_less' || assetClass === 'treasury_bill_note_or_bond_93d_or_less') return 'Exempt under 12 CFR 15.11(c)(2)(ii)(B)(1): exposure to the United States Government.';
     if (assetClass === 'us_coin_and_currency') return 'Exempt per the OCC preamble to 12 CFR 15.11: directly held coin and currency, the issuer cannot be its own counterparty.';
     return null;
   }
