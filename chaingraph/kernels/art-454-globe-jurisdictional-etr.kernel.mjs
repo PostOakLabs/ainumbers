@@ -66,14 +66,20 @@ export function compute(pp) {
   let etr = null;
   let no_etr_computed = true;
   let top_up_tax_percentage = 0;
+  // Exact (unrounded) ETR and Top-up Tax Percentage drive the 15% test and the amount;
+  // the 6 dp values are the displayed fields only (the Model Rules state no rounding of either).
+  let etrExact = null;
+  let topUpPctExact = 0;
 
   if (has_globe_income) {
-    etr = round6(adjusted_covered_taxes / jurisdictional_globe_income);
+    etrExact = adjusted_covered_taxes / jurisdictional_globe_income;
+    etr = round6(etrExact);
     no_etr_computed = false;
-    top_up_tax_percentage = round6(Math.max(0, minimum_rate - etr));
+    topUpPctExact = Math.max(0, minimum_rate - etrExact);
+    top_up_tax_percentage = round6(topUpPctExact);
   }
 
-  const top_up_tax_amount = round2(jurisdictional_globe_income * top_up_tax_percentage);
+  const top_up_tax_amount = round2(jurisdictional_globe_income * topUpPctExact);
 
   const declared_elections = {
     de_minimis_election: !!pp.de_minimis_election,
@@ -84,7 +90,7 @@ export function compute(pp) {
   const compliance_flags = ['ETR_JURISDICTION_EVALUATED'];
   if (no_etr_computed) {
     compliance_flags.push('ETR_NO_ETR_COMPUTED_GLOBE_LOSS');
-  } else if (etr < minimum_rate) {
+  } else if (etrExact < minimum_rate) {
     compliance_flags.push('ETR_BELOW_MINIMUM_TOPUP_OWED');
   } else {
     compliance_flags.push('ETR_AT_OR_ABOVE_MINIMUM');
