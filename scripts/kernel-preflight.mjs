@@ -61,7 +61,7 @@ import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'no
 import { resolve, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { copySandboxDeps, surfaceSplitPatch, runProcessBounded, loadConfig } from './run-mutation-tier.mjs';
+import { copySandboxDeps, surfaceSplitPatch, runProcessBounded, loadConfig, resolveStrykerInvocation } from './run-mutation-tier.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const env = { ...process.env, PYTHONIOENCODING: 'utf-8' };
@@ -378,17 +378,16 @@ if (!shouldStop()) {
         concurrency: SAMPLE.CONCURRENCY,
         tempDirName: join(sandbox, '.stryker-tmp', ID),
       }, null, 2));
-      // The same win32 npx-cli.js-direct invocation runStryker() uses inside
-      // run-mutation-tier.mjs (npx.cmd + shell:true reopens a shell
-      // metacharacter class on win32; running npx's own npx-cli.js through
-      // `node` directly is a normal execve on every platform).
-      const npxCliJs = resolve(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js');
-      const inv = process.platform === 'win32'
-        ? (existsSync(npxCliJs) ? { cmd: process.execPath, prefixArgs: [npxCliJs] } : { cmd: 'npx.cmd', prefixArgs: [] })
-        : { cmd: 'npx', prefixArgs: [] };
+      // The same invocation runStryker() uses inside run-mutation-tier.mjs
+      // (KERNEL-PREFLIGHT-STRYKER-BIN-1): MUTATION_TIER_STRYKER_BIN naming an
+      // existing file runs that pinned local Stryker; unset or missing falls
+      // back to the npx argv unchanged (win32 runs npx-cli.js through `node`
+      // directly: npx.cmd + shell:true reopens a shell metacharacter class).
+      const inv = resolveStrykerInvocation({ strykerVersion, configPath });
+      if (inv.warning) console.warn(`  [${LABEL}] WARNING: ${inv.warning}`);
       const run = await runProcessBounded({
         cmd: inv.cmd,
-        args: [...inv.prefixArgs, '--yes', `--package=@stryker-mutator/core@${strykerVersion}`, 'stryker', 'run', configPath],
+        args: inv.args,
         cwd: sandbox,
         budgetS: SAMPLE.BUDGET_S,
       });

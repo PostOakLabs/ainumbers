@@ -6,6 +6,24 @@ Builds an illustrative Google AP2 Checkout/Payment Mandate Verifiable Digital Cr
 - Markdown twin: https://ainumbers.co/chaingraph/art-16-google-ap2-mandate-builder.md
 - MCP tool: draft_ap2_mandate_credential (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- mandate_type (string, optional)
+- stage (string, optional)
+- agent_id (string, optional)
+- subject (string, optional)
+- merchant (string, optional)
+- amount (string, optional)
+
+## Outputs
+
+- has_proof (boolean, required)
+- issuer (string, required)
+- note (string, required)
+- vdc (object, required)
+- vdc_stage (string, required)
+- vdc_type (string, required)
+
 ## Sample
 
 ```json

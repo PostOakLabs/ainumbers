@@ -6,6 +6,45 @@ Tracks a clearing member's margin call through its declared lifecycle states - i
 - Markdown twin: https://ainumbers.co/chaingraph/art-531-member-margin-call-lifecycle.md
 - MCP tool: attest_margin_call_lifecycle (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- call_id (string, optional)
+- member_ref (string, optional)
+- currency (string, optional)
+- amount_minor_units (number, optional)
+- sla_minutes (number, optional)
+- issued_at (string, optional)
+- as_of (string, optional)
+- dispute_reason (any, optional)
+
+## Outputs
+
+- amount_display (string, required)
+- amount_minor_units (number, required)
+- as_of (string, required)
+- attested (boolean, required)
+- call_id (string, required)
+- confirmed_at (string,null, required)
+- currency (string, required)
+- current_state (string, required)
+- dispute_reason (null,string, required)
+- disputed_at (null,string, required)
+- elapsed_to_asof_minutes (number, required)
+- elapsed_to_funded_minutes (number,null, required)
+- escalated_at (null,string, required)
+- funded_at (string,null, required)
+- issued_at (string, required)
+- member_ref (string,null, required)
+- met_within_sla (boolean,null, required)
+- note (string, required)
+- overdue (boolean, required)
+- rationale (array, required)
+- rejected_inputs (array, required)
+- sequence_errors (array, required)
+- sequence_valid (boolean, required)
+- sla_minutes (number, required)
+- suggested_gate_route (string, required)
+
 ## Sample
 
 ```json
