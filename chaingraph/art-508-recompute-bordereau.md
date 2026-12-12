@@ -6,6 +6,59 @@ Recomputes a delegated authority bordereau the way the carrier reviewer does, fr
 - Markdown twin: https://ainumbers.co/chaingraph/art-508-recompute-bordereau.md
 - MCP tool: recompute_bordereau (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- field_mapping (object, optional)
+- amounts_in (string, optional)
+- rows (array, optional)
+- period_label (string, optional)
+- bordereau_class (string, optional)
+- default_currency (any, optional)
+- standard_label (string, optional)
+- standard_version (string, optional)
+- binding_authority (any, optional)
+- expected_periods (any, optional)
+- asserted_totals (array, optional)
+
+## Outputs
+
+- aggregate_utilisation (object, required)
+- amounts_in (string, required)
+- basis (object, required)
+- bordereau_class (string, required)
+- comparison_basis (string, required)
+- comparison_state (string, required)
+- currencies (array, required)
+- diff (array, required)
+- duplicates (array, required)
+- expected_periods (array, required)
+- limit_breaches (array, required)
+- line_count (number, required)
+- lines_with_absent_mapped_fields (array, required)
+- mapped_columns (array, required)
+- measures_mapped (object, required)
+- minor_unit_exponent (number, required)
+- missing_periods (array, required)
+- no_standard_claim (string, required)
+- note (string, required)
+- observed_periods (array, required)
+- out_of_scope_lines (array, required)
+- per_risk_basis (string, required)
+- per_risk_limit_display (null,string, required)
+- per_risk_limit_minor_units (null,number, required)
+- period_label (string, required)
+- pii_note (string, required)
+- population_defect (boolean, required)
+- rationale (array, required)
+- recompute_only_note (string, required)
+- rejected_inputs (array, required)
+- standard_label (string, required)
+- standard_pinned (boolean, required)
+- standard_version (string, required)
+- unexpected_periods (array, required)
+- unmapped_column_cells_ignored (number, required)
+- unmapped_measures (array, required)
+
 ## Sample
 
 ```json

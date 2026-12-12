@@ -29,11 +29,15 @@ export function compute(pp) {
   const worst_delta_nii = Math.min(delta_nii_parallel_up, delta_nii_parallel_down);
   const decline_abs = Math.abs(Math.min(0, worst_delta_nii));
 
+  // Reported figure only: rounded to 2 dp for display; the outlier test below
+  // never reads it (5.004% vs 5% rounds to 5 and would miss the test).
   const delta_nii_pct_of_nii = projected_nii > 0
     ? Math.round((decline_abs / projected_nii) * 10000) / 100 : 0;
 
   const threshold_set = threshold_pct > 0;
-  const nii_outlier = threshold_set && delta_nii_pct_of_nii > threshold_pct;
+  // Compare unrounded, cross-multiplied: decline/NII > threshold/100.
+  const nii_outlier = threshold_set && projected_nii > 0
+    && decline_abs * 100 > threshold_pct * projected_nii;
 
   const compliance_flags = [];
   compliance_flags.push('IRRBB_SOT_NII_EVALUATED');
