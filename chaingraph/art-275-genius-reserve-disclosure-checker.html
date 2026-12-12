@@ -320,9 +320,9 @@ const ASSET_TYPES = [
   { value:'us_coins_currency',   label:'US coins and currency',                    eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'demand_deposit',      label:'Demand deposit — insured depository inst.',eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'tbill',               label:'US Treasury Bill',                         eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
-  { value:'tnote_tbond',         label:'US Treasury Note / Bond',                  eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
+  { value:'tnote_tbond',         label:'US Treasury Note / Bond',                  eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
   { value:'agency_mbs',          label:'US agency / GSE securities',               eligibility:'conditional', maturityRequired:false, maxMaturityDays:null },
-  { value:'repo_treasury',       label:'Repo secured by US Treasuries',            eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:93   },
+  { value:'repo_treasury',       label:'Repo secured by US Treasuries',            eligibility:'permitted',   maturityRequired:true,  maxMaturityDays:1    },
   { value:'mmmf',                label:'Money market mutual fund (Treasury-only)', eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'fed_reserve_balance', label:'Federal Reserve balance / master account', eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'other_fiat',          label:'Foreign fiat currency / foreign T-bills',  eligibility:'prohibited',  maturityRequired:false, maxMaturityDays:null },
@@ -447,7 +447,9 @@ function getPP() {
 }
 
 function analyzeAssets(assets, issuerType) {
-  const totalReserve = assets.reduce((s, a) => s + Number(a.usd ?? 0), 0);
+  // Exact cents: integer-cent sum so float drift (0.1+0.1+0.7 = 0.8999999999999999) never decides coverage.
+  const totalReserveCents = assets.reduce((s, a) => s + Math.round(Number(a.usd ?? 0) * 100), 0);
+  const totalReserve = totalReserveCents / 100;
   const assetResults = assets.map(a => {
     const def = ASSET_MAP[a.type] ?? ASSET_MAP['other'];
     const issues = [];
@@ -475,7 +477,7 @@ function analyzeAssets(assets, issuerType) {
       pct: parseFloat(pct.toFixed(2)),
     };
   });
-  return { totalReserve, assetResults };
+  return { totalReserve, totalReserveCents, assetResults };
 }
 
 function compute(pp) {
@@ -493,9 +495,10 @@ function compute(pp) {
   const onchainSupply  = pp.onchain_supply_check ?? null;
   const priorMonth     = pp.prior_month ?? null;
 
-  const totalLiab = tokens * price;
-  const { totalReserve, assetResults } = analyzeAssets(assets, issuerType);
-  const coverageRatio = totalLiab > 0 ? totalReserve / totalLiab : 0;
+  const totalLiabCents = Math.round(tokens * price * 100);
+  const totalLiab = totalLiabCents / 100;
+  const { totalReserve, totalReserveCents, assetResults } = analyzeAssets(assets, issuerType);
+  const coverageRatio = totalLiabCents > 0 ? totalReserveCents / totalLiabCents : 0;
 
   const prohibitedTotal  = assetResults.filter(a => a.def.eligibility === 'prohibited').reduce((s, a) => s + a.usd, 0);
   const conditionalTotal = assetResults.filter(a => a.def.eligibility === 'conditional' && a.has_fail).reduce((s, a) => s + a.usd, 0);

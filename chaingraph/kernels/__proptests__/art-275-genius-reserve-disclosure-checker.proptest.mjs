@@ -167,7 +167,8 @@ function checkP4_scale_invariance() {
   for (let i = 0; i < 3000; i++) {
     const pp = randomPP(rand);
     if (pp.outstanding_tokens_reported === 0 || pp.assets.length === 0) continue;
-    const k = 1.5 + rand() * 5;
+    // Integer k: the kernel now compares reserves in exact integer cents, so only a whole-number scale (amounts here are whole dollars) is cent-exact.
+    const k = 2 + Math.floor(rand() * 5);
     const scaled = { ...pp, outstanding_tokens_reported: pp.outstanding_tokens_reported * k, assets: pp.assets.map((a) => ({ ...a, usd: a.usd * k })) };
     checked++;
     const r1 = compute(pp).output_payload;
