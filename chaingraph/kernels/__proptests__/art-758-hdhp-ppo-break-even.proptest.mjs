@@ -58,7 +58,13 @@ import { runFixtureOracle, summarize, mulberry32, pick } from './_pbt-common.mjs
 
 const KERNEL_ID = 'art-758-hdhp-ppo-break-even';
 
-const HSA_LIMITS = { individual: 4400, family: 8750 };
+// Independently written plan-year tables (IRS Rev. Proc. 2025-19 sec. 2.01 for 2026,
+// Rev. Proc. 2026-24 sec. 3.01 for 2027), keyed by the as_of calendar year.
+const HSA_LIMITS_BY_YEAR = {
+  2026: { individual: 4400, family: 8750, minDed: { individual: 1700, family: 3400 }, maxOop: { individual: 8500, family: 17000 } },
+  2027: { individual: 4500, family: 9000, minDed: { individual: 1750, family: 3500 }, maxOop: { individual: 8700, family: 17400 } },
+};
+const limitFor = (pp) => HSA_LIMITS_BY_YEAR[pp.as_of.slice(0, 4)][pp.coverage];
 const TABLE_STEPS = [0, 1500, 3000, 5000, 10000, 15000, 20000];
 
 const deepEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -89,6 +95,7 @@ const basePP = () => ({
 const randomValidPP = (rng) => {
   const pp = basePP();
   pp.coverage = pick(rng, ['individual', 'family']);
+  pp.as_of = pick(rng, ['2026-03-09', '2026-12-31', '2027-01-01', '2027-08-20']);
   pp.hdhp_premium_monthly = Math.round(rng() * 900);
   pp.hdhp_deductible = Math.round(rng() * 7000);
   pp.hdhp_oop_max = pp.hdhp_deductible + Math.round(rng() * 9000);
@@ -127,7 +134,7 @@ function checkP2HsaShieldRestatement() {
   for (let i = 0; i < 40; i++) {
     const pp = randomValidPP(rng);
     const out = compute(pp).output_payload;
-    const limit = HSA_LIMITS[pp.coverage];
+    const limit = limitFor(pp);
     const applied = Math.min(pp.employer_hsa + pp.additional_hsa, limit);
     checked++;
     if (out.hsa_total_applied !== applied) violations++;
@@ -187,6 +194,8 @@ function checkP5RefusalTaxonomy() {
   const seeds = [
     ['REFUSED_BAD_AS_OF', (pp) => ({ ...pp, as_of: '2026-02-30' })],
     ['REFUSED_BAD_AS_OF', (pp) => ({ ...pp, as_of: 20260115 })],
+    ['REFUSED_UNSUPPORTED_PLAN_YEAR', (pp) => ({ ...pp, as_of: '2028-01-01' })],
+    ['REFUSED_UNSUPPORTED_PLAN_YEAR', (pp) => ({ ...pp, as_of: '2025-12-31' })],
     ['REFUSED_BAD_COVERAGE', (pp) => ({ ...pp, coverage: 'family+' })],
     ['REFUSED_BAD_MONEY', (pp) => ({ ...pp, hdhp_deductible: -1 })],
     ['REFUSED_BAD_MONEY', (pp) => ({ ...pp, ppo_oop_max: '6000' })],
@@ -247,7 +256,7 @@ function checkP7TotalsShieldIdentity() {
     const pp = randomValidPP(rng);
     const out = compute(pp).output_payload;
     const margRate = pp.marginal_tax_rate_pct / 100;
-    const limit = HSA_LIMITS[pp.coverage];
+    const limit = limitFor(pp);
     const shield = Math.min(pp.employer_hsa + pp.additional_hsa, limit) * margRate;
     const restated = pp.hdhp_premium_monthly * 12 + indepOOP(pp.expected_annual_spend, pp.hdhp_deductible, pp.hdhp_coinsurance_pct, pp.hdhp_oop_max) - shield;
     checked++;
@@ -269,6 +278,32 @@ function checkP7TotalsShieldIdentity() {
   return { name: 'P7 totals equal premium + OOP minus shield; rate monotonicity', checked, violations };
 }
 
+// P8 — HDHP definition flags (sec. 223(c)(2)(A)) restated per plan year: the flag is
+// raised iff the HDHP deductible is under the year's minimum / the OOP max is over the
+// year's cap; the compute outputs are unaffected by the flags.
+function checkP8HdhpDefinitionFlags() {
+  let checked = 0, violations = 0;
+  const rng = mulberry32(75808);
+  for (let i = 0; i < 80; i++) {
+    const pp = randomValidPP(rng);
+    const res = compute(pp);
+    const t = HSA_LIMITS_BY_YEAR[pp.as_of.slice(0, 4)];
+    checked++;
+    if (res.compliance_flags.includes('ART758_HDHP_DEDUCTIBLE_BELOW_MINIMUM') !== (pp.hdhp_deductible < t.minDed[pp.coverage])) violations++;
+    if (res.compliance_flags.includes('ART758_HDHP_OOP_ABOVE_MAXIMUM') !== (pp.hdhp_oop_max > t.maxOop[pp.coverage])) violations++;
+  }
+  // Year boundary: the same plan and as_of one day apart differ only by the year's figures.
+  const edge = { ...basePP(), coverage: 'individual', hdhp_deductible: 1720, hdhp_oop_max: 8600, employer_hsa: 0, additional_hsa: 9999 };
+  const y26 = compute({ ...edge, as_of: '2026-12-31' });
+  const y27 = compute({ ...edge, as_of: '2027-01-01' });
+  checked++;
+  if (y26.output_payload.hsa_total_applied !== 4400 || y27.output_payload.hsa_total_applied !== 4500) violations++;
+  if (y26.compliance_flags.includes('ART758_HDHP_DEDUCTIBLE_BELOW_MINIMUM') || !y27.compliance_flags.includes('ART758_HDHP_DEDUCTIBLE_BELOW_MINIMUM')) violations++;
+  // 8,600 is over the 2026 cap (8,500) and under the 2027 cap (8,700).
+  if (!y26.compliance_flags.includes('ART758_HDHP_OOP_ABOVE_MAXIMUM') || y27.compliance_flags.includes('ART758_HDHP_OOP_ABOVE_MAXIMUM')) violations++;
+  return { name: 'P8 HDHP definition flags + plan-year boundary', checked, violations };
+}
+
 // ---------- run ----------
 let oracle;
 try {
@@ -284,6 +319,7 @@ const properties = [
   checkP5RefusalTaxonomy(),
   checkP6ComparisonTable(),
   checkP7TotalsShieldIdentity(),
+  checkP8HdhpDefinitionFlags(),
 ];
 console.log(`[${KERNEL_ID}] class-K floor property test — APEXPORT-105 port (Apex #105, AL-112).`);
 const ok = summarize(KERNEL_ID, oracle, properties);
