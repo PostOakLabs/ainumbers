@@ -259,6 +259,14 @@ export function kernelTimeoutSecondsForKernel(id, env = process.env, config = nu
 // (tie: lowest shard index). Pure: no clock, no randomness, so every shard job
 // derives the identical, disjoint, complete assignment. Returns shardCount arrays
 // of ids; each shard's ids are returned in ascending id order.
+// Kernels whose timeout bound exceeds the 330-min shard job
+// timeout. They are excluded from binPackShards' normal assignment and each runs in its
+// own named "over-330" job in mutation-full-scheduled.yml (timeout-minutes =
+// min(ceil(bound * 1.1), 360), the hosted per-job ceiling). Owner decision: run the
+// over-limit kernels solo. sim-01-lcr-nsfr-liquidity-stress-test (500 min) is deliberately NOT
+// listed: it exceeds the 360-min hosted ceiling, so it is parked and keeps its #3642 handling.
+export const SOLO_OVERLIMIT = ['art-703-mandate-authorization-gate'];
+
 export function binPackShards(ids, weights, shardCount) {
   if (!Number.isInteger(shardCount) || shardCount <= 0) throw new Error(`binPackShards: shardCount must be a positive integer, got ${shardCount}`);
   const w = (id) => Number(weights[id]) || 0;
@@ -1664,7 +1672,7 @@ export async function runTier(argv, repoRoot = REPO) {
       // deliberately ignored so every shard job derives the same assignment).
       const bounds = {};
       for (const id of ids) bounds[id] = Object.prototype.hasOwnProperty.call(excluded, id) ? 0 : kernelTimeoutSecondsForKernel(id, {}, config);
-      ids = binPackShards(ids, bounds, opts.shardCount)[opts.shardIndex];
+      ids = binPackShards(ids.filter((id) => !SOLO_OVERLIMIT.includes(id)), bounds, opts.shardCount)[opts.shardIndex];
       console.log(`run-mutation-tier: --all --shard ${opts.shardIndex} ${opts.shardCount} selects ${ids.length} of ${allKernelIds(repoRoot).length} kernel id(s).`);
     }
   }
