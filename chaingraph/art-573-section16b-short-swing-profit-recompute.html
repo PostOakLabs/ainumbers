@@ -100,7 +100,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
 </style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-573-section16b-short-swing-profit-recompute.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:ea37874e6b84c67d4d36a81673d0124380615956df289786362627e98fb08f8a">
+<meta name="kernel-digest" content="sha256:2b8a2b67617255cc908516ef65813af26b45985e60d59fe8f8eb6cd9e0a820da">
 <meta name="ai-tool" content="recompute_section16b_profit">
 </head>
 <body>
@@ -550,6 +550,7 @@ function compute(pp){
   var txnsIn = arr(pp.transactions);
   var parsed = [];
   var excluded_transactions = [];
+  var rejected_price_count = 0;
   var i;
   for (i = 0; i < txnsIn.length; i++) {
     var t = obj(txnsIn[i]);
@@ -559,11 +560,13 @@ function compute(pp){
     if (type === null) rejected_inputs.push({ where: 'transactions[' + i + '].type', reason: typeSupplied === '' ? 'absent' : 'not one of buy, sell', supplied: typeSupplied === '' ? null : typeSupplied });
     var parsedDate = parseDateDaysSinceEpoch(t.date, 'transactions[' + i + '].date', rejected_inputs);
     var price_minor_units = toMinorUnits(t.price_minor_units, 'transactions[' + i + '].price_minor_units', rejected_inputs);
-    var shares = toShares(t.shares, 'transactions[' + i + '].shares', rejected_inputs);
+    var priceValid = isSafeIntAmount(t.price_minor_units);
+    if (!priceValid) rejected_price_count += 1;
+    var shares =toShares(t.shares, 'transactions[' + i + '].shares', rejected_inputs);
     var exemption_flags = arr(t.exemption_flags).filter(function(f){ return isNonEmptyString(f); }).map(function(f){ return f.trim(); });
     var row = { txn_id: txn_id, type: type, date: parsedDate ? parsedDate.date : null, days: parsedDate ? parsedDate.days : null, price_minor_units: price_minor_units, price_display: display(price_minor_units), shares: shares, exemption_flags: exemption_flags };
-    if (type === null || parsedDate === null || shares === 0) {
-      excluded_transactions.push(Object.assign({}, row, { exclusion_reason: 'unusable: ' + (type === null ? 'unrecognised type' : parsedDate === null ? 'unparseable date' : 'zero shares') }));
+    if (type === null || parsedDate === null || shares === 0 || !priceValid) {
+      excluded_transactions.push(Object.assign({}, row, { exclusion_reason: 'unusable: ' + (type === null ? 'unrecognised type' : parsedDate === null ? 'unparseable date' : !priceValid ? 'invalid price' : 'zero shares') }));
       continue;
     }
     if (exemption_flags.length > 0) {
@@ -651,6 +654,11 @@ function compute(pp){
   if (failClosed) {
     verdict = 'INDETERMINATE';
     indeterminate_reason = 'Required input field(s) missing, null, empty or whitespace-only: ' + missing_required_fields.join(', ') + '. The recompute cannot state agreement or divergence on incomplete evidence.';
+  }
+  var priceRejected = rejected_price_count > 0 && verdict !== 'INDETERMINATE';
+  if (priceRejected) {
+    verdict = 'INDETERMINATE';
+    indeterminate_reason = rejected_price_count + ' transaction price(s) were not an integer number of minor units (for example a sub-cent price) and were excluded from matching. The recompute rests on an incomplete transaction list and cannot state agreement or divergence.';
   }
 
   var rationale = [];

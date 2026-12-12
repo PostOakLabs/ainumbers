@@ -92,18 +92,20 @@ function checkP1_monotonePass() {
   return { name: 'P1_monotone_pass_nonincreasing_with_points_and_fees', trials: checked, violations };
 }
 
-// ---------- P2: fixed-threshold-tier agreement — pass matches points_and_fees <= limit + 0.005 exactly ----------
+// ---------- P2: pass matches the EXACT "do not exceed" rule (12 CFR 1026.43(e)(3)(i)) ----------
+// Oracle: fees <= loan * pct / 100 (pct tier) or fees <= fixed cap, on the raw inputs: no cap
+// rounding, no tolerance. Random doubles never tie, so the float compare is a faithful oracle.
 function checkP2_passAgreement() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
     const pp = mkPP(rand);
     const r = compute(pp);
     checked++;
-    const { pass, points_and_fees, limit } = r.output_payload;
-    const expected = points_and_fees <= limit + 0.005;
+    const { pass, limit_type, limit_pct, limit_fixed } = r.output_payload;
+    const expected = limit_type === 'pct' ? pp.points_and_fees <= pp.loan_amount * limit_pct / 100 : pp.points_and_fees <= limit_fixed;
     if (pass !== expected) violations++;
   }
-  return { name: 'P2_pass_matches_limit_plus_0005_tolerance_rule', trials: checked, violations };
+  return { name: 'P2_pass_matches_exact_do_not_exceed_rule', trials: checked, violations };
 }
 
 // ---------- P3: round-trip identity — headroom equals r2(limit - points_and_fees) exactly ----------
@@ -192,6 +194,18 @@ const EXPECTED_QM_TABLES = {
       { threshold_max: 17244.99, limit_type: 'pct', limit_pct: 8.0, label: '< $17,245: 8%' },
     ],
   },
+  // CFPB final rule 91 FR 80837 (FR Doc. 2026-25165), effective 2027-01-01.
+  2027: {
+    fr_citation: 'FR 2026-25165, 91 FR 80837',
+    effective: '2027-01-01',
+    tiers: [
+      { threshold_min: 143215, limit_type: 'pct', limit_pct: 3.0, label: '>= $143,215: 3%' },
+      { threshold_min: 85929, threshold_max: 143214.99, limit_type: 'fixed', limit_fixed: 4296, label: '$85,929 - $143,214.99: $4,296' },
+      { threshold_min: 28643, threshold_max: 85928.99, limit_type: 'pct', limit_pct: 5.0, label: '$28,643 - $85,928.99: 5%' },
+      { threshold_min: 17902, threshold_max: 28642.99, limit_type: 'fixed', limit_fixed: 1432, label: '$17,902 - $28,642.99: $1,432' },
+      { threshold_max: 17901.99, limit_type: 'pct', limit_pct: 8.0, label: '< $17,902: 8%' },
+    ],
+  },
 };
 
 // The published tiers tile [0, Infinity) in cent-bounded bands: each non-top tier
@@ -218,9 +232,13 @@ function checkP5_yearTableSelectionExact() {
       if (typeof tier.threshold_max === 'number') probes.push(tier.threshold_max);
       for (const loan of probes) {
         const limit = expectedLimitFor(tier, loan);
+        // Largest whole-cent amount that does not exceed the EXACT cap (loan * pct / 100).
+        const capFloor = tier.limit_type === 'pct' ? Math.floor(loan * tier.limit_pct + 1e-6) / 100 : tier.limit_fixed;
         for (const [pf, expectPass, expectFlags] of [
-          [limit + 0.005, true, []],
-          [limit + 0.01, false, ['QM_POINTS_AND_FEES_EXCEEDED']],
+          // EXACT rule: fees at the cap pass; one cent above the cent-rounded display limit
+          // exceeds the exact cap (which is at most half a cent above the display limit).
+          [capFloor, true, []],
+          [capFloor + 0.01, false, ['QM_POINTS_AND_FEES_EXCEEDED']],
         ]) {
           const r = compute({ loan_amount: loan, points_and_fees: pf, year });
           const op = r.output_payload;
@@ -278,8 +296,8 @@ function checkP6_yearResolutionAndFallback() {
   // ART218-YEAR-FAILCLOSED-1: a given year that is not in the table is REFUSED, never
   // answered from another year's tiers. Expected payload is derived from the rule
   // (art-220 year_not_in_table shape), not read back from the kernel.
-  const WANT_YEARS = [2021, 2022, 2023, 2024, 2025, 2026];
-  for (const bad of [2027, 2020, 2019, 2031, 0, -3, 'abc', NaN, Infinity]) {
+  const WANT_YEARS = [2021, 2022, 2023, 2024, 2025, 2026, 2027];
+  for (const bad of [2028, 2020, 2019, 2031, 0, -3, 'abc', NaN, Infinity]) {
     const r = compute({ loan_amount: 200000, points_and_fees: 5000, year: bad });
     const op = r.output_payload;
     checked++;
@@ -364,11 +382,14 @@ function checkP8_passToleranceEdges() {
     { loan: 137957.99, limit: 4139, tierLabel: '$82,775 - $137,957.99: $4,139' },
   ];
   for (const { loan, limit, tierLabel } of EDGES) {
+    // EXACT rule (12 CFR 1026.43(e)(3)(i), "do not exceed"): no half-cent slack. Every amount
+    // above the cap fails, however small the excess; the cap itself and anything below pass.
     const EDGES_AT = [
-      { pf: limit + 0.005, wantPass: true, wantHeadroom: r2(limit - (limit + 0.005)) },
+      { pf: limit + 0.005, wantPass: false, wantHeadroom: r2(limit - (limit + 0.005)) },
       { pf: limit + 0.006, wantPass: false, wantHeadroom: r2(limit - (limit + 0.006)) },
-      { pf: limit + 0.004, wantPass: true, wantHeadroom: r2(limit - (limit + 0.004)) },
+      { pf: limit + 0.004, wantPass: false, wantHeadroom: r2(limit - (limit + 0.004)) },
       { pf: limit, wantPass: true, wantHeadroom: 0 },
+      { pf: limit - 0.004, wantPass: true, wantHeadroom: r2(limit - (limit - 0.004)) },
     ];
     for (const { pf, wantPass, wantHeadroom } of EDGES_AT) {
       const r = compute({ loan_amount: loan, points_and_fees: pf, year: 2026 });
@@ -389,7 +410,7 @@ function checkP8_passToleranceEdges() {
 const ULP_BOUNDARY_CASES = [
   { pp: { loan_amount: 137958, points_and_fees: 137958 * 0.03 }, want: { pass: true, tier_label: '>= $137,958: 3%', limit: r2(137958 * 0.03) }, label: 'loan_amount exactly at the 3% tier boundary — resolves to the published >= $137,958: 3% band' },
   { pp: { loan_amount: 137957.99, points_and_fees: 4139 }, want: { pass: true, tier_label: '$82,775 - $137,957.99: $4,139', limit: 4139 }, label: 'loan_amount 1 cent below the 3% tier boundary — resolves to the published $4,139 fixed band' },
-  { pp: { loan_amount: 500000, points_and_fees: 500000 * 0.03 + 0.005 }, want: { pass: true, tier_label: '>= $137,958: 3%', limit: 15000 }, label: 'points_and_fees exactly at limit + 0.005 rounding tolerance — pass stays true' },
+  { pp: { loan_amount: 500000, points_and_fees: 500000 * 0.03 + 0.005 }, want: { pass: false, tier_label: '>= $137,958: 3%', limit: 15000 }, label: 'points_and_fees half a cent over the cap — no tolerance, pass is false' },
   { pp: { loan_amount: 500000, points_and_fees: 500000 * 0.03 + 0.006 }, want: { pass: false, tier_label: '>= $137,958: 3%', limit: 15000 }, label: 'points_and_fees 0.001 beyond the tolerance edge — pass is false' },
   { pp: { loan_amount: 500000, points_and_fees: 500000 * 0.01 * 3 }, want: { pass: true, tier_label: '>= $137,958: 3%', limit: 15000 }, label: 'points_and_fees = loan*0.01*3 (rounding-artifact double) — equals the published limit exactly' },
   { pp: { loan_amount: 0, points_and_fees: 0 }, want: { pass: true, tier_label: '< $17,245: 8%', limit: 0 }, label: 'loan_amount exactly zero — resolves to the lowest band, limit is 0' },
