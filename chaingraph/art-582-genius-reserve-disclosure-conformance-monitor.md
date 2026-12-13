@@ -44,6 +44,8 @@ Checks a monthly PPSI reserve disclosure against statute-derived GENIUS Act S.39
 - attestation_deadline_span_days (integer, optional)
 - composition_in_overall (boolean, optional)
 - reserve_lines_total_usd (number, optional)
+- occ_rule_status (string, optional)
+- composition_refusal (string, optional)
 
 ## Sample
 
