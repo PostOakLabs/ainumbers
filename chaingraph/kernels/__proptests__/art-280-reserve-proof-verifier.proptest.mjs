@@ -273,6 +273,32 @@ function checkP5_forced_boundary_cases() {
     if (output_payload.reserve_proof_determination !== 'FAIL') violations++;
   }
 
+  // exact-boundary rules (kernel: isStale = stalenessSeconds > maxStaleness; deviationBreach =
+  // deviationPct > bound — both STRICT): staleness == max is NOT stale, deviation == bound is NOT a breach.
+  {
+    const userIdHash = 'boundary-user-por';
+    const leaf = leafNode(userIdHash, 1000);
+    const basePP = (round) => ({
+      exchange: 'generic',
+      merkle_proof: { leaf_user_id_hash: userIdHash, leaf_balance: 1000, path: [], root: { hash: leaf.hash, sum: leaf.sum } },
+      por_round: round,
+    });
+    const timing = { updated_at_seconds: 1000, current_timestamp_seconds: 4600, max_staleness_seconds: 3600 };
+    const atMax = compute(basePP({ ...timing, reserves_reported_usd: 1000 })).output_payload.por_round;
+    checked++;
+    if (atMax.staleness_seconds !== 3600 || atMax.is_stale !== false) violations++;
+    const overMax = compute(basePP({ ...timing, max_staleness_seconds: 3599, reserves_reported_usd: 1000 })).output_payload.por_round;
+    checked++;
+    if (overMax.is_stale !== true) violations++;
+    const devTiming = { updated_at_seconds: 1000, current_timestamp_seconds: 1000, max_staleness_seconds: 3600 };
+    const atBound = compute(basePP({ ...devTiming, reserves_reported_usd: 1050, deviation_bound_pct: 5 })).output_payload.por_round;
+    checked++;
+    if (atBound.deviation_pct !== 5 || atBound.deviation_breach !== false) violations++;
+    const overBound = compute(basePP({ ...devTiming, reserves_reported_usd: 1051, deviation_bound_pct: 5 })).output_payload.por_round;
+    checked++;
+    if (overBound.deviation_breach !== true) violations++;
+  }
+
   return { name: 'P5_forced_categorical_boundary_cases', trials: checked, violations };
 }
 
