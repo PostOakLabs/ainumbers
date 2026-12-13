@@ -142,6 +142,23 @@ export const TY2026_HOH_BRACKET_CEILING_USD = Object.freeze([17700, 67450, 10570
 // Rev. Proc. 2025-32 sec. 4.01, TABLE 4 -- married filing separately.
 export const TY2026_MFS_BRACKET_CEILING_USD = Object.freeze([12400, 50400, 105700, 201775, 256225, 384350]);
 
+/* ── 2027 FEDERAL INCOME TAX REFERENCE SCHEDULE (added; the 2026 rows above stay) ──
+   NOT USED IN THE ARITHMETIC, same as the 2026 literals.
+   SOURCE: IRS Rev. Proc. 2026-35, section 3.01, "2027 ADJUSTED ITEMS -- Tax Rate
+   Tables", https://www.irs.gov/pub/irs-drop/rp-26-35.pdf
+     sha256 87b383c6ce6e616fd006a61f5eed46fe67099b9c23fb1e1c42ff5359474513b8
+   Heads of household is its own table (TABLE 2): its 24/32/37% thresholds sit
+   $25 below the Single table's, so it is NOT the Single array. */
+export const TY2027_INDIVIDUAL_RATES_PCT = Object.freeze([10, 12, 22, 24, 32, 35, 37]);
+// Rev. Proc. 2026-35 sec. 3.01, TABLE 3 -- unmarried individuals other than surviving spouses and heads of household.
+export const TY2027_SINGLE_BRACKET_CEILING_USD = Object.freeze([12800, 52025, 109125, 208325, 264550, 661375]);
+// Rev. Proc. 2026-35 sec. 3.01, TABLE 1 -- married filing jointly / surviving spouses.
+export const TY2027_MFJ_BRACKET_CEILING_USD = Object.freeze([25600, 104050, 218250, 416650, 529100, 793650]);
+// Rev. Proc. 2026-35 sec. 3.01, TABLE 2 -- heads of household.
+export const TY2027_HOH_BRACKET_CEILING_USD = Object.freeze([18250, 69650, 109100, 208300, 264550, 661350]);
+// Rev. Proc. 2026-35 sec. 3.01, TABLE 4 -- married filing separately.
+export const TY2027_MFS_BRACKET_CEILING_USD = Object.freeze([12800, 52025, 109125, 208325, 264550, 396825]);
+
 /* ── FLSA CROSS-REFERENCE (context only; NOT computed here) ──────────────────
    The commission this tool prices is, on its face, "a percentage of total
    sales"; the commission-payment regulation quoted and pinned in the payload's
