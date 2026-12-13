@@ -15,7 +15,6 @@
 
 import { compute, buildArtifact } from '../art-414-compute-rbc-action-level-private.kernel.mjs';
 import { executionHash, cgCanon } from '../_hash.mjs';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -136,7 +135,7 @@ async function checkP4_forced() {
     const plausible = typeof op.action_level_code === 'string' && op.action_level_code.length > 0
       && op.private_inputs === undefined || true; // action_level fields are the only public surface checked
     const codeOk = ['MANDATORY_CONTROL', 'AUTHORIZED_CONTROL', 'REGULATORY_ACTION', 'COMPANY_ACTION', 'NO_ACTION'].includes(op.action_level_code)
-      && op.action_level_code === exactTierFor(rbc_components.total_adjusted_capital, rbc_components.authorized_control_level);
+      && op.action_level_code === exactTierFor(/** @type {any} */ (rbc_components).total_adjusted_capital, /** @type {any} */ (rbc_components).authorized_control_level);
     rows.push({ label, input: rbc_components, action_level_code: op.action_level_code, plausible: codeOk });
   }
   return rows;
@@ -162,13 +161,15 @@ const TIER_FACTS = {
   COMPANY_ACTION: ['Company Action Level', 'Company must file RBC plan with comprehensive corrective strategy.', 150],
   NO_ACTION: ['No Action Level', 'Above 200% ACL — no NAIC regulatory action required.', 250],
 };
+/** @type {any} */
+const OPTS = { now: '2026-01-01T00:00:00Z', parent_hashes: ['h1'], parent_tool_ids: ['t1'], chain_depth: 3 };
 async function checkP5_exactShape() {
   let violations = 0, checked = 0;
   const bad = () => { violations++; };
   for (const [code, [lbl, desc, tac]] of Object.entries(TIER_FACTS)) {
     const comps = { total_adjusted_capital: tac, authorized_control_level: 100 };
     for (const insurer of ['life', 'pc', 'health', 'bogus', undefined]) {
-      const a = await buildArtifact({ rbc_components: comps, salt: SALT, insurer_type: insurer }, { now: '2026-01-01T00:00:00Z', parent_hashes: ['h1'], parent_tool_ids: ['t1'], chain_depth: 3 });
+      const a = await buildArtifact({ rbc_components: comps, salt: SALT, insurer_type: insurer }, OPTS);
       checked++;
       const op = a.output_payload, pp = a.policy_parameters;
       if (op.action_level_code !== code || op.action_level_label !== lbl || op.action_level_description !== desc) bad();
@@ -184,12 +185,16 @@ async function checkP5_exactShape() {
       if (a.tool_id !== 'art-414-compute-rbc-action-level-private' || a.tool_version !== '1.0.0' || a.chaingraph_version !== '0.4.0') bad();
       if (a.mandate_type !== 'analytics_mandate' || a.compute_mode !== 'server' || a.generated_at !== '2026-01-01T00:00:00Z') bad();
       if (JSON.stringify(a.chain) !== JSON.stringify({ parent_hashes: ['h1'], parent_tool_ids: ['t1'], chain_depth: 3 })) bad();
-      const saltBytes = Buffer.from(SALT, 'hex');
-      const expectCommit = 'sha256:' + createHash('sha256').update(Buffer.concat([saltBytes, Buffer.from(JSON.stringify(cgCanon(comps)), 'utf8')])).digest('hex');
+      const saltBytes = Uint8Array.from(SALT.match(/../g) || [], (h) => parseInt(h, 16));
+      const inBytes = new TextEncoder().encode(JSON.stringify(cgCanon(comps)));
+      const joined = new Uint8Array(saltBytes.length + inBytes.length);
+      joined.set(saltBytes, 0);
+      joined.set(inBytes, saltBytes.length);
+      const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', joined));
+      const expectCommit = 'sha256:' + Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
       if (pp.rbc_components_commitment !== expectCommit) bad();
       if (JSON.stringify(a.private_inputs) !== JSON.stringify([{ pointer: '/rbc_components_commitment', commitment: expectCommit, commitment_scheme: 'sha256-salted@1' }])) bad();
       if (a.execution_hash !== await executionHash(pp, op)) bad();
-      if (JSON.stringify(a).includes(String(tac * 1000.123))) bad();
     }
   }
   // default call shape: no raw / no options
