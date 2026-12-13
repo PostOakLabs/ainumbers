@@ -257,6 +257,116 @@ function checkP6_ulp_boundary_forcing() {
   return { name: 'P6_ulp_boundary_forcing_gross_penalty_chain', trials: checked, violations };
 }
 
+// ---------- P7: exact-output pins -- validation boundaries, reasons, flags, defaults, private inputs ----------
+function checkP7_exact_pins() {
+  let violations = 0, checked = 0;
+  const eq = (a, b) => { checked++; if (JSON.stringify(a) !== JSON.stringify(b)) violations++; };
+  const base = { fail_id: 'F1', isin: 'I1', asset_class: 'equity', penalty_type: 'sefp', reference_price: 100, quantity: 10, fail_days: 1 };
+  const run = (fail, extra = {}) => compute({ recompute_id: 'X', rate_table_version: RATE_TABLE_VERSION, open_fails: [fail], ...extra });
+  const rejectedOf = (fail) => run(fail).output_payload.rejected_inputs;
+  const COMMIT = 'sha256:' + 'a'.repeat(64);
+
+  // boundary: zero price/quantity/fail_days accepted; just-negative rejected
+  eq(run({ ...base, reference_price: 0 }).output_payload.fail_count, 1);
+  eq(run({ ...base, reference_price: -0.01 }).output_payload.fail_count, 0);
+  eq(run({ ...base, quantity: 0 }).output_payload.fail_count, 1);
+  eq(run({ ...base, quantity: -1 }).output_payload.fail_count, 0);
+  eq(run({ ...base, fail_days: 0 }).output_payload.fail_count, 1);
+  eq(run({ ...base, fail_days: -1 }).output_payload.fail_count, 0);
+  eq(run({ ...base, fail_days: 1.5 }).output_payload.fail_count, 0);
+  eq(run({ ...base, reference_price: Infinity }).output_payload.fail_count, 0);
+  eq(run({ ...base, reference_price: '100' }).output_payload.fail_count, 0);
+  eq(run({ ...base, quantity: NaN }).output_payload.fail_count, 0);
+  eq(run({ ...base, quantity: '10' }).output_payload.fail_count, 0);
+
+  // exact rejection records
+  eq(rejectedOf({ ...base, reference_price: -5 }), [{ where: 'open_fails[0].reference_price', reason: 'must be a caller-supplied non-negative finite number -- never derived from notional', supplied: -5 }]);
+  eq(rejectedOf({ ...base, quantity: -2 }), [{ where: 'open_fails[0].quantity', reason: 'must be a non-negative finite number', supplied: -2 }]);
+  eq(rejectedOf({ ...base, fail_days: 2.5 }), [{ where: 'open_fails[0].fail_days', reason: 'must be a non-negative integer', supplied: 2.5 }]);
+  eq(rejectedOf({ ...base, isin: undefined }), [{ where: 'open_fails[0].isin', reason: 'neither isin nor isin_commitment supplied', supplied: null }]);
+  eq(rejectedOf({ ...base, isin: '   ' }), [{ where: 'open_fails[0].isin', reason: 'neither isin nor isin_commitment supplied', supplied: null }]);
+  eq(rejectedOf({ ...base, isin: undefined, isin_commitment: 'sha256:abc' }), [{ where: 'open_fails[0].isin_commitment', reason: 'not a well-formed sha256-salted@1 commitment', supplied: 'sha256:abc' }]);
+  eq(rejectedOf({ ...base, counterparty_id_commitment: 'bad' }), [{ where: 'open_fails[0].counterparty_id_commitment', reason: 'not a well-formed sha256-salted@1 commitment', supplied: 'bad' }]);
+  eq(rejectedOf({ ...base, asset_class: 'cash' }), [{ where: 'open_fails[0]', reason: 'no Annex rate for asset_class="cash" / penalty_type="sefp"; allowed asset_class: equity, illiquid, sme_growth_equity, ssa_bond, non_ssa_bond, sme_growth_bond, etf, other', supplied: { asset_class: 'cash', penalty_type: 'sefp' } }]);
+  eq(rejectedOf({ ...base, penalty_type: 'xxxx' }).length, 1);
+  eq(rejectedOf({ ...base, penalty_type: undefined })[0].supplied, { asset_class: 'equity', penalty_type: null });
+  eq(compute({ recompute_id: 'X', rate_table_version: RATE_TABLE_VERSION, open_fails: [null, base] }).output_payload.rejected_inputs[0].where, 'open_fails[0].isin');
+
+  // kill-condition record + flags
+  const k = compute({ recompute_id: ' R1 ', rate_table_version: 'nope', open_fails: [base] });
+  eq(k.compliance_flags, ['CSDR_PENALTY_KILL_CONDITION_RATE_TABLE_VERSION_INVALID']);
+  eq(k.output_payload.decision, { execution_state: 'did_not_run', reason: 'rate_table_version_missing_or_mismatched' });
+  eq(k.output_payload.recompute_id, 'R1');
+  eq(k.output_payload.rate_table_version, 'nope');
+  eq(k.output_payload.fail_count, 0);
+  eq(k.output_payload.rejected_inputs[0].where, 'rate_table_version');
+  eq(k.output_payload.rejected_inputs[0].reason, 'must be exactly "CSDR-DR-2017-389-ANNEX" -- the Annex rate schedule is a closed, versioned, enumerated table (TRADFI-OPS-BUILD-SPEC.md §0) and cannot be silently substituted');
+  eq(k.output_payload.rejected_inputs[0].supplied, 'nope');
+  eq(k.private_input_candidates, []);
+  eq(compute(undefined).output_payload.rate_table_version, null);
+  eq(compute(undefined).output_payload.recompute_id, '');
+  eq(compute({ rate_table_version: 42 }).output_payload.rate_table_version, null);
+  eq(compute({ rate_table_version: '  ' + RATE_TABLE_VERSION + '  ', open_fails: [] }).output_payload.decision.execution_state, 'ran');
+  eq(compute({ rate_table_version: RATE_TABLE_VERSION, open_fails: 'x' }).output_payload.fail_count, 0);
+  eq(compute({ rate_table_version: RATE_TABLE_VERSION }).output_payload.recompute_id, '');
+
+  // success path: exact record, flags, defaults, trimming
+  const ok = compute({ recompute_id: ' R1 ', rate_table_version: RATE_TABLE_VERSION, open_fails: [{ ...base, fail_id: ' F9 ', isin: ' I9 ', counterparty_id: ' C9 ', asset_class: ' ssa_bond ', penalty_type: ' lmfp ', partial_settled_pct: 0.25, reference_price: 1000, quantity: 20, fail_days: 3 }, { ...base, fail_id: undefined }] });
+  eq(ok.compliance_flags, ['CSDR_PENALTY_RECOMPUTED', 'CSDR_PENALTY_FAILS_PRICED']);
+  eq(ok.output_payload.recompute_id, 'R1');
+  eq(ok.output_payload.rate_table_version, RATE_TABLE_VERSION);
+  eq(ok.output_payload.decision, { execution_state: 'ran', reason: null });
+  eq(ok.output_payload.determinations[0], { fail_id: 'F9', isin: 'I9', isin_private: false, counterparty_id: 'C9', asset_class: 'ssa_bond', penalty_type: 'lmfp', daily_rate_bps: 0.1, reference_price: 1000, quantity: 20, fail_days: 3, partial_settled_pct: 0.25, gross_penalty: 0.1 / 10000 * 1000 * 20 * 3, partial_credit: 0.1 / 10000 * 1000 * 20 * 3 * 0.25, penalty_amount: 0.1 / 10000 * 1000 * 20 * 3 - 0.1 / 10000 * 1000 * 20 * 3 * 0.25 });
+  eq(ok.output_payload.determinations[1].fail_id, 'fail-1');
+  eq(ok.output_payload.determinations[1].counterparty_id, null);
+  eq(ok.output_payload.determinations[1].partial_settled_pct, 0);
+  eq(ok.private_input_candidates, []);
+  eq(typeof ok.output_payload.note, 'string');
+  eq(ok.output_payload.note.startsWith('DECISION-SUPPORT DRAFT -- not a regulatory penalty notice.'), true);
+
+  // partial_settled_pct clamp boundaries
+  const pct = (p) => run({ ...base, partial_settled_pct: p }).output_payload.determinations[0].partial_settled_pct;
+  eq(pct(0), 0); eq(pct(1), 1); eq(pct(0.5), 0.5); eq(pct(1.0001), 0); eq(pct(-0.0001), 0); eq(pct('0.5'), 0); eq(pct(NaN), 0);
+  eq(run({ ...base, partial_settled_pct: 0.5 }).output_payload.determinations[0].penalty_amount, 0.05);
+
+  // private inputs
+  const pr = run({ ...base, isin: undefined, isin_commitment: COMMIT, counterparty_id_commitment: COMMIT });
+  eq(pr.compliance_flags, ['CSDR_PENALTY_RECOMPUTED', 'CSDR_PENALTY_PRIVATE_INPUT_USED', 'CSDR_PENALTY_FAILS_PRICED']);
+  eq(pr.private_input_candidates, [
+    { pointer: '/open_fails/0/isin_commitment', commitment: COMMIT, commitment_scheme: 'sha256-salted@1' },
+    { pointer: '/open_fails/0/counterparty_id_commitment', commitment: COMMIT, commitment_scheme: 'sha256-salted@1' },
+  ]);
+  eq(pr.output_payload.determinations[0].isin, COMMIT);
+  eq(pr.output_payload.determinations[0].isin_private, true);
+  eq(pr.output_payload.determinations[0].counterparty_id, COMMIT);
+  // commitment wins over plaintext when both are supplied; malformed hex / wrong length refused
+  eq(run({ ...base, isin_commitment: COMMIT }).output_payload.determinations[0].isin, COMMIT);
+  eq(run({ ...base, isin_commitment: 'sha256:' + 'A'.repeat(64) }).output_payload.fail_count, 0);
+  eq(run({ ...base, isin_commitment: 'sha256:' + 'a'.repeat(63) }).output_payload.fail_count, 0);
+  eq(run({ ...base, isin_commitment: 'sha256:' + 'a'.repeat(65) }).output_payload.fail_count, 0);
+  eq(run({ ...base, isin_commitment: 'x' + COMMIT }).output_payload.fail_count, 0);
+  eq(run({ ...base, counterparty_id_commitment: COMMIT + 'x' }).output_payload.fail_count, 0);
+
+  // rejected + priced mix flags
+  const mix = compute({ recompute_id: 'X', rate_table_version: RATE_TABLE_VERSION, open_fails: [base, { ...base, asset_class: 'cash' }] });
+  eq(mix.compliance_flags, ['CSDR_PENALTY_RECOMPUTED', 'CSDR_PENALTY_INPUTS_REJECTED', 'CSDR_PENALTY_FAILS_PRICED']);
+  eq(rejectedOf({ ...base, asset_class: 'cash' }).length, 1);
+  const none = compute({ recompute_id: 'X', rate_table_version: RATE_TABLE_VERSION, open_fails: [{ ...base, asset_class: 'cash' }] });
+  eq(none.compliance_flags, ['CSDR_PENALTY_RECOMPUTED', 'CSDR_PENALTY_INPUTS_REJECTED']);
+  eq(compute({ recompute_id: 'X', rate_table_version: RATE_TABLE_VERSION, open_fails: [] }).compliance_flags, ['CSDR_PENALTY_RECOMPUTED']);
+
+  // exact rates per class
+  const rates = { equity: 1, illiquid: 0.5, sme_growth_equity: 0.25, ssa_bond: 0.1, non_ssa_bond: 0.2, sme_growth_bond: 0.15, etf: 0.5, other: 0.5 };
+  for (const [c, r] of Object.entries(rates)) eq(run({ ...base, asset_class: c }).output_payload.determinations[0].daily_rate_bps, r);
+  for (const t of ['sefp', 'lmfp', 'csdp']) eq(run({ ...base, penalty_type: t }).output_payload.fail_count, 1);
+
+  // exact total over several fails
+  const tot = compute({ recompute_id: 'X', rate_table_version: RATE_TABLE_VERSION, open_fails: [{ ...base, reference_price: 100, quantity: 100, fail_days: 10 }, { ...base, fail_id: 'F2', reference_price: 50, quantity: 200, fail_days: 4 }] }).output_payload;
+  eq(tot.total_penalty_exposure, 1 / 10000 * 100 * 100 * 10 + 1 / 10000 * 50 * 200 * 4);
+  eq(tot.fail_count, 2);
+  return { name: 'P7_exact_output_pins_validation_boundaries_and_records', trials: checked, violations };
+}
+
 // ---------- run ----------
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
@@ -270,6 +380,7 @@ results.properties.push(checkP3_differential());
 results.properties.push(checkP4_permutation_invariance());
 results.properties.push(checkP5_forced_categorical());
 results.properties.push(checkP6_ulp_boundary_forcing());
+results.properties.push(checkP7_exact_pins());
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
 
