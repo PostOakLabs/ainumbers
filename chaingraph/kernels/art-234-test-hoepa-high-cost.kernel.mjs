@@ -122,7 +122,7 @@ export function compute(pp) {
 
   // (ii) Points-and-fees trigger
   const pf_pct_limit = r2(loan_amount * pf_data.trigger_pct / 100);
-  // §1026.32(a)(1)(ii)(B): below the indexed loan-amount line (the point where 5% equals the
+  // Small-loan rule: below the indexed loan-amount line (the point where 5% equals the
   // indexed dollar figure) the limit is the LESSER of 8 percent of the loan amount or the
   // indexed dollar figure; at or above it, 5 percent.
   const pf_small_loan = pf_pct_limit < pf_data.trigger_floor;

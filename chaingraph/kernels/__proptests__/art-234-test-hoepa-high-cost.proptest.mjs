@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:e565eb9894cfe6f02b0d3164983a9debb262ca0f7ded763d2961a4caa0f71246
+// kernel_digest_at_authoring: sha256:cb48e3115d0088a95b4a2e117c24ab0457141484faf604e704bf4c9d534a087c
 //
 // FV-PROPFLOOR-SHARD-B7-1 — property-test floor for art-234-test-hoepa-high-cost.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (apr_spread subtraction through r4 rounding,
@@ -132,7 +132,7 @@ const ULP_BOUNDARY_CASES = [
 
 function checkP5_forced() {
   const rows = [];
-  for (const [overrides, label] of ULP_BOUNDARY_CASES) {
+  for (const [overrides, label] of /** @type {Array<[any, string]>} */ (ULP_BOUNDARY_CASES)) {
     const pp = { apr_pct: 8, apor_pct: 6, lien_type: 'first', is_small_dwelling: false, loan_amount: 100000, points_and_fees: 1000, has_prepayment_penalty: false, prepayment_penalty_period_months: 0, prepayment_penalty_pct: 0, year: 2026, ...overrides };
     const r = compute(pp).output_payload;
     // Expected-value checks for the strict-comparison and lesser-of cases (rule words).
