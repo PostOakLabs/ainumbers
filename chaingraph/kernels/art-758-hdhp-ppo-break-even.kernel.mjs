@@ -292,7 +292,7 @@ export function compute(pp) {
   if (r.recommendation === 'PPO_ALL_LEVELS') flags.push('ART758_HDHP_NEVER_CHEAPER');
   if (r.hsaTotalApplied === 0) flags.push('ART758_NO_HSA_CONTRIBUTION');
   // HDHP definition, sec. 223(c)(2)(A): flag (never refuse) a plan the year's figures
-  // would not treat as a high deductible health plan; the compute is unchanged.
+  // would not treat as a high deductible health plan; the compute itself is not altered.
   if (pp.hdhp_deductible < limits.min_deductible[pp.coverage]) flags.push('ART758_HDHP_DEDUCTIBLE_BELOW_MINIMUM');
   if (pp.hdhp_oop_max > limits.max_oop[pp.coverage]) flags.push('ART758_HDHP_OOP_ABOVE_MAXIMUM');
 

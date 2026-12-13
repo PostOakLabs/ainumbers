@@ -3,7 +3,7 @@
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records at bus pin c0d61c8f, GRADES
 // PASS-PENDING-XV 2026-10-14, Builder-verifies-at-land 12/12 re-executed 2026-10-19
 // per the Tim 2026-10-18T21:20Z extend-ruling).
-// kernel_digest_at_authoring: sha256:48720eff838554a3c9ee9c156491f683fe0ff18c3c69af104182aa8b5e82f241
+// kernel_digest_at_authoring: sha256:b8e130594ced7a26c277e494dd71ee6d091bf5ed600b51068db12684f4a82d37
 // human_sign_off: PENDING
 //
 // 2026-10-27 ART758-HSA-SHIELD-DOUBLE-SCALE-FIX-1: the Apex #105 source page divides
