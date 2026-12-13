@@ -102,7 +102,7 @@ footer{border-top:1px solid var(--border);padding:1.4rem 0 2rem;margin-top:3rem}
   <div class="hero">
     <div class="eyebrow">T469 · Treasury & Capital · AINumbers.co</div>
     <h1>LCR Calculator</h1>
-    <p>Liquidity Coverage Ratio (LCR) per Basel III LCR standard (BCBS 238, January 2013). LCR = High-Quality Liquid Assets (HQLA) ÷ Net Cash Outflows (NCO) over a 30-day stress period ≥ 100%. HQLA haircuts: Level 1 0%, Level 2A 15%, Level 2B 25–50%. Outflow rates per BCBS 238 Annex. Feeds Pillar 3 LIQ1 template (T472).</p>
+    <p>Liquidity Coverage Ratio (LCR) per Basel III LCR standard (BCBS 238, January 2013). LCR = High-Quality Liquid Assets (HQLA) ÷ Net Cash Outflows (NCO) over a 30-day stress period ≥ 100%. HQLA haircuts: Level 1 0%, Level 2A 15%, Level 2B 25% (RMBS) or 50% (corporate debt, common equity). Outflow rates per BCBS 238 Annex. Feeds Pillar 3 LIQ1 template (T472).</p>
     <div class="hero-badges">
       <span class="badge b-teal">Basel III LCR · BCBS 238</span>
       <span class="badge">LCR ≥ 100% threshold</span>
@@ -114,7 +114,7 @@ footer{border-top:1px solid var(--border);padding:1.4rem 0 2rem;margin-top:3rem}
 
   <section class="card">
     <h2>HQLA: High-Quality Liquid Assets</h2>
-    <p style="font-size:.78rem;color:var(--body);margin-bottom:.7rem">Enter unencumbered stock values before haircut. Haircuts applied automatically per BCBS 238 Table 2. Level 2A cap: 40% of HQLA. Level 2B cap: 15% of HQLA.</p>
+    <p style="font-size:.78rem;color:var(--body);margin-bottom:.7rem">Enter unencumbered stock values before haircut. Haircuts applied automatically per BCBS 238 Table 2. Level 2 (2A + 2B) cap: 40% of HQLA. Level 2B cap: 15/85 of Level 1 + Level 2A (LCR30.36).</p>
     <table class="d-table">
       <thead><tr><th>HQLA level</th><th>Asset type (indicative)</th><th>Market value (m)</th><th>Haircut %</th><th>Eligible value</th></tr></thead>
       <tbody id="hqla-tbody"></tbody>
@@ -196,8 +196,8 @@ footer{border-top:1px solid var(--border);padding:1.4rem 0 2rem;margin-top:3rem}
 /* ═══ T469 LCR Calculator v1.0
    Basel III Liquidity Coverage Ratio per BCBS 238 (January 2013).
    LCR = HQLA / NCO ≥ 100%.
-   HQLA haircuts: Level 1 = 0%; Level 2A = 15%; Level 2B: 25% (qualifying RMBS), 40% (non-financial corporate bonds rated BBB-), 50% (equity in major indices).
-   Level 2A cap: ≤ 40% of total HQLA. Level 2B cap: ≤ 15% of total HQLA. Level 2 combined cap: ≤ 40%.
+   HQLA haircuts: Level 1 = 0%; Level 2A = 15%; Level 2B: 25% (qualifying RMBS), 50% (corporate debt A+ to BBB-), 50% (common equity) per LCR30.45(1)-(3).
+   Level 2 (2A + 2B) cap: ≤ 40% of total HQLA. Level 2B cap on adjusted amounts (LCR30.36): min(15/85 x (L1 + L2A), 15/60 x L1).
    Inflow cap: 75% of gross outflows.
    Source: BCBS 238 §§21–68 (HQLA), §§69–134 (outflows), §§135–153 (inflows). ═══ */
 
@@ -205,7 +205,7 @@ var HQLA_LEVELS = [
   { val:'l1',    label:'Level 1', haircut:0.00 },
   { val:'l2a',   label:'Level 2A', haircut:0.15 },
   { val:'l2b_25',label:'Level 2B — qualifying RMBS (25% haircut)', haircut:0.25 },
-  { val:'l2b_40',label:'Level 2B — non-financial corp bonds BBB- (40% haircut)', haircut:0.40 },
+  { val:'l2b_40',label:'Level 2B — corporate debt A+ to BBB- (50% haircut)', haircut:0.50 },
   { val:'l2b_50',label:'Level 2B — equity (major index, 50% haircut)', haircut:0.50 },
 ];
 /* Outflow rates per BCBS 238 Table 3 (indicative; verify against applicable jurisdiction rules) */
@@ -302,12 +302,11 @@ function runLCR() {
   var hqla_total=0;
   if(raw_total<=0){ hqla_total=0; }
   else {
-    // Max L2 = 40% of total => L1 must be ≥ 60% of total => total = L1/(0.6)
-    var max_total_from_l1 = l1/0.60;
-    // Max L2B = 15% of total
-    var l2b_cap = max_total_from_l1*0.15;
+    // LCR30.36: adjusted L2B <= 15/85 x (adjusted L1 + L2A), or 1/4 x L1 where the 40% cap binds.
+    var l2b_cap = Math.min((15/85)*(l1+l2a), (15/60)*l1);
     var l2b_used = Math.min(l2b, l2b_cap);
-    var l2a_max = max_total_from_l1*0.40 - l2b_used;
+    // Level 2 (2A + 2B) <= 40% of HQLA => L2A <= 2/3 x L1 - L2B
+    var l2a_max = (2/3)*l1 - l2b_used;
     var l2a_used = Math.min(l2a, Math.max(0, l2a_max));
     hqla_total = l1+l2a_used+l2b_used;
   }
@@ -396,7 +395,7 @@ function buildMandateObj(r) {
     regulatory_frameworks:['Basel III LCR standard — BCBS 238 (January 2013)','CRR2/CRR3 (EU) — Commission Delegated Regulation (EU) 2015/61 (LCR DR)','PRA/UK LCR rules','Federal Reserve LCR Rule (US banks ≥ $250bn)','AINumbers.co Unified Build Contract v1.1'],
     payload:{hqla_total_m:r.hqla_total,gross_out_m:r.gross_out,net_inflows_m:r.net_inflows,nco_m:r.nco,lcr_ratio:r.lcr_ratio,lcr_pct:r.lcr_ratio===Infinity?null:r.lcr_ratio*100,compliant:pass,surplus_m:r.hqla_total-r.nco,hqla_breakdown:{l1_m:r.l1,l2a_m:r.l2a_raw,l2b_m:r.l2b_raw}},
     summary:'LCR: '+(r.lcr_ratio===Infinity?'∞':(r.lcr_ratio*100).toFixed(1))+'% ('+(pass?'compliant':'deficient')+', minimum 100%). HQLA: '+fmtM(r.hqla_total)+'. NCO: '+fmtM(r.nco)+'.',
-    agent_instructions:['LCR ≥ 100% is the Basel III minimum (BCBS 238 §16).','Level 2A cap: ≤ 40% of HQLA; Level 2B cap: ≤ 15% of HQLA; combined Level 2 ≤ 40%.','Inflow cap: 75% of gross outflows.','Verify haircut rates and outflow/inflow rates against applicable jurisdiction-specific LCR rules (CRR Delegated Act for EU; PRA rulebook for UK; Fed LCR Rule for US).','LCR output feeds Pillar 3 LIQ1 template in T472.'],
+    agent_instructions:['LCR ≥ 100% is the Basel III minimum (BCBS 238 §16).','Level 2 (2A + 2B) cap: ≤ 40% of HQLA; Level 2B cap: 15/85 of Level 1 + Level 2A, or 1/4 of Level 1 where the 40% cap binds (LCR30.36).','Inflow cap: 75% of gross outflows.','Verify haircut rates and outflow/inflow rates against applicable jurisdiction-specific LCR rules (CRR Delegated Act for EU; PRA rulebook for UK; Fed LCR Rule for US).','LCR output feeds Pillar 3 LIQ1 template in T472.'],
     valid_from:now.slice(0,10),
     audit_metadata:{client_side_executed:true,zero_pii_verified:true,deterministic_run:true},
   };
@@ -1084,7 +1083,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 </script>
 <script>
-var MANIFEST = {"tool_id":"469-lcr-calculator","version":"1.0.0","title":"LCR Calculator","description":"Liquidity Coverage Ratio (LCR) per Basel III LCR standard (BCBS 238, January 2013). LCR = HQLA ÷ Net Cash Outflows (30-day stress) ≥ 100%. HQLA haircuts: Level 1 0%, Level 2A 15%, Level 2B 25–50%. Inflow cap 75%. Level 2A cap 40%, Level 2B cap 15% of HQLA. Tier 1 Policy Mandate JSON + Markdown. Client-side. Zero PII.","category":"treasury-strategy","tags":["lcr","liquidity","hqla","basel-iii","bcbs-238","pillar-3","liq1","capital","regulatory"],"audience":["risk","treasury","compliance","alm"],"mcp_tool_definition":{"name":"lcr_calculator","description":"Calculate the Basel III Liquidity Coverage Ratio (LCR) per BCBS 238. LCR = HQLA (after haircut and caps) / Net Cash Outflows (30-day stress, inflow cap 75%) ≥ 100%. HQLA haircuts: Level 1 = 0%; Level 2A = 15%; Level 2B = 25–50%. Outputs compliant flag, surplus/(shortfall), and feeds Pillar 3 LIQ1 (T472). Verify haircut and outflow rates against applicable jurisdiction LCR rules. Synthetic data only."},"execution":{"type":"browser-javascript","entry":"tools/469-lcr-calculator.html","function_name":"runLCR","timeout_ms":5000},"ap2_export":true,"prefill":true,"bridge_version":"1.3"};
+var MANIFEST = {"tool_id":"469-lcr-calculator","version":"1.0.0","title":"LCR Calculator","description":"Liquidity Coverage Ratio (LCR) per Basel III LCR standard (BCBS 238, January 2013). LCR = HQLA ÷ Net Cash Outflows (30-day stress) ≥ 100%. HQLA haircuts: Level 1 0%, Level 2A 15%, Level 2B 25% (RMBS) or 50% (corporate debt, common equity). Inflow cap 75%. Level 2A cap 40%, Level 2B cap 15% of HQLA. Tier 1 Policy Mandate JSON + Markdown. Client-side. Zero PII.","category":"treasury-strategy","tags":["lcr","liquidity","hqla","basel-iii","bcbs-238","pillar-3","liq1","capital","regulatory"],"audience":["risk","treasury","compliance","alm"],"mcp_tool_definition":{"name":"lcr_calculator","description":"Calculate the Basel III Liquidity Coverage Ratio (LCR) per BCBS 238. LCR = HQLA (after haircut and caps) / Net Cash Outflows (30-day stress, inflow cap 75%) ≥ 100%. HQLA haircuts: Level 1 = 0%; Level 2A = 15%; Level 2B = 25–50%. Outputs compliant flag, surplus/(shortfall), and feeds Pillar 3 LIQ1 (T472). Verify haircut and outflow rates against applicable jurisdiction LCR rules. Synthetic data only."},"execution":{"type":"browser-javascript","entry":"tools/469-lcr-calculator.html","function_name":"runLCR","timeout_ms":5000},"ap2_export":true,"prefill":true,"bridge_version":"1.3"};
 function toggleMfst(){var b=document.getElementById('mfstBody'),a=document.getElementById('mfstArr');if(b.style.display==='none'||b.style.display===''){b.style.display='block';if(a)a.textContent='▲';document.getElementById('mfstCode').textContent=JSON.stringify(MANIFEST,null,2);}else{b.style.display='none';if(a)a.textContent='▼';}}
 function copyMfst(){if(navigator.clipboard)navigator.clipboard.writeText(JSON.stringify(MANIFEST,null,2));}
 function scrollMfst(){var el=document.getElementById('mfstSec');if(el)el.scrollIntoView({behavior:'smooth'});}
