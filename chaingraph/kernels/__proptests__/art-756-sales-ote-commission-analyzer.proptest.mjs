@@ -3,7 +3,7 @@
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV
 // 2026-10-14, Tim 2026-10-18 "Extend ruling" Builder-verifies-at-land: 33/33
 // payload vectors re-executed through compute() at land, APEX-PORT-89-LAND-1).
-// kernel_digest_at_authoring: sha256:43c1924980d70e686d9a6f5c9bc05f1040fc5530cd6f31f7fb7f56b866430416
+// kernel_digest_at_authoring: sha256:85b7cf573352cbceed949ede9e91186199cfa0fc609f502b6a9f576935e54195
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
