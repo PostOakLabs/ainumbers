@@ -39,7 +39,7 @@ const OUTPUT_UNIT_SIZE = 34;
 /** Random VALID policy_parameters over the declared domain (non-negative exact integers; pools often absent). */
 function randomValidPp(rng) {
   const pp = {};
-  const pools = ['tx_in_total_size', 'tx_out_total_size', 'n_joinsplit', 'n_spends_sapling', 'n_outputs_sapling', 'n_actions_orchard'];
+  const pools = ['tx_in_total_size', 'tx_out_total_size', 'n_joinsplit', 'n_spends_sapling', 'n_outputs_sapling', 'n_actions_orchard', 'n_actions_ironwood'];
   for (const f of pools) {
     const roll = rng();
     if (roll < 0.35) continue; // absent pool contributes 0
@@ -60,8 +60,9 @@ function expectedFee(pp) {
   const sprout = 2 * v(pp.n_joinsplit);
   const sapling = Math.max(v(pp.n_spends_sapling), v(pp.n_outputs_sapling));
   const orchard = v(pp.n_actions_orchard);
-  const logical = transparent + sprout + sapling + orchard;
-  return { transparent, sprout, sapling, orchard, logical, fee: MARGINAL_FEE_ZATOSHI * Math.max(GRACE_ACTIONS, logical) };
+  const ironwood = v(pp.n_actions_ironwood);
+  const logical = transparent + sprout + sapling + orchard + ironwood;
+  return { transparent, sprout, sapling, orchard, ironwood, logical, fee: MARGINAL_FEE_ZATOSHI * Math.max(GRACE_ACTIONS, logical) };
 }
 
 // P1 — DETERMINISM: identical inputs, identical payload, byte-for-byte.
@@ -90,6 +91,7 @@ function checkFormulaConformance() {
     const { output_payload } = compute(pp);
     const exp = expectedFee(pp);
     checked += 6;
+    if (output_payload.contributions.ironwood !== exp.ironwood) violations++;
     if (output_payload.logical_actions !== exp.logical) violations++;
     if (output_payload.conventional_fee_zatoshi !== exp.fee) violations++;
     if (output_payload.contributions.transparent !== exp.transparent) violations++;
@@ -135,7 +137,7 @@ function checkMonotonicity() {
   const rng = mulberry32(SEED + 3);
   let checked = 0;
   let violations = 0;
-  const fields = ['tx_in_total_size', 'tx_out_total_size', 'n_joinsplit', 'n_spends_sapling', 'n_outputs_sapling', 'n_actions_orchard'];
+  const fields = ['tx_in_total_size', 'tx_out_total_size', 'n_joinsplit', 'n_spends_sapling', 'n_outputs_sapling', 'n_actions_orchard', 'n_actions_ironwood'];
   for (let i = 0; i < N; i++) {
     const pp = randomValidPp(rng);
     const before = compute(pp).output_payload.conventional_fee_zatoshi;

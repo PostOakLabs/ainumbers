@@ -23,6 +23,7 @@ export const meta = {
 //   + 2 * n_joinsplit                                                  // sprout
 //   + max(n_spends_sapling, n_outputs_sapling)                         // sapling
 //   + n_actions_orchard                                                // orchard
+//   + n_actions_ironwood                                               // ironwood (Revision 1)
 //   conventional_fee = 5000 * max(2, logical_actions)
 //   The two-action floor is the grace window; applied.grace_applied records
 //   when the floor bound (logical_actions below 2).
@@ -31,10 +32,10 @@ export const meta = {
 //   - A string in a declared numeric field: a declared shape carries numbers;
 //     a string where a number belongs is identifier-like or free text by
 //     construction (txids, addresses, key material) and is never echoed.
-//   - A draft-revision shape: the pool contributions defined only by later
-//     drafts of the fee rule (additional action pools, memo bundles) are not
-//     part of the rule this node implements; a shape declaring them, or
-//     selecting a later revision, is refused -- never guessed at.
+//   - A Proposed-revision shape: the memo-bundle contribution defined only by
+//     Revision 2 (Proposed) is not part of the rule this node implements; a
+//     shape declaring it, or selecting revision 2 or above, is refused --
+//     never guessed at. Revision 0 and Revision 1 are accepted.
 //   - A count or byte size that is negative, fractional, or beyond the exact
 //     integer range is not a declared transaction shape.
 //
@@ -55,9 +56,10 @@ const MAX_SAFE_COUNT = 9007199254740991; // exact-integer boundary
 const SHAPE_FIELDS = [
   'tx_in_total_size', 'tx_out_total_size',
   'n_joinsplit', 'n_spends_sapling', 'n_outputs_sapling', 'n_actions_orchard',
+  'n_actions_ironwood',
 ];
-// Draft-revision-only fields: declared by later drafts, never implemented here.
-const DRAFT_FIELDS = ['n_actions_ironwood', 'n_memo_chunks'];
+// Draft-revision-only fields: declared by a later (Proposed) revision, never implemented here.
+const DRAFT_FIELDS = ['n_memo_chunks'];
 
 function refused(field, because) {
   return {
@@ -98,17 +100,15 @@ export function compute(pp) {
   // -- Pass 2: draft-revision selection and draft-only contributions.
   const rev = readField(pp.revision, 'revision');
   if (rev.kind === 'domain') return buildRefusal(refused(rev.field, 'count_or_size_out_of_declared_domain'));
-  if (rev.kind === 'ok' && rev.n > 0) {
+  // Revision 0 and Revision 1 are implemented; Revision 2 is Proposed.
+  if (rev.kind === 'ok' && rev.n >= 2) {
     return buildRefusal(refused('revision', 'revision_above_active_not_implemented'));
   }
   for (const f of DRAFT_FIELDS) {
     const d = readField(pp[f], f);
     if (d.kind === 'domain') return buildRefusal(refused(d.field, 'count_or_size_out_of_declared_domain'));
     if (d.kind === 'ok' && d.n > 0) {
-      const because = f === 'n_actions_ironwood'
-        ? 'draft_revision_action_pool_not_implemented'
-        : 'draft_revision_memo_bundles_not_implemented';
-      return buildRefusal(refused(f, because));
+      return buildRefusal(refused(f, 'draft_revision_memo_bundles_not_implemented'));
     }
   }
 
@@ -128,7 +128,8 @@ export function compute(pp) {
   const sprout = 2 * vals.n_joinsplit;
   const sapling = Math.max(vals.n_spends_sapling, vals.n_outputs_sapling);
   const orchard = vals.n_actions_orchard;
-  const logicalActions = transparent + sprout + sapling + orchard;
+  const ironwood = vals.n_actions_ironwood;
+  const logicalActions = transparent + sprout + sapling + orchard + ironwood;
   const floored = Math.max(GRACE_ACTIONS, logicalActions);
   const fee = MARGINAL_FEE_ZATOSHI * floored;
 
@@ -137,7 +138,7 @@ export function compute(pp) {
       verdict: 'completed',
       conventional_fee_zatoshi: fee,
       logical_actions: logicalActions,
-      contributions: { transparent, sprout, sapling, orchard },
+      contributions: { transparent, sprout, sapling, orchard, ironwood },
       applied: {
         marginal_fee_zatoshi: MARGINAL_FEE_ZATOSHI,
         grace_actions: GRACE_ACTIONS,
