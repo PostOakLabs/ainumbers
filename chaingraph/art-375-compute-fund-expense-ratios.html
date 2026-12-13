@@ -126,7 +126,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 </style>
 <style>.generated-at{font-family:'JetBrains Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.06em;text-align:center;margin-bottom:10px}</style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-375-compute-fund-expense-ratios.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:21e7330a4b9eb3f27ddcd9bbe5fb4dcf6e3143f9aa9c05faea150bb6c5a2c1c1">
+<meta name="kernel-digest" content="sha256:b896c78bf23b5d4defdf165c84f0fdda11d180a181593ed04c262855742436ca">
 <meta name="ai-tool" content="compute_fund_expense_ratios">
 </head>
 <body>
@@ -309,6 +309,18 @@ function toFixed(value) {
   let neg = false;
   if (s.startsWith('-')) { neg = true; s = s.slice(1); }
   else if (s.startsWith('+')) { s = s.slice(1); }
+  // Exponent-form numbers (String(4e-7) === '4e-7') are expanded to plain digits
+  // instead of failing the digit test and silently reading as zero.
+  const expMatch = /^([0-9]*\.?[0-9]*)[eE]([+-]?[0-9]+)$/.exec(s);
+  if (expMatch && /[0-9]/.test(expMatch[1])) {
+    const [mi, mf = ''] = expMatch[1].split('.');
+    const shift = parseInt(expMatch[2], 10);
+    let digits = mi + mf;
+    let point = mi.length + shift;
+    if (point <= 0) { digits = '0'.repeat(1 - point) + digits; point = 1; }
+    else if (point > digits.length) digits = digits.padEnd(point, '0');
+    s = `${digits.slice(0, point)}.${digits.slice(point)}`;
+  }
   if (!/^[0-9]*\.?[0-9]*$/.test(s) || s === '' || s === '.') s = '0';
   let [intPart, fracPart = ''] = s.split('.');
   if (intPart === '') intPart = '0';
@@ -351,6 +363,29 @@ function roundFixedToString(value, places, mode) {
   }
   return (neg && q !== 0n) ? `-${result}` : result;
 }
+// Rounds the exact quotient a/b (both SCALE-scaled) to `places` decimals in one
+// step, so the declared mode sees the true remainder, not a value pre-cut at 10^-8.
+function divRoundToString(a, b, places, mode) {
+  const neg = (a < 0n) !== (b < 0n) && a !== 0n;
+  const num = (a < 0n ? -a : a) * 10n ** BigInt(places);
+  const den = b < 0n ? -b : b;
+  let q = num / den;
+  const twiceR = (num % den) * 2n;
+  if (mode === 'truncate') {
+    // q already truncated toward zero
+  } else if (mode === 'half_even') {
+    if (twiceR > den || (twiceR === den && q % 2n === 1n)) q += 1n;
+  } else if (twiceR >= den) q += 1n;
+  let qs = q.toString();
+  let result;
+  if (places === 0) result = qs;
+  else {
+    qs = qs.padStart(places + 1, '0');
+    result = `${qs.slice(0, -places)}.${qs.slice(-places)}`;
+  }
+  return (neg && q !== 0n) ? `-${result}` : result;
+}
+
 function fixedToPlainString(value, places) {
   return roundFixedToString(value, places, 'truncate');
 }
@@ -476,9 +511,9 @@ function compute(pp) {
       net_expense_total: fixedToPlainString(netExpenseFixed, SCALE_EXP),
     },
     rounding: { decimal_places: decimalPlaces, mode: roundingMode },
-    gross_expense_ratio: structuralError ? null : roundFixedToString(grossExpenseRatioFixed, decimalPlaces, roundingMode),
-    net_expense_ratio: structuralError ? null : roundFixedToString(netExpenseRatioFixed, decimalPlaces, roundingMode),
-    total_expense_ratio: structuralError ? null : roundFixedToString(terFixed, decimalPlaces, roundingMode),
+    gross_expense_ratio: structuralError ? null : divRoundToString(grossExpenseFixed, averageNetAssetsFixed, decimalPlaces, roundingMode),
+    net_expense_ratio: structuralError ? null : divRoundToString(netExpenseFixed, averageNetAssetsFixed, decimalPlaces, roundingMode),
+    total_expense_ratio: structuralError ? null : divRoundToString(grossExpenseFixed, averageNetAssetsFixed, decimalPlaces, roundingMode),
     not_proven: NOT_PROVEN,
     fence: 'Expense components, average net assets, and waiver terms are SUPPLIED, asserted, and digested into this receipt. This kernel recomputes the ARITHMETIC over those declared inputs, applying waivers strictly in the DECLARED order, and attests THAT — never an opinion on expense accuracy, never a compliance determination.',
     regulatory_framework: '40-Act/UCITS expense-ratio disclosure conventions referenced as informative context only; this kernel makes no compliance claim under either framework.',
@@ -710,7 +745,7 @@ function exportCSV() {
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-375-compute-fund-expense-ratios.kernel.mjs">art-375-compute-fund-expense-ratios.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:21e7330a4b9eb3f27ddcd9bbe5fb4dcf6e3143f9aa9c05faea150bb6c5a2c1c1</li>
+  <li>Kernel digest: sha256:b896c78bf23b5d4defdf165c84f0fdda11d180a181593ed04c262855742436ca</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-375-compute-fund-expense-ratios.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-375-compute-fund-expense-ratios.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-375-compute-fund-expense-ratios.json">art-375-compute-fund-expense-ratios.json</a></li>
@@ -720,7 +755,7 @@ function exportCSV() {
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/21e7330a4b9eb3f27ddcd9bbe5fb4dcf6e3143f9aa9c05faea150bb6c5a2c1c1.json">21e7330a4b9eb3f27ddcd9bbe5fb4dcf6e3143f9aa9c05faea150bb6c5a2c1c1</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/b896c78bf23b5d4defdf165c84f0fdda11d180a181593ed04c262855742436ca.json">b896c78bf23b5d4defdf165c84f0fdda11d180a181593ed04c262855742436ca</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=8b2846bebd04f6f1408b3175138a428d822e522b7a84f31b558ce7caf7dc9f4c">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>

@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:426290aa93af154925c8418526e40ce47f1ccab54eb19febae4774c50041c1b3
+// kernel_digest_at_authoring: sha256:72492e7b84407ac2a7ca764b94c455492bcde430629399205be5f1419f8319f5
 //
 // FV-PROPFLOOR-SHARD-B26-1 — property-test floor for art-547-corporate-action-entitlement-recompute.
 // Class B (bounded-numeric), FLOAT:YES per the WU row — position_qty and ratio_or_rate are

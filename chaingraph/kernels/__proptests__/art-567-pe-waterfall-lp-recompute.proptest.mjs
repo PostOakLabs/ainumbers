@@ -1,5 +1,5 @@
 // art-567-pe-waterfall-lp-recompute.proptest.mjs -- FV property-test FLOOR (FV-PROPFLOOR-SHARD-C29-1).
-// kernel_digest_at_authoring: sha256:df13afbe5e611661922ccea2123194de8f703a3efa283154ec7af8b7876881e9
+// kernel_digest_at_authoring: sha256:46b4da8b83eb043ebce6f70b764ab50a30d6a47439764b0781bf93cc35099390
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md Sec3, class C). NOT a proof, NOT Dafny.

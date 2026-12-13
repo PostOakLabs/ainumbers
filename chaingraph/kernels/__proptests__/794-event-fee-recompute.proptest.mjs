@@ -1,5 +1,5 @@
 // 794-event-fee-recompute — class-K property-test FLOOR per FV-PBT-FLOOR-BUILD-SPEC.md.
-// kernel_digest_at_authoring: sha256:291ae813ace3e651e3d2482de004aaf9bd391ef5c98aa80a8a7c7e1c2642d245
+// kernel_digest_at_authoring: sha256:6adc72a830b51868d9aa07e41eb2bfdcf6cb2a06175d808c64dd197dd90226c9
 // spec: research/kalshi-event-contract-rows-2026-10-30.md section 3.3 + research/EVENT-FEE-RECOMPUTE-PIN-2026-10-30.md
 // human_sign_off: TIM-PENDING-2026-10-31
 //
