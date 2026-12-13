@@ -42,7 +42,7 @@ export const meta = {
 const FILING_STATUSES = ['single_or_mfs', 'married_filing_jointly', 'head_of_household'];
 
 // Number of pay periods in a year, Publication 15-T Table 3. Identical across
-// the 2025 and 2026 editions, so it is edition-independent, not year-keyed.
+// the 2025, 2026 and 2027 editions, so it is edition-independent, not year-keyed.
 const PAY_PERIODS_PER_YEAR = {
   daily: 260, weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12, quarterly: 4, semiannually: 2,
 };
@@ -129,6 +129,49 @@ const PARAMS = {
       married_filing_jointly: 12900, single_or_mfs: 8600, head_of_household: 8600,
     },
     regulatory_basis: 'IRS Publication 15-T (2026), Section 1, Percentage Method Tables for Automated Payroll Systems and Withholding on Periodic Payments of Pensions and Annuities; Worksheet 1A.',
+  },
+  '2027': {
+    // Publication 15-T (2027), Section 1, "2027 Percentage Method Tables for
+    // Automated Payroll Systems and Withholding on Periodic Payments of
+    // Pensions and Annuities", STANDARD Withholding Rate Schedules, ANNUAL.
+    annual_brackets: {
+      single_or_mfs: [
+        { at_least: 0,      less_than: 8000,   base_tax: 0,         rate: 0.00 },
+        { at_least: 8000,   less_than: 20800,  base_tax: 0,         rate: 0.10 },
+        { at_least: 20800,  less_than: 60025,  base_tax: 1280.00,   rate: 0.12 },
+        { at_least: 60025,  less_than: 117125, base_tax: 5987.00,   rate: 0.22 },
+        { at_least: 117125, less_than: 216325, base_tax: 18549.00,  rate: 0.24 },
+        { at_least: 216325, less_than: 272550, base_tax: 42357.00,  rate: 0.32 },
+        { at_least: 272550, less_than: 669375, base_tax: 60349.00,  rate: 0.35 },
+        { at_least: 669375, less_than: null,   base_tax: 199237.75, rate: 0.37 },
+      ],
+      married_filing_jointly: [
+        { at_least: 0,      less_than: 20300,  base_tax: 0,         rate: 0.00 },
+        { at_least: 20300,  less_than: 45900,  base_tax: 0,         rate: 0.10 },
+        { at_least: 45900,  less_than: 124350, base_tax: 2560.00,   rate: 0.12 },
+        { at_least: 124350, less_than: 238550, base_tax: 11974.00,  rate: 0.22 },
+        { at_least: 238550, less_than: 436950, base_tax: 37098.00,  rate: 0.24 },
+        { at_least: 436950, less_than: 549400, base_tax: 84714.00,  rate: 0.32 },
+        { at_least: 549400, less_than: 813950, base_tax: 120698.00, rate: 0.35 },
+        { at_least: 813950, less_than: null,   base_tax: 213290.50, rate: 0.37 },
+      ],
+      head_of_household: [
+        { at_least: 0,      less_than: 16325,  base_tax: 0,         rate: 0.00 },
+        { at_least: 16325,  less_than: 34575,  base_tax: 0,         rate: 0.10 },
+        { at_least: 34575,  less_than: 85975,  base_tax: 1825.00,   rate: 0.12 },
+        { at_least: 85975,  less_than: 125425, base_tax: 7993.00,   rate: 0.22 },
+        { at_least: 125425, less_than: 224625, base_tax: 16672.00,  rate: 0.24 },
+        { at_least: 224625, less_than: 280875, base_tax: 40480.00,  rate: 0.32 },
+        { at_least: 280875, less_than: 677675, base_tax: 58480.00,  rate: 0.35 },
+        { at_least: 677675, less_than: null,   base_tax: 197360.00, rate: 0.37 },
+      ],
+    },
+    // Worksheet 1A line 1g, box-not-checked amounts. Unchanged from 2026
+    // (Pub 15-T (2027): $12,900 married filing jointly, $8,600 otherwise).
+    multiple_jobs_backout_amount: {
+      married_filing_jointly: 12900, single_or_mfs: 8600, head_of_household: 8600,
+    },
+    regulatory_basis: 'IRS Publication 15-T (2027), Section 1, Percentage Method Tables for Automated Payroll Systems and Withholding on Periodic Payments of Pensions and Annuities; Worksheet 1A.',
   },
 };
 

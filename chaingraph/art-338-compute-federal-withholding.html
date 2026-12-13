@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>Federal Withholding Calculator &middot; ART-338 &middot; OpenChainGraph &middot; AINumbers.co</title>
-<meta name="description" content="Federal income tax withholding via the IRS Publication 15-T percentage method, Worksheet 1A, for a 2020-or-later Form W-4. Select the tax year; 2025 and 2026 editions supported. Federal only, not tax advice.">
+<meta name="description" content="Federal income tax withholding via the IRS Publication 15-T percentage method, Worksheet 1A, for a 2020-or-later Form W-4. Select the tax year; 2025, 2026 and 2027 editions supported. Federal only, not tax advice.">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-338-compute-federal-withholding.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-338-compute-federal-withholding.md">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
@@ -136,7 +136,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <div class="wrap">
   <div class="eyebrow">OpenChainGraph Suite &middot; ART-338 &middot; US Payroll Compliance</div>
   <h1>Federal Withholding Calculator</h1>
-  <p class="sub">Federal income tax withholding via the IRS Publication 15-T percentage method, Worksheet 1A, for a 2020-or-later Form W-4. Select the tax year: the 2025 and 2026 editions are both supported. Supports single/MFS, married filing jointly, and head of household, plus Step 3 dependents credit and Step 4(a)/(b)/(c) adjustments. Feeds ART-339 Gross-to-Net Payroll Calculator.</p>
+  <p class="sub">Federal income tax withholding via the IRS Publication 15-T percentage method, Worksheet 1A, for a 2020-or-later Form W-4. Select the tax year: the 2025, 2026 and 2027 editions are all supported. Supports single/MFS, married filing jointly, and head of household, plus Step 3 dependents credit and Step 4(a)/(b)/(c) adjustments. Feeds ART-339 Gross-to-Net Payroll Calculator.</p>
   <div style="margin-bottom:6px">
     <span class="flag info">IRS Pub 15-T (2025)</span>
     <span class="flag info">Worksheet 1A</span>
@@ -171,8 +171,9 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       </div>
       <div class="q">
         <label class="q-label" for="taxYear">Tax year</label>
-        <div class="q-help">Selects the Pub 15-T edition. 2026 is Section 1; 2025 is Section 4.</div>
+        <div class="q-help">Selects the Pub 15-T edition. 2026 and 2027 are Section 1; 2025 is Section 4.</div>
         <select id="taxYear">
+          <option value="2027">2027</option>
           <option value="2026" selected>2026</option>
           <option value="2025">2025</option>
         </select>
@@ -385,7 +386,7 @@ var MANIFEST = {
   description: 'Federal income tax withholding via IRS Pub 15-T (2025) percentage method, Worksheet 1A. STANDARD schedule only (Step 2 checkbox not supported). Federal only, not tax advice.',
   spec_version: '0.8.0',
   chaingraph_version: '0.4.0',
-  regulation: 'IRS Publication 15-T (2025 Section 4 / 2026 Section 1), Percentage Method Tables for Automated Payroll Systems; Worksheet 1A',
+  regulation: 'IRS Publication 15-T (2025 Section 4 / 2026 and 2027 Section 1), Percentage Method Tables for Automated Payroll Systems; Worksheet 1A',
   mcp_tool_definition: {
     name: 'compute_federal_withholding',
     description: 'Compute federal income tax withholding per pay period via the IRS Pub 15-T percentage method and Worksheet 1A, for the given tax year.',
@@ -393,7 +394,7 @@ var MANIFEST = {
       type: 'object',
       required: ['tax_year', 'gross_wages_per_period'],
       properties: {
-        tax_year: { type: 'string', enum: ['2025', '2026'], description: 'Calendar year the pay period falls in. Selects the Pub 15-T edition. An unsupported year fails closed rather than defaulting.' },
+        tax_year: { type: 'string', enum: ['2025', '2026', '2027'], description: 'Calendar year the pay period falls in. Selects the Pub 15-T edition. An unsupported year fails closed rather than defaulting.' },
         gross_wages_per_period: { type: 'number' },
         pay_frequency: { type: 'string', enum: ['weekly','biweekly','semimonthly','monthly','quarterly','semiannually','daily'] },
         filing_status: { type: 'string', enum: ['single_or_mfs','married_filing_jointly','head_of_household'] },
@@ -486,6 +487,43 @@ var PARAMS = {
         { at_least:217300, less_than:271750, base_tax:39207.00,  rate:0.32 },
         { at_least:271750, less_than:656150, base_tax:56631.00,  rate:0.35 },
         { at_least:656150, less_than:null,   base_tax:191171.00, rate:0.37 }
+      ]
+    }
+  },
+  '2027': {
+    // IRS Pub 15-T (2027), Section 1, STANDARD Withholding Rate Schedules, ANNUAL.
+    multiple_jobs_backout_amount: { married_filing_jointly:12900, single_or_mfs:8600, head_of_household:8600 },
+    regulatory_basis: 'IRS Publication 15-T (2027), Section 1, Percentage Method Tables for Automated Payroll Systems and Withholding on Periodic Payments of Pensions and Annuities; Worksheet 1A.',
+    annual_brackets: {
+      single_or_mfs: [
+        { at_least:0,      less_than:8000,   base_tax:0,         rate:0.00 },
+        { at_least:8000,   less_than:20800,  base_tax:0,         rate:0.10 },
+        { at_least:20800,  less_than:60025,  base_tax:1280.00,   rate:0.12 },
+        { at_least:60025,  less_than:117125, base_tax:5987.00,   rate:0.22 },
+        { at_least:117125, less_than:216325, base_tax:18549.00,  rate:0.24 },
+        { at_least:216325, less_than:272550, base_tax:42357.00,  rate:0.32 },
+        { at_least:272550, less_than:669375, base_tax:60349.00,  rate:0.35 },
+        { at_least:669375, less_than:null,   base_tax:199237.75, rate:0.37 }
+      ],
+      married_filing_jointly: [
+        { at_least:0,      less_than:20300,  base_tax:0,         rate:0.00 },
+        { at_least:20300,  less_than:45900,  base_tax:0,         rate:0.10 },
+        { at_least:45900,  less_than:124350, base_tax:2560.00,   rate:0.12 },
+        { at_least:124350, less_than:238550, base_tax:11974.00,  rate:0.22 },
+        { at_least:238550, less_than:436950, base_tax:37098.00,  rate:0.24 },
+        { at_least:436950, less_than:549400, base_tax:84714.00,  rate:0.32 },
+        { at_least:549400, less_than:813950, base_tax:120698.00, rate:0.35 },
+        { at_least:813950, less_than:null,   base_tax:213290.50, rate:0.37 }
+      ],
+      head_of_household: [
+        { at_least:0,      less_than:16325,  base_tax:0,         rate:0.00 },
+        { at_least:16325,  less_than:34575,  base_tax:0,         rate:0.10 },
+        { at_least:34575,  less_than:85975,  base_tax:1825.00,   rate:0.12 },
+        { at_least:85975,  less_than:125425, base_tax:7993.00,   rate:0.22 },
+        { at_least:125425, less_than:224625, base_tax:16672.00,  rate:0.24 },
+        { at_least:224625, less_than:280875, base_tax:40480.00,  rate:0.32 },
+        { at_least:280875, less_than:677675, base_tax:58480.00,  rate:0.35 },
+        { at_least:677675, less_than:null,   base_tax:197360.00, rate:0.37 }
       ]
     }
   }
