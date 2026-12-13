@@ -2,8 +2,9 @@
 //
 // FV-PROPFLOOR-SHARD-B7-1 — property-test floor for art-234-test-hoepa-high-cost.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (apr_spread subtraction through r4 rounding,
-// compared against fixed 6.5/8.5pp APR thresholds with an explicit -1e-5 epsilon tolerance;
-// points-and-fees comparison against a max(pct,floor) computed limit with a 0.005 tolerance) —
+// compared strictly (">") against fixed 6.5/8.5pp APR thresholds, per "by more than";
+// points-and-fees comparison against a computed limit (5%, or lesser of 8% / indexed dollar
+// figure for small loans) with a 0.005 tolerance) —
 // ULP-boundary forcing is MANDATORY per FV-PBT-FLOOR-BUILD-SPEC.md §3. Zero external
 // dependencies (mulberry32 PRNG + explicit boundary arrays). Read-only w.r.t. the kernel.
 //
@@ -116,9 +117,12 @@ function checkP4_aprSpreadRoundTrip() {
 
 // ---------- P5 (mandatory): ULP-boundary forcing ----------
 const ULP_BOUNDARY_CASES = [
-  [{ apr_pct: 13.0, apor_pct: 6.5, lien_type: 'first', is_small_dwelling: false }, 'apr_spread exactly 6.5 (first-lien standard threshold, tolerance -1e-5) — apr_trigger_met must be true'],
-  [{ apr_pct: 12.999979, apor_pct: 6.5, lien_type: 'first', is_small_dwelling: false }, 'apr_spread just inside the -1e-5 tolerance band below 6.5 — apr_trigger_met must still be true (tolerance is deliberate, not a bug)'],
-  [{ apr_pct: 12.9998, apor_pct: 6.5, lien_type: 'first', is_small_dwelling: false }, 'apr_spread clearly below the 6.5 threshold and its -1e-5 tolerance — apr_trigger_met must be false'],
+  [{ apr_pct: 13.0, apor_pct: 6.5, lien_type: 'first', is_small_dwelling: false }, 'apr_spread exactly 6.5 (rule says "by more than") — apr_trigger_met must be false'],
+  [{ apr_pct: 13.0001, apor_pct: 6.5, lien_type: 'first', is_small_dwelling: false }, 'apr_spread just over 6.5 — apr_trigger_met must be true'],
+  [{ apr_pct: 12.9998, apor_pct: 6.5, lien_type: 'first', is_small_dwelling: false }, 'apr_spread just below the 6.5 threshold — apr_trigger_met must be false'],
+  [{ loan_amount: 10000, points_and_fees: 800 }, 'small loan: limit is the lesser of 8% (800) and the indexed dollar figure — fees exactly 800 must not fire'],
+  [{ loan_amount: 10000, points_and_fees: 1000 }, 'small loan: fees 1000 exceed the 8% limit of 800 — points_fees_trigger_met must be true'],
+  [{ has_prepayment_penalty: true, prepayment_penalty_pct: 2 }, 'prepayment_penalty_pct exactly 2 ("more than 2 percent") — pp_exceeds_pct must be false'],
   [{ loan_amount: 27600, points_and_fees: 1380, year: 2026 }, 'points_and_fees exactly at the pf_limit (5% of 27600=1380, matches the $1380 floor) — pf_trigger_met must be false (tolerance is +0.005)'],
   [{ loan_amount: 27600, points_and_fees: 1380.006, year: 2026 }, 'points_and_fees just above pf_limit + 0.005 tolerance — pf_trigger_met must be true'],
   [{ has_prepayment_penalty: true, prepayment_penalty_period_months: 36 }, 'prepayment_penalty_period_months exactly at the 36-month boundary — pp_exceeds_period must be false (strict >)'],
@@ -131,7 +135,14 @@ function checkP5_forced() {
   for (const [overrides, label] of ULP_BOUNDARY_CASES) {
     const pp = { apr_pct: 8, apor_pct: 6, lien_type: 'first', is_small_dwelling: false, loan_amount: 100000, points_and_fees: 1000, has_prepayment_penalty: false, prepayment_penalty_period_months: 0, prepayment_penalty_pct: 0, year: 2026, ...overrides };
     const r = compute(pp).output_payload;
-    const finite = Number.isFinite(r.apr_spread_pct) && Number.isFinite(r.points_fees_limit) && typeof r.is_high_cost === 'boolean';
+    // Expected-value checks for the strict-comparison and lesser-of cases (rule words).
+    let expectOk = true;
+    if (label.includes('must be false') && label.startsWith('apr_spread')) expectOk = r.apr_trigger_met === false;
+    if (label.includes('must be true') && label.startsWith('apr_spread')) expectOk = r.apr_trigger_met === true;
+    if (label.startsWith('small loan') && label.includes('must not fire')) expectOk = r.points_fees_trigger_met === false && r.points_fees_limit === 800;
+    if (label.startsWith('small loan') && label.includes('must be true')) expectOk = r.points_fees_trigger_met === true;
+    if (label.startsWith('prepayment_penalty_pct')) expectOk = r.prepayment_penalty_trigger_met === false;
+    const finite = expectOk && Number.isFinite(r.apr_spread_pct) && Number.isFinite(r.points_fees_limit) && typeof r.is_high_cost === 'boolean';
     rows.push({ label, overrides, apr_trigger_met: r.apr_trigger_met, points_fees_trigger_met: r.points_fees_trigger_met, prepayment_penalty_trigger_met: r.prepayment_penalty_trigger_met, is_high_cost: r.is_high_cost, finite, plausible: finite });
   }
   return rows;

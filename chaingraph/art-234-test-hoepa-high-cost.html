@@ -493,16 +493,18 @@ function runHoepa() {
   var spread = r4(apr - apor);
   var useSubThreshold = (lien === 'subordinate') || isSmall;
   var aprThreshold = useSubThreshold ? APR_SUB_PP : APR_FIRST_PP;
-  var aprTrigger = spread > aprThreshold - 1e-5;
+  var aprTrigger = spread > aprThreshold;
 
   // (ii) Points-and-fees trigger
   var pfPctLimit = r2(loan * pfData.trigger_pct / 100);
-  var pfLimit = pfPctLimit < pfData.trigger_floor ? pfData.trigger_floor : pfPctLimit;
+  // Small loans: the lesser of 8% of the loan or the indexed dollar figure; otherwise 5%.
+  var pfSmallLoan = pfPctLimit < pfData.trigger_floor;
+  var pfLimit = pfSmallLoan ? Math.min(r2(loan * 8 / 100), pfData.trigger_floor) : pfPctLimit;
   var pfTrigger = pf > pfLimit + 0.005;
 
   // (iii) Prepayment penalty trigger
   var ppPeriodFires = hasPp && ppMonths > PP_MAX_MONTHS;
-  var ppPctFires = hasPp && ppPct > PP_MAX_PCT - 1e-5;
+  var ppPctFires = hasPp && ppPct > PP_MAX_PCT;
   var ppTrigger = ppPeriodFires || ppPctFires;
 
   var triggersFired = [];
@@ -582,7 +584,7 @@ function runHoepa() {
     ['Small dwelling (<$50k)', isSmall ? 'Yes' : 'No'],
     ['Loan amount', '$' + r2(loan).toLocaleString()],
     ['Points and fees', '$' + r2(pf).toLocaleString()],
-    ['P&F limit (2026)', '$' + pfLimit.toLocaleString() + ' (' + pfData.trigger_pct + '% or $' + pfData.trigger_floor + ' floor)'],
+    ['P&F limit (2026)', '$' + pfLimit.toLocaleString() + ' (' + (pfSmallLoan ? 'lesser of 8% or $' + pfData.trigger_floor : pfData.trigger_pct + '%') + ')'],
     ['Prepayment penalty', hasPp ? ppMonths + ' months, ' + ppPct + '% of prepaid' : 'None'],
     ['Table version', 'HOEPA-REGZ-2026-01-01'],
     ['FR citation', pfData.fr_citation],
