@@ -1651,7 +1651,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "AP2/MCP Policy Validator",
     "mandate_type": "scheme_rule",
     "url": "https://ainumbers.co/chaingraph/art-17-ap2-mcp-policy-validator.html",
-    "description": "Validates a caller-supplied payload against the AINumbers Unified Build Contract v1.0 Policy Mandate field set (ap2_version, mandate_id, too",
+    "description": "Validates a caller-supplied payload against the AINumbers Unified Build Contract v1.0 Policy Mandate field set (mandate_id, tool_id, mandate",
     "consumes": [
       "art-16-google-ap2-mandate-builder",
       "art-27-agentic-readiness-diagnostic"
