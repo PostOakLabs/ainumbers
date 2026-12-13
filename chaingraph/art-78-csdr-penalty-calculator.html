@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>CSDR Cash-Penalty Calculator · ART-78 · OpenChainGraph · AINumbers.co</title>
-<meta name="description" content="Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate (Oct-2025 RTS increases), applies fail duration and notional, credits partial settlement. ESMA RTS 13 Oct 2025. Decision-support draft.">
+<meta name="description" content="Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate (Delegated Reg. 2017/389 Annex), applies fail duration and notional, credits partial settlement. Decision-support draft.">
 <meta name="robots" content="index, follow">
 <meta name="author" content="Post Oak Labs">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-78-csdr-penalty-calculator.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-78-csdr-penalty-calculator.md">
 <meta property="og:type" content="website">
 <meta property="og:title" content="CSDR Cash-Penalty Calculator · ART-78 · OpenChainGraph · AINumbers.co">
-<meta property="og:description" content="W-A Flagship. CSDR settlement fail penalty calculator. Equities 1 bp/day · SSA bonds 0.50 bp/day. ESMA RTS 13 Oct 2025. OpenChainGraph v0.4.">
+<meta property="og:description" content="W-A Flagship. CSDR settlement fail penalty calculator. Equities 1 bp/day · SSA bonds 0.10 bp/day. Delegated Reg. 2017/389 Annex. OpenChainGraph v0.4.">
 <meta property="og:url" content="https://ainumbers.co/chaingraph/art-78-csdr-penalty-calculator.html">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -150,12 +150,12 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <div class="wrap">
   <div class="eyebrow">ART-78 · Wave 17 · Settlement Discipline · W-A Flagship</div>
   <h1>CSDR Cash-Penalty Calculator</h1>
-  <p class="sub">Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate (including Oct-2025 RTS increases), applies fail duration and reference notional, credits partial settlement, and projects forward penalty exposure. Part of the settlement-discipline-penalty and settlement-discipline-buyin chains.</p>
+  <p class="sub">Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate (Delegated Reg. 2017/389 Annex), applies fail duration and reference notional, credits partial settlement, and projects forward penalty exposure. Part of the settlement-discipline-penalty and settlement-discipline-buyin chains.</p>
   <div>
     <span class="flag flagship">W-A FLAGSHIP</span>
-    <span class="flag">Equities 1 bp/day · SSA bonds 0.50 bp/day</span>
-    <span class="flag">ESMA RTS 13 Oct 2025</span>
-    <span class="flag warn">Verify current rates</span>
+    <span class="flag">Equities 1 bp/day · SSA bonds 0.10 bp/day</span>
+    <span class="flag">Delegated Reg. (EU) 2017/389 Annex</span>
+    <span class="flag warn">Cash-fail row not covered</span>
   </div>
   <div class="pii-notice">🔒 All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.</div>
 
@@ -174,7 +174,10 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
           <option value="ssa_bond">SSA bond (sovereign/supra/agency)</option>
           <option value="non_ssa_bond">Non-SSA bond / corporate</option>
           <option value="etf">ETF</option>
-          <option value="illiquid">Illiquid instrument</option>
+          <option value="illiquid">Illiquid share (no liquid market)</option>
+          <option value="sme_growth_equity">SME growth market instrument (not debt)</option>
+          <option value="sme_growth_bond">SME growth market debt</option>
+          <option value="other">Other financial instrument</option>
         </select></div>
       <div class="q"><label><span class="dim">EUR</span>Notional (EUR)</label>
         <input type="number" id="notional_eur" value="50000" min="0" step="1" placeholder="e.g. 50000"></div>
@@ -184,13 +187,16 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
         <input type="number" id="partial_settled_pct" value="0" min="0" max="1" step="0.01" placeholder="0–1, e.g. 0.5"></div>
     </div>
     <div style="margin-bottom:10px">
-      <div style="font-family:'JetBrains Mono',monospace;font-size:.6rem;color:var(--muted);margin-bottom:6px">RATE TABLE · CSDR-RTS-2025-10</div>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:.6rem;color:var(--muted);margin-bottom:6px">RATE TABLE · CSDR-DR-2017-389-ANNEX</div>
       <div>
         <span class="rate-badge">Equity: 1.00 bp/day</span>
-        <span class="rate-badge">SSA bond: 0.50 bp/day</span>
-        <span class="rate-badge">Non-SSA bond: 0.50 bp/day</span>
+        <span class="rate-badge">SSA bond: 0.10 bp/day</span>
+        <span class="rate-badge">Non-SSA bond: 0.20 bp/day</span>
         <span class="rate-badge">ETF: 0.50 bp/day</span>
-        <span class="rate-badge">Illiquid: 1.00 bp/day</span>
+        <span class="rate-badge">Illiquid: 0.50 bp/day</span>
+        <span class="rate-badge">SME growth (not debt): 0.25 bp/day</span>
+        <span class="rate-badge">SME growth debt: 0.15 bp/day</span>
+        <span class="rate-badge">Other: 0.50 bp/day</span>
       </div>
     </div>
     <button onclick="run()">Calculate CSDR penalty →</button>
@@ -241,13 +247,13 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       "fail": {
         "type": "object",
         "properties": {
-          "asset_class": {"enum": ["equity","ssa_bond","non_ssa_bond","etf","illiquid"]},
+          "asset_class": {"enum": ["equity","ssa_bond","non_ssa_bond","etf","illiquid","sme_growth_equity","sme_growth_bond","other"]},
           "notional": {"type": "number"},
           "fail_days": {"type": "integer", "minimum": 1},
           "partial_settled_pct": {"type": "number", "minimum": 0, "maximum": 1}
         }
       },
-      "rate_table_version": {"type": "string", "default": "CSDR-RTS-2025-10"}
+      "rate_table_version": {"type": "string", "default": "CSDR-DR-2017-389-ANNEX"}
     }
   }
 }
@@ -259,9 +265,9 @@ const TOOL_META = {
   tool_id: 'art-78-csdr-penalty-calculator',
 };
 
-const PENALTY_RATES_BPS = { equity: 1.00, ssa_bond: 0.50, non_ssa_bond: 0.50, etf: 0.50, illiquid: 1.00 };
-const RATE_TABLE_VERSION = 'CSDR-RTS-2025-10';
-const AC_LABELS = { equity: 'Equity', ssa_bond: 'SSA Bond', non_ssa_bond: 'Non-SSA Bond', etf: 'ETF', illiquid: 'Illiquid' };
+const PENALTY_RATES_BPS = { equity: 1.00, illiquid: 0.50, sme_growth_equity: 0.25, ssa_bond: 0.10, non_ssa_bond: 0.20, sme_growth_bond: 0.15, etf: 0.50, other: 0.50 };
+const RATE_TABLE_VERSION = 'CSDR-DR-2017-389-ANNEX';
+const AC_LABELS = { equity: 'Equity', ssa_bond: 'SSA Bond', non_ssa_bond: 'Non-SSA Bond', etf: 'ETF', illiquid: 'Illiquid share', sme_growth_equity: 'SME growth instrument', sme_growth_bond: 'SME growth debt', other: 'Other instrument' };
 
 function getpp() {
   return {
@@ -304,18 +310,18 @@ async function run() {
   const pp = getpp();
 
   const ac = pp.asset_class ?? 'equity';
-  const rate = (PENALTY_RATES_BPS[ac] ?? 1.00) / 10000;
+  if (!Object.prototype.hasOwnProperty.call(PENALTY_RATES_BPS, ac)) throw new Error('CSDR_UNKNOWN_ASSET_CLASS: ' + ac);
+  const rate = PENALTY_RATES_BPS[ac] / 10000;
   const notional = +(pp.notional_eur ?? 0);
   const days = +(pp.fail_days ?? 1);
   const partial = Math.min(1, Math.max(0, +(pp.partial_settled_pct ?? 0)));
   const adj_notional = notional * (1 - partial);
   const penalty_amount = +(rate * adj_notional * days).toFixed(2);
-  const rate_bps = PENALTY_RATES_BPS[ac] ?? 1.00;
+  const rate_bps = PENALTY_RATES_BPS[ac];
 
   const compliance_flags = [];
   if (days > 5) compliance_flags.push('LONG_DURATION_FAIL');
   if (ac === 'illiquid') compliance_flags.push('ILLIQUID_INSTRUMENT_TIER');
-  compliance_flags.push('RATE_INCREASE_APPLIED');
 
   const output_payload = {
     penalty_amount, daily_rate_bps: rate_bps,
@@ -324,11 +330,11 @@ async function run() {
     notional: notional, adj_notional_eur: +adj_notional.toFixed(2),
     rate_table_version: RATE_TABLE_VERSION,
     reference: {
-      regulation: 'CSDR Reg. (EU) 909/2014 Art 7; Delegated Reg. 2017/389 as amended',
-      rts: 'ESMA CSDR SDR RTS — Final Report 13 Oct 2025 (ESMA74-2119945926-3430)',
-      note: 'Penalty rates: verify current edition. RTS Oct 2025 updated rate schedule — confirm rates in force.',
+      regulation: 'CSDR Reg. (EU) 909/2014 Art 7; Commission Delegated Reg. (EU) 2017/389 Annex (penalty rates applicable to settlement fails)',
+      rts: 'Rates are the Annex of Delegated Reg. (EU) 2017/389, original text, https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32017R0389',
+      note: 'Fixed-rate rows 1 to 7 of the Annex only; the cash row (central bank overnight rate, floor 0) is not covered.',
     },
-    note: 'DECISION-SUPPORT DRAFT — not a regulatory penalty notice. Verify penalty rates against current CSDR Delegated Reg. and ESMA RTS.',
+    note: 'DECISION-SUPPORT DRAFT — not a regulatory penalty notice. Rates follow Delegated Reg. 2017/389 Annex rows 1 to 7.',
   };
 
   const hash = await computeHash(pp, output_payload);
@@ -379,8 +385,8 @@ async function run() {
   const flagsHtml = compliance_flags.map(f => {
     const cls = f === 'LONG_DURATION_FAIL' ? 'warn' : f === 'ILLIQUID_INSTRUMENT_TIER' ? 'warn' : 'info';
     const msg = f === 'LONG_DURATION_FAIL' ? `LONG_DURATION_FAIL — ${days} days. Escalation and buy-in notice review recommended.`
-      : f === 'ILLIQUID_INSTRUMENT_TIER' ? 'ILLIQUID_INSTRUMENT_TIER — higher penalty rate applies (1.00 bp/day). Verify instrument eligibility for partial settlement.'
-      : 'RATE_INCREASE_APPLIED — ESMA RTS Oct 2025 updated rate schedule applied. Confirm rates in force.';
+      : f === 'ILLIQUID_INSTRUMENT_TIER' ? 'ILLIQUID_INSTRUMENT_TIER — share without a liquid market (0.50 bp/day, Annex row 2). Verify instrument eligibility for partial settlement.'
+      : f;
     return `<div class="verdict ${cls}">${msg}</div>`;
   }).join('');
   document.getElementById('flagsBox').innerHTML = flagsHtml;
@@ -400,7 +406,7 @@ async function run() {
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-78-csdr-penalty-calculator.kernel.mjs">art-78-csdr-penalty-calculator.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:696b46349d69a4f615727264f5a7a59492a6dfc1eb9b73e631af142a6d436a80</li>
+  <li>Kernel digest: sha256:5e89957af45f716814a542481ffd3fc1b0b8a9cecc4342fd6c902b48118f9348</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-78-csdr-penalty-calculator.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-78-csdr-penalty-calculator.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-78-csdr-penalty-calculator.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -410,8 +416,8 @@ async function run() {
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/696b46349d69a4f615727264f5a7a59492a6dfc1eb9b73e631af142a6d436a80.json">696b46349d69a4f615727264f5a7a59492a6dfc1eb9b73e631af142a6d436a80</a></li>
-  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=c0cedcad6998ecfba6e792cfcbf000ba54f00579e9ec551a92204f4b402f0772">record this example execution hash</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/5e89957af45f716814a542481ffd3fc1b0b8a9cecc4342fd6c902b48118f9348.json">5e89957af45f716814a542481ffd3fc1b0b8a9cecc4342fd6c902b48118f9348</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=60bd9b4c613abfe9ad09379f53af4c5cd259d6608f16d05bdb366f8a10fa44a5">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
 </details>

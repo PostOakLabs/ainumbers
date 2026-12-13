@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:ea5ccb019619a9879e2993cf18a2ca7b3c01f0a8be54d671bece308f737fcea6
+// kernel_digest_at_authoring: sha256:b564ea3964120519d2b75b22cf5b7dfd7a1db383235068550ae5abda99ff1fe9
 //
 // FV-PROPFLOOR-SHARD-B27-1 — property-test floor for art-582-genius-reserve-disclosure-conformance-monitor.
 // Class B (bounded-numeric). FIX-2 CARRY read of the kernel: `coverage_ratio` is a float division
