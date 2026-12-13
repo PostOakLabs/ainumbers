@@ -2310,7 +2310,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "QM Points and Fees Test",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-218-qm-points-and-fees.html",
-    "description": "Qualified Mortgage points-and-fees test per Reg Z §1026.43(e)(3). Applies version-pinned 2021-2026 tier table with Federal Register citation",
+    "description": "Qualified Mortgage points-and-fees test per Reg Z §1026.43(e)(3). Applies version-pinned 2021-2027 tier table with Federal Register citation",
     "consumes": [],
     "feeds": [
       "art-219-qm-apr-apor-spread"
