@@ -11,7 +11,6 @@ Validates a caller-supplied payload against the AINumbers Unified Build Contract
 ```json
 {
   "payload": {
-    "ap2_version": "1.0",
     "mandate_id": "google-ap2-mandate-builder-2026-07-31T00-00-00",
     "issued_at": "2026-07-31T00:00:00Z",
     "issued_by": "ainumbers.co",
