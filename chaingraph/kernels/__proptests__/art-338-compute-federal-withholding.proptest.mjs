@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:3e47de0970d976aa0ae29c66249d8ae11cf754a870d516336914a0a2f3a3825d
+// kernel_digest_at_authoring: sha256:46a6760364fcee3139cb41a22bf6b546e43e985db09c4425d627a2d8d3e888e5
 //
 // FV-PROPFLOOR-SHARD-B20-1 — property-test floor for art-338-compute-federal-withholding.
 // Class B (bounded-numeric), FLOAT-SENSITIVE — bracket math divides/rounds dollar
