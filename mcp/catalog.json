@@ -2,10 +2,10 @@
   "schema_version": "mcp-catalog-v1",
   "server_id": "ainumbers-fintech-suite",
   "name": "AINumbers Fintech Intelligence Suite",
-  "description": "1317 client-side fintech tools covering ISO 20022, A2A payments, CFPB \u00a71033, EU AI Act, DORA, AML/KYC, BaaS, DLT, agentic payments (AP2, ACP, x402, Visa TAP, Mastercard Agent Pay), and MCP developer tooling. All tools run in the browser \u2014 execution_type is browser-reference: provide the URL and inputs to the user for interactive use.",
+  "description": "1318 client-side fintech tools covering ISO 20022, A2A payments, CFPB \u00a71033, EU AI Act, DORA, AML/KYC, BaaS, DLT, agentic payments (AP2, ACP, x402, Visa TAP, Mastercard Agent Pay), and MCP developer tooling. All tools run in the browser \u2014 execution_type is browser-reference: provide the URL and inputs to the user for interactive use.",
   "base_url": "https://ainumbers.co",
   "generated": "2026-12-13",
-  "tool_count": 1317,
+  "tool_count": 1318,
   "tools": [
     {
       "name": "calculate_a2a_fee_route",
@@ -61121,6 +61121,158 @@
           "mcp:compute_uk_crypto_app_clock"
         ],
         "url": "https://ainumbers.co/chaingraph/art-864-uk-crypto-application-clock.html",
+        "ap2_export": false,
+        "execution_type": "browser-reference",
+        "version": "1.0.0",
+        "prefill": false
+      }
+    },
+    {
+      "name": "reconcile_stripe_payout_gl",
+      "description": "Tie each automatic Stripe payout to its balance transactions, then to the bank deposit and GL clearing credit you declare, in exact integer minor units. Checks five identities per payout (row net = amount - fee, batch net = payout, payout row, bank, GL) and returns RECONCILED, VARIANCE with each delta, INDETERMINATE when rows, totals or a published reporting category are missing or you declare the payout failed or canceled, or REFUSED. Never calls Stripe, takes no keys, moves no money. An internal tie-out aid, not audit evidence or advice.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "currency",
+          "transactions",
+          "payouts"
+        ],
+        "properties": {
+          "currency": {
+            "description": "Three lowercase letters, the one currency of the run (as on the Stripe object).",
+            "x_null_distinct": true,
+            "type": "string",
+            "pattern": "^[a-z]{3}$"
+          },
+          "run_label": {
+            "description": "Optional label, echoed. A present null is refused.",
+            "x_null_distinct": true,
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+          },
+          "transactions": {
+            "description": "1 to 5,000 balance transaction rows. Ids and amounts only.",
+            "x_null_distinct": true,
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5000,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "balance_transaction_id",
+                "automatic_payout_id",
+                "reporting_category",
+                "amount",
+                "fee",
+                "net"
+              ],
+              "properties": {
+                "balance_transaction_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_]{1,64}$",
+                  "description": "Unique per row."
+                },
+                "automatic_payout_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_]{1,64}$",
+                  "description": "The automatic payout this row settles in."
+                },
+                "reporting_category": {
+                  "type": "string",
+                  "pattern": "^[a-z_]{1,64}$",
+                  "description": "Stripe reporting category. One outside the published list makes the payout INDETERMINATE."
+                },
+                "type": {
+                  "type": "string",
+                  "pattern": "^[a-z_]{1,64}$",
+                  "description": "Optional Stripe type. Validated, then dropped: it does not appear in the output."
+                },
+                "amount": {
+                  "type": "integer",
+                  "description": "Gross amount, signed, integer minor units."
+                },
+                "fee": {
+                  "type": "integer",
+                  "description": "Fee, integer minor units."
+                },
+                "net": {
+                  "type": "integer",
+                  "description": "Net, integer minor units. Checked against amount - fee."
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "Optional; must equal the run currency."
+                },
+                "available_on": {
+                  "type": "string",
+                  "description": "Optional YYYY-MM-DD, calendar-checked. Validated, then dropped: it does not appear in the output."
+                }
+              }
+            }
+          },
+          "payouts": {
+            "description": "1 to 500 declared payouts.",
+            "x_null_distinct": true,
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "payout_id",
+                "payout_amount"
+              ],
+              "properties": {
+                "payout_id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_]{1,64}$"
+                },
+                "payout_amount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Amount Stripe sent to the bank, minor units."
+                },
+                "bank_deposit_total": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "From your bank statement. Omit if unknown: the payout reads INDETERMINATE."
+                },
+                "gl_clearing_total": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Your Stripe clearing-account credit for this payout, minor units, zero or more. Omit if unknown."
+                },
+                "payout_status": {
+                  "type": "string",
+                  "enum": [
+                    "paid",
+                    "pending",
+                    "in_transit",
+                    "failed",
+                    "canceled"
+                  ],
+                  "description": "Optional status of this payout as you read it in Stripe. failed or canceled forces INDETERMINATE whatever the sums say. Omit if unknown: behaviour is unchanged."
+                }
+              }
+            }
+          }
+        }
+      },
+      "metadata": {
+        "tool_id": "art-865-stripe-payout-gl-recon",
+        "category": "Reporting Reconciliation and Source Data Quality",
+        "tags": [
+          "stripe",
+          "payout-reconciliation",
+          "gl-clearing",
+          "bank-reconciliation",
+          "tie-out",
+          "integer-minor-units"
+        ],
+        "url": "https://ainumbers.co/chaingraph/art-865-stripe-payout-gl-recon.html",
         "ap2_export": false,
         "execution_type": "browser-reference",
         "version": "1.0.0",
