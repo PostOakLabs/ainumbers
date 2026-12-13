@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (786 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (787 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -8728,6 +8728,16 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "compliance_control",
     "url": "https://ainumbers.co/chaingraph/art-864-uk-crypto-application-clock.html",
     "description": "Where a firm's own declared dates sit against the UK cryptoasset application window, and which saving or transitional path follows. Given a ",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "art-865-stripe-payout-gl-recon",
+    "display_name": "Stripe Payout to GL and Bank Tie-Out",
+    "mandate_type": "attestation_mandate",
+    "url": "https://ainumbers.co/chaingraph/art-865-stripe-payout-gl-recon.html",
+    "description": "Ties each automatic Stripe payout to the balance transactions it settles, then to the bank deposit and the GL clearing credit you declare fo",
     "consumes": [],
     "feeds": [],
     "status": "live"
