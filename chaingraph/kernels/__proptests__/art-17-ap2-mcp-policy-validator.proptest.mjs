@@ -1,5 +1,5 @@
 // art-17-ap2-mcp-policy-validator.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C5-1).
-// kernel_digest_at_authoring: sha256:c8bd009b480838215fafa652ee90ae0e5439c003a08ca20fc0d5c97819232151
+// kernel_digest_at_authoring: sha256:e3bcf66e1ade4113a47727077c5b6c5bb4a19fdfe99163e898a5aeea23d76557
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -52,7 +52,7 @@ function mulberry32(seed) {
 const rand = mulberry32(0x17A0);
 function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
 
-const REQUIRED = ['ap2_version', 'mandate_id', 'issued_at', 'issued_by', 'tool_id', 'tool_version', 'mandate_type', 'jurisdiction', 'payload', 'audit_metadata'];
+const REQUIRED = ['mandate_id', 'issued_at', 'issued_by', 'tool_id', 'tool_version', 'mandate_type', 'jurisdiction', 'payload', 'audit_metadata'];
 const MANDATE_TYPES = ['payment_policy', 'aml_rule', 'kyc_requirement', 'routing_policy'];
 
 function fullPayload(rng) {
@@ -60,8 +60,7 @@ function fullPayload(rng) {
   const obj = {};
   for (const f of REQUIRED) {
     if (includeAll || rng() < 0.85) {
-      if (f === 'ap2_version') obj[f] = '1.0';
-      else if (f === 'mandate_type') obj[f] = pick(rng, MANDATE_TYPES);
+      if (f === 'mandate_type') obj[f] = pick(rng, MANDATE_TYPES);
       else if (f === 'jurisdiction') obj[f] = ['US'];
       else if (f === 'payload' || f === 'audit_metadata') obj[f] = f === 'audit_metadata'
         ? { client_side_executed: true, zero_pii_verified: true, deterministic_run: true }
@@ -119,21 +118,21 @@ function checkP3_metamorphic_extra_key_invariant() {
 
 // ---------- P4: forced categorical boundary cases (float:no -> categorical rounded-score threshold) ----------
 const fullValidPayload = () => ({
-  ap2_version: '1.0', mandate_id: 'm1', issued_at: '2026-01-01T00:00:00Z', issued_by: 'x',
-  tool_id: 'art-17-ap2-mcp-policy-validator', tool_version: '1.0.0', mandate_type: 'payment_policy',
+  mandate_id: 'm1', issued_at: '2026-01-01T00:00:00Z', issued_by: 'x',
+  tool_id: 'art-17-ap2-mcp-policy-validator', tool_version: '1.1.0', mandate_type: 'payment_policy',
   jurisdiction: ['US'], payload: { k: 1 },
   audit_metadata: { client_side_executed: true, zero_pii_verified: true, deterministic_run: true },
 });
 const BOUNDARY_CASES = [
   { label: 'all required + mandate_type + audit_metadata booleans -> score >= 80, deployment recommended', payload: fullValidPayload() },
   { label: 'missing audit_metadata entirely -> score drops below 80', payload: (() => { const p = fullValidPayload(); delete p.audit_metadata; return p; })() },
-  { label: 'ap2_version "1.0.0" (deprecated form) -> version FAIL, score penalized', payload: (() => { const p = fullValidPayload(); p.ap2_version = '1.0.0'; return p; })() },
+  { label: 'retired ap2_version present ("1.0.0") -> one WARN row, score unchanged vs absent', payload: (() => { const p = fullValidPayload(); p.ap2_version = '1.0.0'; return p; })() },
   { label: 'empty payload object -> score 0 (or near 0), not deployment recommended', payload: {} },
 ];
 function checkP4_forced() {
   return BOUNDARY_CASES.map((c) => {
     const { output_payload } = compute({ payload: c.payload });
-    return { label: c.label, compliance_score: output_payload.compliance_score, agent_deployment_recommended: output_payload.agent_deployment_recommended };
+    return { label: c.label, compliance_score: output_payload.compliance_score, agent_deployment_recommended: output_payload.agent_deployment_recommended, warn_rows: output_payload.field_results.filter((r) => r.field === 'ap2_version' && r.status === 'WARN').length };
   });
 }
 
@@ -152,9 +151,11 @@ results.boundary_forced = checkP4_forced();
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
 const fullPayloadRecommended = results.boundary_forced[0].agent_deployment_recommended === true;
 const missingAuditNotRecommended = results.boundary_forced[1].compliance_score < 80;
-const deprecatedVersionPenalized = results.boundary_forced[2].compliance_score < results.boundary_forced[0].compliance_score;
+const retiredVersionTolerated = results.boundary_forced[2].compliance_score === results.boundary_forced[0].compliance_score
+  && results.boundary_forced[2].agent_deployment_recommended === results.boundary_forced[0].agent_deployment_recommended
+  && results.boundary_forced[2].warn_rows === 1 && results.boundary_forced[0].warn_rows === 0;
 const emptyPayloadNotRecommended = results.boundary_forced[3].agent_deployment_recommended === false;
-const anyBoundaryMismatch = !(fullPayloadRecommended && missingAuditNotRecommended && deprecatedVersionPenalized && emptyPayloadNotRecommended);
+const anyBoundaryMismatch = !(fullPayloadRecommended && missingAuditNotRecommended && retiredVersionTolerated && emptyPayloadNotRecommended);
 
 console.log(JSON.stringify({
   tool_id: 'art-17-ap2-mcp-policy-validator',
