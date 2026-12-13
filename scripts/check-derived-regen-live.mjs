@@ -780,7 +780,14 @@ function runLiveScan({ dir, covered, timeoutMs = DEFAULT_ENTRY_TIMEOUT_MS, progr
       // write itself advances mtime, so a "before the probe" baseline would
       // make every entry look written even when regen touched nothing at all.
       const mtimeBefore = statSync(target.targetAbs).mtimeMs;
-      const preStatus = gitStatusPaths(dir);
+      // DERIVED-SET-SELFTEST-COST-1: the pre-regen status is DERIVED, not re-walked.
+      // `prevStatus` is the tree's exact status after the previous cycle's restore;
+      // the probe write above changed exactly one path (`targetRel`), so the
+      // status now is `prevStatus ∪ {targetRel}`. That removes one full-tree
+      // `git status` walk per probe cycle (measured ~0.6-1 s each against ~0.9 s
+      // of actual regen) without changing which paths Class B compares.
+      const preStatus = new Set(prevStatus);
+      preStatus.add(target.targetRel);
 
       progress(`entry ${entry.id} (${target.declaredPath}) … start`);
       let execError = null;
@@ -951,8 +958,13 @@ function runLiveScan({ dir, covered, timeoutMs = DEFAULT_ENTRY_TIMEOUT_MS, progr
       // Restore this probe before the next one — the dependency-chain safety
       // net described in the file header, point 5 (also prevents this probe's
       // leftover byte from being misattributed to the next target or entry).
-      try { execSync(`git checkout -- "${target.targetRel}"`, { cwd: dir, ...GIT_EXEC_OPTS }); } catch { /* best effort */ }
-      prevStatus = gitStatusPaths(dir);
+      let restored = true;
+      try { execSync(`git checkout -- "${target.targetRel}"`, { cwd: dir, ...GIT_EXEC_OPTS }); } catch { restored = false; /* best effort */ }
+      // DERIVED-SET-SELFTEST-COST-1: the status after the restore is `postStatus`
+      // minus the one restored path (checkout touches only `targetRel`), so the
+      // second per-cycle walk is derived too. A failed restore re-walks, as before.
+      if (restored) { prevStatus = new Set(postStatus); prevStatus.delete(target.targetRel); }
+      else prevStatus = gitStatusPaths(dir);
       sharedProbeResults.set(target.targetAbs, { ownerId: entry.id, verdict, rec: sharedRec });
       progress(`entry ${entry.id} (${target.declaredPath}) … ok ${(elapsedMs / 1000).toFixed(1)} s`);
     }
@@ -1247,15 +1259,31 @@ function withScratchWorktree(fn, opts = {}) {
   if (!scratch) {
     throw new ScratchSetupError(`${lastFailure}. An instant failure with no output is usually the host refusing to start a process under load (a HOST-STATE failure, not a derived-set verdict); re-run before reporting anything.`);
   }
-  try {
-    return fn(scratch);
-  } finally {
+  // TEMP-DIR-LEAK-CLEANUP-1: the finally below skips on process.exit()/SIGINT/SIGTERM, so the same
+  // removal also runs from an exit listener and signal handlers; `removed` makes it run once.
+  let removed = false;
+  const removeScratch = () => {
+    if (removed) return;
+    removed = true;
     try {
       execSync(`git worktree remove --force "${scratch}"`, { cwd: repo, ...GIT_EXEC_OPTS });
     } catch {
       try { rmSync(scratch, { recursive: true, force: true }); execSync('git worktree prune', { cwd: repo, stdio: 'ignore', env: cleanGitEnv() }); }
       catch { /* best effort cleanup — a stray scratch worktree is annoying, never load-bearing */ }
     }
+  };
+  const onSigint = () => { removeScratch(); process.exit(130); };
+  const onSigterm = () => { removeScratch(); process.exit(143); };
+  process.on('exit', removeScratch);
+  process.on('SIGINT', onSigint);
+  process.on('SIGTERM', onSigterm);
+  try {
+    return fn(scratch);
+  } finally {
+    removeScratch();
+    process.removeListener('exit', removeScratch);
+    process.removeListener('SIGINT', onSigint);
+    process.removeListener('SIGTERM', onSigterm);
   }
 }
 

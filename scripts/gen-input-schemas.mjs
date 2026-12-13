@@ -57,6 +57,9 @@
  * Modes:
  *   node scripts/gen-input-schemas.mjs                  (report only — no writes)
  *   node scripts/gen-input-schemas.mjs --write [--only id1,id2,...]
+ *   node scripts/gen-input-schemas.mjs --write --only id1,... --refresh-owned
+ *                         (also redrafts an OWNED manifest named by --only that has
+ *                          no x_null_distinct home; never without --only)
  *   node scripts/gen-input-schemas.mjs --check          (drift gate: hand-edits to
  *                    provenance-marked schema blocks go red; exit 1 on any drift.
  *                    ONE accepted shape — the on-disk schema must byte-match the
@@ -77,7 +80,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import {
-  stripJS, findCompute, findLocalHelper, extractReads, parseDestructureKeys,
+  findCompute, findLocalHelper, extractReads, parseDestructureKeys,
   sweepKernel, loadManifestIndex, loadMcpNameIndex, listKernelFiles,
 } from './check-schema-read-divergence.mjs';
 import { gitEnv } from './_git-env-lib.mjs';
@@ -123,6 +126,57 @@ const UNIT_SUFFIX_DESCRIPTIONS = [
 // exactly (compute() + exported params-shaped consumers + one level of same-file
 // helper resolution) so evidence search sees precisely the reads the checker sees.
 // ─────────────────────────────────────────────────────────────────────────────
+/**
+ * Blank `//` and block comments to spaces (newlines kept), leaving string,
+ * template and regex literals intact. Length-preserving. Small scanner: tracks
+ * quotes, template `${}` nesting and a prev-token regex heuristic.
+ */
+export function blankComments(src) {
+  const out = src.split('');
+  const n = src.length;
+  const blank = (a, b) => { for (let k = a; k < b && k < n; k++) if (out[k] !== '\n' && out[k] !== '\r') out[k] = ' '; };
+  const stack = [{ t: 'code', depth: 0 }];
+  let i = 0;
+  let prev = ''; // last significant char in code
+  while (i < n) {
+    const fr = stack[stack.length - 1];
+    const c = src[i];
+    if (fr.t === 'tpl') {
+      if (c === '\\') { i += 2; continue; }
+      if (c === '`') { stack.pop(); prev = '"'; i++; continue; }
+      if (c === '$' && src[i + 1] === '{') { stack.push({ t: 'code', depth: 0 }); i += 2; continue; }
+      i++; continue;
+    }
+    if (c === '/' && src[i + 1] === '/') { const j = src.indexOf('\n', i); const e = j === -1 ? n : j; blank(i, e); i = e; continue; }
+    if (c === '/' && src[i + 1] === '*') { const j = src.indexOf('*/', i + 2); const e = j === -1 ? n : j + 2; blank(i, e); i = e; continue; }
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < n && src[j] !== c && src[j] !== '\n') { j += src[j] === '\\' ? 2 : 1; }
+      i = j + 1; prev = '"'; continue;
+    }
+    if (c === '`') { stack.push({ t: 'tpl' }); i++; continue; }
+    if (c === '/' && (prev === '' || '(,=:[!&|?{};+-*%<>~^'.includes(prev))) {
+      // regex literal
+      let j = i + 1; let cls = false;
+      while (j < n && src[j] !== '\n') {
+        if (src[j] === '\\') { j += 2; continue; }
+        if (src[j] === '[') cls = true; else if (src[j] === ']') cls = false;
+        else if (src[j] === '/' && !cls) break;
+        j++;
+      }
+      i = j + 1; prev = '"'; continue;
+    }
+    if (c === '{') fr.depth++;
+    else if (c === '}') {
+      if (fr.depth === 0 && stack.length > 1) { stack.pop(); i++; continue; }
+      fr.depth--;
+    }
+    if (!/\s/.test(c)) prev = c;
+    i++;
+  }
+  return out.join('');
+}
+
 function collectBodies(stripped) {
   const comp = findCompute(stripped);
   if (!comp) return null;
@@ -193,7 +247,10 @@ const unquote = (s) => (isStringLiteral(s) ? s.slice(1, -1) : s);
 // ─────────────────────────────────────────────────────────────────────────────
 export function inferFieldEvidence(repoRoot, kernelFile, reads) {
   const src = fs.readFileSync(path.join(repoRoot, kernelFile), 'utf8');
-  const stripped = stripJS(src);
+  // Comment-aware RAW text: comments blanked, string literals kept, so a
+  // non-identifier default ('ML-DSA-65') survives and a trailing `// note` cannot
+  // hide the default behind it. Length-preserving, so offsets match stripJS.
+  const stripped = blankComments(src);
   const bodies = collectBodies(stripped);
   const ev = {};
   for (const f of reads) ev[f] = { numbers: [], strings: [], enums: new Set(), boolean: false, array: false, default: undefined, hasDefault: false, bare: 0, optional: 0 };
@@ -568,11 +625,13 @@ function draftViaMfstgen(repoRoot, toolId) {
  * cannot cause a flip; the authority (gen-webmcp-registrations.mjs --check) runs
  * in preflight and stays the arbiter. Every other manifest byte is preserved.
  */
-export async function foldOwnedManifest(repoRoot, item) {
+export async function foldOwnedManifest(repoRoot, item, opts = {}) {
   const mf = item.manifest || `manifests/${item.toolId}.manifest.json`;
   const onDisk = JSON.parse(fs.readFileSync(path.join(repoRoot, mf), 'utf8'));
   const home = nullDistinctHome(onDisk);
-  if (!home.length) return { error: `${mf}: no top-level x_null_distinct home — owned manifests are only redrafted through the fold landing path` };
+  // --refresh-owned (explicit, with --only): a manifest with no x_null_distinct
+  // home is refreshed from the fresh derivation alone; every other key is kept.
+  if (!home.length && !opts.refreshOwned) return { error: `${mf}: no top-level x_null_distinct home — owned manifests are only redrafted through the fold landing path` };
   if (!onDisk.input_schema?.properties || !isOwnedMark(provenanceMark(onDisk))) {
     return { error: `${mf}: not a provenance-marked derived schema — refusing to redraft` };
   }
@@ -757,7 +816,7 @@ function main() {
         // schema region is never hand-edited). A bare --write still never
         // rewrites owned manifests.
         if ((item.action !== 'ALREADY-DERIVED' && item.action !== 'SKIP-CLEARED') || !only || !only.includes(item.toolId)) continue;
-        res = await foldOwnedManifest(REPO, item);
+        res = await foldOwnedManifest(REPO, item, { refreshOwned: args.includes('--refresh-owned') });
       } else {
         res = await buildBackfillManifest(REPO, item);
       }

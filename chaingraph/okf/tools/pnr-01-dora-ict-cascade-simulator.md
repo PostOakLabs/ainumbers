@@ -30,7 +30,7 @@ A hash-anchored OpenChainGraph artifact (decision, not context).
 
 ## Chains
 
-**Consumes:** [DORA Major-Incident Reporting Threshold Classifier](./art-09-dora-incident-classifier.md)
+**Consumes:** [DORA Major-Incident Classifier (2024/1772 Art. 8(1) Gateway)](./art-09-dora-incident-classifier.md)
 
 **Feeds:** [Open Banking Consent Flow Stress Simulator](./sim-07-open-banking-consent-flow-stress.md), [AP2 Prompt Template Generator](./ptg-01-ap2-prompt-template-generator.md)
 

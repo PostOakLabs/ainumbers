@@ -8,15 +8,15 @@ Recomputes a perpetual-contract funding rate and its simple-annualized implied y
 
 ## Inputs
 
-- clamp_pct (number, required): Percentage value
+- clamp_pct (any, required): Percentage value; type not evidenced by kernel source
 - funding_mechanism (any, required): type not evidenced by kernel source
-- index_price (number, required)
-- interest_rate_pct (number, required): Percentage value
-- interval_hours (number, required)
-- mark_price (number, required)
-- position_notional (number, required)
+- index_price (any, required): type not evidenced by kernel source
+- interest_rate_pct (any, required): Percentage value; type not evidenced by kernel source
+- interval_hours (any, required): type not evidenced by kernel source
+- mark_price (any, required): type not evidenced by kernel source
+- position_notional (any, required): type not evidenced by kernel source
 - position_side (any, required): type not evidenced by kernel source
-- premium_index_pct (number, required): Percentage value
+- premium_index_pct (any, required): Percentage value; type not evidenced by kernel source
 - prev_funding_hash (any, required): type not evidenced by kernel source
 - venue (any, required): type not evidenced by kernel source
 
@@ -32,6 +32,8 @@ Recomputes a perpetual-contract funding rate and its simple-annualized implied y
 - funding_rate_pct (number,null, required)
 - implied_annual_funding_yield_pct (number,null, required)
 - index_price (number, optional)
+- input_issues (array, required)
+- input_valid (boolean, required)
 - interest_rate_pct (number, optional)
 - interval_hours (number, required)
 - mark_price (number, optional)
@@ -50,7 +52,7 @@ Recomputes a perpetual-contract funding rate and its simple-annualized implied y
 ```json
 {
   "funding_mechanism": "offshore-8h-twap",
-  "venue": "hyperliquid",
+  "venue": "venue-a",
   "mark_price": 65200,
   "index_price": 65000,
   "interval_hours": 8,

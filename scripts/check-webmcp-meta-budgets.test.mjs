@@ -33,7 +33,8 @@ import { gitEnv } from './_git-env-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REAL_LINT = resolve(HERE, 'check-webmcp-meta-budgets.mjs');
-const REAL_LOADER = resolve(HERE, 'ratchet-baseline.mjs');
+const REAL_FROZEN = resolve(HERE, 'webmcp-frozen-long-names.json');
+const REAL_LOADER =resolve(HERE, 'ratchet-baseline.mjs');
 const REAL_CHANGED_LIB = resolve(HERE, '_changed-files-lib.js');
 const REAL_GIT_ENV_LIB = resolve(HERE, '_git-env-lib.mjs');
 
@@ -49,7 +50,7 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
 // a schema description > 150, and a "$ref" — exactly four findings.
 const BAD_MANIFEST = {
   mcp_tool_definition: {
-    name: 'x'.repeat(40),
+    name: 'x'.repeat(41),
     description: 'y'.repeat(600),
     inputSchema: {
       type: 'object',
@@ -74,6 +75,7 @@ function makeTree(manifests) {
   mkdirSync(join(tmp, 'scripts'));
   mkdirSync(join(tmp, 'manifests'));
   writeFileSync(join(tmp, 'scripts', 'check-webmcp-meta-budgets.mjs'), readFileSync(REAL_LINT, 'utf8'));
+  writeFileSync(join(tmp, 'scripts', 'webmcp-frozen-long-names.json'), readFileSync(REAL_FROZEN, 'utf8'));
   writeFileSync(join(tmp, 'scripts', 'ratchet-baseline.mjs'), readFileSync(REAL_LOADER, 'utf8'));
   writeFileSync(join(tmp, 'scripts', '_changed-files-lib.js'), readFileSync(REAL_CHANGED_LIB, 'utf8'));
   writeFileSync(join(tmp, 'scripts', '_git-env-lib.mjs'), readFileSync(REAL_GIT_ENV_LIB, 'utf8'));
@@ -212,32 +214,80 @@ test('RED (e2e): --strict unchanged — a bad manifest under the ceiling still e
 // GREEN(e2e)   the pre-existing (grandfathered) over-30 manifest, unchanged on
 //              the base, stays green — new-strict never touches old manifests.
 // RED  (e2e)   an undeterminable base ref fails CLOSED (exit 1), never green.
-const GRANDFATHERED = makeManifest('g'.repeat(32)); // 32 chars: over budget, but on the base
-test('RED (e2e): --new-strict exits 1 on an ADDED 31-char name, naming file/name/length', () => {
+const GRANDFATHERED = makeManifest('g'.repeat(42)); // 42 chars: over budget, but on the base
+test('RED (e2e): --new-strict exits 1 on an ADDED 41-char name, naming file/name/length', () => {
   const dir = makeGitRepo(GRANDFATHERED);
   try {
-    writeFileSync(join(dir, 'manifests', 'new31.manifest.json'), JSON.stringify(makeManifest('n'.repeat(31)), null, 2) + '\n');
+    writeFileSync(join(dir, 'manifests', 'new41.manifest.json'), JSON.stringify(makeManifest('n'.repeat(41)), null, 2) + '\n');
     commitAdded(dir);
     const r = runCli(dir, ['--new-strict', '--base', 'base'], { WEBMCP_META_BUDGETS_REPO: dir });
-    assert(r.status === 1, `added 31-char name must exit 1, got ${r.status}\n${r.out}`);
-    assert(r.out.includes('manifests/new31.manifest.json'), `must name the file:\n${r.out}`);
-    assert(r.out.includes('31 chars > 30'), `must quote name and length:\n${r.out}`);
+    assert(r.status === 1, `added 41-char name must exit 1, got ${r.status}\n${r.out}`);
+    assert(r.out.includes('manifests/new41.manifest.json'), `must name the file:\n${r.out}`);
+    assert(r.out.includes('41 chars > 40'), `must quote name and length:\n${r.out}`);
     assert(r.out.includes('FAIL (--new-strict)'), `must carry the new-strict FAIL verdict:\n${r.out}`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('GREEN (e2e): --new-strict exits 0 on an ADDED exactly-30-char name', () => {
+// Run --new-strict with ONE added manifest of the given name; returns the CLI result.
+function newStrictWith(name, mutateTree) {
   const dir = makeGitRepo(GRANDFATHERED);
   try {
-    writeFileSync(join(dir, 'manifests', 'new30.manifest.json'), JSON.stringify(makeManifest('n'.repeat(30)), null, 2) + '\n');
+    if (mutateTree) mutateTree(dir);
+    writeFileSync(join(dir, 'manifests', 'added.manifest.json'), JSON.stringify(makeManifest(name), null, 2) + '\n');
     commitAdded(dir);
-    const r = runCli(dir, ['--new-strict', '--base', 'base'], { WEBMCP_META_BUDGETS_REPO: dir });
-    assert(r.status === 0, `added 30-char name must exit 0, got ${r.status}\n${r.out}`);
-    assert(r.out.includes('1 manifest(s) added'), `must report the added manifest:\n${r.out}`);
+    return runCli(dir, ['--new-strict', '--base', 'base'], { WEBMCP_META_BUDGETS_REPO: dir });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+test('GREEN (e2e): --new-strict exits 0 on an ADDED exactly-40-char snake_case name', () => {
+  const r = newStrictWith('n'.repeat(40));
+  assert(r.status === 0, `added 40-char name must exit 0, got ${r.status}\n${r.out}`);
+  assert(r.out.includes('1 manifest(s) added'), `must report the added manifest:\n${r.out}`);
 });
 
-test('GREEN (e2e): --new-strict leaves a grandfathered over-30 manifest green', () => {
+test('RED (e2e): --new-strict refuses an ADDED name with an uppercase letter', () => {
+  const r = newStrictWith('compute_Thing');
+  assert(r.status === 1, `uppercase name must exit 1, got ${r.status}\n${r.out}`);
+  assert(r.out.includes('not lowercase snake_case'), `must name the regex rule:\n${r.out}`);
+});
+
+test('RED (e2e): --new-strict refuses an ADDED name with a hyphen', () => {
+  const r = newStrictWith('compute-thing');
+  assert(r.status === 1, `hyphenated name must exit 1, got ${r.status}\n${r.out}`);
+  assert(r.out.includes('not lowercase snake_case'), `must name the regex rule:\n${r.out}`);
+});
+
+test('GREEN (e2e): --new-strict passes an ADDED frozen live name longer than 40', () => {
+  const frozen = JSON.parse(readFileSync(REAL_FROZEN, 'utf8')).names[0];
+  assert(frozen.length > 40, 'fixture: frozen name must be over 40');
+  const r = newStrictWith(frozen);
+  assert(r.status === 0, `frozen name must exit 0, got ${r.status}\n${r.out}`);
+});
+
+test('RED (e2e): a 13th entry on the frozen list fails the gate (all modes)', () => {
+  const r = newStrictWith('n'.repeat(40), (dir) => {
+    const p = join(dir, 'scripts', 'webmcp-frozen-long-names.json');
+    const doc = JSON.parse(readFileSync(p, 'utf8'));
+    doc.names.push('z'.repeat(41));
+    doc.count = 13;
+    writeFileSync(p, JSON.stringify(doc, null, 2) + '\n');
+  });
+  assert(r.status === 1, `13-entry list must exit 1, got ${r.status}\n${r.out}`);
+  assert(r.out.includes('pinned count is 12'), `must quote the pinned count:\n${r.out}`);
+});
+
+test('RED (e2e): an edited (same-count) frozen list fails the sha256 pin', () => {
+  const r = newStrictWith('n'.repeat(40), (dir) => {
+    const p = join(dir, 'scripts', 'webmcp-frozen-long-names.json');
+    const doc = JSON.parse(readFileSync(p, 'utf8'));
+    doc.names[0] = 'z'.repeat(41);
+    writeFileSync(p, JSON.stringify(doc, null, 2) + '\n');
+  });
+  assert(r.status === 1, `edited list must exit 1, got ${r.status}\n${r.out}`);
+  assert(r.out.includes('!= pinned'), `must report the hash mismatch:\n${r.out}`);
+});
+
+test('GREEN (e2e): --new-strict leaves a grandfathered over-40 manifest green', () => {
   const dir = makeGitRepo(GRANDFATHERED);
   try {
     const r = runCli(dir, ['--new-strict', '--base', 'base'], { WEBMCP_META_BUDGETS_REPO: dir });

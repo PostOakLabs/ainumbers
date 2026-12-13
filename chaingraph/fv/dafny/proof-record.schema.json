@@ -1,0 +1,222 @@
+{
+  "$schema": "http://json-schema.org/draft-2020-12/schema",
+  "$id": "chaingraph/fv/dafny/proof-record.schema.json",
+  "title": "ChainGraph Dafny proof record",
+  "description": "One published proof folder per proven kernel under chaingraph/fv/dafny/. Every number in a record comes from a build-time re-run of the four mechanical gates (dafny verify, vacuity controls, mutation scorer, differential twin replay) on the exact published bytes. The mutation gate is 0.80 under scorer rules R4+R5+R6+R7. Validated by scripts/check-fv-pilot-badge.mjs --check.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tool_id",
+    "kernel_path",
+    "kernel_digest",
+    "model_path",
+    "model_digest",
+    "spec_digest",
+    "toolchain",
+    "verify",
+    "vacuity",
+    "mutation",
+    "twin_execution",
+    "properties",
+    "claim",
+    "produced_at"
+  ],
+  "properties": {
+    "tool_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "kernel_path": {
+      "type": "string",
+      "pattern": "^chaingraph/kernels/[a-z0-9][a-z0-9-]*\\.kernel\\.mjs$"
+    },
+    "kernel_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "sourceDigest() of the kernel bytes the proof was made against; the badge gate recomputes it live."
+    },
+    "model_path": {
+      "type": "string",
+      "pattern": "^chaingraph/fv/dafny/[a-z0-9][a-z0-9-]*/model\\.dfy$"
+    },
+    "model_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "sha256 of the published model.dfy bytes."
+    },
+    "spec_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "sha256 of the published spec.md bytes."
+    },
+    "toolchain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dafny", "z3"],
+      "properties": {
+        "dafny": {
+          "const": "4.11.0"
+        },
+        "z3": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toolchain_digest": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "verify": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result", "z3_seconds"],
+      "properties": {
+        "result": {
+          "type": "string",
+          "pattern": "^[0-9]+ verified, 0 errors$"
+        },
+        "z3_seconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "vacuity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pass", "lemmas_checked"],
+      "properties": {
+        "pass": {
+          "const": true
+        },
+        "lemmas_checked": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "mutation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scorer", "killed", "executed", "kill_rate", "by_family"],
+      "properties": {
+        "scorer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The scorer identity and exclusion rules actually used, verbatim."
+        },
+        "killed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "executed": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "kill_rate": {
+          "type": "number",
+          "minimum": 0.8,
+          "description": "The publish gate: at least 0.80 under the declared exclusion rules."
+        },
+        "by_family": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["S1", "S2", "S3", "B"],
+          "properties": {
+            "S1": { "$ref": "#/$defs/family" },
+            "S2": { "$ref": "#/$defs/family" },
+            "S3": { "$ref": "#/$defs/family" },
+            "B": { "$ref": "#/$defs/family" }
+          }
+        },
+        "excluded_malformed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "excluded_wrapper_or_lemma": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "excluded_vacuous": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "twin_execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "vectors", "max_divergence", "tolerance"],
+      "properties": {
+        "method": {
+          "const": "differential"
+        },
+        "vectors": {
+          "type": "string",
+          "pattern": "^[0-9]+/[0-9]+$"
+        },
+        "max_divergence": {
+          "type": "number",
+          "minimum": 0
+        },
+        "tolerance": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "properties": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Each proven property, one line of plain English, from spec.md."
+    },
+    "claim": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Mechanical-evidence wording: proved over exact reals or rationals for the model; agreement with the shipped JavaScript is measured, not proved."
+    },
+    "produced_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "clause", "meaning"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "clause": { "type": "string", "minLength": 1 },
+          "meaning": { "type": "string", "minLength": 1 }
+        }
+      },
+      "description": "Declared axioms allowed under the declared-float-model rule. Each entry names the axiom, quotes its exact clause, and gives a one-line plain-English meaning. Any {:axiom}, assume, {:verify false} or {:extern} NOT listed here invalidates the record."
+    },
+    "vacuous_clauses": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "lines"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 0 },
+        "lines": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+        "note": { "type": "string" }
+      },
+      "description": "TwinCompute ensures clauses the R7 probe found to hold for arbitrary outputs; kept in the model but carrying no weight in the kill rate."
+    }
+  },
+  "$defs": {
+    "family": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0 },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "[killed, executed] for one mutant family."
+    }
+  }
+}

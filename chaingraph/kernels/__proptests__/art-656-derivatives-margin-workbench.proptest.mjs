@@ -1,5 +1,6 @@
 // art-656-derivatives-margin-workbench.proptest.mjs -- floor property test (FV-PBT-FLOOR-BUILD-SPEC.md).
-// kernel_digest_at_authoring: sha256:12fe0722a13260d84d8ad2e4644effe9aae35bb42957be78c22392364d0eef53
+// kernel_digest_at_authoring: sha256:4fbd2e5c7c21a3b59ceebca274b7a1b752db9611c3d86cd80e2242494ea5da2c
+// kernel_digest_at_authoring: sha256:4fbd2e5c7c21a3b59ceebca274b7a1b752db9611c3d86cd80e2242494ea5da2c (re-stamped 2026-12-01: strict-input fix, prior sha256:12fe0722)
 // spec: DERIV-WORKFLOWS-BUILD-SPEC.md Sec6 (DERIV-WF-MARGIN-1 row), AT-01/AT-02/AT-05 formulas.
 // human_sign_off: PENDING
 //
@@ -27,6 +28,7 @@ function randRange(rng, lo, hi) { return lo + rng() * (hi - lo); }
 function randomPP(rng) {
   const notional = randRange(rng, 0, 500000);
   const hasCross = rng() < 0.5;
+  const imr = randRange(rng, 0.01, 0.5);
   const pp = {
     event_market: {
       side: pick(rng, SIDES),
@@ -47,8 +49,8 @@ function randomPP(rng) {
       venue_margin_model: {
         class: pick(rng, VMM_CLASSES),
         label: 'fuzz-venue',
-        imr: randRange(rng, 0.01, 0.5),
-        mmr: randRange(rng, 0.005, 0.25),
+        imr,
+        mmr: randRange(rng, 0.005, imr), // strict input: mmr must not exceed imr
       },
     },
   };
@@ -138,28 +140,87 @@ function checkP5_benefitTierDifferential() {
 }
 
 // ---------- P6 (mandatory): ULP-boundary + degenerate-domain forcing ----------
+// Strict input: every boundary case is a COMPLETE valid input with one override, or a deliberate
+// refusal (refuse: true). The kernel never defaults a bad value, so a refused case must carry
+// input_valid false, a non-empty input_issues list and INPUT_REFUSED.
+function validBase() {
+  return {
+    event_market: { side: 'long', strike: 0, settlement_value: 0, unit_value: 1, n_contracts: 1, min_price: -10, max_price: 10 },
+    margin: {
+      side: 'long', entry_price: 100, mark_price: 100, notional: 100, margin_posted: 10, margin_mode: 'isolated',
+      venue_margin_model: { class: 'regulated_dcm', imr: 0.1, mmr: 0.05 },
+    },
+  };
+}
+function withOverrides(over) {
+  const pp = validBase();
+  for (const k of Object.keys(over)) pp[k] = typeof over[k] === 'object' && !Array.isArray(over[k]) && over[k] !== null && pp[k] ? { ...pp[k], ...over[k] } : over[k];
+  return pp;
+}
 const ULP_BOUNDARY_CASES = [
-  [{}, 'fully empty policy_parameters — must not throw or produce NaN'],
-  [{ margin: { notional: 0, entry_price: 1, mark_price: 1, margin_posted: 0 } }, 'zero notional — div-by-zero guard on liquidation_price and leverage_ratio must hold'],
-  [{ margin: { notional: 100, entry_price: 100, mark_price: 100, margin_posted: 0, venue_margin_model: { mmr: 0 } } }, 'venue_margin_model.mmr = 0 — must clamp to the 0.0001 floor, not divide-by-zero on buffer_pct'],
-  [{ margin: { notional: 100, entry_price: 0.1 * 3, mark_price: 100, margin_posted: 10 } }, 'entry_price = 0.1*3 (classic non-exact double) — must round-trip through round6 without throwing'],
-  [{ margin: { notional: Number.MAX_SAFE_INTEGER / 1e3, entry_price: Number.MAX_SAFE_INTEGER / 1e6, mark_price: Number.MAX_SAFE_INTEGER / 1e6, margin_posted: 1 } }, 'notional/entry_price near MAX_SAFE_INTEGER scale — must remain finite or fall back to 0 via round6'],
-  [{ event_market: { min_price: 5, max_price: -5, settlement_value: 0, strike: 0 } }, 'inverted min/max range — settlement_in_range must resolve to a boolean, not throw'],
-  [{ cross_margin: { position_b_notional: 0, position_b_imr: 0, correlation: 1, weight_a: 1, weight_b: 1 } }, 'cross-margin with a zero-notional B leg and correlation at +1 clamp — must stay finite'],
-  [{ margin: { notional: 100, entry_price: 100, mark_price: 100 + Number.EPSILON, margin_posted: 10, side: 'long' } }, 'mark_price 1 epsilon above entry_price — buffer_pct/health must not flip on float noise'],
-  [{ margin: { margin_mode: 'cross', notional: 5000, entry_price: 100, mark_price: 100, margin_posted: 500 }, cross_margin: { correlation: -1, weight_a: 0.5 * 3 / 3, weight_b: 0.7 } }, 'weight_a = 0.5*3/3 (non-exact double) + correlation at -1 clamp — efficiency_ratio must stay finite'],
+  [{}, false, 'a complete minimal valid input — must not throw or produce NaN'],
+  [null, true, 'fully empty policy_parameters — must be refused, never defaulted'],
+  [{ margin: { notional: 0, entry_price: 1, mark_price: 1, margin_posted: 0 } }, false, 'zero notional — div-by-zero guard on liquidation_price and leverage_ratio must hold'],
+  [{ margin: { venue_margin_model: { class: 'regulated_dcm', imr: 0.1, mmr: 0 } } }, true, 'venue_margin_model.mmr = 0 — must be refused, never clamped to a floor'],
+  [{ margin: { entry_price: 0.1 * 3 } }, false, 'entry_price = 0.1*3 (classic non-exact double) — must round-trip through round6 without throwing'],
+  [{ margin: { notional: Number.MAX_SAFE_INTEGER / 1e3, entry_price: Number.MAX_SAFE_INTEGER / 1e6, mark_price: Number.MAX_SAFE_INTEGER / 1e6, margin_posted: 1 } }, false, 'notional/entry_price near MAX_SAFE_INTEGER scale — must remain finite or fall back to 0 via round6'],
+  [{ event_market: { min_price: 5, max_price: -5, settlement_value: 0, strike: 0 } }, true, 'inverted min/max range — must be refused'],
+  [{ cross_margin: { position_b_notional: 0, position_b_imr: 0.1, correlation: 1, weight_a: 1, weight_b: 1 } }, false, 'cross-margin with a zero-notional B leg and correlation at +1 — must stay finite'],
+  [{ cross_margin: { position_b_notional: 0, position_b_imr: 0, correlation: 1 } }, true, 'position_b_imr = 0 — must be refused, never clamped'],
+  [{ margin: { notional: 100, entry_price: 100, mark_price: 100 + Number.EPSILON, margin_posted: 10, side: 'long' } }, false, 'mark_price 1 epsilon above entry_price — buffer_pct/health must not flip on float noise'],
+  [{ margin: { margin_mode: 'cross', notional: 5000, entry_price: 100, mark_price: 100, margin_posted: 500 }, cross_margin: { position_b_notional: 100, correlation: -1, weight_a: 0.5 * 3 / 3, weight_b: 0.7 } }, false, 'weight_a = 0.5*3/3 (non-exact double) + correlation at -1 — efficiency_ratio must stay finite'],
+  [{ cross_margin: { position_b_notional: 100, correlation: 1.5 } }, true, 'correlation outside [-1, 1] — must be refused, never clamped'],
 ];
 
 function checkP6_forced() {
   const rows = [];
-  for (const [pp, label] of ULP_BOUNDARY_CASES) {
-    const { output_payload } = compute(pp);
+  for (const [over, refuse, label] of ULP_BOUNDARY_CASES) {
+    const pp = over === null ? {} : withOverrides(over);
+    const { output_payload, compliance_flags } = compute(pp);
     const violations = findShapeViolations(output_payload);
-    const healthOk = ['GREEN', 'AMBER', 'RED'].includes(output_payload.margin.health);
-    const plausible = violations.length === 0 && healthOk;
-    rows.push({ label, health: output_payload.margin.health, plausible, violations });
+    let plausible;
+    let health = null;
+    if (refuse) {
+      plausible = violations.length === 0 && output_payload.input_valid === false
+        && output_payload.input_issues.length > 0 && compliance_flags.includes('INPUT_REFUSED')
+        && output_payload.margin === null;
+    } else {
+      health = output_payload.margin && output_payload.margin.health;
+      plausible = violations.length === 0 && output_payload.input_valid === true
+        && ['GREEN', 'AMBER', 'RED'].includes(health);
+    }
+    rows.push({ label, health, plausible, violations });
   }
   return rows;
+}
+
+// ---------- P7: strict input -- every defect class is refused, never coerced, clamped or defaulted ----------
+function checkP7_strictRefusal() {
+  const spoilers = [
+    (p) => { p.event_market.side = 'SHORT'; },
+    (p) => { p.margin.side = 'Long'; },
+    (p) => { p.margin.margin_mode = 'CROSS'; },
+    (p) => { p.margin.venue_margin_model.class = 'unknown_class'; },
+    (p) => { p.margin.venue_margin_model.imr = 10; },
+    (p) => { p.margin.venue_margin_model.imr = null; },
+    (p) => { p.margin.venue_margin_model.mmr = p.margin.venue_margin_model.imr + 0.01; },
+    (p) => { p.margin.notional = -1; },
+    (p) => { p.margin.mark_price = 0; },
+    (p) => { p.margin.entry_price = 0; },
+    (p) => { p.margin.entry_price = '100'; },
+    (p) => { p.event_market.strike = ''; },
+    (p) => { delete p.margin; },
+  ];
+  let violations = 0, checked = 0;
+  for (let i = 0; i < 2000; i++) {
+    const pp = randomPP(rand);
+    pick(rand, spoilers)(pp);
+    const { output_payload, compliance_flags } = compute(pp);
+    checked++;
+    if (output_payload.input_valid !== false || !compliance_flags.includes('INPUT_REFUSED')
+      || output_payload.input_issues.length === 0 || output_payload.margin !== null) violations++;
+  }
+  return { name: 'P7_strict_input_always_refused', checked, violations };
 }
 
 // ---------- run ----------
@@ -175,6 +236,7 @@ const properties = [
   checkP3_healthTierAgreement(),
   checkP4_bufferIdentity(),
   checkP5_benefitTierDifferential(),
+  checkP7_strictRefusal(),
 ];
 const boundaryForced = checkP6_forced();
 const anyBoundaryImplausible = boundaryForced.some((b) => !b.plausible);

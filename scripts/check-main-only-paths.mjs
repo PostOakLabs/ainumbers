@@ -75,7 +75,10 @@ const FIXTURES = resolve(HERE, 'check-main-only-paths.fixtures.json');
 
 // Entries that rewrite count sentinels inside authored pages (verify-counts.mjs --fix,
 // sync-stats.mjs --fix). Each id must exist in COVERED (drift guard in classify()).
-export const SENTINEL_WRITER_IDS = new Set(['counts', 'stats']);
+// MAIN-ONLY-CHROME-REGION-1: 'zk-trust-page' (check-zk-trust-page.mjs --fix) heals only the
+// <!--COUNT:trust.*-->N<!--/COUNT--> sentinel values in chaingraph/zk-trust-stages.html (fixCounts,
+// span-precise); the page's prose and chrome CSS are PR-authored and no regen ever refreshes them.
+export const SENTINEL_WRITER_IDS = new Set(['counts', 'stats', 'zk-trust-page']);
 
 // Entries that rewrite one generated block inside a PR-authored page. Each id must exist in COVERED.
 export const REGION_WRITER_IDS = new Set([
@@ -88,6 +91,8 @@ export const REGION_WRITER_IDS = new Set([
   'replay-roll-surface', // REPLAY-ROLL-SURFACE-1: witness-roll section between REPLAY-ROLL-SURFACE markers on chaingraph/determinism-attestation-explainer.html (the roll JSON itself is whole-file via 'replay-witness-roll', prAbsentOk)
   'fact-stamps',        // FACT-STAMP region on the pilot node/tool pages; the page itself is PR-authored (REGEN-OWNS-FACT-STAMPS-1; gen-fact-stamps.mjs splices strictly inside FACT-STAMP:START..END)
   'node-page-proof-links', // PROOF-LINKS block between <!--PROOF-LINKS-->..<!--/PROOF-LINKS--> on node pages; the page itself is PR-authored (PROOFLINKS-GEN-1; gen-proof-links.mjs splices strictly inside the marker pair)
+  'guides-hub-nodes', // GEN:HUB-NODES swept-member block between <!--GEN:HUB-NODES:START-->..<!--GEN:HUB-NODES:END--> on guides/*-hub.html; the page's prose and chrome are PR-authored (HUB-AUTOSWEEP-GEN-1; gen-guides-hub-nodes.mjs splices strictly inside the marker pair, inserting once before the <footer> on first write). The five hubTools.* hub pages are already declared by the sentinel writer 'counts', whose classification wins (sentinel over region): prose edits stay the PR's business, sentinel lines stay refused — unchanged semantics.
+  'integrator-profile', // GEN:KERNEL-IDENTITY / COMPAT-CONTRACT / LADDER blocks on chaingraph/integrator-profile.html; the page's prose and chrome are PR-authored (MAIN-ONLY-CHROME-REGION-1; gen-integrator-profile.mjs splices strictly inside each GEN:<marker>:START..END pair)
 ]);
 
 // pr-autofix.yml writer-scope containment: the writers' own baseline outputs a PR may carry.
@@ -101,6 +106,7 @@ export const PER_PR_DERIVABLES = new Set([
 // is whole-file main-only, but a re-prove whose journal output shape changed must add a NAMED entry
 // in its PR (the PR-side §18 gate reads the committed monolith, which only main's regen re-splices).
 export const QUARANTINE_PATH = 'scripts/recompute-equality-quarantine.json';
+const META_PATH = 'chaingraph/chaingraph.meta.json';
 export const NODE_SHARD_RE = /^chaingraph\/graph\/nodes\/[^/]+\.json$/;
 
 // Whole-file artifacts a sanctioned row shape still carries, each allowed ONLY when the same diff
@@ -119,6 +125,14 @@ export const NODE_SHARD_RE = /^chaingraph\/graph\/nodes\/[^/]+\.json$/;
 export const ROW_CARRIERS = [
   { paths: ['chaingraph/chaingraph.json', 'chaingraph/chaingraph.meta.json'], row: 'ASSEMBLE/LAND or new-node enrollment (graph/chains/ change, node shard added or removed)',
     when: (changes) => changes.some((c) => c.path.startsWith('chaingraph/graph/chains/') || ((c.status === 'A' || c.status === 'D') && c.path.startsWith('chaingraph/graph/nodes/'))) },
+  // Human structural land (assemble-chaingraph --land-structural): the shard edit is already on main,
+  // so the land PR touches neither chains/ nor a node add/delete. Its signature is on CONTENT: meta
+  // gains >=1 structural_landings entry and loses or alters none (structuralLandingsGainVerdict).
+  { paths: [META_PATH, 'chaingraph/chaingraph.json'], row: 'human structural land (meta structural_landings gains an entry)',
+    when: (changes) => {
+      const m = (changes || []).find((c) => c.path === META_PATH && c.status === 'M' && typeof c.before === 'string' && typeof c.after === 'string');
+      return m ? structuralLandingsGainVerdict(m.before, m.after).ok : false;
+    } },
   { paths: ['registry/absence/tree.json', 'chaingraph/kernels/registry-lineage-records.json'], row: 'lineage publish (registry/lineage/ change)',
     when: (changes) => changes.some((c) => c.path.startsWith('registry/lineage/')) },
   // Evidence-register re-review: wording drift stays red until a human runs the builder-only
@@ -174,7 +188,43 @@ export const TREE_AGGREGATES = [
 export const CARD_HOSTS = new Set(['tools.html', 'index.html']);
 export const TOOL_PAGE_RE = /^tools\/\d+-[^/]+\.html$/;
 
-const lineSplit = (t) => t.replace(/\r\n?/g, '\n').split('\n');
+// PRIVCLAIM-TILE-HUNK-ALLOW-1 (Tim ruling TIM-PRIVCLAIM-GENERATOR-SSOT-1206): docs/index.html and
+// sitemap.html are whole-file main-only, but their zero-server-calls prose and "Server Calls" stat-tile
+// label have no generator source, so the privacy qualifier (font request on page load) can only be
+// hand-edited there. A PR may modify these two files only by applying the exact rewrites below.
+// Verified on content, not hunks: revert each rewrite in the head file (qualified text back to the
+// base text) and the result must equal the base file byte for byte, with at least one rewrite
+// applied. Any other change (counts, dates, regen-owned blocks, other sentences) stays refused.
+export const QUALIFIER_HOSTS = {
+  'docs/index.html': [
+    { from: '<span class="lbl">Server Calls</span>', to: '<span class="lbl">Server Calls After Load</span>' },
+  ],
+  'sitemap.html': [
+    { from: 'zero server calls. Use the search', to: 'zero server calls apart from the font request on page load. Use the search' },
+    { from: '<div class="hero-stat-l">Server Calls</div>', to: '<div class="hero-stat-l">Server Calls After Load</div>' },
+  ],
+};
+
+/** Pure verdict for one qualifier host. Returns { ok: true, applied } or { ok: false, why }. */
+export function qualifierOnlyVerdict(path, before, after) {
+  const rules = QUALIFIER_HOSTS[path];
+  if (!rules) return { ok: false, why: `${path} is not a qualifier host` };
+  let head = after.replace(/\r\n?/g, '\n');
+  const base = before.replace(/\r\n?/g, '\n');
+  let applied = 0;
+  for (const r of rules) {
+    if (head.includes(r.to)) { applied++; head = head.split(r.to).join(r.from); }
+  }
+  if (!applied) return { ok: false, why: 'none of the allowed qualifier rewrites is present' };
+  if (head === base) return { ok: true, applied };
+  const a = base.split('\n'), b = head.split('\n');
+  let p = 0;
+  while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  const line = (p < b.length ? b[p] : `(removed) ${a[p]}`).trim().slice(0, 120);
+  return { ok: false, why: `changed line outside the allowed qualifier rewrites: ${line}` };
+}
+
+const lineSplit = (t) =>t.replace(/\r\n?/g, '\n').split('\n');
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -254,6 +304,41 @@ export function quarantineAddOnlyVerdict(beforeText, afterText, changes) {
     if (!modifiedShards.has(shard)) return bad(`added entry ${id} has no modified node shard ${shard}`);
   }
   return { ok: true, added };
+}
+
+/**
+ * Pure verdict for the structural-land carrier (MAIN-ONLY-STRUCTURAL-LANDING-CARRIER-1). before/after
+ * are the base and head texts of chaingraph.meta.json. Carried ONLY when `structural_landings` is an
+ * array in both, every base entry survives byte-identical as a prefix, and at least one entry is
+ * appended. A parse error, a missing array, or a removed/edited entry fails closed.
+ */
+export function structuralLandingsGainVerdict(beforeText, afterText) {
+  const bad = (why) => ({ ok: false, why });
+  let before, after;
+  try { before = JSON.parse(beforeText); } catch (e) { return bad(`base meta JSON unparseable: ${e.message}`); }
+  try { after = JSON.parse(afterText); } catch (e) { return bad(`head meta JSON unparseable: ${e.message}`); }
+  const arr = (d) => (d && typeof d === 'object' && !Array.isArray(d) && Array.isArray(d.structural_landings) ? d.structural_landings : null);
+  const b = arr(before), a = arr(after);
+  if (!b) return bad('base meta has no structural_landings array');
+  if (!a) return bad('head meta has no structural_landings array');
+  if (a.length <= b.length) return bad('structural_landings gained no entry');
+  for (let i = 0; i < b.length; i++) {
+    if (JSON.stringify(a[i]) !== JSON.stringify(b[i])) return bad(`base entry ${i} was edited or reordered`);
+  }
+  // CARRIER-STRUCTURAL-LANDINGS-SHAPE-CHECK-1: every appended entry must have the shape
+  // assemble-chaingraph's buildSanctionStamp writes (row, landed_utc, sanctioned[]).
+  for (let i = b.length; i < a.length; i++) {
+    const e = a[i];
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return bad(`appended entry ${i} is not an object`);
+    if (typeof e.row !== 'string' || !e.row.trim()) return bad(`appended entry ${i} has no non-empty row`);
+    if (typeof e.landed_utc !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(e.landed_utc) || Number.isNaN(Date.parse(e.landed_utc))) {
+      return bad(`appended entry ${i} has no ISO UTC landed_utc`);
+    }
+    if (!Array.isArray(e.sanctioned) || e.sanctioned.length === 0 || !e.sanctioned.every((s) => typeof s === 'string' && s.trim())) {
+      return bad(`appended entry ${i} has no non-empty sanctioned list`);
+    }
+  }
+  return { ok: true, added: a.length - b.length };
 }
 
 // A changed line in a sentinel-only file is main-owned when it carries one of these.
@@ -340,6 +425,11 @@ export function refusals(changes, sets) {
       if (!v.ok) out.push({ path: ch.path, why: `card-only allowance (TOOL-CARD-HUNK-ALLOW-1) not met: ${v.why}`, hint: `keep only the inserted card element(s) for ${pages.join(', ')}; restore every other line (counts, cat-n, other cards) from origin/main, which main's regen owns` });
       continue;
     }
+    if (Object.hasOwn(QUALIFIER_HOSTS, ch.path) && sets.whole.has(ch.path) && ch.status === 'M' && ch.before != null && ch.after != null) {
+      const v = qualifierOnlyVerdict(ch.path, ch.before, ch.after);
+      if (!v.ok) out.push({ path: ch.path, why: `qualifier-only allowance (PRIVCLAIM-TILE-HUNK-ALLOW-1) not met: ${v.why}`, hint: 'keep only the zero-server-calls qualifier rewrites; restore every other line from origin/main, which main\'s regen owns' });
+      continue;
+    }
     if (sets.whole.has(ch.path)) out.push({ path: ch.path, why: `whole-file derived artifact (${ch.status})` });
     else if ((sets.aggregates || []).some((re) => re.test(ch.path))) out.push({ path: ch.path, why: `regen-owned aggregate inside a derived tree (${ch.status})` });
     else if ((sets.conditional || []).some((a) => a.re.test(ch.path) && !a.unless(changes))) out.push({ path: ch.path, why: `regen-owned snapshot with no evidence register in the diff (${ch.status})` });
@@ -396,10 +486,17 @@ export function collectChanges(baseRef, headRef, sets) {
       c.before = before.out; c.after = after.out;
     }
   }
+  for (const c of changes) {
+    if (!Object.hasOwn(QUALIFIER_HOSTS, c.path) || c.status !== 'M') continue;
+    const before = git(['show', `${mb.out}:${c.path}`]);
+    const after = git(['show', `${headRef}:${c.path}`]);
+    if (!before.ok || !after.ok) return { error: `git show ${c.path} failed: ${before.err || after.err}` };
+    c.before = before.out; c.after = after.out;
+  }
   // Quarantine carrier: load both blob texts (merge-base and head) so its `when` can verify the
   // diff is add-only and carries a modified shard per added node. A missing blob fails the gate.
   for (const c of changes) {
-    if (c.path !== QUARANTINE_PATH || c.status !== 'M') continue;
+    if ((c.path !== QUARANTINE_PATH && c.path !== META_PATH) || c.status !== 'M') continue;
     const before = git(['show', `${mb.out}:${c.path}`]);
     const after = git(['show', `${headRef}:${c.path}`]);
     if (!before.ok || !after.ok) return { error: `git show ${c.path} failed: ${before.err || after.err}` };
@@ -430,6 +527,7 @@ function selfTest() {
   console.log('layer 2 — classifier invariants');
   for (const p of fx.mustBeWhole) check(`whole-file: ${p}`, sets.whole.has(p));
   for (const p of fx.mustBeSentinel) check(`sentinel: ${p}`, sets.sentinel.has(p));
+  check('region: chaingraph/integrator-profile.html (MAIN-ONLY-CHROME-REGION-1)', sets.region.has('chaingraph/integrator-profile.html') && !sets.whole.has('chaingraph/integrator-profile.html'));
   for (const p of PER_PR_DERIVABLES) check(`per-PR derivable never refused: ${p}`, !sets.whole.has(p) && !sets.sentinel.has(p));
   let threw = false;
   try { classify([{ id: 'only', artifacts: ['x.json'] }], () => false); } catch { threw = true; }
@@ -442,6 +540,9 @@ function selfTest() {
     { id: 'replay-roll-surface', artifacts: [] },
     { id: 'fact-stamps', artifacts: [] },
     { id: 'node-page-proof-links', artifacts: [] },
+    { id: 'guides-hub-nodes', artifacts: [] },
+    { id: 'zk-trust-page', artifacts: [] },
+    { id: 'integrator-profile', artifacts: [] },
     { id: 'tree', artifacts: ['dir/'] },
   ], (p) => p.endsWith('/'), []);
   check('toy: sentinel-only file is sentinel', toy.sentinel.has('a.html') && !toy.whole.has('a.html'));
@@ -459,6 +560,27 @@ function selfTest() {
   const vRel = cardOnlyVerdict(fx.texts.toolsBase, fx.texts.toolsCard900.replace('href="tools/900', 'href="../tools/900'), P);
   check('card verdict accepts a ../tools/ href', vRel.ok, vRel.why);
 
+  // PRIVCLAIM-TILE-HUNK-ALLOW-1: qualifier-only allowance on docs/index.html and sitemap.html.
+  for (const p of Object.keys(QUALIFIER_HOSTS)) check(`qualifier host is whole-file (allowance narrows a real refusal): ${p}`, sets.whole.has(p));
+  const qSmBase = '<p class="hero-sub"><!--COUNT:tools.browser-->604<!--/COUNT--> tools: zero install, zero PII, zero server calls. Use the search to go.</p>\n<div><div class="hero-stat-n">0</div><div class="hero-stat-l">Server Calls</div></div>\n<span data-count="x">10</span>\n';
+  const qSmOk = qSmBase.replace('zero server calls. Use', 'zero server calls apart from the font request on page load. Use').replace('hero-stat-l">Server Calls<', 'hero-stat-l">Server Calls After Load<');
+  const qSmCount = qSmOk.replace('>10<', '>11<');
+  const qSmOther = qSmOk.replace('zero PII', 'zero PII, zero risk');
+  const qSmNone = qSmBase.replace('>10<', '>11<');
+  const qRun = (after) => refusals([{ path: 'sitemap.html', status: 'M', before: qSmBase, after }], sets).map((r) => r.path);
+  check('qualifier: allowed prose + tile edit passes', qRun(qSmOk).length === 0, JSON.stringify(qRun(qSmOk)));
+  check('qualifier: same edit plus a count change is refused', qRun(qSmCount).length === 1);
+  check('qualifier: an edit to a different sentence is refused', qRun(qSmOther).length === 1);
+  check('qualifier: a count change with no qualifier edit is refused', qRun(qSmNone).length === 1);
+  const qDocBase = '<div class="hero-fact"><span class="val">0</span><span class="lbl">Server Calls</span></div>\n<b>9</b>\n';
+  const qDocOk = qDocBase.replace('>Server Calls<', '>Server Calls After Load<');
+  check('qualifier: docs/index.html tile edit passes', refusals([{ path: 'docs/index.html', status: 'M', before: qDocBase, after: qDocOk }], sets).length === 0);
+  check('qualifier: docs/index.html tile edit plus count change is refused', refusals([{ path: 'docs/index.html', status: 'M', before: qDocBase, after: qDocOk.replace('9', '8') }], sets).length === 1);
+  check('qualifier: no texts attached stays refused (fail closed)', refusals([{ path: 'docs/index.html', status: 'M' }], sets).length === 1);
+  check('qualifier: other whole-file pages get no allowance', refusals([{ path: 'llms.txt', status: 'M', before: qDocBase, after: qDocOk }], sets).length === 1);
+  const vQ = qualifierOnlyVerdict('sitemap.html', qSmBase, qSmCount);
+  check('qualifier verdict names the first differing line', !vQ.ok && /data-count/.test(vQ.why), vQ.why);
+
   check('quarantine carrier path is whole-file main-only', sets.whole.has(QUARANTINE_PATH));
   const qBase = JSON.stringify({ v: 1, nodes: [{ tool_id: 'art-100-old', cause: 'c1' }, { tool_id: 'art-200-old', cause: 'c2' }] });
   const qAdd = JSON.stringify({ v: 1, nodes: [{ tool_id: 'art-100-old', cause: 'c1' }, { tool_id: 'art-200-old', cause: 'c2' }, { tool_id: 'art-700-new', cause: 'c3' }] });
@@ -466,6 +588,21 @@ function selfTest() {
   check('quarantine verdict: add-only diff with the added node\'s shard modified passes', quarantineAddOnlyVerdict(qBase, qAdd, qChange).ok);
   check('quarantine verdict: unparseable base fails closed', !quarantineAddOnlyVerdict('{', qAdd, qChange).ok);
   check('quarantine verdict: unparseable head fails closed', !quarantineAddOnlyVerdict(qBase, '{', qChange).ok);
+  check('structural-land verdict: unparseable head fails closed', !structuralLandingsGainVerdict(fx.texts.metaLand0, '{').ok);
+  check('structural-land verdict: missing array fails closed', !structuralLandingsGainVerdict('{"v":1}', fx.texts.metaLand1).ok);
+  // CARRIER-STRUCTURAL-LANDINGS-SHAPE-CHECK-1: shape of the appended entry (one RED per field).
+  const goodEntry = { row: 'NEW-ROW', row_state: 'claimed', landed_utc: '2026-12-01T12:00:00.000Z', sanctioned: ['chain-removed y'] };
+  const withEntry = (e) => JSON.stringify({ structural_landings: [JSON.parse(fx.texts.metaLand0).structural_landings[0], e], v: 1 });
+  const dropKey = (k) => { const e = { ...goodEntry }; delete e[k]; return e; };
+  check('shape: well-formed appended entry is carried', structuralLandingsGainVerdict(fx.texts.metaLand0, withEntry(goodEntry)).ok);
+  for (const k of ['row', 'sanctioned', 'landed_utc']) {
+    const v = structuralLandingsGainVerdict(fx.texts.metaLand0, withEntry(dropKey(k)));
+    check(`shape: appended entry missing ${k} is refused`, !v.ok && v.why.includes(k), v.why);
+  }
+  check('shape: empty row is refused', !structuralLandingsGainVerdict(fx.texts.metaLand0, withEntry({ ...goodEntry, row: '  ' })).ok);
+  check('shape: empty sanctioned list is refused', !structuralLandingsGainVerdict(fx.texts.metaLand0, withEntry({ ...goodEntry, sanctioned: [] })).ok);
+  check('shape: non-ISO landed_utc is refused', !structuralLandingsGainVerdict(fx.texts.metaLand0, withEntry({ ...goodEntry, landed_utc: 'yesterday' })).ok);
+  check('shape: non-object appended entry is refused', !structuralLandingsGainVerdict(fx.texts.metaLand0, withEntry('x')).ok);
 
   console.log('layer 3 — diff parser + context');
   const parsed = parseUnifiedDiff(fx.unifiedDiff);

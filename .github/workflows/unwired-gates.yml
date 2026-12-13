@@ -1,6 +1,6 @@
 name: Unwired Gates
 
-# Wire 19 standalone gate scripts (all green on main, ~21s total, node stdlib
+# Wire 20 standalone gate scripts (all green on main, ~21s total, node stdlib
 # only — zero npm deps) as one parallel CI job, so a PR that breaks or weakens
 # any of them is caught before merge instead of never.
 #
@@ -53,7 +53,7 @@ env:
 
 jobs:
   gates:
-    name: 19 measured-green gates + surface-parity report
+    name: 20 measured-green gates + surface-parity report
     # The regen-completion workflow_run guard (2026-10-08 move): only a
     # SUCCESSFUL main regen
     # may drive these gates, and only while its commit is still the default
@@ -107,8 +107,8 @@ jobs:
           node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); console.log('goldens fixture: valid JSON')" \
             "$GITHUB_WORKSPACE/../mcp-apps-poc/test/linear-hash-freeze.goldens.json"
 
-      # The 17 green gates, sequentially; any red fails the job.
-      - name: Run the 18 measured-green gates
+      # The 19 green gates, sequentially; any red fails the job.
+      - name: Run the 19 measured-green gates
         run: |
           set -e
           gates=(
@@ -130,6 +130,7 @@ jobs:
             "chaingraph/kernels/clause-binding.test.mjs"
             "chaingraph/standard/ancestry-digest.test.mjs"
             "chaingraph/standard/retention-profile.test.mjs"
+            "chaingraph/standard/twin-execution.test.mjs"
           )
           for g in "${gates[@]}"; do
             echo "::group::node $g"
@@ -189,9 +190,23 @@ jobs:
       - name: Registry absence-tree gates (advisory on a lineage-clean pull_request)
         if: github.event_name == 'pull_request'
         run: |
-          BASE_SHA="${{ github.event.pull_request.base.sha }}"
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(registry/lineage/|registry/absence/|chaingraph/kernels/registry-lineage-records\.json)'; then
+          # "This PR's diff" is the merge commit's FIRST-PARENT delta
+          # (HEAD^1..HEAD), never github.event.pull_request.base.sha.
+          # base.sha is an event-time snapshot: a PR that sits for days carries
+          # the base from when it opened or last synchronized, while
+          # refs/pull/N/merge is rebuilt against CURRENT main on every run — so
+          # the old base..HEAD diff swept in every main-side chore(derived)
+          # regen commit since that base, and each of those touches ALL THREE
+          # watched patterns (registry/lineage/**, registry/absence/**,
+          # chaingraph/kernels/registry-lineage-records.json). A lineage-clean
+          # PR therefore classified as lineage-touching, skipped the sanctioned
+          # run-gate.mjs advisory wrapper, and main's own single-writer drift
+          # (which a PR is forbidden to repair) went BLOCKING — the red #3279
+          # and #3329 showed. HEAD^1 is the main tip this exact merge commit
+          # was built against: purely local (this checkout drops credentials,
+          # so a fetch-based merge-base probe is also out), exact for the tree
+          # under judgement, and immune to base staleness.
+          if git diff --name-only 'HEAD^1' HEAD | grep -qE '^(registry/lineage/|registry/absence/|chaingraph/kernels/registry-lineage-records\.json)'; then
             echo "lineage file(s) in this PR's diff - the absence-tree gate stays BLOCKING"
             node scripts/gen-registry-absence-tree.mjs --check
           else

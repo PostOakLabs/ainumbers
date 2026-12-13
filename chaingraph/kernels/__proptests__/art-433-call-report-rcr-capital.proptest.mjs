@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:c62ba6456819dce8756770a395024a9508cf9685dd9d3ca1409ebe2d6e01546c
+// kernel_digest_at_authoring: sha256:fad4a486bb246337f3bb0edbf3bf5a386ff79d704fbedd5fed54c4891a7a2a6a
 //
 // FV-PROPFLOOR-SHARD-B23-1 — property-test floor for art-433-call-report-rcr-capital.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (cet1/tier1/total-capital ratios are raw float
@@ -28,6 +28,10 @@ function runFixtureOracle() {
     const a = JSON.stringify(output_payload);
     const b = JSON.stringify(vec.output_payload);
     if (a !== b) failures.push({ name: vec.name, expected: vec.output_payload, got: output_payload });
+    if (vec.expected_compliance_flags) {
+      const fa = JSON.stringify(compute(vec.policy_parameters).compliance_flags);
+      if (fa !== JSON.stringify(vec.expected_compliance_flags)) failures.push({ name: vec.name + ':flags', expected: vec.expected_compliance_flags, got: fa });
+    }
   }
   results.fixture_oracle = { total: fixtures.vectors.length, failures };
   return failures.length === 0;
@@ -120,6 +124,72 @@ function checkP3_monotonicRatioInCapital() {
   return { name: 'P3_cet1_ratio_nondecreasing_as_cet1_capital_increases', trials: checked, violations };
 }
 
+// ---------- P5: eSLR buffer = min(1%, 50% x parent method 1 surcharge), never above the 1% cap, never defaulted ----------
+function checkP5_eslrBufferRule() {
+  let violations = 0, checked = 0;
+  for (let i = 0; i < TRIALS; i++) {
+    const s = randRange(rand, 0, 0.06);
+    const pp = { ...mkPP(rand), is_gsib: true, parent_method1_surcharge_pct: s };
+    const e = compute(pp).output_payload.eslr;
+    checked++;
+    const expected = r6(Math.min(0.01, 0.5 * s));
+    if (e.buffer_pct !== expected || e.buffer_pct > 0.01 || e.refusal !== null) violations++;
+    const missing = compute({ ...mkPP(rand), is_gsib: true }).output_payload.eslr;
+    if (missing.buffer_pct !== null || missing.pass !== false || missing.refusal !== 'CALLRCR_ESLR_BUFFER_INPUT_MISSING') violations++;
+  }
+  return { name: 'P5_eslr_buffer_is_min_1pct_half_parent_surcharge_and_fails_closed_without_input', trials: checked, violations };
+}
+
+// ---------- E: hand-derived eSLR rule edge table (12 CFR 217.11(a)(2)(v)(B): buffer = lesser of 1.0% or 50% x parent surcharge) ----------
+// Each row: extra inputs on a base GSIB-subsidiary filer (RWA 100, CET1 13, T1 13, exposure 300 => SLR 4.3333%),
+// expected [buffer, required SLR, pass, refusal, source, flags]. Values derived from the rule, not from kernel output.
+const BASE = { entity_id: 'E1', reporting_period: '2026Q2', constants_version: 'v1', is_gsib: true,
+  cet1_capital_usd: 13, tier2_capital_usd: 0, total_rwa_usd: 100, total_leverage_exposure_usd: 300 };
+const MISS = 'CALLRCR_ESLR_BUFFER_INPUT_MISSING', OOR = 'CALLRCR_ESLR_BUFFER_OUT_OF_RANGE';
+const CONF = 'CALLRCR_ESLR_BUFFER_CONFLICTS_PARENT_SURCHARGE', INV = 'CALLRCR_ESLR_PARENT_SURCHARGE_INVALID';
+const EDGE_ROWS = [
+  [{ parent_method1_surcharge_pct: 0 }, 0, 0.03, true, null, 'parent_method1_surcharge', []],
+  [{ parent_method1_surcharge_pct: 0.01 }, 0.005, 0.035, true, null, 'parent_method1_surcharge', []],
+  [{ parent_method1_surcharge_pct: -0.01 }, null, null, false, INV, null, [INV]],
+  [{ parent_method1_surcharge_pct: 'abc' }, null, null, false, INV, null, [INV]],
+  [{ parent_method1_surcharge_pct: 'abc', eslr_buffer_pct: 0.5 }, null, null, false, INV, null, [INV]],
+  [{ eslr_buffer_pct: 0.01 }, 0.01, 0.04, true, null, 'caller_override', []],
+  [{ eslr_buffer_pct: 0 }, 0, 0.03, true, null, 'caller_override', []],
+  [{ eslr_buffer_pct: -0.001 }, null, null, false, OOR, null, [OOR]],
+  [{ eslr_buffer_pct: 0.0100001 }, null, null, false, OOR, null, [OOR]],
+  [{ eslr_buffer_pct: 'x' }, null, null, false, OOR, null, [OOR]],
+  [{ parent_method1_surcharge_pct: 0.03, eslr_buffer_pct: 0.01 }, 0.01, 0.04, true, null, 'parent_method1_surcharge', []],
+  [{ parent_method1_surcharge_pct: 0.015, eslr_buffer_pct: 0.0075 }, 0.0075, 0.0375, true, null, 'parent_method1_surcharge', []],
+  [{ parent_method1_surcharge_pct: 0.03, eslr_buffer_pct: 0.005 }, null, null, false, CONF, null, [CONF]],
+  [{ parent_method1_surcharge_pct: 0.03, eslr_buffer_pct: 0.02 }, null, null, false, OOR, null, [OOR]],
+  [{ parent_method1_surcharge_pct: '', eslr_buffer_pct: 0.01 }, 0.01, 0.04, true, null, 'caller_override', []],
+  [{ parent_method1_surcharge_pct: null, eslr_buffer_pct: null }, null, null, false, MISS, null, [MISS]],
+  [{ parent_method1_surcharge_pct: 0.03, total_leverage_exposure_usd: 400 }, 0.01, 0.04, false, null, 'parent_method1_surcharge', ['CALLRCR_ESLR_BUFFER_SHORTFALL']],
+];
+function checkE_edgeTable() {
+  let violations = 0;
+  const bad = [];
+  for (const [extra, buf, req, pass, refusal, source, flags] of EDGE_ROWS) {
+    const r = compute(Object.assign({}, BASE, extra));
+    const e = r.output_payload.eslr;
+    const ok = e.buffer_pct === buf && e.required_slr_pct === req && e.pass === pass && e.refusal === refusal
+      && e.buffer_source === source && JSON.stringify(r.compliance_flags) === JSON.stringify(flags) && e.applicable === true;
+    if (!ok) { violations++; bad.push({ extra, got: e, flags: r.compliance_flags }); }
+  }
+  // Non-GSIB: surcharge and override are ignored, buffer 0, eSLR not applicable, no extra keys.
+  const ng = compute({ ...BASE, is_gsib: false, parent_method1_surcharge_pct: 0.03, eslr_buffer_pct: 0.02 });
+  if (ng.output_payload.eslr.buffer_pct !== 0 || ng.output_payload.eslr.applicable !== false || ng.output_payload.eslr.pass !== true
+    || 'refusal' in ng.output_payload.eslr || ng.compliance_flags.length !== 0) { violations++; bad.push({ nonGsib: ng.output_payload.eslr }); }
+  // Flag order and entity/period/constants hygiene flags.
+  const hy = compute({ is_gsib: false });
+  const want = ['CALLRCR_ENTITY_ID_MISSING', 'CALLRCR_REPORTING_PERIOD_MISSING', 'CALLRCR_CONSTANTS_VERSION_UNPINNED', 'CALLRCR_RWA_NONPOSITIVE',
+    'CALLRCR_CET1_BELOW_MINIMUM', 'CALLRCR_TIER1_BELOW_MINIMUM', 'CALLRCR_TOTAL_CAPITAL_BELOW_MINIMUM', 'CALLRCR_SLR_BELOW_MINIMUM'];
+  if (JSON.stringify(hy.compliance_flags) !== JSON.stringify(want)) { violations++; bad.push({ hygiene: hy.compliance_flags }); }
+  const tt = compute({ ...BASE, is_gsib: false, tier1_capital_usd: 20, tier2_capital_usd: -5 });
+  if (!tt.compliance_flags.includes('CALLRCR_TOTAL_LESS_THAN_TIER1')) { violations++; bad.push({ totalLess: tt.compliance_flags }); }
+  return { name: 'E_eslr_rule_edge_table_and_flag_order', trials: EDGE_ROWS.length + 4, violations, bad };
+}
+
 // ---------- P4 (mandatory): ULP-boundary forcing on the ratio-vs-minimum threshold comparisons ----------
 const EPS = Number.EPSILON;
 const ULP_BOUNDARY_CASES = [
@@ -131,7 +201,8 @@ const ULP_BOUNDARY_CASES = [
   [{ total_rwa_usd: 0 }, 'total_rwa_usd exactly zero — pct() guard yields ratio 0, RWA_NONPOSITIVE flag, no Infinity/NaN'],
   [{ total_rwa_usd: -0 }, 'negative-zero RWA — guard treats as non-positive, ratio 0'],
   [{ cet1_capital_usd: -0, total_rwa_usd: 100 }, 'negative-zero cet1 capital — must behave as zero, no NaN'],
-  [{ is_gsib: true, tier1_capital_usd: 5, total_leverage_exposure_usd: 100 }, 'GSIB with SLR exactly at the eSLR-buffered 5% required (3% base + 2% buffer) — eslr pass true at boundary'],
+  [{ is_gsib: true, parent_method1_surcharge_pct: 0.02, tier1_capital_usd: 4, total_leverage_exposure_usd: 100 }, 'GSIB subsidiary DI, parent surcharge 2% => buffer min(1%, 1%) = 1%; SLR exactly at the 4% required (3% base + 1% buffer) — eslr pass true at boundary'],
+  [{ is_gsib: true, tier1_capital_usd: 4, total_leverage_exposure_usd: 100 }, 'GSIB subsidiary DI with no surcharge and no override — fail closed, refusal CALLRCR_ESLR_BUFFER_INPUT_MISSING, no default buffer'],
   [{ cet1_capital_usd: 1 / 3 * 12, total_rwa_usd: 100 }, 'x/y*y!==x style rounding artifact near the 4.5% boundary — must classify deterministically, finite'],
   [{ cet1_capital_usd: Number.MAX_SAFE_INTEGER, total_rwa_usd: 1 }, 'cet1 at MAX_SAFE_INTEGER — must not overflow to a non-finite ratio'],
   [{ tier1_capital_usd: 3, cet1_capital_usd: 5, total_rwa_usd: 100 }, 'tier1 less than cet1 — TIER1_LESS_THAN_CET1 flag must fire regardless of ratio pass/fail'],
@@ -160,6 +231,8 @@ if (!oracleOk) {
 results.properties.push(checkP1_totalCapitalExact());
 results.properties.push(checkP2_passFlagsMatchRatios());
 results.properties.push(checkP3_monotonicRatioInCapital());
+results.properties.push(checkP5_eslrBufferRule());
+results.properties.push(checkE_edgeTable());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);

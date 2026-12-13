@@ -77,17 +77,51 @@ import { deriveFromGraph, trustCountKeys } from './zk-trust-inventory.mjs'
 import { deriveLiveKernels, evaluateCoverage } from './check-fv-floor-coverage.mjs'
 import { sourceDigest } from '../chaingraph/kernels/_buildid.mjs'
 import { makeNumericCountProseRegex } from './check-count-prose.mjs'
+import { missingShardIds } from './assemble-chaingraph.mjs'
+
+// Live kernels of the monolith PLUS the live kernels of any shard the regen's --enroll would
+// append (VERIFY-COUNTS-ENROL-PARITY-1). Pure over injected readers so counts.test.mjs can
+// drive it with a fixture; same name/tool_id shape deriveLiveKernels() returns.
+export function enrolledLiveKernels(monolithNodes, { orderNodes, onDiskIds, readShard, hasKernel }) {
+  const fromNode = n => ({ tool_id: n.tool_id, name: n.mcp_name || n.tool_id })
+  const seen = new Set()
+  const out = []
+  const add = n => {
+    if (!n || n.status !== 'live') return
+    const k = fromNode(n)
+    if (seen.has(k.tool_id) || !hasKernel(k.tool_id)) return
+    seen.add(k.tool_id)
+    out.push(k)
+  }
+  for (const n of monolithNodes) add(n)
+  for (const id of missingShardIds(orderNodes, onDiskIds)) {
+    const shard = readShard(id)
+    if (shard) add({ ...shard, tool_id: shard.tool_id || id })
+  }
+  return out
+}
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
 export const repoRoot = resolve(__dirname, '..')
 
 // MERGEGROUP-HARD-GATES-1: overlay-read for the DERIVED inputs of these counts
-// (tools.html, chaingraph.json, mcp.html, data/mcp-counts.json). On merge_group
-// DERIVED_ROOT points at the ephemeral assembled tree — read the scratch copy
-// when the assembly produced one, the checkout otherwise. Authored inputs
-// (tools/, manifests/, guides/ directory scans) stay repo-rooted: they are not
-// derived, so the checkout is already authoritative for them.
+// (tools.html, chaingraph.json, mcp.html, data/mcp-counts.json) — and, since
+// COUNTS-HUB-PAGE-OVERLAY-READ-1, every hub page's BODY (readHub below). On
+// merge_group DERIVED_ROOT points at the ephemeral assembled tree — read the
+// scratch copy when the assembly produced one, the checkout otherwise. The hub
+// bodies belong here although the files are authored: their GEN:HUB-NODES
+// region (and the <!--COUNT:hubTools.*--> sentinels alongside it) is
+// regen-written by the 'guides-hub-nodes' writer, so on a hub-card-moving PR
+// the scratch page legitimately differs from the committed one, and a
+// checkout-rooted body read makes the Count-drift gate compare the scratch
+// sentinel against a stale figure (measured on #3416, HUB-AUTOSWEEP-NODE-TAGS-1:
+// DRIFT guides/capital-markets-settlement-hub.html hubTools.capitalMarkets
+// expected=11 got=13 at 2 sentinel sites). The DIRECTORY SCANS that define the
+// hub SET (guides/*-hub.html, chaingraph/guide-*.html) stay repo-rooted — the
+// scan is authoritative for which authored pages exist; the overlay is
+// authoritative for what a regenerated page says. Without DERIVED_ROOT every
+// read here is byte-identical to the checkout read it replaces.
 const DERIVED_ROOT = process.env.DERIVED_ROOT && process.env.DERIVED_ROOT.trim()
   ? resolve(repoRoot, process.env.DERIVED_ROOT.trim()) : null
 function readDerived(...parts) {
@@ -164,7 +198,14 @@ function countCards(html, classes, target) {
   return seen.size
 }
 
-const readHub = (dir, file) => readFileSync(resolve(repoRoot, dir, file), 'utf8')
+// Hub page BODY read — through the MERGEGROUP overlay (readDerived): the
+// GEN:HUB-NODES region of these pages is regen-written (COUNTS-HUB-PAGE-OVERLAY-READ-1),
+// so under DERIVED_ROOT the scratch copy is authoritative and the checkout copy
+// is the stale figure the Count-drift gate must not measure. Falls back to the
+// checkout when the scratch has no copy of the page (e.g. the §18-only
+// pull_request scratch, which carries chaingraph.json alone). Without
+// DERIVED_ROOT: byte-identical to reading the checkout file directly.
+const readHub = (dir, file) => readDerived(dir, file)
 
 // Each counter is a PURE html→number function (the *In form, exercised directly by
 // scripts/counts.test.mjs against inline fixtures — no fixture file ever lands in guides/ or
@@ -400,10 +441,16 @@ export async function deriveCounts() {
   // content. DERIVED_ROOT unset: byte-for-byte unchanged.
   let liveKernels
   if (DERIVED_ROOT) {
-    liveKernels = (chaingraph.nodes ?? [])
-      .filter(n => n.status === 'live')
-      .map(n => ({ tool_id: n.tool_id, name: n.mcp_name || n.tool_id }))
-      .filter(k => existsSync(resolve(KDIR, `${k.tool_id}.kernel.mjs`)))
+    // VERIFY-COUNTS-ENROL-PARITY-1: the page regen assembles with --enroll, so a node
+    // shard on disk but absent from order.nodes (a kernel-adding PR) is in the count it
+    // writes. The scratch monolith above is assembled WITHOUT enrolment, so enrol the
+    // same ids here, by the assembler's own selection rule (missingShardIds).
+    liveKernels = enrolledLiveKernels(chaingraph.nodes ?? [], {
+      orderNodes: JSON.parse(readFileSync(resolve(repoRoot, 'chaingraph', 'chaingraph.meta.json'), 'utf8')).order?.nodes ?? [],
+      onDiskIds: readdirSync(resolve(repoRoot, 'chaingraph', 'graph', 'nodes')).filter(f => f.endsWith('.json')).map(f => f.slice(0, -'.json'.length)),
+      readShard: id => { try { return JSON.parse(readFileSync(resolve(repoRoot, 'chaingraph', 'graph', 'nodes', `${id}.json`), 'utf8')) } catch { return null } },
+      hasKernel: tool_id => existsSync(resolve(KDIR, `${tool_id}.kernel.mjs`)),
+    })
   } else {
     ;({ liveKernels } = deriveLiveKernels())
   }

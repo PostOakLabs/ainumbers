@@ -64,13 +64,15 @@ function buildKernelIdentitySection() {
         <span><span class="lbl">nodes publishing a source digest</span> <code>${withSourceDigest.length}/${nodes.length}</code></span>
       </div>
       <p style="color:var(--body);font-size:.85rem;margin:.6rem 0 0">Pin against <code>spec_version:"${esc(specVersion)}"</code>: every node in the live <a href="chaingraph.json">chaingraph.json</a> was published against this schema/gate baseline. §17 requires the cross-check below to hold for every node that publishes a digest; a mismatch fails the binding rather than this page.</p>
-      ${example ? `<table class="data">
-        <tr><th>field</th><th>example (tool_id: ${esc(example.tool_id)})</th></tr>
-        <tr><td>compute_images[].system</td><td><code>sha256-source</code></td></tr>
-        <tr><td>compute_images[].image_id</td><td><code>${esc(exampleDigest.image_id)}</code></td></tr>
-        <tr><td>compute_images[].valid_from</td><td><code>${esc(exampleDigest.valid_from)}</code></td></tr>
-        <tr><td>cross-checked against</td><td><code>audit_signature.build_identity.kernel_digest</code> on that node's own artifacts, and a live recompute via <code>kernels/_buildid.mjs</code> over the deployed kernel source</td></tr>
-      </table>` : '<p style="color:var(--body);font-size:.85rem">No node currently publishes a source digest.</p>'}
+      ${example ? `<div class="tbl-wrap">
+        <table class="data">
+          <tr><th>field</th><th>example (tool_id: ${esc(example.tool_id)})</th></tr>
+          <tr><td>compute_images[].system</td><td><code>sha256-source</code></td></tr>
+          <tr><td>compute_images[].image_id</td><td><code>${esc(exampleDigest.image_id)}</code></td></tr>
+          <tr><td>compute_images[].valid_from</td><td><code>${esc(exampleDigest.valid_from)}</code></td></tr>
+          <tr><td>cross-checked against</td><td><code>audit_signature.build_identity.kernel_digest</code> on that node's own artifacts, and a live recompute via <code>kernels/_buildid.mjs</code> over the deployed kernel source</td></tr>
+        </table>
+      </div>` : '<p style="color:var(--body);font-size:.85rem">No node currently publishes a source digest.</p>'}
     </div>
 `;
 }

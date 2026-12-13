@@ -19,6 +19,11 @@ export const meta = {
 //
 // Version-pinned fixture table with Federal Register citations.
 // This node exists because agents reliably hallucinate current-year thresholds.
+//
+// Fail closed: a year that is given but not in the table below is refused with
+// year_not_in_table (no fallback to the 2026 tiers); an omitted year defaults to 2026.
+// A missing or non-numeric loan_amount / points_and_fees is refused with
+// missing_required_input, never scored as zero.
 
 // VERSION-PINNED QM POINTS-AND-FEES TIER TABLE
 // Source: CFPB annual threshold updates under §1026.43(e)(3)(ii), published in
@@ -109,6 +114,10 @@ const QM_TIERS_BY_YEAR = {
 export const THRESHOLD_TABLES = QM_TIERS_BY_YEAR;
 
 function safeNum(v, def) { const n = Number(v); return Number.isFinite(n) ? n : def; }
+function isNumeric(v) {
+  if (typeof v === 'number') return Number.isFinite(v);
+  return typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v));
+}
 function r2(v) { return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0; }
 
 function findTier(loan_amount, tiers) {
@@ -123,11 +132,41 @@ function findTier(loan_amount, tiers) {
 export function compute(pp) {
   pp = pp || {};
 
-  const loan_amount = safeNum(pp.loan_amount, 0);
-  const points_and_fees = safeNum(pp.points_and_fees, 0);
-  const year = Math.round(safeNum(pp.year, 2026));
+  // Fail closed on a missing answer (the manifest requires loan_amount and
+  // points_and_fees): an absent, null or non-numeric amount is never scored as zero,
+  // which would silently report a pass.
+  const missing = [];
+  if (!isNumeric(pp.loan_amount)) missing.push('loan_amount');
+  if (!isNumeric(pp.points_and_fees)) missing.push('points_and_fees');
+  if (missing.length > 0) {
+    return {
+      output_payload: {
+        pass: false, error: 'missing_required_input', missing,
+        note: 'loan_amount and points_and_fees must each be a finite number; a missing answer is never treated as zero.',
+      },
+      compliance_flags: ['QM_REQUIRED_INPUT_MISSING'],
+    };
+  }
 
-  const yearData = QM_TIERS_BY_YEAR[year] || QM_TIERS_BY_YEAR[2026];
+  // Both amounts were validated above, so Number() cannot yield NaN here.
+  const loan_amount = Number(pp.loan_amount);
+  const points_and_fees = Number(pp.points_and_fees);
+  // The default year (absent or null) is 2026. A year that is given must be in the
+  // table: no fallback to another year's tiers (art-220 year_not_in_table shape).
+  const yearRaw = pp.year ?? 2026;
+  const year = isNumeric(yearRaw) ? Math.round(Number(yearRaw)) : null;
+
+  const yearData = year === null ? null : QM_TIERS_BY_YEAR[year];
+  if (!yearData) {
+    const available_years = Object.keys(QM_TIERS_BY_YEAR).map(Number).sort((a, b) => a - b);
+    return {
+      output_payload: {
+        pass: false, error: 'year_not_in_table', year, available_years,
+        note: 'Only years ' + available_years[0] + '-' + available_years[available_years.length - 1] + ' are in this version-pinned table.',
+      },
+      compliance_flags: ['LOOKUP_YEAR_UNAVAILABLE'],
+    };
+  }
   const tier = findTier(loan_amount, yearData.tiers);
 
   if (!tier) {

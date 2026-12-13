@@ -1,5 +1,5 @@
 // art-538-custody-segregation-ratio.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C27-1).
-// kernel_digest_at_authoring: sha256:8791e2f24a2de92cbb8f32606cebc9fae0e42650fa20eecd57129ecd6c2fd8a8
+// kernel_digest_at_authoring: sha256:6b260d49e8551ee7a721a44e954c6426d4b49da1bd80cb8b3e6275a40f6621e8
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.

@@ -1,0 +1,85 @@
+{
+  "tool_id": "art-287-revocation-status-verifier",
+  "note": "Golden vectors replayed against the compiled Dafny twin.",
+  "vectors": [
+    {
+      "name": "default-inputs",
+      "description": "",
+      "policy_parameters": {},
+      "output_payload": {
+        "status": "no-signal",
+        "revoked_for_purpose": null,
+        "structural_error": null,
+        "status_list_index": null,
+        "status_list_credential_url": null,
+        "note": "No credentialStatus was supplied on the receipt; absence is not evidence of active status."
+      }
+    },
+    {
+      "name": "pass-active-bit-clear",
+      "description": "",
+      "policy_parameters": {
+        "credential_status": {
+          "statusListCredential": "https://example.org/status/1#0",
+          "statusListIndex": 0,
+          "type": "BitstringStatusListEntry"
+        },
+        "status_list_credential": {
+          "encodedList": "AA"
+        }
+      },
+      "output_payload": {
+        "status": "active",
+        "revoked_for_purpose": false,
+        "structural_error": null,
+        "status_list_index": 0,
+        "status_list_credential_url": "https://example.org/status/1#0",
+        "note": "Bit clear at statusListIndex: active per this status list, as of the point in time the list was retrieved."
+      }
+    },
+    {
+      "name": "pass-revoked-bit-set",
+      "description": "",
+      "policy_parameters": {
+        "credential_status": {
+          "statusListCredential": "https://example.org/status/1#0",
+          "statusListIndex": 0,
+          "type": "BitstringStatusListEntry"
+        },
+        "status_list_credential": {
+          "encodedList": "gA"
+        }
+      },
+      "output_payload": {
+        "status": "revoked",
+        "revoked_for_purpose": true,
+        "structural_error": null,
+        "status_list_index": 0,
+        "status_list_credential_url": "https://example.org/status/1#0",
+        "note": "Bit set at statusListIndex: revoked. Revocation OVERRIDES signature validity per SPEC.md §REVOKE-1.1 even if the receipt's §16 signature is cryptographically valid."
+      }
+    },
+    {
+      "name": "fail-malformed-wrong-type",
+      "description": "",
+      "policy_parameters": {
+        "credential_status": {
+          "statusListCredential": "https://example.org/status/1#0",
+          "statusListIndex": 0,
+          "type": "SomeOtherType"
+        },
+        "status_list_credential": {
+          "encodedList": "AA"
+        }
+      },
+      "output_payload": {
+        "status": "no-signal",
+        "revoked_for_purpose": null,
+        "structural_error": "credentialStatus.type must be \"BitstringStatusListEntry\"; got \"SomeOtherType\".",
+        "status_list_index": 0,
+        "status_list_credential_url": "https://example.org/status/1#0",
+        "note": "Malformed or out-of-range status reference; treated as no-signal, never as active."
+      }
+    }
+  ]
+}

@@ -111,9 +111,10 @@
  *                          changes either way — survivor detail only, so
  *                          review no longer needs Stryker's temp
  *                          mutation-report.json.
- *     --shard <i> <n>      with --all only: process every kernel id whose
- *                          position (0-indexed) in the sorted full id list
- *                          satisfies `i % n === index`. Used by
+ *     --shard <i> <n>      with --all only: process the kernel ids that
+ *                          binPackShards() (longest timeout bound first, into the
+ *                          least-loaded shard; MUTATION-SHARD-BINPACK-1) assigns
+ *                          to shard index i of n. Used by
  *                          .github/workflows/mutation-full-scheduled.yml to
  *                          fan the ~633-kernel full-estate scan out across N
  *                          parallel matrix jobs — a single-job serial run
@@ -262,6 +263,35 @@ export function kernelTimeoutSecondsForKernel(id, env = process.env, config = nu
     return v;
   }
   return DEFAULT_KERNEL_TIMEOUT_S;
+}
+
+// MUTATION-SHARD-BINPACK-1: deterministic longest-first bin-packing of kernel ids
+// into `shardCount` shards by weight (the per-kernel timeout bound, seconds).
+// Heaviest first (tie: id ascending), each into the currently least-loaded shard
+// (tie: lowest shard index). Pure: no clock, no randomness, so every shard job
+// derives the identical, disjoint, complete assignment. Returns shardCount arrays
+// of ids; each shard's ids are returned in ascending id order.
+// Kernels whose timeout bound exceeds the 330-min shard job
+// timeout. They are excluded from binPackShards' normal assignment and each runs in its
+// own named "over-330" job in mutation-full-scheduled.yml (timeout-minutes =
+// min(ceil(bound * 1.1), 360), the hosted per-job ceiling). Owner decision: run the
+// over-limit kernels solo. sim-01-lcr-nsfr-liquidity-stress-test (500 min) is deliberately NOT
+// listed: it exceeds the 360-min hosted ceiling, so it is parked and keeps its #3642 handling.
+export const SOLO_OVERLIMIT = ['art-703-mandate-authorization-gate'];
+
+export function binPackShards(ids, weights, shardCount) {
+  if (!Number.isInteger(shardCount) || shardCount <= 0) throw new Error(`binPackShards: shardCount must be a positive integer, got ${shardCount}`);
+  const w = (id) => Number(weights[id]) || 0;
+  const order = [...ids].sort((a, b) => w(b) - w(a) || (a < b ? -1 : a > b ? 1 : 0));
+  const load = new Array(shardCount).fill(0);
+  const shards = Array.from({ length: shardCount }, () => []);
+  for (const id of order) {
+    let best = 0;
+    for (let s = 1; s < shardCount; s++) if (load[s] < load[best]) best = s;
+    load[best] += w(id);
+    shards[best].push(id);
+  }
+  return shards.map((list) => list.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 // MUTATION-TRIALS-BUDGET-458-1: the opt-in per-kernel trial budget. Unlike the
@@ -1355,32 +1385,151 @@ export function findDetmathMarkerRange(source) {
 }
 
 /**
- * surfaceSplitPatch — append StrykerJS's own documented disable/restore
- * directive pair (`// Stryker disable all[: reason]` … `// Stryker restore`,
- * stryker-mutator.io "Ignore mutations") to the given 1-indexed inclusive
- * ranges' boundary lines. The boundaries are the kernel's pure block-comment
- * marker lines — no code, no mutants of their own — so appending keeps every
- * line number stable and classifyKernelSource ranges computed on the ORIGINAL
- * source stay valid for the patched sandbox copy. The original file's EOL
- * convention is preserved.
+ * surfaceSplitPatch — insert StrykerJS's own documented disable/restore
+ * directive pair (`// Stryker disable all[: reason]` … `// Stryker restore all`,
+ * stryker-mutator.io "Ignore mutations") as STANDALONE comment lines: the
+ * disable immediately before the given 1-indexed inclusive range's first line,
+ * the restore immediately after its last line. (MUTATION-SPLIT-DIRECTIVE-PLACEMENT-1:
+ * the old code appended each directive to the boundary line, so when that line
+ * was already a `//` comment or inside a block comment the directive became
+ * comment text and Stryker never parsed it — 0 Ignored.) A boundary inside a
+ * multi-line block comment is moved outside the block (disable before its
+ * opening line, restore after its closing line) and the adjusted range is
+ * logged to stderr.
+ * LINE SHIFT: the inserted lines shift the SANDBOX copy's line numbers after
+ * each insertion; the vendored sha256 pin is computed on the TRACKED source's
+ * lines (resolveSurfaceSplit) before this patch runs, and tracked kernel bytes
+ * are unchanged. Callers that map mutant lines back must use the patched text.
+ * The original file's EOL convention is preserved.
  * @param {string} source
  * @param {Array<[number, number]>} excludedRanges
  * @returns {string}
  */
-export function surfaceSplitPatch(source, excludedRanges, label = 'named detmath surface split (mutation-tiers.config.json mutateSurfaceSplits; RCA01-MUTATION-TIER-COST-1)') {
+export function surfaceSplitPatch(source, excludedRanges, label) {
+  return surfaceSplitPatchMapped(source, excludedRanges, label).text;
+}
+
+/**
+ * surfaceSplitPatchMapped — surfaceSplitPatch plus `lineMap`: lineMap[i] is the
+ * ORIGINAL 1-indexed line of patched line i+1 (0 for an inserted directive
+ * line). The runner uses it to translate Stryker's report lines (patched
+ * coordinates) back to tracked-source lines before tier/range classification.
+ * @returns {{text: string, lineMap: number[]}}
+ */
+export function surfaceSplitPatchMapped(source, excludedRanges, label = 'named detmath surface split (mutation-tiers.config.json mutateSurfaceSplits; RCA01-MUTATION-TIER-COST-1)') {
   const lines = source.split(/\r?\n/);
+  const spans = multiLineBlockCommentSpans(lines);
+  const before = new Map(); // original 0-indexed line -> directive lines inserted BEFORE it
+  const after = new Map();  // original 0-indexed line -> directive lines inserted AFTER it
+  const push = (m, i, text) => { if (!m.has(i)) m.set(i, []); m.get(i).push(text); };
   for (const [start, end] of excludedRanges) {
     if (!(start >= 1 && end >= start && end <= lines.length)) {
       throw new Error(`surfaceSplitPatch: excluded range [${start}, ${end}] is outside the ${lines.length}-line source`);
     }
-    lines[start - 1] += ` // Stryker disable all: ${label} — sandbox copy only, tracked kernel bytes unchanged`;
+    let s = start - 1;
+    let e = end - 1;
+    // A directive must be a standalone comment. If the range starts inside a
+    // multi-line block comment, hoist the disable to before the block's opening
+    // line; if it ends inside (or opens) one, push the restore to after the
+    // block's closing line. Only comment lines are absorbed, so no mutant moves.
+    const sIn = spans.find((sp) => sp.open < s && s <= sp.close);
+    if (sIn) s = sIn.open;
+    const eIn = spans.find((sp) => sp.open <= e && e < sp.close);
+    if (eIn) e = eIn.close;
+    if (s !== start - 1 || e !== end - 1) {
+      process.stderr.write(`surfaceSplitPatch: range [${start}, ${end}] adjusted to [${s + 1}, ${e + 1}] (boundary inside a block comment)\n`);
+    }
+    push(before, s, `// Stryker disable all: ${label} — sandbox copy only, tracked kernel bytes unchanged`);
     // Stryker 8.7.1's directive grammar REQUIRES the mutator list on restore too
     // (instrumenter's strykerCommentDirectiveRegex: `Stryker (disable|restore)( (next-line))? ([a-zA-Z, ]+)[:reason]`)
     // — a bare `// Stryker restore` never matches and leaves every later mutant
     // ignored (measured: the first split run came back 1401/1401 Ignored).
-    lines[end - 1] += ' // Stryker restore all';
+    push(after, e, '// Stryker restore all');
   }
-  return lines.join(source.includes('\r\n') ? '\r\n' : '\n');
+  const out = [];
+  const lineMap = [];
+  const emit = (text, orig) => { out.push(text); lineMap.push(orig); };
+  lines.forEach((line, i) => {
+    if (before.has(i)) for (const d of before.get(i)) emit(d, 0);
+    emit(line, i + 1);
+    if (after.has(i)) for (const d of after.get(i)) emit(d, 0);
+  });
+  return { text: out.join(source.includes('\r\n') ? '\r\n' : '\n'), lineMap };
+}
+
+/**
+ * remapReportLines — rewrite a Stryker report's location lines for the kernel
+ * file from patched-sandbox coordinates back to tracked-source coordinates
+ * (surfaceSplitPatchMapped's lineMap), so every range check (excluded ranges,
+ * peripheral/artifact tiers) keeps using the tracked file's line numbers.
+ * No-op when lineMap is null (no split).
+ */
+export function remapReportLines(report, kernelRelPath, lineMap) {
+  if (!lineMap) return report;
+  const norm = kernelRelPath.replace(/\\/g, '/');
+  for (const [filePath, data] of Object.entries(report.files || {})) {
+    if (filePath.replace(/\\/g, '/') !== norm) continue;
+    for (const m of data.mutants || []) {
+      for (const k of ['start', 'end']) {
+        const p = m.location?.[k];
+        if (p && typeof p.line === 'number' && lineMap[p.line - 1]) p.line = lineMap[p.line - 1];
+      }
+    }
+  }
+  return report;
+}
+
+/**
+ * multiLineBlockCommentSpans — minimal scanner returning 0-indexed
+ * {open, close} line pairs for every block comment that spans more than one
+ * line. Tracks quote and template strings and `//` comments so comment
+ * openers inside them are ignored; regex literals are not modelled.
+ */
+export function multiLineBlockCommentSpans(lines) {
+  const spans = [];
+  let inBlock = false, openLine = -1, quote = null;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    for (let j = 0; j < l.length; j++) {
+      const c = l[j], n = l[j + 1];
+      if (inBlock) {
+        if (c === '*' && n === '/') { inBlock = false; j++; if (openLine !== i) spans.push({ open: openLine, close: i }); }
+      } else if (quote) {
+        if (c === '\\') j++;
+        else if (c === quote) quote = null;
+      } else if (c === '/' && n === '/') {
+        break;
+      } else if (c === '/' && n === '*') {
+        inBlock = true; openLine = i; j++;
+      } else if (c === '"' || c === "'" || c === '`') {
+        quote = c;
+      }
+    }
+    if (quote && quote !== '`') quote = null; // unterminated single-line string: reset at EOL
+  }
+  return spans;
+}
+
+/**
+ * splitInertFailure — MUTATION-SPLIT-IGNORED-ASSERT-1. Returns the SPLIT-INERT
+ * hard-fail message when `surfaceSplit` declares excluded ranges but the report
+ * carries 0 Ignored mutants (the directive did not take effect), else null.
+ * Reports the number of mutants sitting inside the excluded ranges as the
+ * expected order of magnitude. `report` must already be line-remapped.
+ */
+export function splitInertFailure(id, surfaceSplit, report, kernelRelPath, ignoredCount) {
+  if (!surfaceSplit || !Array.isArray(surfaceSplit.excludedRanges) || surfaceSplit.excludedRanges.length === 0) return null;
+  if (ignoredCount > 0) return null;
+  let inRange = 0;
+  for (const [filePath, data] of Object.entries(report?.files || {})) {
+    if (filePath.replace(/\\/g, '/') !== kernelRelPath) continue;
+    for (const m of data.mutants || []) {
+      const line = m.location?.start?.line;
+      if (typeof line === 'number' && surfaceSplit.excludedRanges.some(([s, e]) => line >= s && line <= e)) inRange += 1;
+    }
+  }
+  const ranges = surfaceSplit.excludedRanges.map(([s, e]) => `${s}-${e}`).join(', ');
+  return `SPLIT-INERT: ${id} declares excluded range(s) ${ranges} but Stryker ignored 0 mutants — the disable directive did not take effect (${inRange} mutant(s) in the report fall inside the excluded range(s); expect about that many Ignored)`;
 }
 
 /**
@@ -1634,10 +1783,13 @@ export async function runOneKernel(id, scratchRoot, opts, strykerVersion, repoRo
   // comment above): the real kernel file is never written, and the patch
   // persists for the kernel's whole budget so a decomposed second run sees
   // the same instrumented surface as the as-shipped first run.
+  let splitLineMap = null; // patched-line -> tracked-line map (directive lines are inserted, not appended)
   if (surfaceSplit) {
     const sandboxKernelPath = path.join(scratchRoot, kernelRelPath);
     const vendoredLabel = 'named vendored-code surface split (mutation-tiers.config.json mutateSurfaceSplits kind "vendored"; ART699-MUTATION-SURFACE-SPLIT-1)';
-    writeFileSync(sandboxKernelPath, surfaceSplitPatch(readFileSync(sandboxKernelPath, 'utf8'), surfaceSplit.excludedRanges, surfaceSplit.kind === 'vendored' ? vendoredLabel : undefined));
+    const patchedSplit = surfaceSplitPatchMapped(readFileSync(sandboxKernelPath, 'utf8'), surfaceSplit.excludedRanges, surfaceSplit.kind === 'vendored' ? vendoredLabel : undefined);
+    splitLineMap = patchedSplit.lineMap;
+    writeFileSync(sandboxKernelPath, patchedSplit.text);
     const rangeText = surfaceSplit.excludedRanges.map(([s, e]) => `${s}-${e}`).join(', ');
     if (surfaceSplit.kind === 'vendored') {
       console.log(`  mutate-surface split (vendored, named in mutation-tiers.config.json mutateSurfaceSplits): sandbox copy only — mutation disabled across the sha256-pinned vendored block, lines ${rangeText}; tracked kernel bytes untouched`);
@@ -1694,7 +1846,7 @@ export async function runOneKernel(id, scratchRoot, opts, strykerVersion, repoRo
 
   if (!existsSync(reportPath)) return { id, hardFail: 'stryker produced no report.json — SO #34c: absence is not a pass' };
   let report;
-  try { report = JSON.parse(readFileSync(reportPath, 'utf8')); }
+  try { report = JSON.parse(readFileSync(reportPath, 'utf8')); remapReportLines(report, kernelRelPath, splitLineMap); }
   catch (e) { return { id, hardFail: `report.json unparseable: ${e.message}` }; }
 
   // RCA01-MUTATION-TIER-COST-1: status `Ignored` is Stryker's marker for a
@@ -1713,6 +1865,10 @@ export async function runOneKernel(id, scratchRoot, opts, strykerVersion, repoRo
       if (m.status === 'Ignored' && typeof m.location?.start?.line === 'number') ignored.push([filePath, m]);
     }
   }
+  // MUTATION-SPLIT-IGNORED-ASSERT-1: a declared split with 0 Ignored means the
+  // disable directive never took effect (art-821 ran 13330 s that way).
+  const inert = splitInertFailure(id, surfaceSplit, report, kernelRelPath, ignored.length);
+  if (inert) return { id, hardFail: inert };
   if (ignored.length > 0) {
     const outside = ignored.filter(([filePath, m]) => {
       if (!surfaceSplit) return true;
@@ -1808,7 +1964,7 @@ export async function runOneKernel(id, scratchRoot, opts, strykerVersion, repoRo
         decomposed = { error: 'fixture-neutralized stryker run produced no report.json — SO #34c: absence is not a pass', runtimeMs: runtime2Ms };
       } else {
         let report2;
-        try { report2 = JSON.parse(readFileSync(report2Path, 'utf8')); }
+        try { report2 = JSON.parse(readFileSync(report2Path, 'utf8')); remapReportLines(report2, kernelRelPath, splitLineMap); }
         catch (e) {
           decomposed = { error: `fixture-neutralized report.json unparseable: ${e.message}`, runtimeMs: runtime2Ms };
         }
@@ -1872,7 +2028,11 @@ export async function runTier(argv, repoRoot = REPO) {
         console.error(`run-mutation-tier: invalid --shard ${opts.shardIndex} ${opts.shardCount} (index must be 0 <= index < count).`);
         process.exit(1);
       }
-      ids = ids.filter((_, i) => i % opts.shardCount === opts.shardIndex);
+      // MUTATION-SHARD-BINPACK-1: bin-pack by config timeout bound (env override
+      // deliberately ignored so every shard job derives the same assignment).
+      const bounds = {};
+      for (const id of ids) bounds[id] = Object.prototype.hasOwnProperty.call(excluded, id) ? 0 : kernelTimeoutSecondsForKernel(id, {}, config);
+      ids = binPackShards(ids.filter((id) => !SOLO_OVERLIMIT.includes(id)), bounds, opts.shardCount)[opts.shardIndex];
       console.log(`run-mutation-tier: --all --shard ${opts.shardIndex} ${opts.shardCount} selects ${ids.length} of ${allKernelIds(repoRoot).length} kernel id(s).`);
     }
   }
@@ -1927,6 +2087,9 @@ export async function runTier(argv, repoRoot = REPO) {
   const scratchRoot = path.join(os.tmpdir(), `ain-mutation-tier-${process.pid}`);
   rmSync(scratchRoot, { recursive: true, force: true });
   mkdirSync(scratchRoot, { recursive: true });
+  // TEMP-DIR-LEAK-CLEANUP-1: remove the scratch on every exit path (the many process.exit() calls
+  // below skip any finally block, so an exit listener plus SIGINT/SIGTERM handlers carry it).
+  installScratchCleanup(scratchRoot);
 
   // ── PR-3308-BEST-PRACTICE-CURE-1: --shadow-budget report mode ───────────
   // Prints, per kernel, the trial count the autoTrialBudget block WOULD apply
@@ -2076,6 +2239,27 @@ export async function runTier(argv, repoRoot = REPO) {
     process.exit(1);
   }
   console.log('\n✓ run-mutation-tier PASSED — every examined kernel met its tier floor(s) or is a named exception.');
+}
+
+/**
+ * installScratchCleanup — TEMP-DIR-LEAK-CLEANUP-1. Removes `dir` when the process exits for any
+ * reason (normal end, process.exit, uncaught throw) and on SIGINT/SIGTERM. Returns a function
+ * that runs the removal now and unregisters the listeners (used by the selftest).
+ */
+export function installScratchCleanup(dir) {
+  const remove = () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } };
+  const onSignal = (sig) => { remove(); process.exit(sig === 'SIGINT' ? 130 : 143); };
+  const onSigint = () => onSignal('SIGINT');
+  const onSigterm = () => onSignal('SIGTERM');
+  process.on('exit', remove);
+  process.on('SIGINT', onSigint);
+  process.on('SIGTERM', onSigterm);
+  return () => {
+    remove();
+    process.removeListener('exit', remove);
+    process.removeListener('SIGINT', onSigint);
+    process.removeListener('SIGTERM', onSigterm);
+  };
 }
 
 const IS_MAIN = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

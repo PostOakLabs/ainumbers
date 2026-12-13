@@ -80,6 +80,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gitSync } from './_git-env-lib.mjs';
+import { insiderHits } from './check-copy-hallmarks.mjs';
 import { SCENE_KIT_CSS, SCENE_KIT_HEAD_JS, sceneFigure, escText, icon } from './lib/scene-kit.mjs';
 import {
   replaceRegion, cssRegion, jsRegion, CSS_START, CSS_END, JS_START, JS_END,
@@ -222,6 +223,28 @@ function visibleCopy(s) {
     .replace(/&mdash;|&#0*8212;|&#x0*2014;/gi, '—')
     .replace(/\s*—\s*/g, ': ')
     .replace(/^[:\s]+/, '');
+}
+
+/**
+ * Reader-register chain label (MAIN-RED-HUB-SWEEP-HEAL-2). A chain title is
+ * DATA and may carry insider-register wording ("Parametric Trigger
+ * Adjudication" tripped copy-hallmarks on the insurance hub's matrix tooltips
+ * and row labels). The register is the gate's own insiderHits() (imported, the
+ * term list is never copied). On a hit the label falls back, in order, to the
+ * plain display name of a tool this page covers that the chain runs through,
+ * then the page's own subject, then '' (the caller drops that text). Never
+ * rewrites or invents prose, never edits the data.
+ */
+export function readerChainLabel(chain, tools, subject) {
+  const title = visibleCopy(chain.title ?? chain.name ?? '');
+  if (title && insiderHits(title).length === 0) return title;
+  const names = new Map(tools.map((t) => [t.id, t.name]));
+  for (const s of chain.steps ?? []) {
+    const n = names.get(s.tool_id);
+    if (n && insiderHits(visibleCopy(n)).length === 0) return visibleCopy(n);
+  }
+  if (subject && insiderHits(subject).length === 0) return subject;
+  return '';
 }
 
 /** Decode the entity set HTML authoring actually uses in headings, `&amp;`
@@ -395,7 +418,7 @@ function matrixCell(cx, cy, n, max, grouped, tip, delay) {
  *  chains or chain groups, a cell counts the chains that run through the
  *  tool. Reads the real coupling (which chains share which tool) instead of
  *  an invented hand-off order between unrelated chains. */
-function matrixBody(src, chains, tools, clamp) {
+function matrixBody(src, chains, tools, clamp, subject) {
   const { grouped, cols, rows } = matrixData(chains, tools);
   const popMax = clamp.get('sk-pop') ?? 4.4;
   const fadeMax = clamp.get('sk-fade') ?? 4.4;
@@ -422,18 +445,27 @@ function matrixBody(src, chains, tools, clamp) {
   });
   rows.forEach((r, i) => {
     const y = M_HEAD_H + i * M_ROW_H + M_ROW_H / 2;
-    const name = escText(wrapLabel(visibleCopy(r.label), grouped ? 26 : 27, 1)[0] ?? r.key);
+    const rowLabel = grouped ? visibleCopy(r.label) : readerChainLabel(r.chains[0], tools, subject);
+    const name = escText(wrapLabel(rowLabel, grouped ? 26 : 27, 1)[0] ?? (grouped ? r.key : ''));
     const tail = grouped ? `<tspan class="m xs t" dx="7">${r.chains.length}</tspan>` : '';
     const chainHref = grouped ? null : pageHref(src, 'chain', r.chains[0].name);
     const label = `<text x="${M_LABEL_W - 10}" y="${y + 4}" text-anchor="end" class="sm b">${name}${tail}</text>`;
-    parts.push(chainHref
-      ? `  <a href="${escText(chainHref)}"><title>${escText(visibleCopy(r.label))}</title>${label}</a>`
+    parts.push(chainHref && rowLabel
+      ? `  <a href="${escText(chainHref)}"><title>${escText(rowLabel)}</title>${label}</a>`
       : `  ${label}`);
     cols.forEach((col, c) => {
       const n = counts[i][c];
       const used = new Set(col.chains.map((ch) => ch.name));
-      const names = r.chains.filter((ch) => used.has(ch.name)).map((ch) => visibleCopy(ch.title ?? ch.name));
-      const tip = n ? `${grouped ? `${visibleCopy(r.key)}: ` : ''}${names.join('; ')} run through ${visibleCopy(col.name)}` : '';
+      const colName = visibleCopy(col.name);
+      // Clean titles pass through byte-identical; a label dropped by the
+      // register guard leaves "Chains" as the subject of the sentence.
+      const names = r.chains.filter((ch) => used.has(ch.name))
+        .map((ch) => {
+          const label = readerChainLabel(ch, tools, subject);
+          // A fallback that is the column's own tool name would read "X run through X".
+          return label === colName && visibleCopy(ch.title ?? ch.name) !== colName ? '' : label;
+        }).filter(Boolean);
+      const tip = n ? `${grouped ? `${visibleCopy(r.key)}: ` : ''}${names.length ? names.join('; ') : 'Chains'} run through ${colName}` : '';
       parts.push(matrixCell(colX(c), y, n, max, grouped, tip, Math.min(i * 0.06 + c * 0.05, popMax)));
     });
   });
@@ -475,7 +507,7 @@ export function renderRegion(rel, src, cat, timings) {
   let height;
   let grouped = false;
   if (isChains) {
-    ({ body, width, height, grouped } = matrixBody(src, chains, tools, clamp));
+    ({ body, width, height, grouped } = matrixBody(src, chains, tools, clamp, subject));
   } else {
     const rows = Math.max(1, Math.ceil(tools.length / PER_ROW));
     width = sceneWidth(Math.min(PER_ROW, tools.length));
@@ -823,6 +855,27 @@ function selftest() {
   a('chaingraph/guide-foo.html is in scope', isHubScenePage('chaingraph/guide-foo.html'));
   a('chaingraph/foo-hub.html is NOT in scope (the gate may still block it)', !isHubScenePage('chaingraph/foo-hub.html'));
   a('tools/foo.html is NOT in scope', !isHubScenePage('tools/foo.html'));
+
+  // 9b. Reader-register chain labels (MAIN-RED-HUB-SWEEP-HEAL-2): an insider
+  //     chain title never reaches a title/tooltip/row label.
+  const fxTools = [{ id: 'fx-tool', name: 'Plain Payout Calculator' }];
+  const fxChain = (title) => ({ name: 'fx-chain', title, domain: 'Fixture', steps: [{ tool_id: 'fx-tool' }] });
+  a('register: an insider chain title falls back to the tool display name',
+    readerChainLabel(fxChain('Parametric Trigger Adjudication'), fxTools, 'Fixture hub') === 'Plain Payout Calculator');
+  a('register: no clean tool name falls back to the page subject',
+    readerChainLabel(fxChain('Parametric Trigger Adjudication'), [{ id: 'fx-tool', name: 'Adjudication Tool' }], 'Fixture hub') === 'Fixture hub');
+  a('register: no clean fallback at all drops the text (empty label)',
+    readerChainLabel(fxChain('Parametric Trigger Adjudication'), [{ id: 'fx-tool', name: 'Adjudication Tool' }], 'Adjudication hub') === '');
+  a('register: a clean chain title is unchanged',
+    readerChainLabel(fxChain('Clean Chain Title'), fxTools, 'Fixture hub') === 'Clean Chain Title');
+  a('register: the 2026-10-08 em-dash precedent still rewrites to label: value',
+    readerChainLabel(fxChain('US Wealth & Advisory — Reg BI Suitability'), fxTools, 'Fixture hub') === 'US Wealth & Advisory: Reg BI Suitability');
+  const regCat = { nodes: [{ tool_id: 'fx-tool', display_name: 'Plain Payout Calculator' }], chains: [fxChain('Parametric Trigger Adjudication')] };
+  const regOut = applyToPage(rel, fixturePage('../tools/fx-tool.html'), regCat, timings);
+  a('register: the rendered region has zero insider hits end to end',
+    regOut.problem === null && insiderHits(regOut.html.slice(regOut.html.indexOf(HUB_SCENE_BEGIN), regOut.html.indexOf(HUB_SCENE_END))).length === 0);
+  a('register: the rendered region keeps the tool display name in the row label',
+    regOut.html.includes('Plain Payout Calculator'));
 
   // 10. Mutation control (SO #34c): removing the check must turn this
   //     selftest RED — hold the CLI to its wiring by reading this file's

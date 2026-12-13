@@ -1,6 +1,6 @@
 {
   "tool_id": "art-433-call-report-rcr-capital",
-  "note": "Vector 1 sourced from FDIC BankFind Suite (api.fdic.gov/banks/financials, CERT:3510, REPDTE:20260331 -- Bank of America NA's FDIC-published, Call-Report-derived Q1 2026 figures), a public reproducible corpus per BANKING-OCG-BUILD-SPEC.md §4.1 (fetched 2026-07-23). tier1_capital_usd/tier2_capital_usd/total_rwa_usd map exactly to the source's RBCT1J/RBCT2/RWAJT fields; the source's quick-field query does not separately break out CET1 vs additional Tier 1 (cet1_capital_usd is set equal to the filed Tier 1 total, additional_tier1_capital_usd=0) nor total leverage exposure (approximated here as filed total consolidated assets, ASSET) -- so this vector's supplementary-leverage-ratio figure is illustrative, not the institution's officially reported SLR. Vector 2 is synthetic and exercises the eSLR GSIB-buffer path (is_gsib=true), which vector 1 does not. golden_hash computed at fixture generation time.",
+  "note": "Vector 1 sourced from FDIC BankFind Suite (api.fdic.gov/banks/financials, CERT:3510, REPDTE:20260331 -- Bank of America NA's FDIC-published, Call-Report-derived Q1 2026 figures), a public reproducible corpus per BANKING-OCG-BUILD-SPEC.md §4.1 (fetched 2026-07-23). tier1_capital_usd/tier2_capital_usd/total_rwa_usd map exactly to the source's RBCT1J/RBCT2/RWAJT fields; the source's quick-field query does not separately break out CET1 vs additional Tier 1 (cet1_capital_usd is set equal to the filed Tier 1 total, additional_tier1_capital_usd=0) nor total leverage exposure (approximated here as filed total consolidated assets, ASSET) -- so this vector's supplementary-leverage-ratio figure is illustrative, not the institution's officially reported SLR. Vectors 2-7 are synthetic depository-institution-subsidiary-of-a-GSIB cases whose eSLR buffer is derived from 12 CFR 217.11(a)(2)(v)(B) as amended by 90 FR 55248 (FR Doc 2025-21626, effective 2026-04-01): buffer = lesser of 1.0 percent or 50 percent of the parent GSIB method 1 surcharge; each vector carries its derivation. The earlier synthetic vector used eslr_buffer_pct 0.02, which the rule does not allow for a depository institution, and is replaced. golden_hash computed at fixture generation time.",
   "vectors": [
     {
       "name": "boa-cert3510-2026q1-capital",
@@ -53,16 +53,18 @@
         "boundary_note": "Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.",
         "mdrm_note": "Schedule RC-R MDRM item prefixes vary by advanced vs. standardized approach and reporting vintage; capital-component field names here mirror the FDIC BankFind Suite mnemonics (RBCT1J tier1, RBCT2 tier2, RWAJT total RWA), which the FDIC itself derives from filed Call Report Schedule RC-R submissions."
       },
-      "golden_hash": "159dbebfca942a9dc70fe5a07ca3ad4ad14f68a2ab09bcf0ad5cff2807d310c9"
+      "golden_hash": "159dbebfca942a9dc70fe5a07ca3ad4ad14f68a2ab09bcf0ad5cff2807d310c9",
+      "expected_compliance_flags": []
     },
     {
-      "name": "synthetic-gsib-eslr-shortfall",
+      "name": "gsib-sub-parent-3pct-cap",
+      "derivation": "Parent method 1 surcharge 3% => 50% x 3% = 1.5%; lesser of 1.0% and 1.5% = 1.0% (cap binds). Required SLR = 3% + 1.0% = 4.0%. SLR = 65,000,000 / 1,600,000,000 = 4.0625% >= 4.0% => pass. (The old 2% default would have required 5% and falsely flagged a shortfall.)",
       "policy_parameters": {
-        "entity_id": "SYN-GSIB-0001",
+        "entity_id": "SYN-GSIB-SUB-DI-0001",
         "reporting_period": "2026-06-30",
         "constants_version": "2026-07-23.basel3-standardized-v1",
         "is_gsib": true,
-        "eslr_buffer_pct": 0.02,
+        "parent_method1_surcharge_pct": 0.03,
         "cet1_capital_usd": 60000000,
         "additional_tier1_capital_usd": 5000000,
         "tier2_capital_usd": 10000000,
@@ -70,7 +72,7 @@
         "total_leverage_exposure_usd": 1600000000
       },
       "output_payload": {
-        "entity_id": "SYN-GSIB-0001",
+        "entity_id": "SYN-GSIB-SUB-DI-0001",
         "reporting_period": "2026-06-30",
         "report_form": "FFIEC 031",
         "schedule": "RC-R",
@@ -99,15 +101,325 @@
         },
         "eslr": {
           "applicable": true,
-          "buffer_pct": 0.02,
-          "required_slr_pct": 0.05,
-          "pass": false,
-          "final_rule_citation": "eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)"
+          "buffer_pct": 0.01,
+          "required_slr_pct": 0.04,
+          "pass": true,
+          "final_rule_citation": "eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)",
+          "buffer_source": "parent_method1_surcharge",
+          "parent_method1_surcharge_pct": 0.03,
+          "refusal": null,
+          "rule_basis": "12 CFR 217.11(a)(2)(v)(B) as amended by 90 FR 55248 (FR Doc 2025-21626): buffer = lesser of 1.0 percent or 50 percent of the parent GSIB method 1 surcharge"
         },
         "boundary_note": "Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.",
         "mdrm_note": "Schedule RC-R MDRM item prefixes vary by advanced vs. standardized approach and reporting vintage; capital-component field names here mirror the FDIC BankFind Suite mnemonics (RBCT1J tier1, RBCT2 tier2, RWAJT total RWA), which the FDIC itself derives from filed Call Report Schedule RC-R submissions."
       },
-      "golden_hash": "23a9555c87921f2860b4087e2be8157f2cfe5352512092bd8a95f9427a1c3f5a"
+      "golden_hash": "191cff78a2c6436ce9ed670ebfe3cdc575867687a807d841a8a7ce324eabae72",
+      "expected_compliance_flags": []
+    },
+    {
+      "name": "gsib-sub-parent-1p5pct-below-cap",
+      "derivation": "Parent method 1 surcharge 1.5% => 50% x 1.5% = 0.75%; lesser of 1.0% and 0.75% = 0.75% (below cap). Required SLR = 3% + 0.75% = 3.75%. SLR = 65,000,000 / 1,800,000,000 = 3.6111% (r6 0.036111) < 3.75% => eSLR shortfall; plain 3% SLR still passes.",
+      "policy_parameters": {
+        "entity_id": "SYN-GSIB-SUB-DI-0001",
+        "reporting_period": "2026-06-30",
+        "constants_version": "2026-07-23.basel3-standardized-v1",
+        "is_gsib": true,
+        "parent_method1_surcharge_pct": 0.015,
+        "cet1_capital_usd": 60000000,
+        "additional_tier1_capital_usd": 5000000,
+        "tier2_capital_usd": 10000000,
+        "total_rwa_usd": 500000000,
+        "total_leverage_exposure_usd": 1800000000
+      },
+      "output_payload": {
+        "entity_id": "SYN-GSIB-SUB-DI-0001",
+        "reporting_period": "2026-06-30",
+        "report_form": "FFIEC 031",
+        "schedule": "RC-R",
+        "constants_version": "2026-07-23.basel3-standardized-v1",
+        "is_gsib": true,
+        "cet1_capital_usd": 60000000,
+        "additional_tier1_capital_usd": 5000000,
+        "tier1_capital_usd": 65000000,
+        "tier2_capital_usd": 10000000,
+        "total_capital_usd": 75000000,
+        "total_rwa_usd": 500000000,
+        "total_leverage_exposure_usd": 1800000000,
+        "ratios": {
+          "cet1_ratio_pct": 0.12,
+          "cet1_min_pct": 0.045,
+          "cet1_pass": true,
+          "tier1_ratio_pct": 0.13,
+          "tier1_min_pct": 0.06,
+          "tier1_pass": true,
+          "total_capital_ratio_pct": 0.15,
+          "total_capital_min_pct": 0.08,
+          "total_capital_pass": true,
+          "supplementary_leverage_ratio_pct": 0.036111,
+          "slr_min_pct": 0.03,
+          "slr_pass": true
+        },
+        "eslr": {
+          "applicable": true,
+          "buffer_pct": 0.0075,
+          "required_slr_pct": 0.0375,
+          "pass": false,
+          "final_rule_citation": "eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)",
+          "buffer_source": "parent_method1_surcharge",
+          "parent_method1_surcharge_pct": 0.015,
+          "refusal": null,
+          "rule_basis": "12 CFR 217.11(a)(2)(v)(B) as amended by 90 FR 55248 (FR Doc 2025-21626): buffer = lesser of 1.0 percent or 50 percent of the parent GSIB method 1 surcharge"
+        },
+        "boundary_note": "Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.",
+        "mdrm_note": "Schedule RC-R MDRM item prefixes vary by advanced vs. standardized approach and reporting vintage; capital-component field names here mirror the FDIC BankFind Suite mnemonics (RBCT1J tier1, RBCT2 tier2, RWAJT total RWA), which the FDIC itself derives from filed Call Report Schedule RC-R submissions."
+      },
+      "golden_hash": "43749a3148f9f7c3793270fbc143fcef538c4517d045fa7e3e5296763c5780fa",
+      "expected_compliance_flags": [
+        "CALLRCR_ESLR_BUFFER_SHORTFALL"
+      ]
+    },
+    {
+      "name": "gsib-sub-parent-2pct-boundary",
+      "derivation": "Parent method 1 surcharge 2% => 50% x 2% = 1.0%; lesser of 1.0% and 1.0% = 1.0% (exact boundary). Required SLR = 4.0%. SLR = 65,000,000 / 1,625,000,000 = 4.0% exactly => pass (>=).",
+      "policy_parameters": {
+        "entity_id": "SYN-GSIB-SUB-DI-0001",
+        "reporting_period": "2026-06-30",
+        "constants_version": "2026-07-23.basel3-standardized-v1",
+        "is_gsib": true,
+        "parent_method1_surcharge_pct": 0.02,
+        "cet1_capital_usd": 60000000,
+        "additional_tier1_capital_usd": 5000000,
+        "tier2_capital_usd": 10000000,
+        "total_rwa_usd": 500000000,
+        "total_leverage_exposure_usd": 1625000000
+      },
+      "output_payload": {
+        "entity_id": "SYN-GSIB-SUB-DI-0001",
+        "reporting_period": "2026-06-30",
+        "report_form": "FFIEC 031",
+        "schedule": "RC-R",
+        "constants_version": "2026-07-23.basel3-standardized-v1",
+        "is_gsib": true,
+        "cet1_capital_usd": 60000000,
+        "additional_tier1_capital_usd": 5000000,
+        "tier1_capital_usd": 65000000,
+        "tier2_capital_usd": 10000000,
+        "total_capital_usd": 75000000,
+        "total_rwa_usd": 500000000,
+        "total_leverage_exposure_usd": 1625000000,
+        "ratios": {
+          "cet1_ratio_pct": 0.12,
+          "cet1_min_pct": 0.045,
+          "cet1_pass": true,
+          "tier1_ratio_pct": 0.13,
+          "tier1_min_pct": 0.06,
+          "tier1_pass": true,
+          "total_capital_ratio_pct": 0.15,
+          "total_capital_min_pct": 0.08,
+          "total_capital_pass": true,
+          "supplementary_leverage_ratio_pct": 0.04,
+          "slr_min_pct": 0.03,
+          "slr_pass": true
+        },
+        "eslr": {
+          "applicable": true,
+          "buffer_pct": 0.01,
+          "required_slr_pct": 0.04,
+          "pass": true,
+          "final_rule_citation": "eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)",
+          "buffer_source": "parent_method1_surcharge",
+          "parent_method1_surcharge_pct": 0.02,
+          "refusal": null,
+          "rule_basis": "12 CFR 217.11(a)(2)(v)(B) as amended by 90 FR 55248 (FR Doc 2025-21626): buffer = lesser of 1.0 percent or 50 percent of the parent GSIB method 1 surcharge"
+        },
+        "boundary_note": "Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.",
+        "mdrm_note": "Schedule RC-R MDRM item prefixes vary by advanced vs. standardized approach and reporting vintage; capital-component field names here mirror the FDIC BankFind Suite mnemonics (RBCT1J tier1, RBCT2 tier2, RWAJT total RWA), which the FDIC itself derives from filed Call Report Schedule RC-R submissions."
+      },
+      "golden_hash": "5a0b003a3d131485555eae6119fd9f2af656af1fcfa3af1b32b2ed907c4fc3a0",
+      "expected_compliance_flags": []
+    },
+    {
+      "name": "gsib-sub-slr-between-4-and-5-no-false-shortfall",
+      "derivation": "Parent method 1 surcharge 4% => 50% x 4% = 2.0%; lesser of 1.0% and 2.0% = 1.0%. Required SLR = 4.0%. SLR = 65,000,000 / 1,500,000,000 = 4.3333% (r6 0.043333), between 4% and 5% => pass at the legal buffer (a 2% buffer would have wrongly required 5%).",
+      "policy_parameters": {
+        "entity_id": "SYN-GSIB-SUB-DI-0001",
+        "reporting_period": "2026-06-30",
+        "constants_version": "2026-07-23.basel3-standardized-v1",
+        "is_gsib": true,
+        "parent_method1_surcharge_pct": 0.04,
+        "cet1_capital_usd": 60000000,
+        "additional_tier1_capital_usd": 5000000,
+        "tier2_capital_usd": 10000000,
+        "total_rwa_usd": 500000000,
+        "total_leverage_exposure_usd": 1500000000
+      },
+      "output_payload": {
+        "entity_id": "SYN-GSIB-SUB-DI-0001",
+        "reporting_period": "2026-06-30",
+        "report_form": "FFIEC 031",
+        "schedule": "RC-R",
+        "constants_version": "2026-07-23.basel3-standardized-v1",
+        "is_gsib": true,
+        "cet1_capital_usd": 60000000,
+        "additional_tier1_capital_usd": 5000000,
+        "tier1_capital_usd": 65000000,
+        "tier2_capital_usd": 10000000,
+        "total_capital_usd": 75000000,
+        "total_rwa_usd": 500000000,
+        "total_leverage_exposure_usd": 1500000000,
+        "ratios": {
+          "cet1_ratio_pct": 0.12,
+          "cet1_min_pct": 0.045,
+          "cet1_pass": true,
+          "tier1_ratio_pct": 0.13,
+          "tier1_min_pct": 0.06,
+          "tier1_pass": true,
+          "total_capital_ratio_pct": 0.15,
+          "total_capital_min_pct": 0.08,
+          "total_capital_pass": true,
+          "supplementary_leverage_ratio_pct": 0.043333,
+          "slr_min_pct": 0.03,
+          "slr_pass": true
+        },
+        "eslr": {
+          "applicable": true,
+          "buffer_pct": 0.01,
+          "required_slr_pct": 0.04,
+          "pass": true,
+          "final_rule_citation": "eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)",
+          "buffer_source": "parent_method1_surcharge",
+          "parent_method1_surcharge_pct": 0.04,
+          "refusal": null,
+          "rule_basis": "12 CFR 217.11(a)(2)(v)(B) as amended by 90 FR 55248 (FR Doc 2025-21626): buffer = lesser of 1.0 percent or 50 percent of the parent GSIB method 1 surcharge"
+        },
+        "boundary_note": "Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.",
+        "mdrm_note": "Schedule RC-R MDRM item prefixes vary by advanced vs. standardized approach and reporting vintage; capital-component field names here mirror the FDIC BankFind Suite mnemonics (RBCT1J tier1, RBCT2 tier2, RWAJT total RWA), which the FDIC itself derives from filed Call Report Schedule RC-R submissions."
+      },
+      "golden_hash": "362a10de2b8aeeedf6b68e2584a6c1cd00b13b58abb22971bc6b803c0478b25a",
+      "expected_compliance_flags": []
+    },
+    {
+      "name": "gsib-sub-missing-input-refused",
+      "derivation": "GSIB-subsidiary filer with neither parent_method1_surcharge_pct nor eslr_buffer_pct: the rule value cannot be derived, so there is no default. Refusal CALLRCR_ESLR_BUFFER_INPUT_MISSING; buffer and required SLR null; eslr.pass false; no shortfall flag. SLR = 65,000,000 / 1,600,000,000 = 4.0625%.",
+      "policy_parameters": {
+        "entity_id": "SYN-GSIB-SUB-DI-0001",
+        "reporting_period": "2026-06-30",
+        "constants_version": "2026-07-23.basel3-standardized-v1",
+        "is_gsib": true,
+        "cet1_capital_usd": 60000000,
+        "additional_tier1_capital_usd": 5000000,
+        "tier2_capital_usd": 10000000,
+        "total_rwa_usd": 500000000,
+        "total_leverage_exposure_usd": 1600000000
+      },
+      "output_payload": {
+        "entity_id": "SYN-GSIB-SUB-DI-0001",
+        "reporting_period": "2026-06-30",
+        "report_form": "FFIEC 031",
+        "schedule": "RC-R",
+        "constants_version": "2026-07-23.basel3-standardized-v1",
+        "is_gsib": true,
+        "cet1_capital_usd": 60000000,
+        "additional_tier1_capital_usd": 5000000,
+        "tier1_capital_usd": 65000000,
+        "tier2_capital_usd": 10000000,
+        "total_capital_usd": 75000000,
+        "total_rwa_usd": 500000000,
+        "total_leverage_exposure_usd": 1600000000,
+        "ratios": {
+          "cet1_ratio_pct": 0.12,
+          "cet1_min_pct": 0.045,
+          "cet1_pass": true,
+          "tier1_ratio_pct": 0.13,
+          "tier1_min_pct": 0.06,
+          "tier1_pass": true,
+          "total_capital_ratio_pct": 0.15,
+          "total_capital_min_pct": 0.08,
+          "total_capital_pass": true,
+          "supplementary_leverage_ratio_pct": 0.040625,
+          "slr_min_pct": 0.03,
+          "slr_pass": true
+        },
+        "eslr": {
+          "applicable": true,
+          "buffer_pct": null,
+          "required_slr_pct": null,
+          "pass": false,
+          "final_rule_citation": "eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)",
+          "buffer_source": null,
+          "parent_method1_surcharge_pct": null,
+          "refusal": "CALLRCR_ESLR_BUFFER_INPUT_MISSING",
+          "rule_basis": "12 CFR 217.11(a)(2)(v)(B) as amended by 90 FR 55248 (FR Doc 2025-21626): buffer = lesser of 1.0 percent or 50 percent of the parent GSIB method 1 surcharge"
+        },
+        "boundary_note": "Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.",
+        "mdrm_note": "Schedule RC-R MDRM item prefixes vary by advanced vs. standardized approach and reporting vintage; capital-component field names here mirror the FDIC BankFind Suite mnemonics (RBCT1J tier1, RBCT2 tier2, RWAJT total RWA), which the FDIC itself derives from filed Call Report Schedule RC-R submissions."
+      },
+      "golden_hash": "9d3d3a6e26310d561ee7e620134fda9dfcb1d0091795829b49cff711965f8c8e",
+      "expected_compliance_flags": [
+        "CALLRCR_ESLR_BUFFER_INPUT_MISSING"
+      ]
+    },
+    {
+      "name": "gsib-sub-override-out-of-range-refused",
+      "derivation": "Caller eslr_buffer_pct 0.02 (2%) exceeds the 1.0% depository-institution cap in 12 CFR 217.11(a)(2)(v)(B), so it is refused with CALLRCR_ESLR_BUFFER_OUT_OF_RANGE (never clamped). Buffer and required SLR null; eslr.pass false. SLR = 65,000,000 / 1,600,000,000 = 4.0625%.",
+      "policy_parameters": {
+        "entity_id": "SYN-GSIB-SUB-DI-0001",
+        "reporting_period": "2026-06-30",
+        "constants_version": "2026-07-23.basel3-standardized-v1",
+        "is_gsib": true,
+        "eslr_buffer_pct": 0.02,
+        "cet1_capital_usd": 60000000,
+        "additional_tier1_capital_usd": 5000000,
+        "tier2_capital_usd": 10000000,
+        "total_rwa_usd": 500000000,
+        "total_leverage_exposure_usd": 1600000000
+      },
+      "output_payload": {
+        "entity_id": "SYN-GSIB-SUB-DI-0001",
+        "reporting_period": "2026-06-30",
+        "report_form": "FFIEC 031",
+        "schedule": "RC-R",
+        "constants_version": "2026-07-23.basel3-standardized-v1",
+        "is_gsib": true,
+        "cet1_capital_usd": 60000000,
+        "additional_tier1_capital_usd": 5000000,
+        "tier1_capital_usd": 65000000,
+        "tier2_capital_usd": 10000000,
+        "total_capital_usd": 75000000,
+        "total_rwa_usd": 500000000,
+        "total_leverage_exposure_usd": 1600000000,
+        "ratios": {
+          "cet1_ratio_pct": 0.12,
+          "cet1_min_pct": 0.045,
+          "cet1_pass": true,
+          "tier1_ratio_pct": 0.13,
+          "tier1_min_pct": 0.06,
+          "tier1_pass": true,
+          "total_capital_ratio_pct": 0.15,
+          "total_capital_min_pct": 0.08,
+          "total_capital_pass": true,
+          "supplementary_leverage_ratio_pct": 0.040625,
+          "slr_min_pct": 0.03,
+          "slr_pass": true
+        },
+        "eslr": {
+          "applicable": true,
+          "buffer_pct": null,
+          "required_slr_pct": null,
+          "pass": false,
+          "final_rule_citation": "eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)",
+          "buffer_source": null,
+          "parent_method1_surcharge_pct": null,
+          "refusal": "CALLRCR_ESLR_BUFFER_OUT_OF_RANGE",
+          "rule_basis": "12 CFR 217.11(a)(2)(v)(B) as amended by 90 FR 55248 (FR Doc 2025-21626): buffer = lesser of 1.0 percent or 50 percent of the parent GSIB method 1 surcharge"
+        },
+        "boundary_note": "Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.",
+        "mdrm_note": "Schedule RC-R MDRM item prefixes vary by advanced vs. standardized approach and reporting vintage; capital-component field names here mirror the FDIC BankFind Suite mnemonics (RBCT1J tier1, RBCT2 tier2, RWAJT total RWA), which the FDIC itself derives from filed Call Report Schedule RC-R submissions."
+      },
+      "golden_hash": "82875e3a10455737598228abf98e87ce376d3378861fa79965c42f7c776dd510",
+      "expected_compliance_flags": [
+        "CALLRCR_ESLR_BUFFER_OUT_OF_RANGE"
+      ]
     }
   ]
 }

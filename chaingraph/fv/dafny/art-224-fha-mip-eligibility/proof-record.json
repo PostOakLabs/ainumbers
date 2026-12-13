@@ -1,0 +1,77 @@
+{
+  "tool_id": "art-224-fha-mip-eligibility",
+  "kernel_path": "chaingraph/kernels/art-224-fha-mip-eligibility.kernel.mjs",
+  "kernel_digest": "sha256:0188afefdc40d10dd5d1058b02fdf32126f50994c6cdfc0389f7e1cf93cfe295",
+  "model_path": "chaingraph/fv/dafny/art-224-fha-mip-eligibility/model.dfy",
+  "model_digest": "sha256:5ac4d802864b51a4457bb86d58c5896f140f4a56da3ce4cc10b454c64697ae5c",
+  "spec_digest": "sha256:6079d9a81b0d7913a06308a5bb3680e27bb0b5b6e7567103eb0f020cafd28c51",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "10 verified, 0 errors",
+    "z3_seconds": 1.553
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 3
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 45,
+    "executed": 47,
+    "kill_rate": 0.957,
+    "by_family": {
+      "S1": [
+        19,
+        19
+      ],
+      "S2": [
+        14,
+        14
+      ],
+      "S3": [
+        5,
+        6
+      ],
+      "B": [
+        7,
+        8
+      ]
+    },
+    "excluded_malformed": 13,
+    "excluded_wrapper_or_lemma": 13,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "2/2",
+    "max_divergence": 0,
+    "tolerance": "max_ltv_pct <= 0; ufmip.rate_pct <= 0; ufmip.amount <= 0; annual_mip.rate_pct <= 0; annual_mip.annual_amount <= 0; annual_mip.monthly_amount <= 0; dti.front_end_guideline_pct <= 0; dti.back_end_guideline_pct <= 0; dti.front_end_actual_pct <= 0; dti.back_end_actual_pct <= 0"
+  },
+  "properties": [
+    "The model guarantees `o.fico_eligible == (fico >= 500)`. Pins output_payload.fico_eligible.",
+    "The model guarantees `o.max_ltv == maxLtv(fico)`. Pins output_payload.max_ltv_pct; 96.5 at 580+, 90 at 500-579, 0 below 500.",
+    "The model guarantees `o.ltv_eligible == (base == 0.0 || ltv <= o.max_ltv)`. Pins output_payload.ltv_eligible; zero base is treated as eligible.",
+    "The model guarantees `o.fha_eligible == (o.fico_eligible && o.ltv_eligible)`. Pins output_payload.fha_eligible, the eligible_base conjunction.",
+    "The model guarantees `o.ufmip_amount == r2(base * 0.0175)`. Pins output_payload.ufmip.amount.",
+    "The model guarantees `o.ufmip_rate_pct == 1.75`. Pins output_payload.ufmip.rate_pct, r4(0.0175*100).",
+    "The model guarantees `o.rate == annualRate(base, ltv, term)`. Pins the 0.15-0.75 pct annual MIP grid by term/LTV/base threshold.",
+    "The model guarantees `o.annual_rate_pct == r4(o.rate * 100.0)`. Pins output_payload.annual_mip.rate_pct.",
+    "The model guarantees `o.annual_amount == r2(base * o.rate)`. Pins output_payload.annual_mip.annual_amount.",
+    "The model guarantees `o.monthly_amount == r4(o.annual_amount / 12.0)`. Pins output_payload.annual_mip.monthly_amount over the rounded annual amount.",
+    "The model guarantees `o.duration == (if ltv <= 90.0 then \"11_years\" else \"life_of_loan\")`. Pins output_payload.annual_mip.duration.",
+    "The model guarantees `o.front_ok == ((front == 0.0 || front <= 31.0) || (front > 31.0 && front <= 40.0))`. Pins output_payload.dti.front_dti_ok, guideline or compensating factor.",
+    "The model guarantees `o.back_ok == ((back == 0.0 || back <= 43.0) || (back > 43.0 && back <= 57.0))`. Pins output_payload.dti.back_dti_ok.",
+    "The model guarantees `o.comp_factors == ((!(front == 0.0 || front <= 31.0) && (front > 31.0 && front <= 40.0)) || (!(back == 0.0 || back <= 43.0) && (back > 43.0 && back <= 57.0)))`. Pins output_payload.dti.compensating_factors_needed.",
+    "The model guarantees `o.front_actual == r2(front)`. Pins output_payload.dti.front_end_actual_pct.",
+    "The model guarantees `o.back_actual == r2(back)`. Pins output_payload.dti.back_end_actual_pct.",
+    "The model guarantees `o.base == base`. Pins output_payload echo of the resolved base loan.",
+    "The model guarantees `o.ltv == ltv`. Pins the resolved LTV echo.",
+    "The model guarantees `o.term == term`. Pins the resolved term_years echo.",
+    "The model guarantees `o.fico == fico`. Pins the resolved fico_score echo."
+  ],
+  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 2 golden vectors.",
+  "produced_at": "2026-12-02T01:36:27Z"
+}

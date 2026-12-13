@@ -1,0 +1,72 @@
+{
+  "tool_id": "art-362-compute-raroc-loan-price",
+  "kernel_path": "chaingraph/kernels/art-362-compute-raroc-loan-price.kernel.mjs",
+  "kernel_digest": "sha256:924bffad0e3ca899065de2ce2e30a9339ed8b16a215ac8a5bf606f8fc0a9cc0b",
+  "model_path": "chaingraph/fv/dafny/art-362-compute-raroc-loan-price/model.dfy",
+  "model_digest": "sha256:abbf9c66d3bd20103c03e11195bd450c7c45253b96ffb0800803f86e4e924133",
+  "spec_digest": "sha256:b5063118a38516dc7c0108d3dba1cce3e34f59c610fe376c1b99108e1b22a569",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "7 verified, 0 errors",
+    "z3_seconds": 2.589
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 3
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 44,
+    "executed": 44,
+    "kill_rate": 1,
+    "by_family": {
+      "S1": [
+        14,
+        14
+      ],
+      "S2": [
+        13,
+        13
+      ],
+      "S3": [
+        2,
+        2
+      ],
+      "B": [
+        15,
+        15
+      ]
+    },
+    "excluded_malformed": 9,
+    "excluded_wrapper_or_lemma": 19,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "3/3",
+    "max_divergence": 0,
+    "tolerance": "raroc_pct <= 0.0001; hurdle_rate_pct <= 0.0001; value_spread_pct <= 0.0001; gross_revenue_musd <= 0.0001; expected_loss_musd <= 0.0001; funding_cost_musd <= 0.0001; operating_cost_musd <= 0.0001; net_income_before_tax_musd <= 0.0001; net_income_after_tax_musd <= 0.0001; economic_capital_musd <= 0.0001; break_even_spread_bps <= 0.0001; break_even_gap_bps <= 0.0001; drawn_musd <= 0.0001; undrawn_musd <= 0.0001"
+  },
+  "properties": [
+    "The model guarantees `o.drawn == ead * (utilization_pct / 100.0)`. Pins output_payload.drawn_musd before r2.",
+    "The model guarantees `o.undrawn == ead * (1.0 - utilization_pct / 100.0)`. Pins output_payload.undrawn_musd before r2.",
+    "The model guarantees `o.revenue == o.drawn * (margin_bps / 10000.0 + benchmark_rate_pct / 100.0) + (arrangement_fee_bps / 10000.0) * ead / maxReal(tenor, 0.25) + (commitment_fee_bps / 10000.0) * o.undrawn`.",
+    "The model guarantees `o.expected_loss == (pd_pct / 100.0) * (lgd_pct / 100.0) * o.drawn`. Pins output_payload.expected_loss_musd before r2.",
+    "The model guarantees `o.funding_cost == o.drawn * (cost_of_funds_pct / 100.0)`. Pins output_payload.funding_cost_musd before r2.",
+    "The model guarantees `o.op_cost == operating_cost_kusd / 1000.0`. Pins output_payload.operating_cost_musd before r2.",
+    "The model guarantees `o.net_before_tax == o.revenue - o.expected_loss - o.funding_cost - o.op_cost`. Pins output_payload.net_income_before_tax_musd before r2.",
+    "The model guarantees `o.net_after_tax == o.net_before_tax * (1.0 - tax_rate_pct / 100.0)`. Pins output_payload.net_income_after_tax_musd before r2.",
+    "The model guarantees `o.ecap == (if capital_approach == \"sa\" then saEcap(o.drawn, pd_pct / 100.0, capital_buffer_bps) else ecap_airb)`. Pins output_payload.economic_capital_musd before r2; SA buckets are decided here, AIRB/FIRB EC is driver-supplied.",
+    "The model guarantees `o.raroc_raw == (if o.ecap > 0.0 then o.net_after_tax / o.ecap * 100.0 else (if o.net_after_tax > 0.0 then 999.0 else 0.0))`. Pins the unconstrained RAROC.",
+    "The model guarantees `o.raroc_pct == minReal(o.raroc_raw, 999.0)`. Pins output_payload.raroc_pct before r2.",
+    "The model guarantees `o.value_creating == (o.raroc_raw >= hurdle_rate_pct)`. Pins output_payload.value_creating.",
+    "The model guarantees `o.value_spread == o.raroc_pct - hurdle_rate_pct`. Pins output_payload.value_spread_pct before r2.",
+    "The model guarantees `o.break_even_gap == break_even_bps_in - margin_bps`. Pins output_payload.break_even_gap_bps before r2.",
+    "The model guarantees `o.value_creating ==> o.raroc_pct >= hurdle_rate_pct`. Monotone value verdict; survives if gates keep it."
+  ],
+  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 3 golden vectors.",
+  "produced_at": "2026-12-02T01:36:31Z"
+}

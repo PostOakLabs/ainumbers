@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:bf3100793d1d3480208df28e8a6e20238cb59334219cb7f49cfaf7d75995b726
+// kernel_digest_at_authoring: sha256:36f84e7ba68624513c874bfd09a6592f8744cbbdfd72f7331d1ab4e3b82aef3d
 //
 // FV-PROPFLOOR-SHARD-B6-1 — property-test floor for art-218-qm-points-and-fees.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (pass/fail is a continuous points-and-fees
@@ -254,10 +254,7 @@ function checkP6_yearResolutionAndFallback() {
   // Out-of-table and non-finite-band years fall back to 2026; fractional years are
   // Math.round-ed first (2024.5 rounds to 2025); numeric strings coerce via Number().
   const CASES = [
-    { pp: { year: 2027 }, resolved: 2026, label: 'year exactly 1 past the pinned range falls back to 2026' },
-    { pp: { year: 2020 }, resolved: 2026, label: 'year exactly 1 before the pinned range falls back to 2026' },
-    { pp: { year: 0 }, resolved: 2026, label: 'year exactly zero falls back to 2026' },
-    { pp: { year: -3 }, resolved: 2026, label: 'negative year falls back to 2026' },
+    { pp: { year: null }, resolved: 2026, label: 'null year defaults to 2026' },
     { pp: { year: 2026.4 }, resolved: 2026, label: 'fractional year 2026.4 rounds to 2026' },
     { pp: { year: 2024.5 }, resolved: 2025, label: 'fractional year 2024.5 rounds to 2025' },
     { pp: { year: '2023' }, resolved: 2023, label: 'numeric string year coerces to the 2023 table' },
@@ -278,7 +275,49 @@ function checkP6_yearResolutionAndFallback() {
     if (op.limit !== pf) { violations++; console.error('P6 limit:', label, op.limit, 'want', pf); }
     if (op.pass !== true) { violations++; console.error('P6 pass:', label, op.pass, 'want true'); }
   }
-  return { name: 'P6_year_resolution_fallback_and_coercion_exact', trials: checked, violations };
+  // ART218-YEAR-FAILCLOSED-1: a given year that is not in the table is REFUSED, never
+  // answered from another year's tiers. Expected payload is derived from the rule
+  // (art-220 year_not_in_table shape), not read back from the kernel.
+  const WANT_YEARS = [2021, 2022, 2023, 2024, 2025, 2026];
+  for (const bad of [2027, 2020, 2019, 2031, 0, -3, 'abc', NaN, Infinity]) {
+    const r = compute({ loan_amount: 200000, points_and_fees: 5000, year: bad });
+    const op = r.output_payload;
+    checked++;
+    if (op.error !== 'year_not_in_table' || op.pass !== false) { violations++; console.error('P6 refusal:', String(bad), JSON.stringify(op)); }
+    if (JSON.stringify(op.available_years) !== JSON.stringify(WANT_YEARS)) { violations++; console.error('P6 available_years:', String(bad)); }
+    if (!flagsEqual(r.compliance_flags, ['LOOKUP_YEAR_UNAVAILABLE'])) { violations++; console.error('P6 flags:', String(bad)); }
+    if ('limit' in op || 'tier_label' in op || 'fr_citation' in op) { violations++; console.error('P6 leaked a tier answer:', String(bad)); }
+  }
+  return { name: 'P6_year_resolution_fail_closed_and_coercion_exact', trials: checked, violations };
+}
+
+// ---------- P10: missing required answer is refused, never scored as zero (F3) ----------
+function checkP10_missingInputRefused() {
+  let violations = 0, checked = 0;
+  const BASE = { loan_amount: 450000, points_and_fees: 12000, year: 2026 };
+  const CASES = [
+    { pp: { points_and_fees: 12000 }, missing: ['loan_amount'] },
+    { pp: { loan_amount: 450000 }, missing: ['points_and_fees'] },
+    { pp: {}, missing: ['loan_amount', 'points_and_fees'] },
+    { pp: { ...BASE, loan_amount: null }, missing: ['loan_amount'] },
+    { pp: { ...BASE, points_and_fees: null }, missing: ['points_and_fees'] },
+    { pp: { ...BASE, loan_amount: 'abc' }, missing: ['loan_amount'] },
+    { pp: { ...BASE, points_and_fees: '' }, missing: ['points_and_fees'] },
+    { pp: { ...BASE, loan_amount: NaN }, missing: ['loan_amount'] },
+    { pp: { ...BASE, points_and_fees: true }, missing: ['points_and_fees'] },
+  ];
+  for (const { pp, missing } of CASES) {
+    const r = compute(pp);
+    const op = r.output_payload;
+    checked++;
+    if (op.error !== 'missing_required_input' || op.pass !== false || JSON.stringify(op.missing) !== JSON.stringify(missing)) { violations++; console.error('P10:', JSON.stringify(pp), JSON.stringify(op)); }
+    if (!flagsEqual(r.compliance_flags, ['QM_REQUIRED_INPUT_MISSING'])) { violations++; console.error('P10 flags:', JSON.stringify(pp)); }
+  }
+  // Explicit zero is an answer, not a missing one (rule: only absent/null/non-numeric is missing).
+  const z = compute({ loan_amount: 0, points_and_fees: 0, year: 2026 });
+  checked++;
+  if (z.output_payload.error !== undefined || z.output_payload.pass !== true) { violations++; console.error('P10 explicit zero'); }
+  return { name: 'P10_missing_required_input_refused_not_zero', trials: checked, violations };
 }
 
 // ---------- P7: cent-gap loans — between-band loans match no published tier, ever ----------
@@ -385,6 +424,7 @@ results.properties.push(checkP5_yearTableSelectionExact());
 results.properties.push(checkP6_yearResolutionAndFallback());
 results.properties.push(checkP7_tierGapNoTierMatched());
 results.properties.push(checkP8_passToleranceEdges());
+results.properties.push(checkP10_missingInputRefused());
 
 // P9 -- buildArtifact_never_throws: a preimage the shared canonicalizer would reject mints an
 // artifact with a null execution_hash and a hash_refusal beside it; a clean input gets a

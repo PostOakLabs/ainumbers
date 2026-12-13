@@ -677,12 +677,19 @@ const naturalSort = new Intl.Collator('en', { numeric: true, sensitivity: 'base'
 // meta.json round-trips byte-identically through JSON.stringify(meta, null, 2)
 // (verified against the live file before this was written), so this is a
 // safe whole-object rewrite, not a risky text splice.
+// VERIFY-COUNTS-ENROL-PARITY-1: the id selection is a pure exported function so
+// scripts/counts.mjs (verify-counts under DERIVED_ROOT) enrols with the SAME rule
+// the regen's --enroll uses, instead of a copy of it.
+export function missingShardIds(orderNodes, onDiskIds) {
+  const known = new Set(orderNodes)
+  return onDiskIds.filter((id) => !known.has(id)).sort(naturalSort)
+}
+
 function enrollMissingNodes(meta) {
   const onDisk = readdirSync(NODES_DIR)
     .filter((f) => f.endsWith('.json'))
     .map((f) => f.slice(0, -'.json'.length))
-  const known = new Set(meta.order.nodes)
-  const missing = onDisk.filter((id) => !known.has(id)).sort(naturalSort)
+  const missing = missingShardIds(meta.order.nodes, onDisk)
   if (missing.length === 0) return
   console.log(`assemble-chaingraph: enrolling ${missing.length} node shard(s) into order.nodes: ${missing.join(', ')}`)
   meta.order.nodes = [...meta.order.nodes, ...missing]

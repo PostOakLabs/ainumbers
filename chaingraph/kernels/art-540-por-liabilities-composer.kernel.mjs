@@ -68,13 +68,14 @@ export function compute(pp) {
   const liabilitiesSupplied = reportedNum != null && reportedNum > 0;
   const liabilities_attestation_source = s(pp.liabilities_attestation_source);
 
-  const reserve_to_liability_ratio = liabilitiesSupplied
-    ? r4(computedRootSumMusd / reportedNum) : null;
+  // The verdict compares the exact ratio; r4 is for the displayed field only.
+  const exactRatio = liabilitiesSupplied ? computedRootSumMusd / reportedNum : null;
+  const reserve_to_liability_ratio = liabilitiesSupplied ? r4(exactRatio) : null;
 
   let composite_determination;
   if (!liabilitiesSupplied) composite_determination = 'LIABILITIES_INPUT_MISSING';
   else if (!inclusionVerified) composite_determination = 'INCLUSION_FAILED';
-  else if (reserve_to_liability_ratio < 1) composite_determination = 'LIABILITIES_UNDERCOVERED';
+  else if (exactRatio < 1) composite_determination = 'LIABILITIES_UNDERCOVERED';
   else composite_determination = 'INCLUSION_AND_LIABILITIES_CONSISTENT';
 
   const compliance_flags = [`COMPOSITE_${composite_determination}`];

@@ -70,21 +70,24 @@ export function compute(pp) {
 
   const allClasses = Array.from(new Set([...segByClass.keys(), ...claimsByClass.keys()])).sort();
   const line_items = allClasses.map((asset_class) => {
-    const segregated_custody_assets_musd = r2(segByClass.get(asset_class) || 0);
-    const customer_claims_musd = r2(claimsByClass.get(asset_class) || 0);
-    const ratio = lineRatio(segregated_custody_assets_musd, customer_claims_musd);
+    // Compare on the exact (unrounded) amounts; rounding is display-only.
+    const segExact = segByClass.get(asset_class) || 0;
+    const claimsExact = claimsByClass.get(asset_class) || 0;
+    const ratio = lineRatio(segExact, claimsExact);
     return {
       asset_class,
-      segregated_custody_assets_musd,
-      customer_claims_musd,
+      segregated_custody_assets_musd: r2(segExact),
+      customer_claims_musd: r2(claimsExact),
       segregation_ratio: r4(ratio),
       status: statusFor(ratio, ceiling),
     };
   });
 
-  const total_segregated_musd = r2(segregatedIn.reduce((sum, a) => sum + a.amount_musd, 0));
-  const total_claims_musd = r2(claimsIn.reduce((sum, c) => sum + c.amount_musd, 0));
-  const overall_ratio = lineRatio(total_segregated_musd, total_claims_musd);
+  const totalSegExact = segregatedIn.reduce((sum, a) => sum + a.amount_musd, 0);
+  const totalClaimsExact = claimsIn.reduce((sum, c) => sum + c.amount_musd, 0);
+  const total_segregated_musd = r2(totalSegExact);
+  const total_claims_musd = r2(totalClaimsExact);
+  const overall_ratio = lineRatio(totalSegExact, totalClaimsExact);
   const overall_status = statusFor(overall_ratio, ceiling);
 
   const compliance_flags = [`OVERALL_${overall_status}`];

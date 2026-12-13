@@ -6,6 +6,29 @@ Orders a trade's declared currency legs by FX cutoff and computes margin-to-cuto
 - Markdown twin: https://ainumbers.co/chaingraph/art-672-fx-funding-sequencer.md
 - MCP tool: compute_fx_funding_sequencer (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- settle_date (string, optional)
+- trade_confirm_utc (string, optional)
+- legs (array, optional)
+
+## Outputs
+
+- all_cutoffs_met (boolean,null, required)
+- citations (object, optional)
+- fence (string, optional)
+- indeterminate_reason (string, optional)
+- margins_minutes (object,null, required)
+- not_proven (array, optional)
+- note (string, optional)
+- overall (string, required)
+- rationale (array, optional)
+- rejected_inputs (array, optional)
+- sequence (array,null, required)
+- settle_date (string, optional)
+- trace (string,null, required)
+- trade_confirm_utc (string, optional)
+
 ## Sample
 
 ```json

@@ -1,5 +1,5 @@
 // art-807-erc3643-transfer-decision — class-K property-test FLOOR (KERNEL-SCAFFOLD-1 scaffold, authored).
-// kernel_digest_at_authoring: sha256:8414998d60f89bb7841e516b0d9fedf7aa8038973a47ecf91876fc8105c6f899
+// kernel_digest_at_authoring: sha256:e9129dad58541f1aa86887c5e2f34a4a6fe5bf02c03af8797fb28a4cc5d802c0
 // spec: permissioned-token transfer decision recomputed from declared registry, claim, module and token state
 // human_sign_off: PENDING
 //
@@ -11,15 +11,26 @@
 // ALLOWED into DENIED; max_balance differential against the plain integer rule; zero amount
 // and zero receiver always refuse; deleting a required input (required_claim_topics,
 // trusted_issuers, compliance_modules) always refuses, never a positive verdict;
+// a mint without a supply-limit module refuses with TOKEN_STATE_MISSING when token_state
+// is deleted, null or an empty object, while a declared state still decides;
 // errors mirrors compliance_flags; no NaN/Infinity anywhere; determinism.
 // Zero external dependencies — Node built-ins plus the in-repo _pbt-common.mjs helpers only.
 //
 // Run: node chaingraph/kernels/__proptests__/art-807-erc3643-transfer-decision.proptest.mjs
 
-import { compute } from '../art-807-erc3643-transfer-decision.kernel.mjs';
+import { compute, buildArtifact } from '../art-807-erc3643-transfer-decision.kernel.mjs';
 import { runFixtureOracle, summarize, mulberry32, findShapeViolations } from './_pbt-common.mjs';
 
 const KERNEL_ID = 'art-807-erc3643-transfer-decision';
+// PR-3239-SEAL-AND-TIERBUDGET-CURE-1: opt-in trial budget for the mutation tier. MUTATION_TIER_NUM_RUNS
+// is exported to this test child by scripts/run-mutation-tier.mjs from the sibling
+// <id>.mutation.json "mutationTrials" key (read once here: a positive safe integer, else unset).
+// When set, each trial loop runs Math.min(<its count>, budget); when unset (standalone runs,
+// preflight) every count is exactly what it is today. The 600-deep nesting builder in the
+// depth case is a fixture shape, not a trial count; it is never capped.
+const TRIAL_RUNS = Number(process.env.MUTATION_TIER_NUM_RUNS);
+const TRIAL_BUDGET = Number.isSafeInteger(TRIAL_RUNS) && TRIAL_RUNS > 0 ? TRIAL_RUNS : undefined;
+const trials = (n) => Math.min(n, TRIAL_BUDGET ?? n);
 const rand = mulberry32(0x807E3);
 
 const A = '0x1111111111111111111111111111111111111111';
@@ -64,7 +75,7 @@ function randomPP() {
 // failing gate (with the module id for a module failure) and null exactly when ALLOWED.
 function checkDecisionIsOrderedConjunction() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < trials(600); i++) {
     const p = compute(randomPP()).output_payload;
     const first = p.gates.find((g) => !g.passes);
     const want = first ? 'DENIED' : 'ALLOWED';
@@ -86,7 +97,7 @@ function checkDecisionIsOrderedConjunction() {
 // A mint never reports or fails the pause, freeze or balance gates.
 function checkMintSkipsSenderGates() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < trials(300); i++) {
     const pp = randomPP();
     pp.transfer.from = Z;
     pp.token_state.paused = true;
@@ -101,7 +112,7 @@ function checkMintSkipsSenderGates() {
 // Adding a failing caller-declared module: ALLOWED becomes DENIED, DENIED stays DENIED.
 function checkFailingModuleIsMonotone() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < trials(400); i++) {
     const pp = randomPP();
     const before = compute(pp).output_payload.decision;
     pp.compliance_modules = [...pp.compliance_modules, { id: 'added_fail', type: 'pass_through', params: { passes: false } }];
@@ -116,7 +127,7 @@ function checkFailingModuleIsMonotone() {
 // max_balance against the plain integer rule: passes iff amount <= max and held + amount <= max.
 function checkMaxBalanceDifferential() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 500; i++) {
+  for (let i = 0; i < trials(500); i++) {
     const held = int(5000), amount = 1 + int(5000), max = int(8000);
     const pp = {
       transfer: { from: A, to: B, amount: String(amount) },
@@ -137,7 +148,7 @@ function checkMaxBalanceDifferential() {
 // Zero amount and zero receiver always refuse, with no decision.
 function checkRefusals() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < trials(200); i++) {
     const pp = randomPP();
     if (i % 2 === 0) pp.transfer.amount = '0'; else pp.transfer.to = Z;
     const { output_payload, compliance_flags } = compute(pp);
@@ -153,7 +164,7 @@ function checkFlagMirrorAndShape() {
   let checked = 0, violations = 0;
   /** @type {any[]} */
   const nasties = [undefined, null, NaN, Infinity, -1, 1.5, '', 'abc', [], {}, '1e3'];
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < trials(400); i++) {
     const pp = randomPP();
     if (i % 3 === 0) pp.transfer.amount = nasties[i % nasties.length];
     if (i % 5 === 0) pp.required_claim_topics = nasties[i % nasties.length];
@@ -176,7 +187,7 @@ function checkFlagMirrorAndShape() {
 function checkRequiredInputsFailClosed() {
   let checked = 0, violations = 0;
   const required = { required_claim_topics: 'REQUIRED_CLAIM_TOPICS_MISSING', trusted_issuers: 'TRUSTED_ISSUERS_MISSING', compliance_modules: 'COMPLIANCE_MODULES_MISSING' };
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < trials(300); i++) {
     for (const [field, reason] of Object.entries(required)) {
       for (const mode of ['delete', 'null']) {
         const pp = randomPP();
@@ -199,14 +210,84 @@ function checkRequiredInputsFailClosed() {
   return { name: 'required_inputs_fail_closed', checked, violations };
 }
 
+// A mint without a supply-limit module has no other gate that forces token_state
+// to be declared: a deleted, null or empty object must refuse with the named reason
+// and no decision, while a declared non-empty state still evaluates.
+function checkTokenStateRequiredForMint() {
+  let checked = 0, violations = 0;
+  for (let i = 0; i < trials(200); i++) {
+    const pp = randomPP();
+    pp.transfer.from = Z;
+    pp.compliance_modules = pp.compliance_modules.filter((m) => m.type !== 'supply_limit');
+    for (const mode of ['delete', 'null', 'empty']) {
+      const q = JSON.parse(JSON.stringify(pp));
+      if (mode === 'delete') delete q.token_state;
+      else if (mode === 'null') q.token_state = null;
+      else q.token_state = {};
+      const { output_payload } = compute(q);
+      if (output_payload.decision !== null) violations++;
+      if (!output_payload.refusal_reasons.includes('TOKEN_STATE_MISSING')) violations++;
+      checked++;
+    }
+    const declared = compute(pp).output_payload;
+    if (declared.decision === null) violations++;
+    if (declared.refusal_reasons.includes('TOKEN_STATE_MISSING')) violations++;
+    checked++;
+  }
+  return { name: 'token_state_required_for_mint_without_supply_limit', checked, violations };
+}
+
 function checkDeterminism() {
   let checked = 0, violations = 0;
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < trials(100); i++) {
     const pp = randomPP();
     if (JSON.stringify(compute(pp)) !== JSON.stringify(compute(pp))) violations++;
     checked++;
   }
   return { name: 'determinism', checked, violations };
+}
+
+// buildArtifact_never_throws (D6): an input whose {policy_parameters, output_payload}
+// preimage the shared canonicalizer would reject mints an artifact with a null
+// execution_hash and a named hash_refusal (path and class, never the value); a clean
+// input, accepted or refused, gets a 64-hex hash and no hash_refusal.
+async function checkBuildArtifactNeverThrows() {
+  let checked = 0, violations = 0;
+  /** @type {any} */ let deep = 1; for (let i = 0; i < 600; i++) deep = [deep];
+  const wide = new Array(1000001).fill(0);
+  /** @type {Array<[any, RegExp]>} */
+  const hostile = [
+    [{ chain_id: NaN }, /^REFUSED_INPUT_UNSAFE_NUMBER$/],
+    [{ chain_id: Infinity }, /^REFUSED_INPUT_UNSAFE_NUMBER$/],
+    [{ chain_id: 1e300 }, /^REFUSED_INPUT_UNSAFE_NUMBER$/],
+    [{ zzz: { a: [Number.MAX_SAFE_INTEGER + 2] } }, /^REFUSED_INPUT_UNSAFE_NUMBER$/],
+    [{ zzz: 10n }, /^REFUSED_INPUT_UNSAFE_NUMBER$/],
+    [{ zzz: deep }, /^REFUSED_INPUT_HASH_LIMIT$/],
+    [{ zzz: wide }, /^REFUSED_INPUT_HASH_LIMIT$/],
+  ];
+  for (const [delta, reasonRe] of hostile) {
+    checked++;
+    try {
+      const art = await buildArtifact({ ...randomPP(), ...delta });
+      const r = art.hash_refusal;
+      if (art.execution_hash !== null || !r || !reasonRe.test(r.reason) || typeof r.detail !== 'string' || r.detail.indexOf('pp') !== 0) { violations++; console.log('buildArtifact_never_throws violation: artifact shape for ' + Object.keys(delta)[0]); }
+      if (/e\+3\d\d|Infinity|NaN|9007199254740992/.test(r ? r.detail : '')) { violations++; console.log('buildArtifact_never_throws violation: hostile value echoed'); }
+    } catch (e) { violations++; console.log('buildArtifact_never_throws violation: threw: ' + String(e.message).slice(0, 80)); }
+  }
+  const countryNaN = randomPP(); countryNaN.identity_registry[0].country = NaN;
+  checked++;
+  try {
+    const art = await buildArtifact(countryNaN);
+    if (art.execution_hash !== null || !art.hash_refusal || art.hash_refusal.reason !== 'REFUSED_INPUT_UNSAFE_NUMBER') { violations++; console.log('buildArtifact_never_throws violation: nested country NaN'); }
+  } catch (e) { violations++; console.log('buildArtifact_never_throws violation: threw on nested NaN: ' + String(e.message).slice(0, 80)); }
+  for (const pp of [randomPP(), randomPP(), { transfer: null }, null, 5, []]) {
+    checked++;
+    try {
+      const art = await buildArtifact(pp);
+      if (!/^[0-9a-f]{64}$/.test(art.execution_hash) || art.hash_refusal !== undefined) { violations++; console.log('buildArtifact_never_throws violation: clean input lost its hash'); }
+    } catch (e) { violations++; console.log('buildArtifact_never_throws violation: threw on clean input: ' + String(e.message).slice(0, 80)); }
+  }
+  return { name: 'buildArtifact_never_throws (null hash + hash_refusal on unhashable, hash on clean)', checked, violations };
 }
 
 // ---------- run ----------
@@ -223,8 +304,10 @@ const properties = [
   checkMaxBalanceDifferential(),
   checkRefusals(),
   checkRequiredInputsFailClosed(),
+  checkTokenStateRequiredForMint(),
   checkFlagMirrorAndShape(),
   checkDeterminism(),
+  await checkBuildArtifactNeverThrows(),
 ];
 console.log(`[${KERNEL_ID}] class-K floor property test — permissioned-token transfer decision.`);
 const ok = summarize(KERNEL_ID, oracle, properties);

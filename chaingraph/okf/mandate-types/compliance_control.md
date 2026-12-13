@@ -2,7 +2,7 @@
 type: MandateTypeGroup
 title: "compliance_control"
 description: "OpenChainGraph tools whose decisions carry mandate_type \"compliance_control\"."
-tags: ["compliance_control", "count-165"]
+tags: ["compliance_control", "count-170"]
 timestamp: 2026-07-14
 generated: { by: "ainumbers/generate-okf", at: "2026-07-14" }
 status: stable
@@ -10,7 +10,7 @@ status: stable
 
 # compliance_control
 
-165 tool(s) in this mandate-type group:
+170 tool(s) in this mandate-type group:
 
 - [EMV MPM QR Payload Validator](../tools/783-emv-mpm-qr-validator.md)
 - [QR Go-Live Readiness Assessor](../tools/785-qr-golive-readiness.md)
@@ -22,6 +22,7 @@ status: stable
 - [Payment System MI Pack](../tools/796-payment-system-mi-pack.md)
 - [Stablecoin Cash Equivalent Test (FASB Proposed 2026-08)](../tools/797-stablecoin-cash-equivalent-test.md)
 - [Assess Sandbox Application Readiness](../tools/798-assess-sandbox-application-readiness.md)
+- [IVMS101 Skeleton Validator](../tools/804-ivms101-skeleton-validator.md)
 - [Event Contract Terms Lint](../tools/806-event-contract-terms-lint.md)
 - [Liquid-Staking Share Rate Reconciler](../tools/808-lst-share-rate-reconciler.md)
 - [Contract Bytecode Identity Verifier](../tools/810-contract-bytecode-identity-verifier.md)
@@ -38,6 +39,7 @@ status: stable
 - [Planning Materiality](../tools/841-planning-materiality.md)
 - [Workload Identity Claims Lint](../tools/844-workload-identity-claims.md)
 - [Je Period Lock Gate](../tools/845-je-period-lock-gate.md)
+- [Fill Quality Summary](../tools/858-fill-quality-summary.md)
 - [MCP Developer Readiness Scorecard](../tools/art-18-mcp-developer-readiness-scorecard.md)
 - [Visa Trusted Agent Protocol (TAP) Signature Inspector](../tools/art-23-visa-trusted-agent-protocol-inspector.md)
 - [Mastercard Agentic Token Scope Builder](../tools/art-24-mastercard-agentic-token-builder.md)
@@ -85,7 +87,7 @@ status: stable
 - [IOLTA Three-Way Trust Reconciliation](../tools/art-566-iolta-three-way-reconciliation.md)
 - [Muni Arbitrage Spending-Exception Checker](../tools/art-569-muni-arbitrage-spending-exception-checker.md)
 - [UCP 600 / ISBP 745 Document Examination Assembler](../tools/art-570-ucp600-document-examination-assembler.md)
-- [Lease Schedule Recompute — ASC 842 / IFRS 16](../tools/art-571-lease-schedule-recompute-asc842-ifrs16.md)
+- [Lease Schedule Recompute: ASC 842 / IFRS 16](../tools/art-571-lease-schedule-recompute-asc842-ifrs16.md)
 - [TMPG Fails-Charge Recompute](../tools/art-575-tmpg-fails-charge-recompute.md)
 - [Exchange Access-Fee / Maker-Taker Tier Recompute](../tools/art-577-exchange-fee-tier-recompute.md)
 - [ETF PCF Create/Redeem Basket Verification](../tools/art-578-etf-pcf-basket-verification.md)
@@ -147,6 +149,7 @@ status: stable
 - [Money Primitives Demonstrator](../tools/art-772-money-primitives-demonstrator.md)
 - [Daycount Year Fraction](../tools/art-773-daycount-year-fraction.md)
 - [Beacon-Seeded Fair-Sampling Deriver V2](../tools/art-774-beacon-seeded-fair-sampling-v2.md)
+- [Qr Interop Uat Pack](../tools/art-786-qr-interop-uat-pack.md)
 - [Stablecoin Admin Role Lint](../tools/art-789-stablecoin-admin-role-lint.md)
 - [Multicurrency JE Balance Check](../tools/art-791-check-je-multicurrency-balance.md)
 - [Government Stablecoin Acceptance Audit](../tools/art-793-government-stablecoin-acceptance.md)
@@ -177,3 +180,5 @@ status: stable
 - [Murabahah Tawarruq Sequence Check](../tools/art-855-murabahah-tawarruq-sequence.md)
 - [Ijarah IMBT Rental Schedule](../tools/art-856-ijarah-imbt-schedule.md)
 - [Average Price Allocation](../tools/art-857-average-price-allocation.md)
+- [Verify Document Span](../tools/art-859-verify-document-span.md)
+- [UK Crypto Application Clock](../tools/art-864-uk-crypto-application-clock.md)

@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:6bbd5af5d5a8f8a001a6b5e62fde257a5a22943d218e038ce6c4ae78bb142c8e
+// kernel_digest_at_authoring: sha256:6f5bc263adbee20aed06ee695f06ca5b2cd0590c13964315d6c5c68803d210e9
 //
 // FV-PROPFLOOR-SHARD-B23-1 — property-test floor for art-428-cyber-incident-clock.
 // Class B (bounded-numeric). ⚠ CLASSIFICATION CORRECTED FROM THE WU: the WU row listed this
@@ -118,6 +118,29 @@ function checkP3_itemStateBounded() {
   return { name: 'P3_item_state_bounded_to_3_declared_values', trials: checked, violations };
 }
 
+// ---------- P5: SEC 8-K deadline lands on an Eastern business day, same Eastern wall clock ----------
+// Independent oracle: Intl America/New_York (test-only; the kernel itself uses no Intl). Weekday +
+// wall-clock come from Intl; the holiday list here is the fixed 2026 set of observed federal holidays.
+const HOL_2026 = new Set(['2026-01-01', '2026-01-19', '2026-02-16', '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07', '2026-10-12', '2026-11-11', '2026-11-26', '2026-12-25']);
+const ET = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' });
+function etParts(ms) { const o = {}; for (const p of ET.formatToParts(new Date(ms))) o[p.type] = p.value; if (o.hour === '24') o.hour = '00'; return o; }
+function checkP5_secEasternBusinessDay() {
+  let violations = 0, checked = 0;
+  const lo = Date.parse('2026-01-05T00:00:00Z');
+  for (let i = 0; i < TRIALS; i++) {
+    const detMs = lo + randInt(rand, 0, 330 * 24) * HOUR_MS + randInt(rand, 0, 3) * 15 * 60000;
+    const r = compute({ determination_at: new Date(detMs).toISOString(), sec_reporting_company: true });
+    const dl = Date.parse(r.output_payload.determinations[1].deadline_iso);
+    checked++;
+    const a = etParts(detMs), b = etParts(dl);
+    const ymd = `${b.year}-${b.month}-${b.day}`;
+    if (b.weekday === 'Sat' || b.weekday === 'Sun' || HOL_2026.has(ymd)) violations++;
+    if (a.hour !== b.hour || a.minute !== b.minute) violations++;
+    if (dl <= detMs || dl - detMs > 8 * 24 * 3600 * 1000 + 3600 * 1000) violations++;
+  }
+  return { name: 'P5_sec_deadline_is_eastern_business_day_same_wall_clock', trials: checked, violations };
+}
+
 // ---------- P4 (categorical timestamp-boundary forcing, float:no correction) ----------
 const D = new Date('2026-06-01T00:00:00.000Z').getTime(); // Monday
 const CATEGORICAL_BOUNDARY_CASES = [
@@ -133,7 +156,7 @@ const CATEGORICAL_BOUNDARY_CASES = [
     'unparseable determination_at — all deadlines null, DETERMINATION_TIMESTAMP_MISSING_OR_UNPARSEABLE flag, no throw'],
   [{}, 'fully empty policy_parameters — no obligations applicable, all not_applicable, no throw'],
   [{ determination_at: new Date(Date.parse('2026-06-05T23:00:00.000Z')).toISOString(), sec_reporting_company: true },
-    'SEC 4-business-day clock starting Friday 23:00 UTC — must walk over the weekend (Sat/Sun excluded) to the following Thursday, weekends-only per kernel scope note'],
+    'SEC 4-business-day clock starting Friday 23:00 UTC (= Friday 19:00 EDT) — must walk over the weekend (Sat/Sun excluded) to the following Thursday, in US Eastern time'],
   [{ determination_at: new Date(D).toISOString(), is_national_bank: true, is_state_member_bank: true, sec_reporting_company: true, nydfs_covered_entity: true },
     'all three obligations simultaneously applicable — three independent, non-interfering deadlines'],
 ];
@@ -159,6 +182,7 @@ if (!oracleOk) {
 results.properties.push(checkP1_bankingDeadlineExact());
 results.properties.push(checkP2_nydfsDeadlineExact());
 results.properties.push(checkP3_itemStateBounded());
+results.properties.push(checkP5_secEasternBusinessDay());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);

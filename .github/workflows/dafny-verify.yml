@@ -1,0 +1,117 @@
+name: dafny-verify
+
+# QUARANTINE CONTRACT (reconciled Dafny CI settings, 2026-08-10):
+# A red on an UNCHANGED proof is a non-blocking quarantine surfaced for review,
+# never a merge blocker. This workflow is deliberately NOT in branch protection's
+# required checks; it fails visibly with annotations instead. Kernel edits are
+# handled by the badge gate (scripts/check-fv-pilot-badge.mjs), which drops a
+# stale badge the instant the kernel digest moves; a kernel edit with no proof
+# change still trips this workflow through the explicit kernel paths below and
+# the weekly schedule.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dafny-verify.yml'
+      - 'chaingraph/fv/dafny/**'
+      # one exact path per kernel that carries a proof record (maintenance note:
+      # a row that publishes a new proof folder adds its kernel path here)
+      - 'chaingraph/kernels/505-tokenized-collateral-eligibility-checker.kernel.mjs'
+      - 'chaingraph/kernels/506-onchain-cash-leg-finality-checker.kernel.mjs'
+      - 'chaingraph/kernels/507-canton-dvp-atomicity-validator.kernel.mjs'
+      - 'chaingraph/kernels/508-repo-haircut-collateral-calculator.kernel.mjs'
+      - 'chaingraph/kernels/510-digital-asset-regulatory-classifier.kernel.mjs'
+      - 'chaingraph/kernels/513-margin-call-collateral-mobilizer.kernel.mjs'
+      - 'chaingraph/kernels/art-03-x402-settlement-modeler.kernel.mjs'
+      - 'chaingraph/kernels/art-132-agent-key-rotation-auditor.kernel.mjs'
+      - 'chaingraph/kernels/art-174-nist-ai-rmf-function-mapper.kernel.mjs'
+      - 'chaingraph/kernels/art-184-irrbb-sot-eve-evaluator.kernel.mjs'
+      - 'chaingraph/kernels/art-217-trid-apr-accuracy.kernel.mjs'
+      - 'chaingraph/kernels/art-252-validate-cat-bond-trigger-terms.kernel.mjs'
+      - 'chaingraph/kernels/art-290-check-linea-l2-finality-window.kernel.mjs'
+      - 'chaingraph/kernels/art-35-tempo-payments-business-case.kernel.mjs'
+      - 'chaingraph/kernels/art-42-arc-fit-diagnostic.kernel.mjs'
+      - 'chaingraph/kernels/art-59-settlement-asset-finality-classifier.kernel.mjs'
+  pull_request:
+    paths:
+      - '.github/workflows/dafny-verify.yml'
+      - 'chaingraph/fv/dafny/**'
+      - 'chaingraph/kernels/505-tokenized-collateral-eligibility-checker.kernel.mjs'
+      - 'chaingraph/kernels/506-onchain-cash-leg-finality-checker.kernel.mjs'
+      - 'chaingraph/kernels/507-canton-dvp-atomicity-validator.kernel.mjs'
+      - 'chaingraph/kernels/508-repo-haircut-collateral-calculator.kernel.mjs'
+      - 'chaingraph/kernels/510-digital-asset-regulatory-classifier.kernel.mjs'
+      - 'chaingraph/kernels/513-margin-call-collateral-mobilizer.kernel.mjs'
+      - 'chaingraph/kernels/art-03-x402-settlement-modeler.kernel.mjs'
+      - 'chaingraph/kernels/art-132-agent-key-rotation-auditor.kernel.mjs'
+      - 'chaingraph/kernels/art-174-nist-ai-rmf-function-mapper.kernel.mjs'
+      - 'chaingraph/kernels/art-184-irrbb-sot-eve-evaluator.kernel.mjs'
+      - 'chaingraph/kernels/art-217-trid-apr-accuracy.kernel.mjs'
+      - 'chaingraph/kernels/art-252-validate-cat-bond-trigger-terms.kernel.mjs'
+      - 'chaingraph/kernels/art-290-check-linea-l2-finality-window.kernel.mjs'
+      - 'chaingraph/kernels/art-35-tempo-payments-business-case.kernel.mjs'
+      - 'chaingraph/kernels/art-42-arc-fit-diagnostic.kernel.mjs'
+      - 'chaingraph/kernels/art-59-settlement-asset-finality-classifier.kernel.mjs'
+  schedule:
+    # weekly drift catch-up: a red here is the quarantine signal for an unchanged proof
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: dafny verify (quarantine, non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+
+      - name: Install pinned Dafny 4.11.0
+        uses: dafny-lang/setup-dafny-action@be023fc606339d46ed6b077dcb8614d0279ded31 # v1.9.1
+        with:
+          dafny-version: 4.11.0
+
+      - name: Verify every published model and recompute its recorded digests
+        shell: bash
+        run: |
+          mkdir -p /tmp/dafny-verify
+          STATUS=0
+          {
+            echo "### Dafny proof quarantine run"
+            echo ""
+            echo "| model | verify | recorded digests |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for MODEL in chaingraph/fv/dafny/*/model.dfy; do
+            ID=$(basename "$(dirname "$MODEL")")
+            # generous budget, never tight (reconciled Dafny CI settings); no
+            # --isolate-assertions here (diagnostic-only, banned from gates)
+            if dafny verify --verification-time-limit 120 "$MODEL" > "/tmp/dafny-verify/$ID.txt" 2>&1; then
+              V="0 errors"
+            else
+              V="QUARANTINED (see annotations)"
+              STATUS=1
+              echo "::warning file=$MODEL,title=Dafny proof quarantined::$ID no longer verifies cleanly on the pinned toolchain (an unchanged proof going red is a quarantine, not a merge blocker)"
+            fi
+            if node -e "
+              const fs = require('fs'), crypto = require('crypto');
+              const rec = JSON.parse(fs.readFileSync('chaingraph/fv/dafny/$ID/proof-record.json', 'utf8'));
+              const sha = (p) => 'sha256:' + crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+              const okModel = sha('chaingraph/fv/dafny/$ID/model.dfy') === rec.model_digest;
+              const okSpec = sha('chaingraph/fv/dafny/$ID/spec.md') === rec.spec_digest;
+              if (!okModel) console.error('::warning file=chaingraph/fv/dafny/$ID/model.dfy::model.dfy no longer matches proof-record.model_digest (proof is stale for this folder)');
+              if (!okSpec) console.error('::warning file=chaingraph/fv/dafny/$ID/spec.md::spec.md no longer matches proof-record.spec_digest');
+              process.exit(okModel && okSpec ? 0 : 1);
+            "; then
+              D="match"
+            else
+              D="DRIFT (see annotations)"
+              STATUS=1
+            fi
+            echo "| $ID | $V | $D |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Red rows are quarantines for review, never merge blockers." >> "$GITHUB_STEP_SUMMARY"
+          exit $STATUS

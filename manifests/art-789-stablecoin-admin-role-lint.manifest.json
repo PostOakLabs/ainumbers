@@ -1,0 +1,747 @@
+{
+  "tool_id": "art-789-stablecoin-admin-role-lint",
+  "version": "1.0.0",
+  "title": "Stablecoin Admin Role Lint",
+  "description": "Lints a stablecoin token's declared admin-role configuration for separation of duties, key concentration and issuance-policy fit, over ROLE LABELS ONLY (never addresses or key material). Given a profile (Circle FiatToken, Paxos USDP, or generic caller-declared), holder kinds (eoa, multisig, timelock, hsm_service), a role-to-holder map (owner, proxy_admin, master_minter, pauser, blacklister, rescuer, supply_controller, asset_protection as the profile defines), minter allowances and an issuance policy, it reports: distinctness pairs held by the same label; labels holding multiple critical roles and single-signer holders of critical roles; per-minter and total allowance breaches against the declared ceilings; and whether pause, freeze and upgrade capabilities exist and who holds them. Verdict is PASS, PASS_WITH_FINDINGS or FAIL, each finding cited to the pinned source or marked caller-declared policy. Scope limits: configuration lint only: no live-chain reads, no key custody advice, no statutory claims (no lawful-order or GENIUS Act obligations are asserted); reserve-evidence questions are out of scope (art-06, art-275 cover reserve evidence; art-45 is the sibling linter for Arc xReserve bridge configuration). Any label resembling an address, public key or private key is refused.",
+  "category": "circle-arc-network",
+  "tags": [
+    "TODO_TAGS_REVIEW"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "profile": {
+        "type": "string",
+        "enum": [
+          "fiattoken",
+          "usdp",
+          "generic"
+        ]
+      },
+      "holders": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "eoa",
+                "multisig",
+                "timelock",
+                "hsm_service"
+              ]
+            },
+            "threshold": {
+              "type": "number"
+            },
+            "signers_count": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "label",
+            "kind"
+          ]
+        }
+      },
+      "roles": {
+        "type": "object",
+        "description": "role name to holder label"
+      },
+      "minters": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "holder_label": {
+              "type": "string"
+            },
+            "allowance_minor": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "holder_label",
+            "allowance_minor"
+          ]
+        }
+      },
+      "policy": {
+        "type": "object",
+        "properties": {
+          "max_single_minter_allowance_minor": {
+            "type": "number"
+          },
+          "max_total_allowance_minor": {
+            "type": "number"
+          },
+          "require_multisig_for": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "require_distinct": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "required": [
+      "profile",
+      "holders",
+      "roles"
+    ]
+  },
+  "mcp_tool_definition": {
+    "name": "lint_stablecoin_admin_roles",
+    "description": "Lints a stablecoin token's declared admin-role configuration for separation of duties, key concentration and issuance-policy fit, over role labels only. Profiles: fiattoken (Circle FiatToken role model), usdp (Paxos USDP role model), generic (caller-declared). Refuses any value resembling an address or key.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "type": "string",
+          "enum": [
+            "fiattoken",
+            "usdp",
+            "generic"
+          ]
+        },
+        "holders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "eoa",
+                  "multisig",
+                  "timelock",
+                  "hsm_service"
+                ]
+              },
+              "threshold": {
+                "type": "number"
+              },
+              "signers_count": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "label",
+              "kind"
+            ]
+          }
+        },
+        "roles": {
+          "type": "object",
+          "description": "role name to holder label"
+        },
+        "minters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "holder_label": {
+                "type": "string"
+              },
+              "allowance_minor": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "holder_label",
+              "allowance_minor"
+            ]
+          }
+        },
+        "policy": {
+          "type": "object",
+          "properties": {
+            "max_single_minter_allowance_minor": {
+              "type": "number"
+            },
+            "max_total_allowance_minor": {
+              "type": "number"
+            },
+            "require_multisig_for": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "require_distinct": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "profile",
+        "holders",
+        "roles"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/art-789-stablecoin-admin-role-lint.html",
+    "function_name": "runLint",
+    "timeout_ms": 5000
+  },
+  "ap2_export": true,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "capabilities": {
+        "type": "object",
+        "properties": {
+          "freeze": {
+            "type": "object",
+            "properties": {
+              "exists": {
+                "type": "boolean"
+              },
+              "holder": {
+                "type": "string",
+                "enum": [
+                  "asset-protection-msig",
+                  "compliance-blacklist-msig"
+                ]
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "asset_protection",
+                  "blacklister"
+                ]
+              }
+            },
+            "required": [
+              "exists",
+              "holder",
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "pause": {
+            "type": "object",
+            "properties": {
+              "exists": {
+                "type": "boolean"
+              },
+              "holder": {
+                "type": "string",
+                "enum": [
+                  "pause-msig",
+                  "risk-pause-msig"
+                ]
+              },
+              "role": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "exists",
+              "holder",
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "upgrade": {
+            "type": "object",
+            "properties": {
+              "exists": {
+                "type": "boolean",
+                "enum": [
+                  false,
+                  true
+                ]
+              },
+              "holder": {
+                "type": "string",
+                "enum": [
+                  "founder-key",
+                  "upgrade-timelock"
+                ]
+              },
+              "role": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "exists"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "freeze",
+          "pause",
+          "upgrade"
+        ],
+        "additionalProperties": false
+      },
+      "concentration": {
+        "type": "object",
+        "properties": {
+          "multi_role_labels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "master_minter",
+                      "owner",
+                      "proxy_admin"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "label",
+                "roles"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "single_signer_critical": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "label",
+                "role"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "multi_role_labels",
+          "single_signer_critical"
+        ],
+        "additionalProperties": false
+      },
+      "fail_count": {
+        "type": "number"
+      },
+      "findings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "cite": {
+              "type": "string"
+            },
+            "domain": {
+              "type": "string",
+              "enum": [
+                "concentration",
+                "issuance",
+                "multisig",
+                "separation"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "severity": {
+              "type": "string",
+              "enum": [
+                "fail",
+                "warn"
+              ]
+            }
+          },
+          "required": [
+            "cite",
+            "domain",
+            "message",
+            "severity"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "issuance": {
+        "type": "object",
+        "properties": {
+          "per_minter": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "allowance_minor": {
+                  "type": "number"
+                },
+                "holder_label": {
+                  "type": "string",
+                  "enum": [
+                    "minting-ops-msig",
+                    "org-treasury-msig"
+                  ]
+                },
+                "over_single_ceiling": {
+                  "type": "boolean",
+                  "enum": [
+                    false,
+                    true
+                  ]
+                }
+              },
+              "required": [
+                "allowance_minor",
+                "holder_label",
+                "over_single_ceiling"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "total_breach": {
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        },
+        "required": [
+          "per_minter",
+          "total_breach"
+        ],
+        "additionalProperties": false
+      },
+      "manual_review_required": {
+        "type": "boolean",
+        "enum": [
+          false,
+          true
+        ]
+      },
+      "profile": {
+        "type": "string",
+        "enum": [
+          "fiattoken",
+          "usdp"
+        ]
+      },
+      "reason": {
+        "type": "string"
+      },
+      "refused": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "field",
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "separation": {
+        "type": "object",
+        "properties": {
+          "checked_pairs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "holder": {
+                  "type": "string",
+                  "enum": [
+                    "founder-key",
+                    "gov-timelock",
+                    "minting-ops-msig",
+                    "org-treasury-msig",
+                    "pause-msig"
+                  ]
+                },
+                "pair": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "asset_protection",
+                      "master_minter",
+                      "owner",
+                      "pauser",
+                      "proxy_admin",
+                      "supply_controller"
+                    ]
+                  }
+                },
+                "violated": {
+                  "type": "boolean",
+                  "enum": [
+                    false,
+                    true
+                  ]
+                }
+              },
+              "required": [
+                "holder",
+                "pair",
+                "violated"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cite": {
+                  "type": "string"
+                },
+                "holder": {
+                  "type": "string"
+                },
+                "pair": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "master_minter",
+                      "owner",
+                      "proxy_admin"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "cite",
+                "holder",
+                "pair"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "checked_pairs",
+          "violations"
+        ],
+        "additionalProperties": false
+      },
+      "verdict": {
+        "type": "string",
+        "enum": [
+          "FAIL",
+          "PASS",
+          "REFUSED"
+        ]
+      },
+      "warn_count": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "manual_review_required",
+      "verdict"
+    ],
+    "additionalProperties": false
+  },
+  "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); tags, execution.function_name are TODO markers, no source found; category sourced from hub-categories.json cluster; output_schema derived from every fixture output_payload (union typing incl. null, MANIFEST-OUTPUTSCHEMA-ALL-FIXTURES-1) — review before treating as authoritative",
+  "author": "PostOakLabs",
+  "license": "CC-BY-4.0",
+  "input_example": {
+    "profile": "fiattoken",
+    "holders": [
+      {
+        "label": "org-treasury-msig",
+        "kind": "multisig",
+        "threshold": 3,
+        "signers_count": 5
+      },
+      {
+        "label": "upgrade-timelock",
+        "kind": "timelock",
+        "threshold": 0,
+        "signers_count": 0
+      },
+      {
+        "label": "minting-ops-msig",
+        "kind": "multisig",
+        "threshold": 2,
+        "signers_count": 4
+      },
+      {
+        "label": "risk-pause-msig",
+        "kind": "multisig",
+        "threshold": 2,
+        "signers_count": 3
+      },
+      {
+        "label": "compliance-blacklist-msig",
+        "kind": "multisig",
+        "threshold": 2,
+        "signers_count": 3
+      },
+      {
+        "label": "rescue-hsm",
+        "kind": "hsm_service",
+        "threshold": 0,
+        "signers_count": 0
+      }
+    ],
+    "roles": {
+      "owner": "org-treasury-msig",
+      "proxy_admin": "upgrade-timelock",
+      "master_minter": "minting-ops-msig",
+      "pauser": "risk-pause-msig",
+      "blacklister": "compliance-blacklist-msig",
+      "rescuer": "rescue-hsm"
+    },
+    "minters": [
+      {
+        "holder_label": "minting-ops-msig",
+        "allowance_minor": 400000000000
+      },
+      {
+        "holder_label": "org-treasury-msig",
+        "allowance_minor": 500000000000
+      }
+    ],
+    "policy": {
+      "max_single_minter_allowance_minor": 1000000000000,
+      "max_total_allowance_minor": 5000000000000,
+      "require_multisig_for": [
+        "owner",
+        "proxy_admin",
+        "master_minter",
+        "pauser",
+        "blacklister",
+        "rescuer"
+      ],
+      "require_distinct": []
+    }
+  },
+  "output_example": {
+    "manual_review_required": false,
+    "verdict": "PASS",
+    "profile": "fiattoken",
+    "separation": {
+      "checked_pairs": [
+        {
+          "pair": [
+            "owner",
+            "master_minter"
+          ],
+          "holder": "org-treasury-msig",
+          "violated": false
+        },
+        {
+          "pair": [
+            "owner",
+            "proxy_admin"
+          ],
+          "holder": "org-treasury-msig",
+          "violated": false
+        },
+        {
+          "pair": [
+            "master_minter",
+            "pauser"
+          ],
+          "holder": "minting-ops-msig",
+          "violated": false
+        }
+      ],
+      "violations": []
+    },
+    "concentration": {
+      "multi_role_labels": [],
+      "single_signer_critical": []
+    },
+    "issuance": {
+      "per_minter": [
+        {
+          "holder_label": "minting-ops-msig",
+          "allowance_minor": 400000000000,
+          "over_single_ceiling": false
+        },
+        {
+          "holder_label": "org-treasury-msig",
+          "allowance_minor": 500000000000,
+          "over_single_ceiling": false
+        }
+      ],
+      "total_breach": null
+    },
+    "capabilities": {
+      "pause": {
+        "exists": true,
+        "role": "pauser",
+        "holder": "risk-pause-msig"
+      },
+      "freeze": {
+        "exists": true,
+        "role": "blacklister",
+        "holder": "compliance-blacklist-msig"
+      },
+      "upgrade": {
+        "exists": true,
+        "role": "proxy_admin",
+        "holder": "upgrade-timelock"
+      }
+    },
+    "findings": [],
+    "fail_count": 0,
+    "warn_count": 0
+  },
+  "example_execution_hash": "ac36efae91ea0084fe520aa30b374bd9fc1884c6c601d9f5c123ccd50fcba1cf"
+}

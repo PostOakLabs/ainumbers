@@ -43,6 +43,7 @@ const REPO = resolve(HERE, '..');
 
 const SITE = 'https://ainumbers.co';
 const OUT_AI = resolve(REPO, '.well-known', 'ai-catalog.json');
+const OUT_ARD = resolve(REPO, '.well-known', 'ard.json'); // primary ARD path; ai-catalog.json = legacy copy, same bytes
 const OUT_API = resolve(REPO, '.well-known', 'api-catalog');
 const OUT_JWKS = resolve(REPO, '.well-known', 'jwks.json');
 
@@ -148,6 +149,26 @@ const apiCatalog = {
   ],
 };
 
+// ORA-STATIC-FIXES-1: every entry carries displayName plus representativeQueries.
+// The vendored schema sets additionalProperties:false on entries, so the queries
+// ride in the schema-legal `extensions` object.
+const ENTRY_META = {
+  'urn:air:ainumbers.co:mcp:apps': ['AINumbers MCP Apps server', ['run a payments calculator over MCP', 'find a deterministic fintech tool by name']],
+  'urn:air:ainumbers.co:mcp:fintech-suite': ['AINumbers fintech suite MCP server', ['recompute a hash-anchored workflow artifact', 'find the chain for a regulatory check']],
+  'urn:air:ainumbers.co:agent:openchain-graph-suite': ['OpenChainGraph suite agent card', ['which agent skills verify an execution hash', 'discover OpenChainGraph agent capabilities']],
+  'urn:air:ainumbers.co:api:openapi': ['AINumbers OpenAPI description', ['list every operation the AINumbers tools expose', 'OpenAPI index of the fintech MCP tools']],
+  'urn:air:ainumbers.co:doc:llms-txt': ['AINumbers llms.txt', ['what does ainumbers.co offer to agents', 'overview of AINumbers tools and MCP endpoints']],
+  'urn:air:ainumbers.co:doc:llms-full-txt': ['AINumbers llms-full.txt', ['full per-node list of AINumbers chains and tools', 'every OpenChainGraph node with its mandate deadline']],
+  'urn:air:ainumbers.co:mcp:anchor': ['AINumbers Anchor MCP server', ['timestamp a SHA-256 hash with a public authority', 'verify an RFC 3161 anchor binding offline']],
+  'urn:air:ainumbers.co:agent:webmcp': ['AINumbers WebMCP registrations', ['which AINumbers pages register WebMCP tools', 'browser agent tools on ainumbers.co']],
+};
+for (const e of entries) {
+  const m = ENTRY_META[e.identifier];
+  if (!m) fail('no ENTRY_META for ' + e.identifier);
+  e.displayName = m[0];
+  e.extensions = { representativeQueries: m[1] };
+}
+
 const aiText = JSON.stringify(aiCatalog, null, 2) + '\n';
 const apiText = JSON.stringify(apiCatalog, null, 2) + '\n';
 
@@ -201,6 +222,7 @@ if (process.argv.includes('--check')) {
   let red = false;
   for (const [path, want, label] of [
     [OUT_AI, aiText, '.well-known/ai-catalog.json'],
+    [OUT_ARD, aiText, '.well-known/ard.json'],
     [OUT_API, apiText, '.well-known/api-catalog'],
     [OUT_JWKS, jwksText, '.well-known/jwks.json'],
   ]) {
@@ -220,6 +242,8 @@ if (process.argv.includes('--check')) {
 }
 
 writeFileSync(OUT_AI, aiText);
+writeFileSync(OUT_ARD, aiText);
+console.log(`wrote ${OUT_ARD}`);
 console.log(`wrote ${resolve(REPO, '.well-known', 'ai-catalog.json')} (${aiCatalog.entries.length} entries)`);
 writeFileSync(OUT_API, apiText);
 console.log(`wrote ${OUT_API}`);

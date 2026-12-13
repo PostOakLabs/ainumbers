@@ -16,7 +16,11 @@
  *       scripts/_git-env-lib.mjs — SO #57);
  *   (b) every live node's `mcp_name` in chaingraph.json (READ-only indexing read —
  *       the worker registers exactly these names, so both surfaces name tools to
- *       agents in one vocabulary).
+ *       agents in one vocabulary). Read through the DERIVED_ROOT overlay
+ *       (derivedResolve, scripts/_derived-resolve-lib.mjs): in merge_group the gate
+ *       judges the queue's ephemeral assembled monolith; with DERIVED_ROOT unset it
+ *       resolves to the committed file byte-identically
+ *       (DERIVED-READER-BURNDOWN-WEBMCP-NAME-UNIQUENESS-1).
  *
  * FATAL (exit 1):
  *   F1  one WebMCP registration name registered by two different pages OF THE
@@ -40,6 +44,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gitEnv } from './_git-env-lib.mjs';
+import { derivedResolve } from './_derived-resolve-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..');
@@ -196,7 +201,10 @@ function loadLiveNodeNames(repoRoot) {
   const nodeNames = new Map();
   let g;
   try {
-    g = JSON.parse(readFileSync(resolve(repoRoot, 'chaingraph', 'chaingraph.json'), 'utf8'));
+    // DERIVED_ROOT overlay (MERGEGROUP-HARD-GATES-1): judges the assembled
+    // merge_group monolith when mounted; the fallback path is identical to the
+    // committed-tree read this call replaced (repoRoot === the resolver's REPO).
+    g = JSON.parse(readFileSync(derivedResolve('chaingraph', 'chaingraph.json'), 'utf8'));
   } catch {
     return nodeNames; // unreadable chaingraph.json is the assembler's domain, not this gate's
   }

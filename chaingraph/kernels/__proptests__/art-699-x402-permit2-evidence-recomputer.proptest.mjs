@@ -1,5 +1,5 @@
 // art-699-x402-permit2-evidence-recomputer — class-K property-test FLOOR (X402-PERMIT2-EVIDENCE-1).
-// kernel_digest_at_authoring: sha256:0c36a136f75d75a9dbc83a6d6230e082a4d33eb3fb43c2c52de58b9dcc2b39f9
+// kernel_digest_at_authoring: sha256:c2895e7c77861730a6f1f61a60112007f1900a756740e836b72b33afafcca12a
 // spec: GASLESS-AUTH-EVIDENCE-BUILD-SPEC.md §2
 // human_sign_off: PENDING
 //

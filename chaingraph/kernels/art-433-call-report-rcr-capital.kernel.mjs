@@ -58,10 +58,45 @@ export function compute(pp) {
   const tier1MinPct = safeNum(pp.tier1_min_pct, 0.06);
   const totalCapitalMinPct = safeNum(pp.total_capital_min_pct, 0.08);
   const slrMinPct = safeNum(pp.slr_min_pct, 0.03);
-  // eSLR final rule (eff. 2026-04-01, §0.2): GSIB supplementary-leverage-ratio
-  // buffer, caller-declared per the institution's own eSLR category -- this
-  // kernel does not derive GSIB status or the buffer calibration itself.
-  const eslrBufferPct = isGsib ? safeNum(pp.eslr_buffer_pct, 0.02) : 0;
+  // eSLR leverage buffer for a depository institution (the Call Report filer)
+  // that is a subsidiary of a GSIB; is_gsib therefore means subsidiary of a GSIB
+  // (key kept for compatibility). Buffer = lesser of 1.0 percent or 50 percent of
+  // the parent GSIB most recent method 1 surcharge, taken from the caller-supplied
+  // parent_method1_surcharge_pct (fraction, 0.03 = 3 percent). Rule basis is
+  // carried in the node regulatory_basis and in eslr.rule_basis. There is NO
+  // default: no surcharge and no legal override is refused with a named code.
+  // An eslr_buffer_pct override is accepted only inside [0, 0.01] and, when a
+  // surcharge is also given, only if it equals the derived value; otherwise it
+  // is refused with a named code, never clamped.
+  const ESLR_DI_CAP = 0.01;
+  const ESLR_SURCHARGE_FACTOR = 0.5;
+  const isSupplied = (v) => v !== undefined && v !== null && v !== '';
+  let eslrBufferPct = 0;
+  let eslrRefusal = null;
+  let eslrSource = null;
+  let parentSurchargePct = null;
+  if (isGsib) {
+    const surchargeSupplied = isSupplied(pp.parent_method1_surcharge_pct);
+    const overrideSupplied = isSupplied(pp.eslr_buffer_pct);
+    const surcharge = surchargeSupplied ? Number(pp.parent_method1_surcharge_pct) : NaN;
+    const override = overrideSupplied ? Number(pp.eslr_buffer_pct) : NaN;
+    let derived = null;
+    if (surchargeSupplied) {
+      if (!Number.isFinite(surcharge) || surcharge < 0) eslrRefusal = 'CALLRCR_ESLR_PARENT_SURCHARGE_INVALID';
+      else { parentSurchargePct = surcharge; derived = r6(Math.min(ESLR_DI_CAP, ESLR_SURCHARGE_FACTOR * surcharge)); }
+    }
+    if (!eslrRefusal && overrideSupplied && (!Number.isFinite(override) || override < 0 || override > ESLR_DI_CAP)) {
+      eslrRefusal = 'CALLRCR_ESLR_BUFFER_OUT_OF_RANGE';
+    }
+    if (!eslrRefusal && overrideSupplied && derived !== null && r6(override) !== derived) {
+      eslrRefusal = 'CALLRCR_ESLR_BUFFER_CONFLICTS_PARENT_SURCHARGE';
+    }
+    if (!eslrRefusal && derived === null && !overrideSupplied) eslrRefusal = 'CALLRCR_ESLR_BUFFER_INPUT_MISSING';
+    if (!eslrRefusal) {
+      if (derived !== null) { eslrBufferPct = derived; eslrSource = 'parent_method1_surcharge'; }
+      else { eslrBufferPct = r6(override); eslrSource = 'caller_override'; }
+    }
+  }
 
   const compliance_flags = [];
   if (!entityId) compliance_flags.push('CALLRCR_ENTITY_ID_MISSING');
@@ -81,13 +116,14 @@ export function compute(pp) {
   const tier1Pass = tier1RatioPct >= tier1MinPct;
   const totalCapitalPass = totalCapitalRatioPct >= totalCapitalMinPct;
   const slrPass = slrPct >= slrMinPct;
-  const eslrPass = !isGsib || slrPct >= eslrRequiredPct;
+  const eslrPass = !isGsib || (!eslrRefusal && slrPct >= eslrRequiredPct);
+  if (eslrRefusal) compliance_flags.push(eslrRefusal);
 
   if (!cet1Pass) compliance_flags.push('CALLRCR_CET1_BELOW_MINIMUM');
   if (!tier1Pass) compliance_flags.push('CALLRCR_TIER1_BELOW_MINIMUM');
   if (!totalCapitalPass) compliance_flags.push('CALLRCR_TOTAL_CAPITAL_BELOW_MINIMUM');
   if (!slrPass) compliance_flags.push('CALLRCR_SLR_BELOW_MINIMUM');
-  if (isGsib && !eslrPass) compliance_flags.push('CALLRCR_ESLR_BUFFER_SHORTFALL');
+  if (isGsib && !eslrRefusal && !eslrPass) compliance_flags.push('CALLRCR_ESLR_BUFFER_SHORTFALL');
 
   const output_payload = {
     entity_id: entityId,
@@ -111,10 +147,16 @@ export function compute(pp) {
     },
     eslr: {
       applicable: isGsib,
-      buffer_pct: eslrBufferPct,
-      required_slr_pct: isGsib ? eslrRequiredPct : null,
+      buffer_pct: eslrRefusal ? null : eslrBufferPct,
+      required_slr_pct: isGsib && !eslrRefusal ? eslrRequiredPct : null,
       pass: eslrPass,
       final_rule_citation: 'eSLR final rule, published 2025-12-01, effective 2026-04-01 (§0.2)',
+      ...(isGsib ? {
+        buffer_source: eslrSource,
+        parent_method1_surcharge_pct: parentSurchargePct,
+        refusal: eslrRefusal,
+        rule_basis: '12 CFR 217.11(a)(2)(v)(B) as amended by 90 FR 55248 (FR Doc 2025-21626): buffer = lesser of 1.0 percent or 50 percent of the parent GSIB method 1 surcharge',
+      } : {}),
     },
     boundary_note: 'Capital component and RWA values are caller-declared; this kernel performs only ratio arithmetic and threshold comparison against caller-declared, version-pinned minimums. It does not calculate risk weights, classify exposures, or derive GSIB status.',
     mdrm_note: 'Schedule RC-R MDRM item prefixes vary by advanced vs. standardized approach and reporting vintage; capital-component field names here mirror the FDIC BankFind Suite mnemonics (RBCT1J tier1, RBCT2 tier2, RWAJT total RWA), which the FDIC itself derives from filed Call Report Schedule RC-R submissions.',

@@ -28,7 +28,7 @@ A hash-anchored OpenChainGraph artifact (decision, not context).
 
 ## Chains
 
-**Consumes:** [EMIR Trade-Repository Reconciliation Adjudicator](./art-482-emir-recon-adjudicator.md)
+**Consumes:** [EMIR Trade-Repository Reconciliation Check](./art-482-emir-recon-adjudicator.md)
 
 **Feeds:** _terminal node_
 

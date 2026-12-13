@@ -1,0 +1,96 @@
+{
+  "tool_id": "505-tokenized-collateral-eligibility-checker",
+  "note": "Vector 1 ('minimal') is the first vector of the upstream fixture file chaingraph/kernels/fixtures/505-tokenized-collateral-eligibility-checker.fixtures.json at origin/main. Vectors 2-5 were appended by this trial by running compute() from src/kernel.mjs (commit c60eaad73145f8de916e1baeae8d80c6c019aeca) to reach the FED_ELIGIBLE_VERIFY, INELIGIBLE_DTC and HQLA_LEVEL_2B verdict branches and a float-vs-exact rounding tie: agency_mbs_restricted (asset_type=agency_mbs, notional=1000000, transfer_restrictions={lock_up:true}, custody_linkage=dtc_custodied); mmf_unrestricted (asset_type=mmf_fund_share, notional=1234567.89, transfer_restrictions={}, custody_linkage=self_custodied); ig_corp_restricted_rounding (asset_type=ig_corp_bond, notional=987654.32, transfer_restrictions={min_denomination:true}, custody_linkage=third_party_custodian); ust_rounding_tie (asset_type=ust, notional=1.005, transfer_restrictions={}, custody_linkage=dtc). Inputs recorded in ../notes.json.",
+  "vectors": [
+    {
+      "name": "minimal",
+      "description": "",
+      "policy_parameters": {
+        "asset_type": "ust",
+        "notional": 1000000,
+        "transfer_restrictions": {},
+        "custody_linkage": "dtc"
+      },
+      "output_payload": {
+        "dtc_status": "DTC_ELIGIBLE",
+        "hqla_tier": "HQLA_LEVEL_1",
+        "base_haircut": 0,
+        "haircut_adj": 0,
+        "final_haircut": 0,
+        "adjusted_value": 1000000
+      }
+    },
+    {
+      "name": "agency_mbs_restricted",
+      "description": "FED_ELIGIBLE_VERIFY / HQLA_LEVEL_2A branch with a transfer restriction (+5 adj, final 20).",
+      "policy_parameters": {
+        "asset_type": "agency_mbs",
+        "notional": 1000000,
+        "transfer_restrictions": { "lock_up": true },
+        "custody_linkage": "dtc_custodied"
+      },
+      "output_payload": {
+        "dtc_status": "FED_ELIGIBLE_VERIFY",
+        "hqla_tier": "HQLA_LEVEL_2A",
+        "base_haircut": 15,
+        "haircut_adj": 5,
+        "final_haircut": 20,
+        "adjusted_value": 800000
+      }
+    },
+    {
+      "name": "mmf_unrestricted",
+      "description": "MMF hard branch: INELIGIBLE_DTC, NON_HQLA, base_haircut null.",
+      "policy_parameters": {
+        "asset_type": "mmf_fund_share",
+        "notional": 1234567.89,
+        "transfer_restrictions": {},
+        "custody_linkage": "self_custodied"
+      },
+      "output_payload": {
+        "dtc_status": "INELIGIBLE_DTC",
+        "hqla_tier": "NON_HQLA",
+        "base_haircut": null,
+        "haircut_adj": 0,
+        "final_haircut": 0,
+        "adjusted_value": 1234567.89
+      }
+    },
+    {
+      "name": "ig_corp_restricted_rounding",
+      "description": "HQLA_LEVEL_2B branch with restriction: base 50 + adj 5 = final 55.",
+      "policy_parameters": {
+        "asset_type": "ig_corp_bond",
+        "notional": 987654.32,
+        "transfer_restrictions": { "min_denomination": true },
+        "custody_linkage": "third_party_custodian"
+      },
+      "output_payload": {
+        "dtc_status": "DTC_ELIGIBLE",
+        "hqla_tier": "HQLA_LEVEL_2B",
+        "base_haircut": 50,
+        "haircut_adj": 5,
+        "final_haircut": 55,
+        "adjusted_value": 444444.44
+      }
+    },
+    {
+      "name": "ust_rounding_tie",
+      "description": "Float-vs-exact tie: JS (1.005).toFixed(2)=1.00; exact round2(1.005)=1.01.",
+      "policy_parameters": {
+        "asset_type": "ust",
+        "notional": 1.005,
+        "transfer_restrictions": {},
+        "custody_linkage": "dtc"
+      },
+      "output_payload": {
+        "dtc_status": "DTC_ELIGIBLE",
+        "hqla_tier": "HQLA_LEVEL_1",
+        "base_haircut": 0,
+        "haircut_adj": 0,
+        "final_haircut": 0,
+        "adjusted_value": 1
+      }
+    }
+  ]
+}

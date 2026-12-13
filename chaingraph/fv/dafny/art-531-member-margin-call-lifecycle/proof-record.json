@@ -1,0 +1,70 @@
+{
+  "tool_id": "art-531-member-margin-call-lifecycle",
+  "kernel_path": "chaingraph/kernels/art-531-member-margin-call-lifecycle.kernel.mjs",
+  "kernel_digest": "sha256:89fcc33e4e1a9e74da13cd69954a8b4d1717cf652e2159dd4c358b0ee59b436b",
+  "model_path": "chaingraph/fv/dafny/art-531-member-margin-call-lifecycle/model.dfy",
+  "model_digest": "sha256:63ba84d04a32e061313c51e15614eb7c542db1b39bd9e9a6d324d9dba24ee810",
+  "spec_digest": "sha256:ec929d5038fb7272e003ca4f5a9181ae08679a48b3db0186a558e46c4f14bb5a",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "33 verified, 0 errors",
+    "z3_seconds": 1.813
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 5
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 23,
+    "executed": 24,
+    "kill_rate": 0.958,
+    "by_family": {
+      "S1": [
+        11,
+        11
+      ],
+      "S2": [
+        5,
+        6
+      ],
+      "S3": [
+        2,
+        2
+      ],
+      "B": [
+        5,
+        5
+      ]
+    },
+    "excluded_malformed": 12,
+    "excluded_wrapper_or_lemma": 38,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "4/4",
+    "max_divergence": 0,
+    "tolerance": "amount_minor_units <= 0; sla_minutes <= 0; elapsed_to_funded_minutes <= 0; elapsed_to_asof_minutes <= 0; sequence_errors.length <= 0; rejected_inputs.length <= 0"
+  },
+  "properties": [
+    "The model guarantees `o.current_state == (if funded.SomeI? then \"funded\" else if escalated.SomeI? then \"escalated\" else if disputed.SomeI? then \"disputed\" else if confirmed.SomeI? then \"confirmed\" else \"issued\")`.",
+    "The model guarantees `o.elapsed_to_funded_minutes == (if funded.SomeI? && issued.SomeI? then SomeI(funded.v - issued.v) else NoneI)`.",
+    "The model guarantees `o.elapsed_to_asof_minutes == (if asof.SomeI? && issued.SomeI? then SomeI(asof.v - issued.v) else NoneI)`.",
+    "The model guarantees `o.met_within_sla == (if o.current_state == \"funded\" && o.elapsed_to_funded_minutes.SomeI? && sla.SomeI? then SomeB(o.elapsed_to_funded_minutes.v <= sla.v) else NoneB)`.",
+    "The model guarantees `o.sequence_valid == ((confirmed.NoneI? || issued.NoneI? || confirmed.v >= issued.v) && (funded.NoneI? || issued.NoneI? || funded.v >= issued.v) && (funded.NoneI? || confirmed.NoneI? || funded.v >= confirmed.v) && (disputed.NoneI? || issued.NoneI? || disputed.v >= issued.v) && (escalated.NoneI? || disputed.NoneI? || escalated.v >= disputed.v) && (asof.NoneI? || issued.NoneI? || asof.v >= issued.v))`.",
+    "The model guarantees `o.overdue == ((o.current_state == \"issued\" || o.current_state == \"confirmed\" || o.current_state == \"disputed\") && o.elapsed_to_asof_minutes.SomeI? && sla.SomeI? && o.elapsed_to_asof_minutes.v > sla.v)`.",
+    "The model guarantees `o.attested == (o.current_state == \"funded\" && o.met_within_sla == SomeB(true) && o.sequence_valid)`. Pins attested.",
+    "The model guarantees `o.suggested_gate_route == (if o.attested then \"end\" else if o.current_state == \"disputed\" || o.current_state == \"escalated\" || o.overdue then \"escalate\" else \"hold\")`. Pins suggested_gate_route.",
+    "The model guarantees `o.amount_minor_units == amount_minor_units && o.amount_display == Display(amount_minor_units)`. Pins amount_minor_units, amount_display.",
+    "The model guarantees `o.call_id == call_id && o.member_ref == member_ref && o.currency == currency && o.sla_minutes == sla && o.issued_at == issued && o.as_of == asof && o.confirmed_at == confirmed && o.funded_at == funded && o.disputed_at == disputed && o.escalated_at == escalated && o.dispute_reason == dispute_reason && o.rejected_input_count == 0`. Pins call_id, member_ref, currency, sla_minutes, issued_at, as_of, confirmed_at, funded_at, disputed_at, escalated_at, dispute_reason, rejected_inputs.length.",
+    "The model guarantees `(o.sequence_error_count == 0) == o.sequence_valid`. From pass A only; survives only if gates keep it (pins sequence_errors.length).",
+    "The model guarantees `o.suggested_gate_route == \"end\" ==> o.attested`. From pass B only; survives only if gates keep it.",
+    "The model guarantees `o.overdue ==> !o.attested`. From pass B only; survives only if gates keep it."
+  ],
+  "claim": "Proved over the Dafny model; measured twin divergence at most 0 on 4 vectors. Model provenance: model-written, text-only. The model's agreement with the shipped JavaScript is measured, not proved. Twin note: sequence_errors and rejected_inputs are compared by length only, so the element content of those two fields is not twin-checked. Output dates are formatted from the model minute values with the JavaScript Date object; the formatted strings equal the kernel strings on all 4 vectors.",
+  "produced_at": "2026-12-11T05:49:38Z"
+}

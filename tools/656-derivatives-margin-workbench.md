@@ -28,7 +28,7 @@ Computes three related derivatives calculations from one declared position: even
     "margin_mode": "isolated",
     "venue_margin_model": {
       "class": "regulated_dcm",
-      "label": "CME-style regulated DCM",
+      "label": "Regulated DCM class",
       "imr": 0.1,
       "mmr": 0.05
     }

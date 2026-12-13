@@ -11,6 +11,16 @@ import { executionHash } from './_hash.mjs';
 // this is market-convention/pedagogical math, not a cited regulatory text — standards_basis:
 // not_applicable (no clause-snapshot obligation under SO #38).
 //
+// STRICT INPUT: nothing is coerced, defaulted-from-garbage or silently clamped. Every field is
+// checked as a finite JSON number (or an exact lowercase enum) and a bad or missing required
+// field refuses the whole computation: output_payload.input_valid is false, input_issues lists
+// each { field, reason }, and compliance_flags carries INPUT_REFUSED. The one deliberate clamp is
+// the event-market settlement range, which is flagged (EVENT_SETTLEMENT_OUT_OF_RANGE), not silent.
+// Documented defaults apply ONLY to an ABSENT optional field: event_market.unit_value (1),
+// event_market.n_contracts (1), event_market.min_price/max_price (unbounded),
+// venue_margin_model.label (class label), cross_margin.position_b_imr (the position A imr),
+// cross_margin.weight_a (notional share) and weight_b (1 - weight_a). null and "" never default.
+//
 // DETERMINISM: compute() is a PURE function of pp — no Date.now()/Math.random(), no network,
 // no filesystem. No TextEncoder/atob/btoa/URL used (guest-builtin-safe by construction).
 
@@ -23,30 +33,139 @@ export const meta = {
   mandate_type: 'derivatives_margin_health', gpu: false,
 };
 
+const DISCLAIMER = 'Not financial advice. Venue margin conventions, funding mechanics, and event-contract terms vary and change; verify current parameters with the venue before trading. For informational purposes only.';
+
 function round6(v) { return Number.isFinite(v) ? Math.round(v * 1e6) / 1e6 : 0; }
 function round4(v) { return Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : 0; }
-function safeNum(v, def) { const n = Number(v); return Number.isFinite(n) ? n : def; }
 function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+function isNum(v) { return typeof v === 'number' && Number.isFinite(v); }
+function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+
+const SIDES = ['long', 'short'];
+const MARGIN_MODES = ['isolated', 'cross'];
+const VMM_CLASSES = ['regulated_dcm', 'offshore_perp'];
+
+/**
+ * validateInput(pp) — strict, non-coercing validation. Returns the normalized values plus the
+ * list of { field, reason } issues. Any issue means the whole computation is refused.
+ */
+function validateInput(pp) {
+  const issues = [];
+  const bad = (field, reason) => { issues.push({ field, reason }); };
+  const num = (o, key, path, required, def, test, why) => {
+    const v = o[key];
+    if (v === undefined) {
+      if (required) bad(path, 'required: a finite JSON number');
+      return def;
+    }
+    if (!isNum(v)) { bad(path, 'must be a finite JSON number (strings, null and empty values are refused)'); return def; }
+    if (!test(v)) { bad(path, why); return def; }
+    return v;
+  };
+  const en = (o, key, path, allowed) => {
+    const v = o[key];
+    if (v === undefined) { bad(path, 'required: one of ' + allowed.join(', ')); return null; }
+    if (typeof v !== 'string' || allowed.indexOf(v) < 0) { bad(path, 'must be exactly one of ' + allowed.join(', ') + ' (lowercase, no coercion)'); return null; }
+    return v;
+  };
+  const obj = (parent, key, path, required) => {
+    const v = parent[key];
+    if (v === undefined || v === null) { if (required) bad(path, 'required: an object'); return null; }
+    if (!isObj(v)) { bad(path, 'must be an object'); return null; }
+    return v;
+  };
+  const any = () => true;
+  const root = isObj(pp) ? pp : {};
+  if (pp !== undefined && pp !== null && !isObj(pp)) bad('policy_parameters', 'must be an object');
+
+  const emIn = obj(root, 'event_market', 'event_market', true) || {};
+  const em = {
+    side: en(emIn, 'side', 'event_market.side', SIDES),
+    strike: num(emIn, 'strike', 'event_market.strike', true, 0, any, ''),
+    settlement_value: num(emIn, 'settlement_value', 'event_market.settlement_value', true, 0, any, ''),
+    unit_value: num(emIn, 'unit_value', 'event_market.unit_value', false, 1, (x) => x > 0, 'must be greater than 0'),
+    n_contracts: num(emIn, 'n_contracts', 'event_market.n_contracts', false, 1, (x) => x >= 0, 'must be 0 or greater'),
+    min_price: num(emIn, 'min_price', 'event_market.min_price', false, -Infinity, any, ''),
+    max_price: num(emIn, 'max_price', 'event_market.max_price', false, Infinity, any, ''),
+  };
+  if (em.min_price > em.max_price) bad('event_market.min_price', 'must not exceed event_market.max_price');
+
+  const mgIn = obj(root, 'margin', 'margin', true) || {};
+  const vmmIn = obj(mgIn, 'venue_margin_model', 'margin.venue_margin_model', true) || {};
+  const vmmClass = en(vmmIn, 'class', 'margin.venue_margin_model.class', VMM_CLASSES);
+  let vmmLabel = null;
+  if (vmmIn.label !== undefined) {
+    if (typeof vmmIn.label === 'string' && vmmIn.label.length > 0) vmmLabel = vmmIn.label;
+    else bad('margin.venue_margin_model.label', 'when present must be a non-empty string');
+  }
+  const fraction = (x) => x > 0 && x <= 1;
+  const FRACTION_WHY = 'must be a fraction in (0, 1] (e.g. 0.05 for 5%), not a percent';
+  const imr = num(vmmIn, 'imr', 'margin.venue_margin_model.imr', true, 0.1, fraction, FRACTION_WHY);
+  const mmr = num(vmmIn, 'mmr', 'margin.venue_margin_model.mmr', true, 0.05, fraction, FRACTION_WHY);
+  if (isNum(vmmIn.imr) && isNum(vmmIn.mmr) && fraction(vmmIn.imr) && fraction(vmmIn.mmr) && vmmIn.mmr > vmmIn.imr) {
+    bad('margin.venue_margin_model.mmr', 'must not exceed margin.venue_margin_model.imr');
+  }
+  const mg = {
+    side: en(mgIn, 'side', 'margin.side', SIDES),
+    margin_mode: en(mgIn, 'margin_mode', 'margin.margin_mode', MARGIN_MODES),
+    entry_price: num(mgIn, 'entry_price', 'margin.entry_price', true, 1, (x) => x > 0, 'must be greater than 0'),
+    mark_price: num(mgIn, 'mark_price', 'margin.mark_price', true, 1, (x) => x > 0, 'must be greater than 0'),
+    notional: num(mgIn, 'notional', 'margin.notional', true, 0, (x) => x >= 0, 'must be 0 or greater'),
+    margin_posted: num(mgIn, 'margin_posted', 'margin.margin_posted', true, 0, (x) => x >= 0, 'must be 0 or greater'),
+    vmm_class: vmmClass,
+    vmm_label: vmmLabel,
+    imr, mmr,
+  };
+
+  let cm = null;
+  const cmIn = obj(root, 'cross_margin', 'cross_margin', false);
+  if (cmIn) {
+    cm = {
+      position_b_notional: num(cmIn, 'position_b_notional', 'cross_margin.position_b_notional', true, 0, (x) => x >= 0, 'must be 0 or greater'),
+      position_b_imr: num(cmIn, 'position_b_imr', 'cross_margin.position_b_imr', false, imr, fraction, FRACTION_WHY),
+      correlation: num(cmIn, 'correlation', 'cross_margin.correlation', true, 0, (x) => x >= -1 && x <= 1, 'must be within [-1, 1]'),
+      weight_a: num(cmIn, 'weight_a', 'cross_margin.weight_a', false, null, (x) => x >= 0 && x <= 1, 'must be within [0, 1]'),
+      weight_b: num(cmIn, 'weight_b', 'cross_margin.weight_b', false, null, (x) => x >= 0 && x <= 1, 'must be within [0, 1]'),
+    };
+  }
+  return { issues, em, mg, cm };
+}
 
 /**
  * compute(pp) — pure decision kernel.
- * @param {object} pp policy_parameters — { event_market?, margin?, cross_margin? }
+ * @param {object} pp policy_parameters — { event_market, margin, cross_margin? }
  * @returns {{ output_payload: object, compliance_flags: string[] }}
  */
 export function compute(pp) {
-  pp = pp || {};
   const compliance_flags = [];
+  const checked = validateInput(pp);
+  if (checked.issues.length > 0) {
+    compliance_flags.push('INPUT_REFUSED');
+    return {
+      output_payload: {
+        input_valid: false,
+        input_issues: checked.issues,
+        event_market: null,
+        margin: null,
+        cross_margin: null,
+        warnings: ['One or more inputs failed strict validation; no PnL, margin or cross-margin figure is computed. Correct every field named in input_issues and resubmit.'],
+        scope_note: 'Inputs are never coerced, clamped or defaulted from a bad value: a missing, malformed or out-of-domain required field refuses the whole computation.',
+        disclaimer: DISCLAIMER,
+      },
+      compliance_flags,
+    };
+  }
 
   // ---------- Block 1: event-market PnL — AT-01 Mode 1 (scalar/linear payoff) ----------
-  const em = pp.event_market || {};
-  const emSide = em.side === 'short' ? 'short' : 'long';
+  const em = checked.em;
+  const emSide = em.side;
   const emSideSign = emSide === 'long' ? 1 : -1;
-  const strike = safeNum(em.strike, 0);
-  const unitValue = safeNum(em.unit_value, 1);
-  const nContracts = Math.max(0, safeNum(em.n_contracts, 1));
-  const minPrice = safeNum(em.min_price, -Infinity);
-  const maxPrice = safeNum(em.max_price, Infinity);
-  const settlementValue = safeNum(em.settlement_value, strike);
+  const strike = em.strike;
+  const unitValue = em.unit_value;
+  const nContracts = em.n_contracts;
+  const minPrice = em.min_price;
+  const maxPrice = em.max_price;
+  const settlementValue = em.settlement_value;
   const settlementInRange = settlementValue >= minPrice && settlementValue <= maxPrice;
   const settlementClamped = clamp(settlementValue, minPrice, maxPrice);
   const settlementDelta = round6(settlementClamped - strike);
@@ -66,25 +185,24 @@ export function compute(pp) {
   };
 
   // ---------- Block 2: margin health — AT-02, venue margin model DECLARED not hardcoded ----------
-  const mg = pp.margin || {};
-  const mgSide = mg.side === 'short' ? 'short' : 'long';
+  const mg = checked.mg;
+  const mgSide = mg.side;
   const mgSideSign = mgSide === 'long' ? 1 : -1;
-  const entryPrice = Math.max(1e-6, safeNum(mg.entry_price, 1));
-  const markPrice = Math.max(1e-6, safeNum(mg.mark_price, entryPrice));
-  const notional = Math.max(0, safeNum(mg.notional, 0));
-  const marginPosted = Math.max(0, safeNum(mg.margin_posted, 0));
-  const marginMode = mg.margin_mode === 'cross' ? 'cross' : 'isolated';
+  const entryPrice = mg.entry_price;
+  const markPrice = mg.mark_price;
+  const notional = mg.notional;
+  const marginPosted = mg.margin_posted;
+  const marginMode = mg.margin_mode;
 
   // venue_margin_model is a DECLARED policy_parameter — regulated-DCM vs offshore-perp class,
   // each carrying its own imr/mmr. No per-venue-name lookup table lives in this kernel; the
   // caller states the mechanism, same doctrine DERIV-WF-DERIVMATH-1 applies to funding mechanism.
-  const vmm = mg.venue_margin_model || {};
-  const vmmClass = vmm.class === 'offshore_perp' ? 'offshore_perp' : 'regulated_dcm';
-  const vmmLabel = typeof vmm.label === 'string' && vmm.label.length > 0
-    ? vmm.label
-    : (vmmClass === 'offshore_perp' ? 'Offshore perpetual venue' : 'Regulated DCM (CFTC-registered)');
-  const imr = clamp(safeNum(vmm.imr, 0.10), 0.0001, 1);
-  const mmr = clamp(safeNum(vmm.mmr, 0.05), 0.0001, imr);
+  const vmmClass = mg.vmm_class;
+  const vmmLabel = mg.vmm_label !== null
+    ? mg.vmm_label
+    : (vmmClass === 'offshore_perp' ? 'Offshore perpetual venue class' : 'Regulated designated contract market class');
+  const imr = mg.imr;
+  const mmr = mg.mmr;
 
   const initialMarginRequired = round6(notional * imr);
   const maintenanceThreshold = round6(notional * mmr);
@@ -134,16 +252,16 @@ export function compute(pp) {
   };
 
   // ---------- Block 3: cross-margin efficiency — AT-05 Mode A (correlation-VaR, 2 positions) ----------
-  const cm = pp.cross_margin;
+  const cm = checked.cm;
   let cross_margin = null;
-  if (cm && typeof cm === 'object') {
-    const bNotional = Math.max(0, safeNum(cm.position_b_notional, 0));
-    const bImr = clamp(safeNum(cm.position_b_imr, imr), 0.0001, 1);
-    const correlation = clamp(safeNum(cm.correlation, 0), -1, 1);
+  if (cm) {
+    const bNotional = cm.position_b_notional;
+    const bImr = cm.position_b_imr;
+    const correlation = cm.correlation;
     const totalNotional = notional + bNotional;
     const defaultWeightA = totalNotional > 0 ? notional / totalNotional : 0.5;
-    const weightA = clamp(safeNum(cm.weight_a, defaultWeightA), 0, 1);
-    const weightB = clamp(safeNum(cm.weight_b, 1 - weightA), 0, 1);
+    const weightA = cm.weight_a !== null ? cm.weight_a : defaultWeightA;
+    const weightB = cm.weight_b !== null ? cm.weight_b : clamp(1 - weightA, 0, 1);
 
     const siloed = round6(notional * imr + bNotional * bImr);
     const shared = round6(siloed * Math.sqrt(Math.max(0, 1 + 2 * correlation * weightA * weightB)));
@@ -192,12 +310,14 @@ export function compute(pp) {
   const warnings = compliance_flags.map((code) => WARNING_TEXT[code] || code);
 
   const output_payload = {
+    input_valid: true,
+    input_issues: [],
     event_market,
     margin,
     cross_margin,
     warnings,
-    scope_note: 'Cross-margin efficiency is a closed-form correlation-VaR approximation of what scenario-grid margin systems deliver — production risk engines (CME SPAN/SPAN2, Deribit PME, OKX risk units) use stress grids, not this formula.',
-    disclaimer: 'Not financial advice. Venue margin conventions, funding mechanics, and event-contract terms vary and change; verify current parameters with the venue before trading. For informational purposes only.',
+    scope_note: 'Cross-margin efficiency is a closed-form correlation-VaR approximation of what scenario-grid margin systems deliver. Production risk engines use scenario stress grids, not this formula.',
+    disclaimer: DISCLAIMER,
   };
 
   return { output_payload, compliance_flags };

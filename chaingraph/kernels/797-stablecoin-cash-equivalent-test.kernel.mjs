@@ -217,15 +217,30 @@ export function compute(pp) {
         ['issuer_reserve_short_term_liquid_one_to_one']));
 
   // c5: short-term — original maturity within the declared three-month convention
-  let c5Status; let c5Reason;
+  // The proposed text meets its second characteristic ("so near their maturity ...") for an
+  // on-demand digital asset for two reasons together: (1) the holder's contractual on-demand
+  // redemption right at $1 per unit and (2) the issuer's segregated 1:1 reserve of cash and
+  // short-term Treasury bills. The Case C shape has the same redemption right but fails on
+  // reserve nature. So with NO maturity field, c5 passes only when BOTH hold (c1 and c4 inputs);
+  // the redemption right alone is not enough. A declared maturity keeps the 90-day cut below.
+  // Paragraph cites live in the node page and shard metadata, not here.
+  let c5Status; let c5Reason; let c5Refs = ['original_maturity_days'];
   if (holding.original_maturity_days === undefined) {
-    c5Status = STATUS.NOT_DETERMINABLE; c5Reason = 'original_maturity_not_declared';
+    if (onDemand === true && reserves === true) {
+      c5Status = STATUS.PASS; c5Reason = 'on_demand_redemption_with_qualifying_reserves_no_maturity_required';
+      c5Refs = ['redemption_on_demand', 'issuer_reserve_short_term_liquid_one_to_one'];
+    } else if (onDemand === true && reserves === false) {
+      c5Status = STATUS.FAIL; c5Reason = 'on_demand_redemption_without_qualifying_reserves';
+      c5Refs = ['redemption_on_demand', 'issuer_reserve_short_term_liquid_one_to_one'];
+    } else {
+      c5Status = STATUS.NOT_DETERMINABLE; c5Reason = 'original_maturity_not_declared';
+    }
   } else if (holding.original_maturity_days <= shortTermMaxDays) {
     c5Status = STATUS.PASS; c5Reason = 'original_maturity_within_declared_short_term_convention';
   } else {
     c5Status = STATUS.FAIL; c5Reason = 'original_maturity_exceeds_declared_short_term_convention';
   }
-  criteria.push(crit('c5_short_term_original_maturity', c5Status, c5Reason, ['original_maturity_days']));
+  criteria.push(crit('c5_short_term_original_maturity', c5Status, c5Reason, c5Refs));
 
   // c6: relevant laws and regulations taken into account
   const laws = boolTerm(holding, 'laws_prohibit_cash_equivalent_treatment');

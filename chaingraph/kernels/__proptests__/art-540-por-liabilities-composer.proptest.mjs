@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:563cc673f35c6b1c66e152e11a07460a4cfa55b51028b1dcea2c42733e1b10c5
+// kernel_digest_at_authoring: sha256:2f155ddcfaf876ce25ccca338448ea0f737de117f93505610c094719fb2260f3
 //
 // FV-PROPFLOOR-SHARD-B26-1 — property-test floor for art-540-por-liabilities-composer.
 // Class B (bounded-numeric), FLOAT:YES per the WU row — reserve_to_liability_ratio is a genuine
@@ -79,17 +79,24 @@ function checkP1_ratioExact() {
 // ---------- P2: composite_determination priority — LIABILITIES_INPUT_MISSING > INCLUSION_FAILED > LIABILITIES_UNDERCOVERED > CONSISTENT ----------
 function checkP2_determinationPriority() {
   let violations = 0, checked = 0;
-  for (let i = 0; i < TRIALS; i++) {
-    const pp = mkPP(rand);
+  // Forced draws where the exact ratio is below 1 but its 4-dp rounding is 1 (the random
+  // generator almost never lands here): the oracle must still expect UNDERCOVERED.
+  const forced = [
+    { por_input: { inclusion_verified: true, computed_root: { sum: 99999.5 } }, reported_total_liabilities_musd: 100000 },
+    { por_input: { inclusion_verified: true, computed_root: { sum: 899.99 } }, reported_total_liabilities_musd: 900 },
+  ];
+  for (let i = 0; i < TRIALS + forced.length; i++) {
+    const pp = i < TRIALS ? mkPP(rand) : forced[i - TRIALS];
     const r = compute(pp).output_payload;
     checked++;
     const reportedNum = pp.reported_total_liabilities_musd;
     const liabilitiesSupplied = typeof reportedNum === 'number' && Number.isFinite(reportedNum) && reportedNum > 0;
     const inclusionVerified = pp.por_input ? Boolean(pp.por_input.inclusion_verified) : false;
+    const exactSum = (pp.por_input && pp.por_input.computed_root) ? pp.por_input.computed_root.sum : 0;
     let expected;
     if (!liabilitiesSupplied) expected = 'LIABILITIES_INPUT_MISSING';
     else if (!inclusionVerified) expected = 'INCLUSION_FAILED';
-    else if (r.reserve_to_liability_ratio < 1) expected = 'LIABILITIES_UNDERCOVERED';
+    else if (exactSum / reportedNum < 1) expected = 'LIABILITIES_UNDERCOVERED';
     else expected = 'INCLUSION_AND_LIABILITIES_CONSISTENT';
     if (r.composite_determination !== expected) violations++;
   }

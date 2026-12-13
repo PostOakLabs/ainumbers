@@ -1,0 +1,78 @@
+{
+  "tool_id": "art-401-validate-form5500-schedules",
+  "kernel_path": "chaingraph/kernels/art-401-validate-form5500-schedules.kernel.mjs",
+  "kernel_digest": "sha256:69b7a4767ea76f50dcf221f85f8edb02f48c36b00cf3ec3419be9ad99e00b2f4",
+  "model_path": "chaingraph/fv/dafny/art-401-validate-form5500-schedules/model.dfy",
+  "model_digest": "sha256:08b639193ba8010f4d550978412f77b4dd7f40d17957137d0236e900ddac9714",
+  "spec_digest": "sha256:02bd6962282ce4991caf9a2d463441c8dc46d5efd853b40757628c9419a0a069",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "8 verified, 0 errors",
+    "z3_seconds": 2.928
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 4
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 36,
+    "executed": 36,
+    "kill_rate": 1,
+    "by_family": {
+      "S1": [
+        20,
+        20
+      ],
+      "S2": [
+        4,
+        4
+      ],
+      "S3": [
+        2,
+        2
+      ],
+      "B": [
+        10,
+        10
+      ]
+    },
+    "excluded_malformed": 21,
+    "excluded_wrapper_or_lemma": 14,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "3/3",
+    "max_divergence": 0,
+    "tolerance": "error_count <= 0; warning_count <= 0; arithmetic_tie.expected_ending_assets <= 0"
+  },
+  "properties": [
+    "The model guarantees `o.is_large_plan == (pc_valid && participant_count >= 100)`. Pins output_payload.is_large_plan; invalid count coerces to 0.",
+    "The model guarantees `o.pc_invalid == (!pc_valid || participant_count < 0)`. Pins the PARTICIPANT_COUNT_INVALID ERROR issue.",
+    "The model guarantees `o.sched_h == o.is_large_plan`. Pins the large-plan H schedule.",
+    "The model guarantees `o.sched_i == !o.is_large_plan`. Pins the small-plan I schedule.",
+    "The model guarantees `o.sched_c == (o.is_large_plan && svc_over_5000)`. Pins the C schedule.",
+    "The model guarantees `o.sched_g == (o.is_large_plan && has_pii)`. Pins the G schedule.",
+    "The model guarantees `o.sched_a == has_insurance`. Pins the A schedule.",
+    "The model guarantees `o.sched_mb == (plan_type == \"defined_benefit\" && is_multiemployer)`. Pins MB.",
+    "The model guarantees `o.sched_sb == (plan_type == \"defined_benefit\" && !is_multiemployer)`. Pins SB.",
+    "The model guarantees `o.sched_r == (plan_type == \"defined_benefit\" || plan_type == \"defined_contribution\")`. Pins R; welfare plans get no R.",
+    "The model guarantees `o.arithmetic_present == (o.is_large_plan && figures_valid)`. Pins whether arithmetic_tie is an object or null.",
+    "The model guarantees `o.figures_incomplete == (o.is_large_plan && !figures_valid)`. Pins the SCHEDULE_H_FIGURES_INCOMPLETE ERROR issue.",
+    "The model guarantees `o.expected_ending == round2(beginning + net_income - distributions)`. Pins arithmetic_tie.expected_ending_assets at 2dp.",
+    "The model guarantees `o.ties == (absR(o.expected_ending - ending) <= 0.01)`. Pins arithmetic_tie.ties with the declared TIE_TOLERANCE.",
+    "The model guarantees `o.tie_mismatch == (o.arithmetic_present && !o.ties)`. Pins the SCHEDULE_H_ARITHMETIC_MISMATCH ERROR issue.",
+    "The model guarantees `o.pye_invalid == !plan_year_end_valid`. Pins the PLAN_YEAR_END_INVALID ERROR issue.",
+    "The model guarantees `o.error_count == b2i(o.pc_invalid) + b2i(o.figures_incomplete) + b2i(o.tie_mismatch) + b2i(o.pye_invalid)`. Pins output_payload.error_count.",
+    "The model guarantees `o.warning_count == 0`. Pins output_payload.warning_count; every issue in the kernel is severity ERROR.",
+    "The model guarantees `o.compliant == (o.error_count == 0)`. Pins output_payload.compliant.",
+    "The model guarantees `o.applicable_deadline == (if !plan_year_end_valid then \"\" else (if extension_filed then extended_deadline else filing_deadline))`. Pins the Form 5558 selection; empty seq is the kernel's null.",
+    "The model guarantees `o.pc_invalid ==> !o.is_large_plan`. From S1 and S2; survives only if gates keep it."
+  ],
+  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 3 golden vectors. Twin replay note: the twin driver returned an object holding both the output payload and the compliance flags, while the compare paths address the output payload directly. Two lines were appended to the driver so that it returns the output payload. The model and the compare file are unchanged, and verification passes without the adaptation.",
+  "produced_at": "2026-12-02T01:36:34Z"
+}

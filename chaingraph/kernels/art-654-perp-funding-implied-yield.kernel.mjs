@@ -7,12 +7,17 @@ import { executionHash } from './_hash.mjs';
 // Two declared funding mechanism variants (never assumed — the caller must declare one):
 //   offshore-8h-twap  continuous premium-index + interest-rate-differential clamp formula,
 //                     the shape observed on offshore crypto perpetual venues.
-//   kalshi-periodic   a simpler point-in-time price-differential reset, no clamp term.
+//   periodic-settlement  a simpler point-in-time price-differential reset, no clamp term.
+//                     The earlier input name kalshi-periodic is still accepted as an input alias
+//                     and is emitted as the canonical periodic-settlement.
 // Both the mechanism name AND every numeric parameter (interval length, clamp bound) are
 // caller-declared policy_parameters — this kernel hardcodes no venue's real-world constant.
 //
 // Domain validation never clamps or silently coerces a bad input: an invalid/missing field
-// is reported by name in output_payload.domain_errors and no rate/yield figure is computed.
+// is reported by name in output_payload.domain_errors (and as { field, reason } in
+// output_payload.input_issues) and no rate/yield figure is computed. Numbers must be JSON
+// numbers: strings, "" and null are refused. The only default is an ABSENT interest_rate_pct,
+// which is 0 (documented); null or "" for it is refused.
 //
 // Chaining (optional): a caller-supplied prev_funding_hash (this same tool's own prior
 // execution_hash) flows straight through policy_parameters into the execution_hash preimage
@@ -30,8 +35,12 @@ export const meta = {
   mandate_type: 'perp_funding_rate', gpu: false,
 };
 
-const MECHANISMS = ['offshore-8h-twap', 'kalshi-periodic'];
+const MECHANISMS = ['offshore-8h-twap', 'periodic-settlement'];
+const MECHANISM_ALIASES = { 'kalshi-periodic': 'periodic-settlement' };
 const HASH_RE = /^sha256:[0-9a-f]{64}$/;
+// A domain error code is INVALID_<FIELD>; the refused field is the lower-cased suffix (no lookup table).
+function fieldOfCode(code) { return code.slice('INVALID_'.length).toLowerCase(); }
+function isNum(v) { return typeof v === 'number' && Number.isFinite(v); }
 
 function round6(v) { return Math.round(v * 1e6) / 1e6; }
 function round4(v) { return Math.round(v * 1e4) / 1e4; }
@@ -42,40 +51,43 @@ function round4(v) { return Math.round(v * 1e4) / 1e4; }
  * @returns {{ output_payload: object, compliance_flags: string[] }}
  */
 export function compute(pp) {
-  pp = pp || {};
+  pp = (pp !== null && typeof pp === 'object' && !Array.isArray(pp)) ? pp : {};
   const domain_errors = [];
 
-  const funding_mechanism = pp.funding_mechanism;
+  const funding_mechanism = Object.prototype.hasOwnProperty.call(MECHANISM_ALIASES, pp.funding_mechanism)
+    ? MECHANISM_ALIASES[pp.funding_mechanism]
+    : pp.funding_mechanism;
   if (!MECHANISMS.includes(funding_mechanism)) domain_errors.push('INVALID_FUNDING_MECHANISM');
 
   const venue = (typeof pp.venue === 'string' && pp.venue.length > 0) ? pp.venue : null;
 
-  const mark_price = Number(pp.mark_price);
-  if (!Number.isFinite(mark_price) || mark_price <= 0) domain_errors.push('INVALID_MARK_PRICE');
+  const mark_price = pp.mark_price;
+  if (!isNum(mark_price) || mark_price <= 0) domain_errors.push('INVALID_MARK_PRICE');
 
-  const index_price = Number(pp.index_price);
-  if (!Number.isFinite(index_price) || index_price <= 0) domain_errors.push('INVALID_INDEX_PRICE');
+  const index_price = pp.index_price;
+  if (!isNum(index_price) || index_price <= 0) domain_errors.push('INVALID_INDEX_PRICE');
 
-  const interval_hours = Number(pp.interval_hours);
-  if (!Number.isFinite(interval_hours) || interval_hours <= 0 || interval_hours > 8760) domain_errors.push('INVALID_INTERVAL_HOURS');
+  const interval_hours = pp.interval_hours;
+  if (!isNum(interval_hours) || interval_hours <= 0 || interval_hours > 8760) domain_errors.push('INVALID_INTERVAL_HOURS');
 
-  const position_notional = Number(pp.position_notional);
-  if (!Number.isFinite(position_notional) || position_notional < 0) domain_errors.push('INVALID_POSITION_NOTIONAL');
+  const position_notional = pp.position_notional;
+  if (!isNum(position_notional) || position_notional < 0) domain_errors.push('INVALID_POSITION_NOTIONAL');
 
   const position_side = pp.position_side;
   if (position_side !== 'long' && position_side !== 'short') domain_errors.push('INVALID_POSITION_SIDE');
 
-  const premium_index_pct = Number(pp.premium_index_pct);
-  if (!Number.isFinite(premium_index_pct)) domain_errors.push('INVALID_PREMIUM_INDEX_PCT');
+  const premium_index_pct = pp.premium_index_pct;
+  if (!isNum(premium_index_pct)) domain_errors.push('INVALID_PREMIUM_INDEX_PCT');
 
-  const interest_rate_pct = (pp.interest_rate_pct === undefined || pp.interest_rate_pct === null) ? 0 : Number(pp.interest_rate_pct);
-  if (!Number.isFinite(interest_rate_pct)) domain_errors.push('INVALID_INTEREST_RATE_PCT');
+  // Documented default: an ABSENT interest_rate_pct is 0. null, "" and strings are refused.
+  const interest_rate_pct = pp.interest_rate_pct === undefined ? 0 : pp.interest_rate_pct;
+  if (!isNum(interest_rate_pct)) domain_errors.push('INVALID_INTEREST_RATE_PCT');
 
   const mechanismUsesClamp = funding_mechanism === 'offshore-8h-twap';
   let clamp_pct = null;
   if (mechanismUsesClamp) {
-    clamp_pct = Number(pp.clamp_pct);
-    if (!Number.isFinite(clamp_pct) || clamp_pct < 0) domain_errors.push('INVALID_CLAMP_PCT');
+    clamp_pct = pp.clamp_pct;
+    if (!isNum(clamp_pct) || clamp_pct < 0) domain_errors.push('INVALID_CLAMP_PCT');
   }
 
   let prev_funding_hash = null;
@@ -91,10 +103,13 @@ export function compute(pp) {
 
   if (domain_errors.length > 0) {
     compliance_flags.push('DOMAIN_ERROR');
+    compliance_flags.push('INPUT_REFUSED');
     const output_payload = {
+      input_valid: false,
+      input_issues: domain_errors.map((code) => ({ field: fieldOfCode(code), reason: code + ': a required value is missing, malformed or out of domain (numbers must be finite JSON numbers; strings, null and empty values are refused)' })),
       funding_mechanism: MECHANISMS.includes(funding_mechanism) ? funding_mechanism : null,
       venue,
-      interval_hours: Number.isFinite(interval_hours) ? interval_hours : null,
+      interval_hours: isNum(interval_hours) ? interval_hours : null,
       position_side: (position_side === 'long' || position_side === 'short') ? position_side : null,
       funding_rate_pct: null,
       funding_payment: null,
@@ -119,10 +134,10 @@ export function compute(pp) {
     const diffRaw = interest_component - premium_index;
     const diffClamped = Math.max(-clamp, Math.min(clamp, diffRaw));
     funding_rate = premium_index + diffClamped;
-    mechanism_note = "offshore-8h-twap: funding_rate = premium_index + clamp(interest_rate - premium_index, -clamp_pct, +clamp_pct), applied to a TWAP-sampled premium index over the declared interval -- the continuous funding formula shape observed on offshore perpetual venues (e.g. Binance/Hyperliquid-class). The TWAP sampling and clamp bound are venue conventions this node lets the caller declare; the cited policy statement (see this node's cited_clause_digest) describes the funding-rate concept in general terms and does not itself prescribe this or any specific formula.";
+    mechanism_note = "offshore-8h-twap: funding_rate = premium_index + clamp(interest_rate - premium_index, -clamp_pct, +clamp_pct), applied to a TWAP-sampled premium index over the declared interval -- the continuous funding formula shape observed on offshore perpetual venues. The TWAP sampling and clamp bound are venue conventions this node lets the caller declare; the cited policy statement (see this node's cited_clause_digest) describes the funding-rate concept in general terms and does not itself prescribe this or any specific formula.";
   } else {
     funding_rate = premium_index;
-    mechanism_note = "kalshi-periodic: funding_rate = premium_index, a single point-in-time price-differential reset at the declared interval, with no interest-rate offset term and no clamp -- modeled as the simpler, more directly observable mechanism shape a CFTC-regulated, manipulation-resistant DCM listing would plausibly use in place of a continuously-sampled offshore-style TWAP+clamp formula (see this node's cited_clause_digest for the reliability-at-every-funding-interval discussion this models against). The cited policy statement does not itself prescribe this or any specific formula -- this is a declared modeling choice (standards_basis: cites_informative), not a conformance claim against any venue's actual, unpublished-to-this-node computation.";
+    mechanism_note = "periodic-settlement: funding_rate = premium_index, a single point-in-time price-differential reset at the declared interval, with no interest-rate offset term and no clamp -- modeled as the simpler, more directly observable mechanism shape a regulated, manipulation-resistant contract market listing would plausibly use in place of a continuously-sampled offshore-style TWAP+clamp formula (see this node's cited_clause_digest for the reliability-at-every-funding-interval discussion this models against). The cited policy statement does not itself prescribe this or any specific formula -- this is a declared modeling choice (standards_basis: cites_informative), not a conformance claim against any venue's actual, unpublished-to-this-node computation.";
   }
 
   const funding_rate_pct = round6(funding_rate * 100);
@@ -138,6 +153,8 @@ export function compute(pp) {
   if (prev_funding_hash) compliance_flags.push('CHAINED_TO_PRIOR_PRINT');
 
   const output_payload = {
+    input_valid: true,
+    input_issues: [],
     funding_mechanism,
     venue,
     mark_price: round6(mark_price),

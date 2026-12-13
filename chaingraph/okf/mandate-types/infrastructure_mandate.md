@@ -12,7 +12,7 @@ status: stable
 
 6 tool(s) in this mandate-type group:
 
-- [DORA Major-Incident Reporting Threshold Classifier](../tools/art-09-dora-incident-classifier.md)
+- [DORA Major-Incident Classifier (2024/1772 Art. 8(1) Gateway)](../tools/art-09-dora-incident-classifier.md)
 - [DORA Readiness Diagnostic](../tools/art-29-dora-readiness-diagnostic.md)
 - [MCP Server Self-Attestation Pack](../tools/art-33-mcp-server-self-attestation-pack.md)
 - [Tempo Validator Readiness Scorer](../tools/art-41-tempo-validator-readiness.md)

@@ -22,8 +22,8 @@
 // Optional argv entries override the scan set with explicit files/directories
 // (fixture testing); each directory is scanned for *.manifest.json one level deep.
 //
-// NEW-MANIFEST STRICT mode (MANIFEST-NAME-LEN-PR-GATE-1, 2026-10-16, Tim's
-// "no threshold change" ruling: the 30-char budget stays 30): --new-strict
+// NEW-MANIFEST STRICT mode (MANIFEST-NAME-LEN-PR-GATE-1, 2026-10-16; the budget
+// was 30 then and is 40 now per MCP-NAME-CAP-40-GATE-1, see NAME_MAX): --new-strict
 // [--base origin/main] closes the count-neutral hole the ceiling deliberately
 // leaves open. It lists manifests ADDED vs the base
 // (`git diff --name-only --diff-filter=A <base>...HEAD -- manifests/`, scoped
@@ -44,6 +44,7 @@
 //
 // Self-test (SO #40b, RED before GREEN): scripts/check-webmcp-meta-budgets.test.mjs.
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadRatchetBaselineOrExit, readBaselineForUpdate, assertFiniteCeiling } from './ratchet-baseline.mjs';
@@ -62,7 +63,18 @@ const REPIN_COMMAND = 'node scripts/check-webmcp-meta-budgets.mjs --update-basel
 const BASELINE_REQUIRED_KEYS = ['violations', { key: 'violation_files', type: 'name-list' }];
 const BASELINE_OPTS = { label: BASELINE_LABEL, repinCommand: REPIN_COMMAND };
 
-const NAME_MAX = 30;
+// MCP-NAME-CAP-40-GATE-1 (TIM-MCP-NAME-CAP-40-1202, "Raise to 40, list the 12"):
+// the name cap moves 30 -> 40 (client tool-name limits: 64 after prefixes, 60 in
+// Cursor). Every NEW name (--new-strict) must also match NEW_NAME_RE. A name over
+// 40 passes ONLY if it is on the frozen exemption list in
+// scripts/webmcp-frozen-long-names.json: exactly the 12 live names longer than 40,
+// pinned below by count AND SHA-256 (over the sorted names joined by "\n"); the
+// gate FAILS if the list gains, loses or edits an entry.
+const NAME_MAX = 40;
+const NEW_NAME_RE = /^[a-z][a-z0-9_]{0,39}$/;
+const FROZEN_PATH = path.resolve(HERE, 'webmcp-frozen-long-names.json');
+const FROZEN_COUNT = 12;
+const FROZEN_SHA256 = '506b1ed29b326631d30c4604fea26735afc28ed47972c8bd973feb4a52630bfa';
 const DESCRIPTION_MAX = 500;
 const PARAM_DESCRIPTION_MAX = 150;
 
@@ -70,6 +82,51 @@ const PARAM_DESCRIPTION_MAX = 150;
 // win32): store/compare rel paths POSIX-normalised. Display strings below keep
 // the raw path.relative output, unchanged.
 const toPosix = (p) => p.split(path.sep).join('/');
+
+/** Load the frozen exemption list and verify it against the pinned count and
+ * hash. Throws (the CLI turns that into exit 1) on a missing/garbled file, a
+ * count other than FROZEN_COUNT, a name not longer than NAME_MAX, or a hash
+ * mismatch: the list can never silently grow. */
+export function loadFrozenLongNames(file = FROZEN_PATH) {
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (err) {
+    throw new Error(`frozen long-name list unreadable (${err.message})`);
+  }
+  const names = doc && Array.isArray(doc.names) ? doc.names : null;
+  if (!names || names.some((n) => typeof n !== 'string')) throw new Error('frozen long-name list has no string "names" array');
+  if (names.length !== FROZEN_COUNT || new Set(names).size !== FROZEN_COUNT) {
+    throw new Error(`frozen long-name list has ${names.length} entries, pinned count is ${FROZEN_COUNT} (the list never grows)`);
+  }
+  const short = names.filter((n) => n.length <= NAME_MAX);
+  if (short.length) throw new Error(`frozen list entries not longer than ${NAME_MAX}: ${short.join(', ')}`);
+  const sha = createHash('sha256').update([...names].sort().join('\n')).digest('hex');
+  if (sha !== FROZEN_SHA256) throw new Error(`frozen long-name list sha256 ${sha} != pinned ${FROZEN_SHA256}`);
+  return new Set(names);
+}
+
+let frozenCache = null;
+function frozenLongNames() {
+  if (!frozenCache) frozenCache = loadFrozenLongNames();
+  return frozenCache;
+}
+
+/** Name finding for a manifest already on main (length budget only). */
+function nameLengthFinding(rel, name) {
+  if (name.length > NAME_MAX && !frozenLongNames().has(name)) {
+    return `${rel}: tool name ${name.length} chars > ${NAME_MAX} ("${name}")`;
+  }
+  return null;
+}
+
+/** Name finding for a NEW manifest: lowercase snake_case, <= 40, or a frozen name. */
+export function newNameFinding(rel, name) {
+  if (frozenLongNames().has(name)) return null;
+  if (name.length > NAME_MAX) return `${rel}: tool name ${name.length} chars > ${NAME_MAX} ("${name}")`;
+  if (!NEW_NAME_RE.test(name)) return `${rel}: new tool name not lowercase snake_case ^[a-z][a-z0-9_]{0,39}$ ("${name}")`;
+  return null;
+}
 
 // Every "description" string inside a JSON Schema is field-level documentation
 // for an agent, so the parameter budget applies to all of them, and $ref is
@@ -95,8 +152,9 @@ export function manifestFindings(rel, mf) {
   const out = [];
   if (typeof mf.name !== 'string') {
     out.push(`${rel}: mcp_tool_definition has no string "name"`);
-  } else if (mf.name.length > NAME_MAX) {
-    out.push(`${rel}: tool name ${mf.name.length} chars > ${NAME_MAX} ("${mf.name}")`);
+  } else {
+    const f = nameLengthFinding(rel, mf.name);
+    if (f) out.push(f);
   }
   if (typeof mf.description !== 'string') {
     out.push(`${rel}: mcp_tool_definition has no string "description"`);
@@ -233,8 +291,9 @@ export function newStrictFindings(addedFiles, repo = ROOT) {
     if (!mf || typeof mf !== 'object') continue; // no mcp_tool_definition: the name budget does not apply
     if (typeof mf.name !== 'string') {
       out.push(`${rel}: mcp_tool_definition has no string "name"`);
-    } else if (mf.name.length > NAME_MAX) {
-      out.push(`${rel}: tool name ${mf.name.length} chars > ${NAME_MAX} ("${mf.name}")`);
+    } else {
+      const f = newNameFinding(rel, mf.name);
+      if (f) out.push(f);
     }
   }
   return out;
@@ -251,6 +310,14 @@ const UPDATE_BASELINE = process.argv.includes('--update-baseline');
 const baseIdx = process.argv.indexOf('--base');
 const BASE_REF = baseIdx !== -1 ? process.argv[baseIdx + 1] : 'origin/main';
 const targets = process.argv.slice(2).filter((a) => !a.startsWith('--') && a !== BASE_REF);
+
+// MCP-NAME-CAP-40-GATE-1: the frozen list is verified up front in EVERY mode.
+try {
+  frozenLongNames();
+} catch (err) {
+  console.error(`webmcp-meta-budgets: FAIL (frozen long-name list) — ${err.message}`);
+  process.exit(1);
+}
 
 if (NEW_STRICT) {
   // MANIFEST-NAME-LEN-PR-GATE-1: fail closed on an undeterminable diff, fail

@@ -91,6 +91,40 @@ try {
   assert.match(wf.stdout, /proptest not stamped/, 'proptest-fail: says why');
   console.log('proptest-fail ok: failing floor is never stamped');
 
+  // ART99-STAMP-WRITERS-DEPRECATED-1: a deprecated node is skipped by the ask-agent step (the real
+  // writer refuses non-live ids); a live node with a stale block still reds.
+  const STUB_ASK = `
+import { readFileSync, writeFileSync } from 'node:fs';
+const id = process.argv[process.argv.indexOf('--only') + 1];
+const live = JSON.parse(readFileSync('chaingraph/chaingraph.json', 'utf8')).nodes.some((n) => n.tool_id === id && n.status === 'live');
+if (!live) { console.error('GEN-ERROR: --only ' + id + ': not a live node id in chaingraph.json'); process.exit(1); }
+writeFileSync('chaingraph/' + id + '.html', 'fresh block\\n');
+`;
+  const askFixture = (status) => {
+    const r = mkdtempSync(resolve(tmpdir(), 'stamp-writers-ask-'));
+    cleanup.push(r);
+    mkdirSync(resolve(r, 'chaingraph', 'kernels'), { recursive: true });
+    copyFileSync(resolve(REPO, 'chaingraph', 'kernels', '_buildid.mjs'), resolve(r, 'chaingraph', 'kernels', '_buildid.mjs'));
+    put(r, `chaingraph/kernels/${ID}.kernel.mjs`, 'export const v = 1;\n');
+    put(r, 'chaingraph/chaingraph.json', JSON.stringify({ nodes: [{ tool_id: ID, status }] }));
+    put(r, `manifests/${ID}.manifest.json`, '{}\n');
+    put(r, `chaingraph/${ID}.html`, 'old block\n');
+    put(r, 'scripts/check-ask-agent-block.mjs', STUB_ASK);
+    return r;
+  };
+  const dep = askFixture('deprecated');
+  const depCheck = run(dep, '--check');
+  assert.equal(depCheck.status, 0, 'deprecated: --check exits 0: ' + depCheck.stderr);
+  assert.match(depCheck.stdout, /skip ask-agent art-selftest-kernel: not live \(writer emits no block\)/, 'deprecated: prints the skip line');
+  const depWrite = run(dep, '--write');
+  assert.equal(depWrite.status, 0, 'deprecated: --write exits 0: ' + depWrite.stderr);
+  assert.equal(read(dep, `chaingraph/${ID}.html`), 'old block\n', 'deprecated: page untouched');
+  const liveStale = askFixture('live');
+  const ls = run(liveStale, '--check');
+  assert.equal(ls.status, 1, 'live stale block: --check still exits 1');
+  assert.match(ls.stderr, /ask-agent block in chaingraph\/art-selftest-kernel\.html is stale/, 'live stale block named');
+  console.log('DEPRECATED ok: deprecated id skipped (exit 0 + skip line); live stale block still exit 1');
+
   console.log('stamp-writers selftest: all cases passed');
 } finally {
   for (const d of cleanup) rmSync(d, { recursive: true, force: true });

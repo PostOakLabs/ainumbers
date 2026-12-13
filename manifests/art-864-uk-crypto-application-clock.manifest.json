@@ -1,0 +1,438 @@
+{
+  "tool_id": "art-864-uk-crypto-application-clock",
+  "version": "1.0.0",
+  "title": "UK Crypto Application Clock",
+  "description": "Where a firm's declared dates sit against the UK cryptoasset application window, and which saving or transitional path follows. Returns window status, time left, submission position, provision path, docket records, regime items to watch and a review gate. Fit read for the firm's own review; not an authorisation opinion, not legal advice, not a prediction of the FCA's decision.",
+  "category": "crypto-margin-and-umr-aana-readiness",
+  "tags": [
+    "uk-crypto",
+    "application-window",
+    "fca",
+    "regime-snapshot",
+    "docket-records",
+    "fit-read",
+    "mcp:compute_uk_crypto_app_clock"
+  ],
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "purpose",
+      "regime_snapshot",
+      "as_of",
+      "currently_carrying_on_uk_activity"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "purpose": {
+        "type": "string",
+        "enum": [
+          "own_fit_review",
+          "authorisation_opinion",
+          "legal_advice",
+          "outcome_prediction"
+        ],
+        "description": "Only own_fit_review computes. The other three are refused: this is a fit read for your own review."
+      },
+      "regime_snapshot": {
+        "type": "string",
+        "description": "Exact id of the pinned regime snapshot: uk-crypto-2026-11-29. Any other value is refused."
+      },
+      "as_of": {
+        "type": "string",
+        "description": "ISO-8601 date-time with an offset (Z or +hh:mm). Never defaulted. The moment the firm is reading its position at."
+      },
+      "currently_carrying_on_uk_activity": {
+        "type": "boolean",
+        "description": "Declared fact: whether the firm carries on an in-scope UK cryptoasset activity today. The node never infers scope."
+      },
+      "application_submitted_at": {
+        "type": "string",
+        "description": "Optional. ISO-8601 date-time with an offset. Omit when the application has not been submitted. Must not be later than as_of."
+      },
+      "existing_registrations": {
+        "type": "array",
+        "maxItems": 5,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "enum": [
+            "mlr_cryptoasset",
+            "fsma_part4a",
+            "psr",
+            "emr",
+            "s21_approver"
+          ]
+        },
+        "description": "Optional declared registrations or permissions held today. Echoed only; no statement is made about whether they carry over."
+      },
+      "due_soon_days": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 90,
+        "description": "Optional. Days used as a due-soon context for the docket records. Default 14 (a labelled default)."
+      }
+    }
+  },
+  "mcp_tool_definition": {
+    "name": "compute_uk_crypto_app_clock",
+    "description": "Read where a firm's declared dates sit against the UK cryptoasset application window: window status at an as-of moment, submission position, saving or transitional provision path, docket records, and regime items to watch. Snapshot-pinned, with a review-by date. Refuses opinion or advice purposes, unknown fields and naive timestamps. Fit read for the firm's own review; not an authorisation opinion, not legal advice, not a prediction of the FCA's decision.",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "purpose",
+        "regime_snapshot",
+        "as_of",
+        "currently_carrying_on_uk_activity"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "own_fit_review",
+            "authorisation_opinion",
+            "legal_advice",
+            "outcome_prediction"
+          ],
+          "description": "Only own_fit_review computes. The other three are refused: this is a fit read for your own review."
+        },
+        "regime_snapshot": {
+          "type": "string",
+          "description": "Exact id of the pinned regime snapshot: uk-crypto-2026-11-29. Any other value is refused."
+        },
+        "as_of": {
+          "type": "string",
+          "description": "ISO-8601 date-time with an offset (Z or +hh:mm). Never defaulted. The moment the firm is reading its position at."
+        },
+        "currently_carrying_on_uk_activity": {
+          "type": "boolean",
+          "description": "Declared fact: whether the firm carries on an in-scope UK cryptoasset activity today. The node never infers scope."
+        },
+        "application_submitted_at": {
+          "type": "string",
+          "description": "Optional. ISO-8601 date-time with an offset. Omit when the application has not been submitted. Must not be later than as_of."
+        },
+        "existing_registrations": {
+          "type": "array",
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "mlr_cryptoasset",
+              "fsma_part4a",
+              "psr",
+              "emr",
+              "s21_approver"
+            ]
+          },
+          "description": "Optional declared registrations or permissions held today. Echoed only; no statement is made about whether they carry over."
+        },
+        "due_soon_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90,
+          "description": "Optional. Days used as a due-soon context for the docket records. Default 14 (a labelled default)."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/art-864-uk-crypto-application-clock.html",
+    "function_name": "run",
+    "timeout_ms": 5000
+  },
+  "ap2_export": false,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "refused": {
+        "type": "boolean"
+      },
+      "refusal_code": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "field": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "detail": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "reason": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "expected_regime_snapshot": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "regime_snapshot": {
+        "type": "string"
+      },
+      "window_status": {
+        "type": "string",
+        "enum": [
+          "BEFORE_WINDOW",
+          "WINDOW_OPEN",
+          "WINDOW_BOUNDARY_INDETERMINATE",
+          "WINDOW_CLOSED"
+        ]
+      },
+      "time_to_close": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "days": {
+            "type": "number"
+          },
+          "hours": {
+            "type": "number"
+          }
+        }
+      },
+      "submission_position": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "BEFORE_WINDOW_OPENED",
+          "IN_WINDOW",
+          "BOUNDARY_INDETERMINATE",
+          "AFTER_WINDOW",
+          null
+        ]
+      },
+      "provision_path": {
+        "type": "string",
+        "enum": [
+          "SAVING_PROVISION_IF_CONDITIONS_MET",
+          "TRANSITIONAL_IF_UNDETERMINED_AT_COMMENCEMENT",
+          "RUN_OFF_BEFORE_COMMENCEMENT",
+          "APPLY_IN_WINDOW_TO_PRESERVE_SAVING_PATH",
+          "NEW_ENTRANT_NO_SAVING_PATH",
+          "PRE_WINDOW_SUBMISSION_TREATMENT_NOT_DETERMINED",
+          "INDETERMINATE_AT_WINDOW_BOUNDARY",
+          "SUBMITTED_AT_OR_AFTER_COMMENCEMENT_NOT_COVERED"
+        ]
+      },
+      "restrictions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "expedition": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "registration_notes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "registration": {
+              "type": "string"
+            },
+            "converts": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "docket_records": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "date": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            },
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "date",
+            "action",
+            "type",
+            "source",
+            "done"
+          ]
+        }
+      },
+      "due_soon_days": {
+        "type": "number"
+      },
+      "due_soon_days_is_default": {
+        "type": "boolean"
+      },
+      "regime_watch": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "snapshot_expired": {
+        "type": "boolean"
+      },
+      "as_of_after_commencement": {
+        "type": "boolean"
+      },
+      "gate_policy": {
+        "type": "string",
+        "enum": [
+          "review_required",
+          "auto_pass",
+          "did_not_run"
+        ]
+      },
+      "fit_read_only": {
+        "type": "boolean"
+      },
+      "not_legal_advice": {
+        "type": "boolean"
+      },
+      "not_an_authorisation_opinion": {
+        "type": "boolean"
+      },
+      "does_not_predict_fca_outcome": {
+        "type": "boolean"
+      },
+      "reliance_notice": {
+        "type": "string"
+      },
+      "caveats": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "refused",
+      "gate_policy",
+      "fit_read_only",
+      "not_legal_advice",
+      "not_an_authorisation_opinion",
+      "does_not_predict_fca_outcome",
+      "reliance_notice",
+      "warnings"
+    ]
+  },
+  "source": "chaingraph/kernels/art-864-uk-crypto-application-clock.kernel.mjs, built by FCA-CRYPTO-CLOCK-NODE-1-RESUME-1 on 2026-11-29 from the saved primary-text snapshots (integer date arithmetic, pinned window constants, declared inputs only).",
+  "input_schema_provenance": "derived-from-kernel-reads 2026-11-29. Every property is read by compute(); purpose, regime_snapshot, as_of and currently_carrying_on_uk_activity are required because the kernel refuses them when absent or null.",
+  "author": "PostOakLabs",
+  "license": "CC-BY-4.0",
+  "input_example": {
+    "purpose": "own_fit_review",
+    "regime_snapshot": "uk-crypto-2026-11-29",
+    "currently_carrying_on_uk_activity": true,
+    "as_of": "2026-12-15T00:00:00Z",
+    "application_submitted_at": "2026-12-01T10:00:00Z"
+  },
+  "output_example": {
+    "refused": false,
+    "regime_snapshot": "uk-crypto-2026-11-29",
+    "window_status": "WINDOW_OPEN",
+    "time_to_close": {
+      "days": 75,
+      "hours": 23
+    },
+    "submission_position": "IN_WINDOW",
+    "provision_path": "SAVING_PROVISION_IF_CONDITIONS_MET",
+    "restrictions": null,
+    "expedition": null,
+    "registration_notes": [],
+    "docket_records": [
+      {
+        "date": "2026-09-30",
+        "action": "application window opens",
+        "type": "milestone",
+        "source": "fca-direction-rap",
+        "done": true
+      },
+      {
+        "date": "2027-02-28",
+        "action": "application window closes (last minute 23:59 GMT)",
+        "type": "deadline",
+        "source": "fca-direction-rap",
+        "done": false
+      },
+      {
+        "date": "2027-10-25",
+        "action": "full commencement day",
+        "type": "milestone",
+        "source": "uksi-2026-102",
+        "done": false
+      }
+    ],
+    "due_soon_days": 14,
+    "due_soon_days_is_default": true,
+    "regime_watch": [
+      "perimeter_guidance_final_pending",
+      "defi_guidance_final_pending",
+      "amending_regulations_partly_in_force_2027",
+      "window_may_be_extended_by_direction"
+    ],
+    "snapshot_expired": false,
+    "as_of_after_commencement": false,
+    "gate_policy": "auto_pass",
+    "fit_read_only": true,
+    "not_legal_advice": true,
+    "not_an_authorisation_opinion": true,
+    "does_not_predict_fca_outcome": true,
+    "reliance_notice": "Fit read for the firm's own review. This is not an authorisation opinion, not legal advice and not a prediction of the regulator's decision. It is arithmetic over the dates and facts the firm declared, against a pinned snapshot of the regime. It says nothing about whether the firm is within scope, and it attests to nothing about the firm.",
+    "caveats": [
+      "The saving provision applies only where its conditions are met.",
+      "The FCA may extend the application window by amending its direction; the constants here would then be out of date."
+    ],
+    "warnings": []
+  },
+  "example_execution_hash": "ea60b08dac280b1a7a1933bac6433119c1f29fed531de5bab978e7ab79b74c94"
+}

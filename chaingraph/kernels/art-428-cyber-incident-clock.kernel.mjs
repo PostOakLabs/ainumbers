@@ -12,13 +12,15 @@
  *      Exchange Act Rule 0-3(a) excludes Saturday, Sunday, and days the SEC is closed).
  *   3. 72-hour NYDFS 23 NYCRR 500.17(a) notification to the Superintendent.
  *
- * DELIBERATE SCOPE LIMIT (documented, not silently assumed): business-day arithmetic here is
- * WEEKENDS-ONLY. No US-federal or SEC-closure holiday calendar is consulted or hardcoded — no
- * such calendar utility exists elsewhere in this kernel tree to reuse (verified against the
- * kernels/ directory at build time), and inventing one is out of this WU's scope. A real SEC
- * closure day that is not a weekend will make this kernel's 8-K deadline one business day EARLY
- * relative to the true regulatory deadline (i.e. conservative, not permissive). This is stated
- * to the user in the tool UI and MUST be read alongside this note.
+ * BUSINESS-DAY RULE (ART428-UTC-DEADLINE-CURE-1, 2026-12-03): the 8-K leg counts business days in
+ * US EASTERN time (not UTC), skipping Saturday, Sunday and US federal holidays computed from
+ * 5 U.S.C. 6103 (incl. Saturday->Friday / Sunday->Monday observance and Inauguration Day).
+ * Earlier versions counted UTC weekdays only, which put the deadline up to a day or two off for
+ * late-afternoon Eastern determinations and ignored holidays. SCOPE LIMIT that remains: an
+ * unscheduled SEC closure (e.g. a presidential day of mourning) is not computable and is not
+ * modelled. DISCLOSURE (ART428-N1): Rule 0-3(a) defines no cut-off time; this node counts
+ * business days in US Eastern time and keeps the determination's Eastern wall-clock time, a
+ * design choice.
  *
  * "Rescission petition pending" (Apr 2026) is a POLICY-INPUT ANNOTATION ONLY: it does not
  * change the Item 1.05 math. Item 1.05's four-business-day clock keeps running under the rule
@@ -57,24 +59,103 @@ export const meta = { tool_id: TOOL_ID, tool_version: TOOL_VERSION, mcp_name: 'c
 const HOUR_MS = 3600 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-// Deterministic, UTC-only day-of-week check (never local-timezone-dependent, so the guest,
-// the browser tool, and the Worker agree byte-for-byte). 0 = Sunday, 6 = Saturday.
-function isWeekendUtc(ms) {
-  const dow = new Date(ms).getUTCDay();
-  return dow === 0 || dow === 6;
+// ---- US Eastern business-day arithmetic (SEC Form 8-K Item 1.05) ------------------------------
+// Exchange Act Rule 0-3(a): "...falls on a Saturday, Sunday or holiday, such papers may be
+// filed on the first business day..." (paraphrase of the verified text; the rule USES "business
+// day" and does not define it). Implemented: a business day is a calendar day, in US Eastern
+// time, that is not a Saturday, Sunday or US federal holiday observed in Washington, DC
+// (5 U.S.C. 6103, with the (b) Saturday->Friday / Sunday->Monday observance and the (c)
+// Inauguration Day holiday). Pure integer arithmetic, no Intl / no host timezone, so the guest,
+// the browser tool and the Worker agree byte-for-byte. Epoch-day = whole UTC days counted from the 1970-01-01 epoch.
+
+const HOLIDAY_TOD_NOTE = 'Time of day is the determination\'s Eastern wall-clock time carried to the deadline day (Rule 0-3 states no cut-off time for this count).';
+
+// Day of week for an epoch-day number: 0 = Sunday ... 6 = Saturday (1970-01-01 was a Thursday).
+function dowOfEpochDay(day) { return (((day + 4) % 7) + 7) % 7; }
+function epochDay(y, m0, d) { return Math.round(Date.UTC(y, m0, d) / DAY_MS); }
+
+// nth (1-based) given weekday of a month, as an epoch-day.
+function nthWeekdayOfMonth(y, m0, dow, n) {
+  const first = epochDay(y, m0, 1);
+  return first + ((dow - dowOfEpochDay(first) + 7) % 7) + 7 * (n - 1);
+}
+function lastWeekdayOfMonth(y, m0, dow) {
+  const last = epochDay(y, m0 + 1, 0);
+  return last - ((dowOfEpochDay(last) - dow + 7) % 7);
+}
+// 5 U.S.C. 6103(b): holiday on Saturday -> observed Friday; on Sunday -> observed Monday.
+function observed(day) {
+  const dow = dowOfEpochDay(day);
+  if (dow === 6) return day - 1;
+  if (dow === 0) return day + 1;
+  return day;
+}
+// Observed federal-holiday epoch-days whose NOMINAL date falls in calendar year y.
+function federalHolidaysNominalIn(y) {
+  const out = [
+    observed(epochDay(y, 0, 1)),               // New Year's Day, Jan 1
+    nthWeekdayOfMonth(y, 0, 1, 3),             // Birthday of Martin Luther King, Jr., 3rd Monday Jan
+    nthWeekdayOfMonth(y, 1, 1, 3),             // Washington's Birthday, 3rd Monday Feb
+    lastWeekdayOfMonth(y, 4, 1),               // Memorial Day, last Monday May
+    observed(epochDay(y, 5, 19)),              // Juneteenth, Jun 19 (federal holiday from 2021)
+    observed(epochDay(y, 6, 4)),               // Independence Day, Jul 4
+    nthWeekdayOfMonth(y, 8, 1, 1),             // Labor Day, 1st Monday Sep
+    nthWeekdayOfMonth(y, 9, 1, 2),             // Columbus Day, 2nd Monday Oct
+    observed(epochDay(y, 10, 11)),             // Veterans Day, Nov 11
+    nthWeekdayOfMonth(y, 10, 4, 4),            // Thanksgiving, 4th Thursday Nov
+    observed(epochDay(y, 11, 25)),             // Christmas Day, Dec 25
+  ];
+  if (y < 2021) out.splice(4, 1);              // no Juneteenth before 2021
+  // 6103(c): Inauguration Day, Jan 20 every fourth year after a leap year, for DC-area
+  // employees; when it falls on a Sunday the next day is the holiday. (No Saturday shift.)
+  if (y % 4 === 1) {
+    const inaug = epochDay(y, 0, 20);
+    out.push(dowOfEpochDay(inaug) === 0 ? inaug + 1 : inaug);
+  }
+  return out;
+}
+function isFederalHoliday(day) {
+  // A New Year's Day on a Saturday is observed on Dec 31 of the prior year, so look one year ahead.
+  const y = new Date(day * DAY_MS).getUTCFullYear();
+  return federalHolidaysNominalIn(y).includes(day) || federalHolidaysNominalIn(y + 1).includes(day);
+}
+function isBusinessDayEpoch(day) {
+  const dow = dowOfEpochDay(day);
+  return dow !== 0 && dow !== 6 && !isFederalHoliday(day);
 }
 
-// Adds `n` BUSINESS days (weekends-only exclusion, §-documented above) to a UTC timestamp,
-// preserving time-of-day. Walks one calendar day at a time so the result is exact and
-// auditable rather than a closed-form approximation.
-function addBusinessDaysUtc(ms, n) {
-  let t = ms;
+// US Eastern offset (hours from UTC) at a UTC instant: EDT (-4) from the second Sunday of March
+// 02:00 local standard time (07:00Z) to the first Sunday of November 02:00 local daylight time (06:00Z).
+function easternOffsetHoursAtUtc(ms) {
+  const y = new Date(ms).getUTCFullYear();
+  const start = nthWeekdayOfMonth(y, 2, 0, 2) * DAY_MS + 7 * HOUR_MS;
+  const end = nthWeekdayOfMonth(y, 10, 0, 1) * DAY_MS + 6 * HOUR_MS;
+  return ms >= start && ms < end ? -4 : -5;
+}
+// Same offset keyed by an Eastern wall-clock value (ms as if wall time were UTC). A business day is
+// never a Sunday, so a deadline day is never a DST transition day and the wall time is unambiguous.
+function easternOffsetHoursAtWall(wallMs) {
+  const y = new Date(wallMs).getUTCFullYear();
+  const start = nthWeekdayOfMonth(y, 2, 0, 2) * DAY_MS + 2 * HOUR_MS;
+  const end = nthWeekdayOfMonth(y, 10, 0, 1) * DAY_MS + 2 * HOUR_MS;
+  return wallMs >= start && wallMs < end ? -4 : -5;
+}
+
+// Adds `n` BUSINESS days (US Eastern calendar days, weekends and federal holidays skipped) to a UTC
+// timestamp. The count starts the Eastern day AFTER the determination's Eastern date (a
+// determination on a non-business day counts from the next business day); the result keeps the
+// determination's Eastern wall-clock time. Walks one day at a time so it is exact and auditable.
+function addBusinessDaysEastern(ms, n) {
+  const wall = ms + easternOffsetHoursAtUtc(ms) * HOUR_MS;
+  let day = Math.floor(wall / DAY_MS);
+  const tod = wall - day * DAY_MS;
   let added = 0;
   while (added < n) {
-    t += DAY_MS;
-    if (!isWeekendUtc(t)) added += 1;
+    day += 1;
+    if (isBusinessDayEpoch(day)) added += 1;
   }
-  return t;
+  const deadlineWall = day * DAY_MS + tod;
+  return deadlineWall - easternOffsetHoursAtWall(deadlineWall) * HOUR_MS;
 }
 
 function isoOrNull(ms) {
@@ -165,7 +246,7 @@ export function compute(pp) {
   const nydfs_applicable = !!nydfs_covered_entity;
 
   const banking_deadline_ms = detMs != null && banking_applicable ? detMs + 36 * HOUR_MS : null;
-  const sec_deadline_ms = detMs != null && sec_applicable ? addBusinessDaysUtc(detMs, 4) : null;
+  const sec_deadline_ms = detMs != null && sec_applicable ? addBusinessDaysEastern(detMs, 4) : null;
   const nydfs_deadline_ms = detMs != null && nydfs_applicable ? detMs + 72 * HOUR_MS : null;
 
   const determinations = [
@@ -189,7 +270,7 @@ export function compute(pp) {
       evaluatedAtMs: evalMs,
       extraNote: sec_rescission_petition_pending
         ? 'A rescission petition against Item 1.05 was pending as of April 2026. That status does NOT suspend the four-business-day filing clock under the rule as currently in force; this note flags the legal-status context without altering the computed deadline.'
-        : 'Four-business-day deadline; weekends-only business-day arithmetic (see kernel scope-limit note); no SEC-closure holiday calendar is consulted.',
+        : `Four-business-day deadline counted in US Eastern time, skipping Saturdays, Sundays and US federal holidays (5 U.S.C. 6103). ${HOLIDAY_TOD_NOTE}`,
     }),
     buildDetermination({
       obligation_id: 'nydfs_72hr_500',
@@ -224,7 +305,7 @@ export function compute(pp) {
     determination_evidence_hash_well_formed,
     evaluated_at: evalMs != null ? new Date(evalMs).toISOString() : null,
     determinations,
-    note: 'Deterministic notification-deadline clock over a caller-declared incident determination timestamp. Business-day arithmetic (SEC 8-K leg) is weekends-only; no federal/SEC holiday calendar is applied (see kernel header). This tool computes deadlines and attestation slots; it does not itself transmit, file, or submit any regulatory notification, and it is not legal advice.',
+    note: 'Deterministic notification-deadline clock over a caller-declared incident determination timestamp. Business-day arithmetic (SEC 8-K leg) is counted in US Eastern time and skips weekends and US federal holidays; unscheduled SEC closures are not modelled (see kernel header). This tool computes deadlines and attestation slots; it does not itself transmit, file, or submit any regulatory notification, and it is not legal advice.',
   };
 
   return { output_payload, compliance_flags };

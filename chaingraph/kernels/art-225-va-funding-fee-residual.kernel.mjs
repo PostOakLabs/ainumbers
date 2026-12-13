@@ -12,7 +12,7 @@ export const meta = {
 // ─── VA Funding Fee + Residual Income tables ──────────────────────────────────
 // Funding fee source: 38 USC §3729 (current statutory table, as amended by
 //   Blue Water Navy Vietnam Veterans Act of 2019, effective Jan 1 2020; rates
-//   in effect as of 2025-01-01 per VA Circular 26-25-3).
+//   in effect per 38 USC 3729(b)(2) as amended by Pub. L. 118-210 and VA Circular 26-23-6 Change 2).
 // table_version (funding fee): "VA-FF-2025-01-01"
 //
 // Residual income source: VA Pamphlet 26-7 Ch.4 Table 41A (family size × region)
@@ -182,7 +182,7 @@ export function compute(pp) {
     },
     table_version_funding_fee: 'VA-FF-2025-01-01',
     table_version_residual:    'VA-PAMPHLET-26-7-CH4-2024',
-    table_source_funding_fee:  '38 USC §3729(a)(2); VA Circular 26-25-3 (effective 2025-01-01)',
+    table_source_funding_fee:  '38 USC §3729(b)(2) as amended by Pub. L. 118-210; VA Circular 26-23-6 (Change 2, 21 Jan 2025)',
     table_source_residual:     'VA Pamphlet 26-7 Ch.4 Tables 41A/41B (2024 edition)',
     regulatory_basis: '38 USC §§3701-3729 (VA Home Loan Program); 38 CFR Part 36; VA Pamphlet 26-7',
     pii_note: 'All inputs processed locally in your browser. No data is transmitted.',

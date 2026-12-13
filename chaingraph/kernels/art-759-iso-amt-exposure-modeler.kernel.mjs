@@ -118,6 +118,56 @@ const REGULAR_BRACKETS_MFJ = [
 // modelled.
 const STANDARD_DEDUCTION = { single: 16100, mfj: 32200 };
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 2027 PARAMETERS (ART759-TAX-YEAR-FAILCLOSED-1)
+// Source: IRS Rev. Proc. 2026-35, https://www.irs.gov/pub/irs-drop/rp-26-35.pdf, section 3
+// ("2027 Adjusted Items"; "For taxable years beginning in 2027 ..."). Every figure below is
+// quoted from that revenue procedure; the 2026 values above stay as they were.
+//   sec. 3.11: exemption amounts under sec. 55(d)(1): "Joint Returns or Surviving Spouses
+//     $144,700", "Unmarried Individuals (other than Surviving Spouses) $93,000"; the excess
+//     taxable income above which the 28 percent rate applies under sec. 55(b)(1): "All Other
+//     Taxpayers $252,500"; the sec. 55(d)(2) phaseout threshold amounts: "Joint Returns or
+//     Surviving Spouses $1,031,900", "Unmarried Individuals ... $515,950" (complete phaseout
+//     $1,321,300 joint and $701,950 unmarried, the same 50-percent rate as 2026:
+//     $1,031,900 + $144,700 / 0.50 = $1,321,300 and $515,950 + $93,000 / 0.50 = $701,950).
+//   sec. 3.01: ordinary brackets. Table 1 (joint) and Table 3 (unmarried), tops of the 10,
+//     12, 22, 24, 32, 35 percent bands, 37 percent above the last.
+//   sec. 3.15(1): standard deduction: "Married Individuals Filing Joint Returns and Surviving
+//     Spouses $33,200"; "Unmarried Individuals ... $16,600" (MFS $16,600, the unmarried
+//     amount, as for 2026).
+// As for 2026, 'single' stands for unmarried and married-filing-separate (DIFFERS D2); the
+// 28-percent threshold is the "All Other Taxpayers" figure for both statuses.
+// ─────────────────────────────────────────────────────────────────────────────
+const AMT_YEAR_TABLE = {
+  2026: {
+    exemption: { single: AMT_EXEMPTION_SINGLE, mfj: AMT_EXEMPTION_MFJ },
+    phaseoutStart: { single: AMT_PHASEOUT_START_SINGLE, mfj: AMT_PHASEOUT_START_MFJ },
+    threshold: AMT_RATE2_THRESHOLD,
+    brackets: { single: REGULAR_BRACKETS_SINGLE, mfj: REGULAR_BRACKETS_MFJ },
+    standardDeduction: STANDARD_DEDUCTION,
+  },
+  2027: {
+    exemption: { single: 93000, mfj: 144700 },
+    phaseoutStart: { single: 515950, mfj: 1031900 },
+    threshold: 252500,
+    brackets: {
+      single: [
+        [12800, 0.10], [52025, 0.12], [109125, 0.22], [208325, 0.24],
+        [264550, 0.32], [661375, 0.35], [Infinity, 0.37],
+      ],
+      mfj: [
+        [25600, 0.10], [104050, 0.12], [218250, 0.22], [416650, 0.24],
+        [529100, 0.32], [793650, 0.35], [Infinity, 0.37],
+      ],
+    },
+    standardDeduction: { single: 16600, mfj: 33200 },
+  },
+};
+// An omitted (or null) tax_year keeps the pre-existing default, 2026. A tax_year that is
+// given but not a key of AMT_YEAR_TABLE is refused (year_not_in_table), never answered from
+// another year's law.
+const DEFAULT_TAX_YEAR = 2026;
+
 // Scenario ladder exercised by the Apex results table (line 385): 0%, 25%, 50%, 75%, 100%.
 const SCENARIO_PERCENTS = [0, 0.25, 0.5, 0.75, 1];
 
@@ -151,8 +201,7 @@ function calcAMT(amti, params) {
  * by DIFFERS.md D8. The ISO spread is NOT added to regular taxable income (IRC sec. 56(b)(3):
  * an ISO exercise is not ordinary income for regular tax at exercise) — payload DIFFERS.md
  * D5, MATCH. */
-function calcRegularTax(income, status) {
-  const brackets = status === 'single' ? REGULAR_BRACKETS_SINGLE : REGULAR_BRACKETS_MFJ;
+function calcRegularTax(income, brackets) {
   let tax = 0, prev = 0;
   for (const [top, rate] of brackets) {
     if (income <= prev) break;
@@ -162,17 +211,14 @@ function calcRegularTax(income, status) {
   return tax;
 }
 
-function paramsFor(status) {
-  if (status === 'single') {
+function paramsFor(status, yd) {
+  if (status === 'single' || status === 'mfj') {
     // Apex folds MFS into the 'single' option label ("Single / MFS") and applies the
     // unmarried figures to it. DIFFERS.md D2 (DIFFERS scope, Apex value kept — the port
     // reproduces Apex exactly; a true-MFS regime is a report item, not a numeric divergence).
-    return { exemption: AMT_EXEMPTION_SINGLE, phaseoutStart: AMT_PHASEOUT_START_SINGLE,
-      threshold: AMT_RATE2_THRESHOLD };
-  }
-  if (status === 'mfj') {
-    return { exemption: AMT_EXEMPTION_MFJ, phaseoutStart: AMT_PHASEOUT_START_MFJ,
-      threshold: AMT_RATE2_THRESHOLD };
+    return { exemption: yd.exemption[status], phaseoutStart: yd.phaseoutStart[status],
+      threshold: yd.threshold, brackets: yd.brackets[status],
+      standardDeduction: yd.standardDeduction[status] };
   }
   return null;
 }
@@ -190,6 +236,8 @@ function paramsFor(status) {
  *                    the other sec. 63(b) deductions are not modelled)
  *   other_amt_adjustments: number (USD), other AMT preferences (Apex default 0, min 0)
  *   filing_status: 'single' | 'mfj' (Apex default 'single')
+ *   tax_year:      2026 | 2027 (optional; omitted = 2026 and the output carries no tax_year
+ *                  key; any other value is refused with year_not_in_table)
  * }
  *
  * Returns a snapshot object with every field the Apex results panel renders, plus the
@@ -207,8 +255,22 @@ function computeFlat(pp) {
   for (const k of Object.keys(pp)) {
     if (pp[k] === null) delete pp[k];
   }
+  // Tax year (ART759-TAX-YEAR-FAILCLOSED-1). Omitted/null = DEFAULT_TAX_YEAR (2026, the
+  // pre-existing behavior; the output then carries no tax_year key, so every pre-existing
+  // 2026 output is byte-identical). A given tax_year must be an own key of AMT_YEAR_TABLE.
+  const yearGiven = pp.tax_year !== undefined;
+  const taxYear = yearGiven ? pp.tax_year : DEFAULT_TAX_YEAR;
+  if (typeof taxYear !== 'number' || !Object.prototype.hasOwnProperty.call(AMT_YEAR_TABLE, String(taxYear))) {
+    const available_years = Object.keys(AMT_YEAR_TABLE).map(Number).sort((a, b) => a - b);
+    return { refused: 'year_not_in_table', error: 'year_not_in_table',
+      tax_year: (typeof taxYear === 'number' && Number.isFinite(taxYear)) ? taxYear : String(taxYear),
+      available_years,
+      detail: 'tax_year must be one of ' + available_years.join(', ')
+        + ' (version-pinned table); received ' + JSON.stringify(taxYear)
+        + '. No other year is answered from these constants.' };
+  }
   const status = pp.filing_status;
-  const params = paramsFor(status);
+  const params = paramsFor(status, AMT_YEAR_TABLE[taxYear]);
   if (!params) {
     return { refused: 'REFUSED_UNKNOWN_FILING_STATUS',
       detail: "filing_status must be 'single' or 'mfj'; received " + JSON.stringify(status) };
@@ -240,9 +302,9 @@ function computeFlat(pp) {
   // minus the 2026 standard deduction (IRC sec. 63(b)(1), amounts in STANDARD_DEDUCTION).
   // Floored at zero when gross income is below the deduction; the AMTI leg above takes NO
   // deduction (IRC sec. 56(b)(1)(D)). DIFFERS.md D8.
-  const standardDeduction = STANDARD_DEDUCTION[status];
+  const standardDeduction = params.standardDeduction;
   const taxableIncome = Math.max(0, ordIncome - standardDeduction);
-  const regularTax = calcRegularTax(taxableIncome, status);
+  const regularTax = calcRegularTax(taxableIncome, params.brackets);
   // IRC sec. 55(a): the AMT is the excess of tentative minimum tax over the regular tax.
   const amtOwed = Math.max(0, tmt - regularTax);
   // AMT paid becomes a minimum tax credit carried to future years (IRC sec. 53).
@@ -275,7 +337,11 @@ function computeFlat(pp) {
       is_entered: n === shares };
   });
 
+  // The year label is emitted only when the caller supplied tax_year, so an omitted-year
+  // (default 2026) output stays byte-identical to every pre-existing 2026 vector.
+  const yearLabel = yearGiven ? { tax_year: taxYear } : {};
   return {
+    ...yearLabel,
     shares_exercised: shares,
     strike_price: strike,
     fmv_at_exercise: fmv,
@@ -315,7 +381,9 @@ export function compute(pp) {
   const out = computeFlat(pp);
   if (out && typeof out === 'object' && out.refused) {
     out.domain_errors = [out.refused];
-    return { output_payload: out, compliance_flags: [out.refused] };
+    // A tax year outside the version-pinned table carries the art-220 flag name.
+    const flag = out.refused === 'year_not_in_table' ? 'LOOKUP_YEAR_UNAVAILABLE' : out.refused;
+    return { output_payload: out, compliance_flags: [flag] };
   }
   return { output_payload: out, compliance_flags: [] };
 }

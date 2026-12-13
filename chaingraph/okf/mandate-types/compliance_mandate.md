@@ -89,7 +89,7 @@ status: stable
 - [NIS2 Penalty Exposure Calculator (Art. 34)](../tools/art-143-nis2-penalty-exposure-calculator.md)
 - [NIS2 Incident Significance Scorer (Art. 23 Reporting Threshold)](../tools/art-144-nis2-incident-significance-scorer.md)
 - [NIS2 ICT Supply-Chain Diligence Scorer (Art. 21(2)(d) / ENISA)](../tools/art-145-nis2-ict-supply-chain-diligence-scorer.md)
-- [NIS2 Governance Readiness Checker (Art. 20 — Management Body Accountability)](../tools/art-146-nis2-governance-readiness-checker.md)
+- [NIS2 Governance Readiness Checker (Art. 20: Management Body Accountability)](../tools/art-146-nis2-governance-readiness-checker.md)
 - [MCP Server Identity Attestation Validator](../tools/art-147-mcp-server-identity-attestation-validator.md)
 - [MCP Authorization Metadata Validator (RFC 9728)](../tools/art-148-mcp-authorization-metadata-validator.md)
 - [MCP Registry Entry Conformance Checker](../tools/art-149-mcp-registry-entry-conformance.md)

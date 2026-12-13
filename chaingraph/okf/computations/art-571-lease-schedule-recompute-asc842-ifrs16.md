@@ -1,6 +1,6 @@
 ---
 type: Attested Computation
-title: "Lease Schedule Recompute — ASC 842 / IFRS 16 — attested computation"
+title: "Lease Schedule Recompute: ASC 842 / IFRS 16 — attested computation"
 runtime: server
 computation: "Kernel-backed evaluation for the compliance_control decision, producing a hash-anchored OpenChainGraph artifact."
 executor:
@@ -13,9 +13,9 @@ generated: { by: "ainumbers/generate-okf", at: "2026-07-14" }
 status: stable
 ---
 
-# Lease Schedule Recompute — ASC 842 / IFRS 16 — attested computation
+# Lease Schedule Recompute: ASC 842 / IFRS 16 — attested computation
 
-> §10.2 Attested Computation binding for [Lease Schedule Recompute — ASC 842 / IFRS 16](../tools/art-571-lease-schedule-recompute-asc842-ifrs16.md).
+> §10.2 Attested Computation binding for [Lease Schedule Recompute: ASC 842 / IFRS 16](../tools/art-571-lease-schedule-recompute-asc842-ifrs16.md).
 
 ## Executor
 
