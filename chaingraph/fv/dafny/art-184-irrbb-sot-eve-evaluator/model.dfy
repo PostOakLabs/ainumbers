@@ -54,11 +54,11 @@ method TwinCompute(wde: real, t1c: real) returns (o: Out)
   // SPEC S4
   ensures o.sot_eve_threshold_pct == 15.0
   // SPEC S5
-  ensures o.eve_outlier == (t1c > 0.0 && o.delta_eve_pct_of_tier1 > SOT_EVE_THRESHOLD_PCT)
+  ensures o.eve_outlier == (t1c > 0.0 && declineAbs(wde) * 100.0 > SOT_EVE_THRESHOLD_PCT * t1c)
 {
   reveal round2();
   var pct: real := if t1c > 0.0 then round2(declineAbs(wde) / t1c * 100.0) else 0.0;
-  o := Out(wde, t1c, pct, SOT_EVE_THRESHOLD_PCT, t1c > 0.0 && pct > SOT_EVE_THRESHOLD_PCT);
+  o := Out(wde, t1c, pct, SOT_EVE_THRESHOLD_PCT, t1c > 0.0 && declineAbs(wde) * 100.0 > SOT_EVE_THRESHOLD_PCT * t1c);
 }
 
 // Postcondition consumer: re-asserts every reconciled property from TwinCompute.
@@ -70,5 +70,5 @@ method TwinPostconditionConsumer(wde: real, t1c: real)
   assert o.tier1_capital == t1c;
   assert o.delta_eve_pct_of_tier1 == (if t1c > 0.0 then ((((declineAbs(wde) / t1c) * 100.0) * 100.0 + 0.5).Floor as real) / 100.0 else 0.0);
   assert o.sot_eve_threshold_pct == 15.0;
-  assert o.eve_outlier == (t1c > 0.0 && o.delta_eve_pct_of_tier1 > SOT_EVE_THRESHOLD_PCT);
+  assert o.eve_outlier == (t1c > 0.0 && declineAbs(wde) * 100.0 > SOT_EVE_THRESHOLD_PCT * t1c);
 }
