@@ -51,12 +51,13 @@ function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
 const TRIALS = 10000;
 const PAY_FREQS = ['daily', 'weekly', 'biweekly', 'semimonthly', 'monthly', 'quarterly', 'semiannually'];
 const FILING = ['single_or_mfs', 'married_filing_jointly', 'head_of_household'];
-const SUPPORTED_YEARS = ['2025', '2026'];
+const SUPPORTED_YEARS = ['2025', '2026', '2027'];
 
 // Bracket floors per supported edition. 2026: Pub 15-T (2026) Section 1 STANDARD
 // annual schedules. 2025: the prior edition, retained so the year key is proven
 // to still reproduce it.
 const BRACKET_FLOORS_SINGLE_BY_YEAR = {
+  '2027': [8000, 20800, 60025, 117125, 216325, 272550, 669375],
   '2026': [7500, 19900, 57900, 113200, 209275, 263725, 648100],
   '2025': [6400, 18325, 54875, 109750, 203700, 256925, 632750],
 };
@@ -135,7 +136,7 @@ function checkP3_bracketFloorAgreement() {
 // it had no constants for. This asserts the inverse across the random corpus.
 function checkP5_unknownYearAlwaysFailsClosed() {
   let violations = 0, checked = 0;
-  const UNSUPPORTED = ['2019', '2024', '2027', '2030', '', 'twenty-twenty-six', '2026 ', ' 2026'];
+  const UNSUPPORTED = ['2019', '2024', '2028', '2030', '', 'twenty-twenty-six', '2026 ', ' 2026'];
   for (let i = 0; i < TRIALS; i++) {
     const pp = mkPP(rand);
     checked++;
@@ -154,7 +155,7 @@ const ULP_BOUNDARY_CASES = [
   // --- the year key is itself a boundary: fail-closed cases -------------------
   [{ gross_wages_per_period: 2000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, 'tax_year absent entirely (the v1.0.0 call shape) — must fail closed with unsupported_or_missing_tax_year and compute NO withholding, never silently apply a default edition'],
   [{ tax_year: '2024', gross_wages_per_period: 2000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, 'tax_year one year below the supported range — fail closed'],
-  [{ tax_year: '2027', gross_wages_per_period: 2000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, 'tax_year one year above the supported range — fail closed'],
+  [{ tax_year: '2028', gross_wages_per_period: 2000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, 'tax_year one year above the supported range — fail closed'],
   [{ tax_year: 2026, gross_wages_per_period: 2000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, 'tax_year as a NUMBER rather than the required string — fail closed, no type coercion into a supported key'],
   // --- 2026 edition boundaries ------------------------------------------------
   [{ tax_year: '2026', gross_wages_per_period: 0, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, '2026: gross_wages_per_period exactly zero — WITHHOLDING_ZERO_WAGES flag, withholding must be 0'],
@@ -169,6 +170,9 @@ const ULP_BOUNDARY_CASES = [
   [{ tax_year: '2026', gross_wages_per_period: 0.1 * 3 * 10000, pay_frequency: 'weekly', filing_status: 'head_of_household' }, '2026: gross_wages_per_period = (0.1*3)*10000, a repeating-decimal double close to but not exactly 3000 — x/y*y!==x class case, must resolve cleanly'],
   [{ tax_year: '2026', gross_wages_per_period: 5000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs', step4b_deductions_annual: 1e9 }, '2026: step4b_deductions_annual astronomically large — adjusted_annual_wage_amount clamps to 0 via Math.max(0,...), withholding must be 0, no negative bracket lookup'],
   [{ tax_year: '2026', gross_wages_per_period: 5000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs', step4c_extra_withholding_per_period: 1e9 }, '2026: step4c extra withholding astronomically large — added straight through, must remain finite'],
+  // --- 2027 edition boundaries ------------------------------------------------
+  [{ tax_year: '2027', gross_wages_per_period: (20800 + 8600) / 26, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, '2027: adjusted annual wage amount crafted to land exactly on the 20,800 bracket floor via biweekly (26 periods) — must resolve to the 12% bracket, not 10%'],
+  [{ tax_year: '2027', gross_wages_per_period: (669375 + 8600) / 26, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, '2027: exactly on the 669,375 top-bracket floor (single/MFS) — the open-ended row, base 199,237.75 at 37%'],
   // --- 2025 edition boundaries, retained so the year key proves reproduction ---
   [{ tax_year: '2025', gross_wages_per_period: (18325 + 8600) / 26, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, '2025: exactly on the PRIOR edition 18,325 bracket floor — the year key must still reach the 2025 schedule, not the 2026 one'],
   [{ tax_year: '2025', gross_wages_per_period: (632750 + 8600) / 26, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, '2025: exactly on the prior edition 632,750 top-bracket floor, base 188,769.75'],
