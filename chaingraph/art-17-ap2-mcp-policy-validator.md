@@ -1,6 +1,6 @@
 # AP2/MCP Policy Validator
 
-Validates a caller-supplied payload against the AINumbers Unified Build Contract v1.0 Policy Mandate field set (ap2_version, mandate_id, tool_id, mandate_type, jurisdiction, audit_metadata, and related fields), scoring compliance 0-100 and flagging deprecated fields. Stage 3 of the Agentic Policy Chain. Deterministic, zero PII, no external network calls.
+Validates a caller-supplied payload against the AINumbers Unified Build Contract v1.0 Policy Mandate field set (mandate_id, tool_id, mandate_type, jurisdiction, audit_metadata, and related fields), scoring compliance 0-100 and flagging deprecated fields. Stage 3 of the Agentic Policy Chain. Deterministic, zero PII, no external network calls.
 
 - Page: https://ainumbers.co/chaingraph/art-17-ap2-mcp-policy-validator.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-17-ap2-mcp-policy-validator.md
