@@ -26,7 +26,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync, readFileSync, rmSync, readdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, rmSync, readdirSync, existsSync } from 'node:fs';
+import { resolveStrykerInvocation } from './run-mutation-tier.mjs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gitEnv } from './_git-env-lib.mjs';
@@ -289,4 +290,41 @@ test('SCOPE §30.4 (c): a changed node that declares standards_basis passes as b
   assert.match(line, /^✓\s+PASS\s+\d+ms\s{2}cited_clause_digest present-or-N\/A \(SO #38\/§30\)$/,
     `a declared node must PASS check 11 even when changed, got: ${line}`);
   assert.doesNotMatch(out, /SCOPE \(SPEC\.md §30\.4/, 'the scoping wrapper must never annotate a PASS row');
+});
+
+// KERNEL-PREFLIGHT-STRYKER-BIN-1: the sample step takes its Stryker command from
+// run-mutation-tier's resolveStrykerInvocation (imported, not copied).
+test('STRYKER-BIN: the sample step imports and calls resolveStrykerInvocation and prints its warning', () => {
+  const src = readFileSync(PREFLIGHT, 'utf8');
+  assert.match(src, /import \{[^}]*resolveStrykerInvocation[^}]*\} from '\.\/run-mutation-tier\.mjs'/);
+  assert.match(src, /resolveStrykerInvocation\(\{ strykerVersion, configPath \}\)/);
+  assert.match(src, /if \(inv\.warning\) console\.warn/);
+  assert.doesNotMatch(src, /'--yes', `--package=/, 'the npx argv must live only in the shared resolver');
+});
+
+test('STRYKER-BIN: variable unset gives the pre-change npx argv on win32 and POSIX', () => {
+  const base = { strykerVersion: '8.7.1', configPath: '/s/cfg.json', env: {} };
+  const tail = ['--yes', '--package=@stryker-mutator/core@8.7.1', 'stryker', 'run', '/s/cfg.json'];
+  const posix = resolveStrykerInvocation({ ...base, platform: 'linux' });
+  assert.deepEqual({ cmd: posix.cmd, args: posix.args }, { cmd: 'npx', args: tail });
+  const npxCliJs = resolve(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js');
+  const legacyWin = existsSync(npxCliJs)
+    ? { cmd: process.execPath, args: [npxCliJs, ...tail] }
+    : { cmd: 'npx.cmd', args: tail };
+  const win = resolveStrykerInvocation({ ...base, platform: 'win32' });
+  assert.deepEqual({ cmd: win.cmd, args: win.args }, legacyWin);
+  assert.equal(posix.warning, null);
+  assert.equal(win.warning, null);
+});
+
+test('STRYKER-BIN: variable naming an existing file gives node <bin> run <config>', () => {
+  const inv = resolveStrykerInvocation({ strykerVersion: '8.7.1', configPath: '/s/cfg.json', env: { MUTATION_TIER_STRYKER_BIN: '/x/stryker.js' }, fileExists: (p) => p === '/x/stryker.js' });
+  assert.deepEqual({ cmd: inv.cmd, args: inv.args, mode: inv.mode }, { cmd: process.execPath, args: ['/x/stryker.js', 'run', '/s/cfg.json'], mode: 'local-bin' });
+});
+
+test('STRYKER-BIN: variable naming a missing file gives the npx argv plus the warning', () => {
+  const inv = resolveStrykerInvocation({ strykerVersion: '8.7.1', configPath: '/s/cfg.json', platform: 'linux', env: { MUTATION_TIER_STRYKER_BIN: '/nope.js' }, fileExists: () => false });
+  assert.equal(inv.cmd, 'npx');
+  assert.deepEqual(inv.args, ['--yes', '--package=@stryker-mutator/core@8.7.1', 'stryker', 'run', '/s/cfg.json']);
+  assert.match(inv.warning, /MUTATION_TIER_STRYKER_BIN="\/nope\.js" does not exist; falling back to npx/);
 });

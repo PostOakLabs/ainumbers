@@ -1,0 +1,602 @@
+{
+  "tool_id": "813-eth-staking-accounting",
+  "version": "1.0.0",
+  "title": "Ethereum Epoch Accounting Recompute",
+  "description": "Recomputes one validator's reward, penalty and slashing accounting for one epoch, in Gwei, from the Electra consensus specification and the state the caller declares: effective balance, withdrawal credential prefix, total active balance, the three participation flags with the participating balance behind each, whether the chain is in an inactivity leak, the validator's inactivity score, its sync committee slots, the attestations it included as a proposer, and any slashing. It returns the base reward, the three flag rewards and penalties, the proposer inclusion reward, the sync committee delta, the updated inactivity score, the initial slashing penalty and whistleblower split, the epoch at which the correlated slashing penalty lands, and the net epoch delta. All arithmetic is integer, and amounts above 2^53 are exchanged as decimal strings. Two figures depend on constants from the Bellatrix specification that are not yet pinned in the clause snapshot: the inactivity penalty and the correlated slashing penalty. The node returns null for them and lists them under pending_pin, except where the result does not depend on the missing constant (a zero score, or a slashed total at or above the whole stake). It is a recompute of the published rules on declared inputs. It is not an earnings forecast, reads no chain, and says nothing about any live network.",
+  "category": "evm-token-standard-recomputation",
+  "tags": [
+    "TODO_TAGS_REVIEW",
+    "TODO_AP2_EXPORT_REVIEW"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "participation": {
+        "type": "object",
+        "properties": {
+          "timely_source": {
+            "type": "boolean"
+          },
+          "timely_target": {
+            "type": "boolean"
+          },
+          "timely_head": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "timely_source",
+          "timely_target",
+          "timely_head"
+        ]
+      },
+      "sync": {
+        "type": "object",
+        "properties": {
+          "in_sync_committee": {
+            "type": "boolean"
+          },
+          "slots_counted": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "minimum": 0,
+            "maximum": 32,
+            "pattern": "^[0-9]+$"
+          },
+          "slots_set": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "minimum": 0,
+            "maximum": 32,
+            "pattern": "^[0-9]+$"
+          }
+        },
+        "required": [
+          "in_sync_committee",
+          "slots_counted",
+          "slots_set"
+        ]
+      },
+      "slashing": {
+        "type": "object",
+        "properties": {
+          "is_slashed": {
+            "type": "boolean"
+          },
+          "slashings_sum_gwei": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "minimum": 0,
+            "pattern": "^[0-9]+$"
+          },
+          "slash_epoch": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "minimum": 0,
+            "pattern": "^[0-9]+$"
+          },
+          "exit_epoch": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "minimum": 0,
+            "pattern": "^[0-9]+$"
+          }
+        },
+        "required": [
+          "is_slashed",
+          "slashings_sum_gwei",
+          "slash_epoch",
+          "exit_epoch"
+        ]
+      },
+      "in_inactivity_leak": {
+        "type": "boolean"
+      },
+      "effective_balance_gwei": {
+        "type": [
+          "integer",
+          "string"
+        ],
+        "minimum": 0,
+        "pattern": "^[0-9]+$"
+      },
+      "total_active_balance_gwei": {
+        "type": [
+          "integer",
+          "string"
+        ],
+        "minimum": 0,
+        "pattern": "^[0-9]+$"
+      },
+      "inactivity_score": {
+        "type": [
+          "integer",
+          "string"
+        ],
+        "minimum": 0,
+        "pattern": "^[0-9]+$"
+      },
+      "withdrawal_credential_prefix": {
+        "type": [
+          "integer",
+          "string"
+        ],
+        "enum": [
+          0,
+          1,
+          2,
+          "0",
+          "1",
+          "2"
+        ]
+      },
+      "unslashed_participating_balance_gwei": {
+        "type": "array",
+        "items": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "minimum": 0,
+          "pattern": "^[0-9]+$"
+        },
+        "minItems": 3,
+        "maxItems": 3
+      },
+      "inclusion_attestations": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "maxItems": 64,
+        "items": {
+          "type": "object",
+          "properties": {
+            "effective_balance_gwei": {
+              "type": [
+                "integer",
+                "string"
+              ],
+              "minimum": 0,
+              "pattern": "^[0-9]+$"
+            },
+            "newly_set_flags": {
+              "type": "array",
+              "items": {
+                "type": "boolean"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "effective_balance_gwei",
+            "newly_set_flags"
+          ]
+        }
+      }
+    },
+    "required": [
+      "participation",
+      "sync",
+      "slashing",
+      "in_inactivity_leak",
+      "effective_balance_gwei",
+      "total_active_balance_gwei",
+      "inactivity_score",
+      "withdrawal_credential_prefix",
+      "unslashed_participating_balance_gwei"
+    ]
+  },
+  "mcp_tool_definition": {
+    "name": "recompute_eth_epoch_accounting",
+    "description": "Recomputes one validator's reward, penalty and slashing accounting for one epoch, in Gwei, from the Electra consensus specification and the state the caller declares: effective balance, withdrawal credential prefix, total active balance, the three participation flags with the participating balance behind each, whether the chain is in an inactivity leak, the validator's inactivity score, its sync committee slots, the attestations it included as a proposer, and any slashing. It returns the base reward, the three flag rewards and penalties, the proposer inclusion reward, the sync committee delta, the updated inactivity score, the initial slashing penalty and whistleblower split, the epoch at which the correlated slashing penalty lands, and the net epoch delta. All arithmetic is integer, and amounts above 2^53 are exchanged as decimal strings. Two figures depend on constants from the Bellatrix specification that are not yet pinned in the clause snapshot: the inactivity penalty and the correlated slashing penalty. The node returns null for them and lists them under pending_pin, except where the result does not depend on the missing constant (a zero score, or a slashed total at or above the whole stake). It is a recompute of the published rules on declared inputs. It is not an earnings forecast, reads no chain, and says nothing about any live network.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "participation": {
+          "type": "object",
+          "properties": {
+            "timely_source": {
+              "type": "boolean"
+            },
+            "timely_target": {
+              "type": "boolean"
+            },
+            "timely_head": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "timely_source",
+            "timely_target",
+            "timely_head"
+          ]
+        },
+        "sync": {
+          "type": "object",
+          "properties": {
+            "in_sync_committee": {
+              "type": "boolean"
+            },
+            "slots_counted": {
+              "type": [
+                "integer",
+                "string"
+              ],
+              "minimum": 0,
+              "maximum": 32,
+              "pattern": "^[0-9]+$"
+            },
+            "slots_set": {
+              "type": [
+                "integer",
+                "string"
+              ],
+              "minimum": 0,
+              "maximum": 32,
+              "pattern": "^[0-9]+$"
+            }
+          },
+          "required": [
+            "in_sync_committee",
+            "slots_counted",
+            "slots_set"
+          ]
+        },
+        "slashing": {
+          "type": "object",
+          "properties": {
+            "is_slashed": {
+              "type": "boolean"
+            },
+            "slashings_sum_gwei": {
+              "type": [
+                "integer",
+                "string"
+              ],
+              "minimum": 0,
+              "pattern": "^[0-9]+$"
+            },
+            "slash_epoch": {
+              "type": [
+                "integer",
+                "string"
+              ],
+              "minimum": 0,
+              "pattern": "^[0-9]+$"
+            },
+            "exit_epoch": {
+              "type": [
+                "integer",
+                "string"
+              ],
+              "minimum": 0,
+              "pattern": "^[0-9]+$"
+            }
+          },
+          "required": [
+            "is_slashed",
+            "slashings_sum_gwei",
+            "slash_epoch",
+            "exit_epoch"
+          ]
+        },
+        "in_inactivity_leak": {
+          "type": "boolean"
+        },
+        "effective_balance_gwei": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "minimum": 0,
+          "pattern": "^[0-9]+$"
+        },
+        "total_active_balance_gwei": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "minimum": 0,
+          "pattern": "^[0-9]+$"
+        },
+        "inactivity_score": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "minimum": 0,
+          "pattern": "^[0-9]+$"
+        },
+        "withdrawal_credential_prefix": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "enum": [
+            0,
+            1,
+            2,
+            "0",
+            "1",
+            "2"
+          ]
+        },
+        "unslashed_participating_balance_gwei": {
+          "type": "array",
+          "items": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "minimum": 0,
+            "pattern": "^[0-9]+$"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "inclusion_attestations": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "properties": {
+              "effective_balance_gwei": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 0,
+                "pattern": "^[0-9]+$"
+              },
+              "newly_set_flags": {
+                "type": "array",
+                "items": {
+                  "type": "boolean"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "required": [
+              "effective_balance_gwei",
+              "newly_set_flags"
+            ]
+          }
+        }
+      },
+      "required": [
+        "participation",
+        "sync",
+        "slashing",
+        "in_inactivity_leak",
+        "effective_balance_gwei",
+        "total_active_balance_gwei",
+        "inactivity_score",
+        "withdrawal_credential_prefix",
+        "unslashed_participating_balance_gwei"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/813-eth-staking-accounting.html",
+    "function_name": "runAccounting",
+    "timeout_ms": 5000
+  },
+  "ap2_export": false,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "base_reward_gwei": {
+        "type": "string"
+      },
+      "base_reward_per_increment_gwei": {
+        "type": "string"
+      },
+      "correlated_penalty_epoch": {
+        "type": [
+          "null",
+          "string"
+        ]
+      },
+      "correlated_penalty_gwei": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "flag_penalties_gwei": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "flag_rewards_gwei": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "inactivity_penalty_gwei": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "inactivity_score_after": {
+        "type": "string"
+      },
+      "initial_slashing_penalty_gwei": {
+        "type": "string"
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "NON_NEGATIVE_INTEGER_INPUTS",
+            "INCLUSION_LIST_TOO_LONG",
+            "UINT64_RANGE",
+            "TOTAL_ACTIVE_BALANCE_ZERO",
+            "UNKNOWN_WITHDRAWAL_PREFIX",
+            "EFFECTIVE_BALANCE_EXCEEDS_MAXEB",
+            "EFFECTIVE_BALANCE_NOT_INCREMENT_MULTIPLE",
+            "PARTICIPATING_EXCEEDS_TOTAL",
+            "EFFECTIVE_BALANCE_EXCEEDS_TOTAL",
+            "SLOTS_COUNTED_EXCEEDS_EPOCH"
+          ]
+        }
+      },
+      "net_epoch_delta_gwei": {
+        "type": "string"
+      },
+      "pending_pin": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "correlated_penalty_gwei",
+            "inactivity_penalty_gwei"
+          ]
+        }
+      },
+      "proposer_inclusion_reward_gwei": {
+        "type": "string"
+      },
+      "proposer_slashing_reward_gwei": {
+        "type": "string"
+      },
+      "refusal_code": {
+        "type": "string",
+        "enum": [
+          "NON_NEGATIVE_INTEGER_INPUTS",
+          "INCLUSION_LIST_TOO_LONG",
+          "UINT64_RANGE",
+          "TOTAL_ACTIVE_BALANCE_ZERO",
+          "UNKNOWN_WITHDRAWAL_PREFIX",
+          "EFFECTIVE_BALANCE_EXCEEDS_MAXEB",
+          "EFFECTIVE_BALANCE_NOT_INCREMENT_MULTIPLE",
+          "PARTICIPATING_EXCEEDS_TOTAL",
+          "EFFECTIVE_BALANCE_EXCEEDS_TOTAL",
+          "SLOTS_COUNTED_EXCEEDS_EPOCH"
+        ]
+      },
+      "refused": {
+        "type": "boolean",
+        "enum": [
+          false,
+          true
+        ]
+      },
+      "sync_participant_delta_gwei": {
+        "type": "string"
+      },
+      "sync_participant_reward_per_slot_gwei": {
+        "type": "string"
+      },
+      "sync_proposer_share_gwei": {
+        "type": "string"
+      },
+      "whistleblower_reward_gwei": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "issues",
+      "refused"
+    ],
+    "additionalProperties": false
+  },
+  "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); tags, execution.function_name, ap2_export are TODO markers, no source found; category sourced from hub-categories.json cluster; output_schema derived from every fixture output_payload (union typing incl. null, MANIFEST-OUTPUTSCHEMA-ALL-FIXTURES-1) — review before treating as authoritative",
+  "author": "PostOakLabs",
+  "license": "CC-BY-4.0",
+  "input_example": {
+    "effective_balance_gwei": "32000000000",
+    "withdrawal_credential_prefix": 1,
+    "total_active_balance_gwei": "32400000000000000",
+    "participation": {
+      "timely_source": true,
+      "timely_target": true,
+      "timely_head": true
+    },
+    "unslashed_participating_balance_gwei": [
+      "32400000000000000",
+      "32400000000000000",
+      "32400000000000000"
+    ],
+    "in_inactivity_leak": false,
+    "inactivity_score": 10,
+    "sync": {
+      "in_sync_committee": true,
+      "slots_counted": 1,
+      "slots_set": 1
+    },
+    "inclusion_attestations": [
+      {
+        "effective_balance_gwei": "32000000000",
+        "newly_set_flags": [
+          true,
+          true,
+          true
+        ]
+      }
+    ],
+    "slashing": {
+      "is_slashed": false,
+      "slashings_sum_gwei": 0,
+      "slash_epoch": 0,
+      "exit_epoch": 0
+    }
+  },
+  "output_example": {
+    "refused": false,
+    "base_reward_per_increment_gwei": "355",
+    "base_reward_gwei": "11360",
+    "flag_rewards_gwei": [
+      "2485",
+      "4615",
+      "2485"
+    ],
+    "flag_penalties_gwei": [
+      "0",
+      "0",
+      "0"
+    ],
+    "proposer_inclusion_reward_gwei": "1369",
+    "sync_participant_reward_per_slot_gwei": "21938",
+    "sync_participant_delta_gwei": "21938",
+    "sync_proposer_share_gwei": "3134",
+    "inactivity_score_after": "0",
+    "inactivity_penalty_gwei": "0",
+    "initial_slashing_penalty_gwei": "0",
+    "whistleblower_reward_gwei": "0",
+    "proposer_slashing_reward_gwei": "0",
+    "correlated_penalty_gwei": "0",
+    "correlated_penalty_epoch": null,
+    "net_epoch_delta_gwei": "32892",
+    "pending_pin": [],
+    "issues": []
+  },
+  "example_execution_hash": "adf3730ef19badb76525117b42e5fd9fa3905b17a2d3915fe035dc0a15b81022"
+}

@@ -188,7 +188,43 @@ export const TREE_AGGREGATES = [
 export const CARD_HOSTS = new Set(['tools.html', 'index.html']);
 export const TOOL_PAGE_RE = /^tools\/\d+-[^/]+\.html$/;
 
-const lineSplit = (t) => t.replace(/\r\n?/g, '\n').split('\n');
+// PRIVCLAIM-TILE-HUNK-ALLOW-1 (Tim ruling TIM-PRIVCLAIM-GENERATOR-SSOT-1206): docs/index.html and
+// sitemap.html are whole-file main-only, but their zero-server-calls prose and "Server Calls" stat-tile
+// label have no generator source, so the privacy qualifier (font request on page load) can only be
+// hand-edited there. A PR may modify these two files only by applying the exact rewrites below.
+// Verified on content, not hunks: revert each rewrite in the head file (qualified text back to the
+// base text) and the result must equal the base file byte for byte, with at least one rewrite
+// applied. Any other change (counts, dates, regen-owned blocks, other sentences) stays refused.
+export const QUALIFIER_HOSTS = {
+  'docs/index.html': [
+    { from: '<span class="lbl">Server Calls</span>', to: '<span class="lbl">Server Calls After Load</span>' },
+  ],
+  'sitemap.html': [
+    { from: 'zero server calls. Use the search', to: 'zero server calls apart from the font request on page load. Use the search' },
+    { from: '<div class="hero-stat-l">Server Calls</div>', to: '<div class="hero-stat-l">Server Calls After Load</div>' },
+  ],
+};
+
+/** Pure verdict for one qualifier host. Returns { ok: true, applied } or { ok: false, why }. */
+export function qualifierOnlyVerdict(path, before, after) {
+  const rules = QUALIFIER_HOSTS[path];
+  if (!rules) return { ok: false, why: `${path} is not a qualifier host` };
+  let head = after.replace(/\r\n?/g, '\n');
+  const base = before.replace(/\r\n?/g, '\n');
+  let applied = 0;
+  for (const r of rules) {
+    if (head.includes(r.to)) { applied++; head = head.split(r.to).join(r.from); }
+  }
+  if (!applied) return { ok: false, why: 'none of the allowed qualifier rewrites is present' };
+  if (head === base) return { ok: true, applied };
+  const a = base.split('\n'), b = head.split('\n');
+  let p = 0;
+  while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  const line = (p < b.length ? b[p] : `(removed) ${a[p]}`).trim().slice(0, 120);
+  return { ok: false, why: `changed line outside the allowed qualifier rewrites: ${line}` };
+}
+
+const lineSplit = (t) =>t.replace(/\r\n?/g, '\n').split('\n');
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -389,6 +425,11 @@ export function refusals(changes, sets) {
       if (!v.ok) out.push({ path: ch.path, why: `card-only allowance (TOOL-CARD-HUNK-ALLOW-1) not met: ${v.why}`, hint: `keep only the inserted card element(s) for ${pages.join(', ')}; restore every other line (counts, cat-n, other cards) from origin/main, which main's regen owns` });
       continue;
     }
+    if (Object.hasOwn(QUALIFIER_HOSTS, ch.path) && sets.whole.has(ch.path) && ch.status === 'M' && ch.before != null && ch.after != null) {
+      const v = qualifierOnlyVerdict(ch.path, ch.before, ch.after);
+      if (!v.ok) out.push({ path: ch.path, why: `qualifier-only allowance (PRIVCLAIM-TILE-HUNK-ALLOW-1) not met: ${v.why}`, hint: 'keep only the zero-server-calls qualifier rewrites; restore every other line from origin/main, which main\'s regen owns' });
+      continue;
+    }
     if (sets.whole.has(ch.path)) out.push({ path: ch.path, why: `whole-file derived artifact (${ch.status})` });
     else if ((sets.aggregates || []).some((re) => re.test(ch.path))) out.push({ path: ch.path, why: `regen-owned aggregate inside a derived tree (${ch.status})` });
     else if ((sets.conditional || []).some((a) => a.re.test(ch.path) && !a.unless(changes))) out.push({ path: ch.path, why: `regen-owned snapshot with no evidence register in the diff (${ch.status})` });
@@ -444,6 +485,13 @@ export function collectChanges(baseRef, headRef, sets) {
       if (!before.ok || !after.ok) return { error: `git show ${c.path} failed: ${before.err || after.err}` };
       c.before = before.out; c.after = after.out;
     }
+  }
+  for (const c of changes) {
+    if (!Object.hasOwn(QUALIFIER_HOSTS, c.path) || c.status !== 'M') continue;
+    const before = git(['show', `${mb.out}:${c.path}`]);
+    const after = git(['show', `${headRef}:${c.path}`]);
+    if (!before.ok || !after.ok) return { error: `git show ${c.path} failed: ${before.err || after.err}` };
+    c.before = before.out; c.after = after.out;
   }
   // Quarantine carrier: load both blob texts (merge-base and head) so its `when` can verify the
   // diff is add-only and carries a modified shard per added node. A missing blob fails the gate.
@@ -511,6 +559,27 @@ function selfTest() {
   check('card verdict refuses an inline card sharing its line', !vInline.ok, vInline.why);
   const vRel = cardOnlyVerdict(fx.texts.toolsBase, fx.texts.toolsCard900.replace('href="tools/900', 'href="../tools/900'), P);
   check('card verdict accepts a ../tools/ href', vRel.ok, vRel.why);
+
+  // PRIVCLAIM-TILE-HUNK-ALLOW-1: qualifier-only allowance on docs/index.html and sitemap.html.
+  for (const p of Object.keys(QUALIFIER_HOSTS)) check(`qualifier host is whole-file (allowance narrows a real refusal): ${p}`, sets.whole.has(p));
+  const qSmBase = '<p class="hero-sub"><!--COUNT:tools.browser-->604<!--/COUNT--> tools: zero install, zero PII, zero server calls. Use the search to go.</p>\n<div><div class="hero-stat-n">0</div><div class="hero-stat-l">Server Calls</div></div>\n<span data-count="x">10</span>\n';
+  const qSmOk = qSmBase.replace('zero server calls. Use', 'zero server calls apart from the font request on page load. Use').replace('hero-stat-l">Server Calls<', 'hero-stat-l">Server Calls After Load<');
+  const qSmCount = qSmOk.replace('>10<', '>11<');
+  const qSmOther = qSmOk.replace('zero PII', 'zero PII, zero risk');
+  const qSmNone = qSmBase.replace('>10<', '>11<');
+  const qRun = (after) => refusals([{ path: 'sitemap.html', status: 'M', before: qSmBase, after }], sets).map((r) => r.path);
+  check('qualifier: allowed prose + tile edit passes', qRun(qSmOk).length === 0, JSON.stringify(qRun(qSmOk)));
+  check('qualifier: same edit plus a count change is refused', qRun(qSmCount).length === 1);
+  check('qualifier: an edit to a different sentence is refused', qRun(qSmOther).length === 1);
+  check('qualifier: a count change with no qualifier edit is refused', qRun(qSmNone).length === 1);
+  const qDocBase = '<div class="hero-fact"><span class="val">0</span><span class="lbl">Server Calls</span></div>\n<b>9</b>\n';
+  const qDocOk = qDocBase.replace('>Server Calls<', '>Server Calls After Load<');
+  check('qualifier: docs/index.html tile edit passes', refusals([{ path: 'docs/index.html', status: 'M', before: qDocBase, after: qDocOk }], sets).length === 0);
+  check('qualifier: docs/index.html tile edit plus count change is refused', refusals([{ path: 'docs/index.html', status: 'M', before: qDocBase, after: qDocOk.replace('9', '8') }], sets).length === 1);
+  check('qualifier: no texts attached stays refused (fail closed)', refusals([{ path: 'docs/index.html', status: 'M' }], sets).length === 1);
+  check('qualifier: other whole-file pages get no allowance', refusals([{ path: 'llms.txt', status: 'M', before: qDocBase, after: qDocOk }], sets).length === 1);
+  const vQ = qualifierOnlyVerdict('sitemap.html', qSmBase, qSmCount);
+  check('qualifier verdict names the first differing line', !vQ.ok && /data-count/.test(vQ.why), vQ.why);
 
   check('quarantine carrier path is whole-file main-only', sets.whole.has(QUARANTINE_PATH));
   const qBase = JSON.stringify({ v: 1, nodes: [{ tool_id: 'art-100-old', cause: 'c1' }, { tool_id: 'art-200-old', cause: 'c2' }] });

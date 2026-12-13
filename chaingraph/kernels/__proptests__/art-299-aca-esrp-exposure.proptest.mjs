@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:d07a15cc7c7b3da43db92b15595249dcb3e8a81ca73d2e0144172de35b6e410e
+// kernel_digest_at_authoring: sha256:b09182f4db191bb14731f80b99b1c0c82c053e534fcecbdaacc2030fce856eca
 //
 // FV-PROPFLOOR-SHARD-B28-1 — property-test floor for art-299-aca-esrp-exposure.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (coverage_offer_rate is an unrounded float division

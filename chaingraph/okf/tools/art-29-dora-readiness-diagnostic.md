@@ -18,7 +18,7 @@ sources:
 
 > Exports a decision via MCP `run_dora_readiness_diagnostic` — mandate type `infrastructure_mandate`.
 
-**Context:** DORA (EU) 2022/2554 in force January 2025 — ~22,000 in-scope entities
+**Context:** DORA (EU) 2022/2554 applies from 17 January 2025 (Art 64); approximately 22,000 Union financial entities (DORA recital 3)
 
 ## Inputs
 

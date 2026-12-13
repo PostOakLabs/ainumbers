@@ -465,7 +465,7 @@ export const propertyIdMap = {
     network_label: { element_id: 'networkLabel', via: 'string' },
   },
   // art-613 pp assembly (_val/_optVal name every control explicitly):
-  //   chaingraph/art-613-erc4337-userop-math.html:1753-1771
+  //   chaingraph/art-613-erc4337-userop-math.html (runCheck)
   'art-613-erc4337-userop-math': {
     entryPointVersion: { element_id: 'epVersion', via: 'string' },
     entryPoint: { element_id: 'epAddress', via: 'string' },
@@ -480,6 +480,8 @@ export const propertyIdMap = {
     preVerificationGas: { element_id: 'opPreVerificationGas', via: 'string' },
     maxFeePerGas: { element_id: 'opMaxFeePerGas', via: 'string' },
     maxPriorityFeePerGas: { element_id: 'opMaxPriorityFeePerGas', via: 'string' },
+    eip7702Delegate: { element_id: 'opEip7702Delegate', via: 'string' },
+    eip7702Authority: { element_id: 'opEip7702Authority', via: 'string' },
     declaredBaseFeePerGas: { element_id: 'opDeclaredBaseFee', via: 'string' },
     declaredActualGasUsed: { element_id: 'recGasUsed', via: 'string' },
     declaredActualGasCostWei: { element_id: 'recGasCost', via: 'string' },
@@ -4411,7 +4413,19 @@ export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn, op
   lines.push('        if (panel && panel.parentNode) panel.parentNode.insertBefore(echo, panel);');
   lines.push('        else document.body.insertBefore(echo, document.body.firstChild);');
   lines.push('      }');
-  lines.push("      echo.textContent = 'Inputs used by the agent: ' + JSON.stringify(params, null, 2);");
+  // PR-3511-CURE-2 (TIM-MUSE150-CURES-1206 A-D2): on a private-profile page
+  // (any manifest input marked x-private or writeOnly) the echo shows field names
+  // and a redaction marker for those witness fields, never their values. Public
+  // pages carry no such field and keep the full echo, byte-identical.
+  const witnessNames = props.filter(([, spec]) => spec && (spec['x-private'] === true || spec.writeOnly === true)).map(([n]) => n);
+  if (witnessNames.length) {
+    lines.push(`      var __witnessFields = ${JSON.stringify(witnessNames)};`);
+    lines.push('      var __shown = {};');
+    lines.push("      Object.keys(params).forEach(function(k) { __shown[k] = __witnessFields.indexOf(k) >= 0 ? '[redacted: private witness]' : params[k]; });");
+    lines.push("      echo.textContent = 'Inputs used by the agent: ' + JSON.stringify(__shown, null, 2);");
+  } else {
+    lines.push("      echo.textContent = 'Inputs used by the agent: ' + JSON.stringify(params, null, 2);");
+  }
   // MR-R4-NULL-NORMALIZE-WEBMCP-1: normalize BEFORE the compute call (never in
   // the hash — see the normalizer header above). The echo still shows the
   // agent's raw params; the compute sees the normalized form, exactly like the
@@ -5261,6 +5275,17 @@ async function selftest(){
     check('direct block: stores the probe-verified result global', dBlock.includes("if (typeof __directResult !== 'undefined') _lastResult = __directResult;"));
     check('direct block: renders through the detected render function', dBlock.includes('await renderDirect();'));
     check('direct block: mandatory inputs echo panel present', dBlock.includes("echo.id = 'webmcp-inputs-echo';") && dBlock.includes("'Inputs used by the agent: '"));
+    // PR-3511-CURE-2 (A-D2): public page keeps the full echo; a private-profile manifest redacts witness fields.
+    check('direct block: public page echoes the full params, no redaction machinery', dBlock.includes("JSON.stringify(params, null, 2);") && !dBlock.includes('__witnessFields') && !dBlock.includes('[redacted'));
+    {
+      const privManifest = JSON.parse(JSON.stringify(dManifest));
+      const privProps = privManifest.mcp_tool_definition.inputSchema.properties;
+      privProps.spot = { ...privProps.spot, 'x-private': true, writeOnly: true };
+      const privBlock = buildDirectBlockForPage(privManifest, 'manifests/953-fx-300-direct.manifest.json', '_lastResult', 'renderDirect');
+      check('direct block: private-profile page lists its witness field names', privBlock.includes('var __witnessFields = ["spot"];'));
+      check('direct block: private-profile echo shows a redaction marker, never the raw params', privBlock.includes("'[redacted: private witness]'") && privBlock.includes('JSON.stringify(__shown, null, 2)') && !privBlock.includes("JSON.stringify(params, null, 2)"));
+      check('direct block: private-profile echo keeps the mandatory panel', privBlock.includes("echo.id = 'webmcp-inputs-echo';") && privBlock.includes("'Inputs used by the agent: '"));
+    }
     check('direct block: required typed validation emitted', dBlock.includes("if (typeof params.spot !== 'number'"));
     check('direct block: optional prop neither validated nor prefilled', !dBlock.includes('params.mode !== undefined') && !dBlock.includes("getElementById('mode')"));
     check('direct block: no form-prefill mapping lines at all', !dBlock.includes('.value = String(params.'));

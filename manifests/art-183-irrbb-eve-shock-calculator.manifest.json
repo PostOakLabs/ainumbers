@@ -2,7 +2,7 @@
   "tool_id": "art-183-irrbb-eve-shock-calculator",
   "version": "1.0.0",
   "title": "IRRBB EVE Shock Calculator",
-  "description": "Calculate Delta Economic Value of Equity (EVE) under the 6 BCBS d368 / EBA standardised IRRBB shock scenarios (parallel up, parallel down, short up, short down, steepener, flattener), recalibrated effective 1 Jan 2026. Duration-based sensitivity over 6 standardised repricing time buckets using a 200bp reference parallel shock and the BCBS d368 Annex 2 short/long tenor scalars. Returns per-scenario delta_eve, worst_scenario, and worst_delta_eve. Root node of the irrbb-supervisory-outlier-test chain. BCBS d368 (2024 recalibration). NaN-safe. Zero network, zero PII.",
+  "description": "Calculate Delta Economic Value of Equity (EVE) under the 6 BCBS d368 / EBA standardised IRRBB shock scenarios (parallel up, parallel down, short up, short down, steepener, flattener), recalibrated effective 1 Jan 2026. Duration-based sensitivity over 6 standardised repricing time buckets using the currency-specific BCBS SRP31.90 Table 2 shock sizes with the SRP31.91 exponential short/long shapes (x = 4). Returns per-scenario delta_eve, worst_scenario, and worst_delta_eve. Root node of the irrbb-supervisory-outlier-test chain. BCBS d368 (2024 recalibration). NaN-safe. Zero network, zero PII.",
   "category": "irrbb-interest-rate-risk-in-the-banking-book",
   "tags": [
     "TODO_TAGS_REVIEW",
@@ -10,10 +10,95 @@
   ],
   "input_schema": {
     "type": "object",
-    "required": [],
+    "anyOf": [
+      {
+        "required": [
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "pattern": "^\\s*([Aa][Rr][Ss]|[Aa][Uu][Dd]|[Bb][Rr][Ll]|[Cc][Aa][Dd]|[Cc][Hh][Ff]|[Cc][Nn][Yy]|[Ee][Uu][Rr]|[Gg][Bb][Pp]|[Hh][Kk][Dd]|[Ii][Dd][Rr]|[Ii][Nn][Rr]|[Jj][Pp][Yy]|[Kk][Rr][Ww]|[Mm][Xx][Nn]|[Rr][Uu][Bb]|[Ss][Aa][Rr]|[Ss][Ee][Kk]|[Ss][Gg][Dd]|[Tt][Rr][Yy]|[Uu][Ss][Dd]|[Zz][Aa][Rr])\\s*$",
+            "description": "ISO code of one of the 21 BCBS SRP31.90 Table 2 currencies; the kernel trims whitespace and ignores case."
+          }
+        }
+      },
+      {
+        "required": [
+          "declared_shock_sizes_bps"
+        ],
+        "properties": {
+          "declared_shock_sizes_bps": {
+            "type": "object",
+            "required": [
+              "parallel",
+              "short",
+              "long"
+            ]
+          }
+        }
+      }
+    ],
     "properties": {
+      "currency": {
+        "type": "string",
+        "description": "BCBS SRP31.90 Table 2 currency code; case and surrounding spaces are ignored. Required unless declared_shock_sizes_bps is given."
+      },
+      "declared_shock_sizes_bps": {
+        "type": "object",
+        "description": "Shock sizes in bps (parallel, short, long); needed only when currency is not one of the 21 in BCBS SRP31.90 Table 2.",
+        "properties": {
+          "parallel": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Parallel shock size in bps; the kernel requires a finite number above 0."
+          },
+          "short": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Short shock size in bps; the kernel requires a finite number above 0."
+          },
+          "long": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Long shock size in bps; the kernel requires a finite number above 0."
+          }
+        },
+        "required": [
+          "parallel",
+          "short",
+          "long"
+        ]
+      },
       "repricing_gaps": {
-        "description": "type not evidenced by kernel source"
+        "type": "object",
+        "description": "Net repricing gap per time bucket (on_1m to y10_plus). Missing or non-finite buckets are read as 0; other keys are ignored.",
+        "properties": {
+          "on_1m": {
+            "type": "number",
+            "description": "Overnight to 1 month net gap."
+          },
+          "m1_y1": {
+            "type": "number",
+            "description": "Over 1 month to 1 year net gap."
+          },
+          "y1_y3": {
+            "type": "number",
+            "description": "Over 1 to 3 years net gap."
+          },
+          "y3_y5": {
+            "type": "number",
+            "description": "Over 3 to 5 years net gap."
+          },
+          "y5_y10": {
+            "type": "number",
+            "description": "Over 5 to 10 years net gap."
+          },
+          "y10_plus": {
+            "type": "number",
+            "description": "Over 10 years net gap."
+          }
+        }
       }
     }
   },
@@ -22,10 +107,95 @@
     "description": "Calculate Delta EVE under the 6 BCBS d368 standardised IRRBB shock scenarios from bucketed net repricing cash-flow gaps. Returns per-scenario delta_eve, worst_scenario, worst_delta_eve, and total_net_gap.",
     "inputSchema": {
       "type": "object",
-      "required": [],
+      "anyOf": [
+        {
+          "required": [
+            "currency"
+          ],
+          "properties": {
+            "currency": {
+              "type": "string",
+              "pattern": "^\\s*([Aa][Rr][Ss]|[Aa][Uu][Dd]|[Bb][Rr][Ll]|[Cc][Aa][Dd]|[Cc][Hh][Ff]|[Cc][Nn][Yy]|[Ee][Uu][Rr]|[Gg][Bb][Pp]|[Hh][Kk][Dd]|[Ii][Dd][Rr]|[Ii][Nn][Rr]|[Jj][Pp][Yy]|[Kk][Rr][Ww]|[Mm][Xx][Nn]|[Rr][Uu][Bb]|[Ss][Aa][Rr]|[Ss][Ee][Kk]|[Ss][Gg][Dd]|[Tt][Rr][Yy]|[Uu][Ss][Dd]|[Zz][Aa][Rr])\\s*$",
+              "description": "ISO code of one of the 21 BCBS SRP31.90 Table 2 currencies; the kernel trims whitespace and ignores case."
+            }
+          }
+        },
+        {
+          "required": [
+            "declared_shock_sizes_bps"
+          ],
+          "properties": {
+            "declared_shock_sizes_bps": {
+              "type": "object",
+              "required": [
+                "parallel",
+                "short",
+                "long"
+              ]
+            }
+          }
+        }
+      ],
       "properties": {
+        "currency": {
+          "type": "string",
+          "description": "BCBS SRP31.90 Table 2 currency code; case and surrounding spaces are ignored. Required unless declared_shock_sizes_bps is given."
+        },
+        "declared_shock_sizes_bps": {
+          "type": "object",
+          "description": "Shock sizes in bps (parallel, short, long); needed only when currency is not one of the 21 in BCBS SRP31.90 Table 2.",
+          "properties": {
+            "parallel": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Parallel shock size in bps; the kernel requires a finite number above 0."
+            },
+            "short": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Short shock size in bps; the kernel requires a finite number above 0."
+            },
+            "long": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Long shock size in bps; the kernel requires a finite number above 0."
+            }
+          },
+          "required": [
+            "parallel",
+            "short",
+            "long"
+          ]
+        },
         "repricing_gaps": {
-          "description": "type not evidenced by kernel source"
+          "type": "object",
+          "description": "Net repricing gap per time bucket (on_1m to y10_plus). Missing or non-finite buckets are read as 0; other keys are ignored.",
+          "properties": {
+            "on_1m": {
+              "type": "number",
+              "description": "Overnight to 1 month net gap."
+            },
+            "m1_y1": {
+              "type": "number",
+              "description": "Over 1 month to 1 year net gap."
+            },
+            "y1_y3": {
+              "type": "number",
+              "description": "Over 1 to 3 years net gap."
+            },
+            "y3_y5": {
+              "type": "number",
+              "description": "Over 3 to 5 years net gap."
+            },
+            "y5_y10": {
+              "type": "number",
+              "description": "Over 5 to 10 years net gap."
+            },
+            "y10_plus": {
+              "type": "number",
+              "description": "Over 10 years net gap."
+            }
+          }
         }
       }
     },
@@ -120,10 +290,10 @@
     }
   },
   "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); tags, execution.function_name, ap2_export are TODO markers, no source found; category sourced from hub-categories.json cluster; output_schema is best-effort single-sample typing — review before treating as authoritative",
-  "input_schema_provenance": "derived-from-kernel-reads 2026-09-01",
   "author": "PostOakLabs",
   "license": "CC-BY-4.0",
   "input_example": {
+    "currency": "USD",
     "repricing_gaps": {
       "on_1m": 500,
       "m1_y1": 800,
@@ -142,16 +312,16 @@
         "delta_eve": 92.4
       },
       "short_up": {
-        "delta_eve": -51.7
+        "delta_eve": -41.56
       },
       "short_down": {
-        "delta_eve": 51.7
+        "delta_eve": 41.56
       },
       "steepener": {
-        "delta_eve": -3.03
+        "delta_eve": -38.49
       },
       "flattener": {
-        "delta_eve": -16.94
+        "delta_eve": 10.43
       }
     },
     "worst_scenario": "parallel_up",
@@ -165,7 +335,14 @@
       "y5_y10",
       "y10_plus"
     ],
+    "currency": "USD",
+    "shock_sizes_bps": {
+      "parallel": 200,
+      "short": 300,
+      "long": 225
+    },
+    "shock_size_source": "BCBS_SRP31_TABLE_2",
     "reference_parallel_shock_bps": 200
   },
-  "example_execution_hash": "3b16d40524d9da9440f4c37206470dfd01afceb836339c387b2f8575a49d7f18"
+  "example_execution_hash": "d4fac8a1f614012b9a519cd445083627f26d7618f728288bdd46608289913225"
 }

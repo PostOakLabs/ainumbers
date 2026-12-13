@@ -26,7 +26,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { copySandboxDeps, shortCircuitFixtureOracle, neutralizationTargets, decomposeMoneyMath, decomposedGateDecision, kernelTimeoutSecondsFromEnv, kernelTimeoutSecondsForKernel, mutationTrialsForKernel, mutationEnvForKernel, runProcessBounded, resolveStrykerInvocation, findDetmathMarkerRange, surfaceSplitPatch, surfaceSplitPatchMapped, remapReportLines, resolveSurfaceSplit, survivorLocations, assertSurvivorsComplete, buildJsonResult, artifactConstRanges, tierOfMutantWithArtifact, tierReportWithArtifact, loadConfig, kernelVerdictKey, readPassedVerdict, writePassedVerdict, runTier, splitInertFailure } from './run-mutation-tier.mjs';
+import { copySandboxDeps, shortCircuitFixtureOracle, neutralizationTargets, decomposeMoneyMath, decomposedGateDecision, kernelTimeoutSecondsFromEnv, kernelTimeoutSecondsForKernel, mutationTrialsForKernel, mutationEnvForKernel, runProcessBounded, resolveStrykerInvocation, findDetmathMarkerRange, surfaceSplitPatch, surfaceSplitPatchMapped, remapReportLines, resolveSurfaceSplit, survivorLocations, assertSurvivorsComplete, buildJsonResult, artifactConstRanges, tierOfMutantWithArtifact, tierReportWithArtifact, loadConfig, kernelVerdictKey, readPassedVerdict, writePassedVerdict, runTier, splitInertFailure, installScratchCleanup } from './run-mutation-tier.mjs';
 import { mergeMutationSiblings, loadOriginalAuthorshipAllowlist } from './lib-per-kernel-config.mjs';
 import { classifyKernelSource, tierReport } from '../chaingraph/kernels/mutation-tier-split.mjs';
 
@@ -1054,6 +1054,35 @@ await asyncTest('R42 runTier end to end: a seeded PASS with the equal key prints
   writeFileSync(join(fx.root, fx.proptestRelPath), "import { scale } from './helper.mjs';\nconsole.log(scale(9));\n");
   assert(keyOf(fx) !== key, 'precondition: the key moved');
   assert(readPassedVerdict(dir, 'fixture-id', keyOf(fx)) === null, 'no record exists for the new key, so the kernel runs');
+});
+
+console.log('\nrun-mutation-tier controls — scratch cleanup (TEMP-DIR-LEAK-CLEANUP-1)');
+
+test('R43 installScratchCleanup removes the dir on demand and unregisters its listeners', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rmt-leak-'));
+  cleanup.push(dir);
+  writeFileSync(join(dir, 'x'), '1');
+  const baseExit = process.listeners('exit').length;
+  const dispose = installScratchCleanup(dir);
+  assert(process.listeners('exit').length === baseExit + 1, 'one exit listener registered');
+  dispose();
+  assert(!existsSync(dir), 'dir removed');
+  assert(process.listeners('exit').length === baseExit, 'exit listener unregistered');
+});
+
+test('R44 a process that process.exit()s or throws with a tracked scratch leaves nothing behind', () => {
+  const modUrl = new URL('./run-mutation-tier.mjs', import.meta.url).href;
+  for (const [label, tail, status] of [['exit', 'process.exit(1);', 1], ['throw', "throw new Error('boom');", 1], ['normal', '', 0]]) {
+    const code = `import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
+import { installScratchCleanup } from ${JSON.stringify(modUrl)};
+const d = mkdtempSync(join(tmpdir(), 'ain-mutation-tier-selftest-')); mkdirSync(join(d, 'sub')); writeFileSync(join(d, 'sub', 'x'), '1');
+installScratchCleanup(d); console.log(d); ${tail}`;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
+    const d = (r.stdout || '').trim();
+    if (d) cleanup.push(d);
+    assert(d && r.status === status, `${label}: child status ${r.status}, stdout ${JSON.stringify(r.stdout)}, stderr ${r.stderr}`);
+    assert(!existsSync(d), `${label}: ${d} survived the child`);
+  }
 });
 
 // MUTATION-SPLIT-IGNORED-ASSERT-1: a declared split with 0 Ignored is a hard fail.

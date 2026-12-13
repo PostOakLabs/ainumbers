@@ -22,6 +22,14 @@ const PARAMS = {
     b_annual_per_employee: 5010, // §4980H(b), Rev. Proc. 2025-26
     source: 'IRS Rev. Proc. 2025-26',
   },
+  '2027': {
+    // Rev. Proc. 2026-22 sec. 2 (https://www.irs.gov/pub/irs-drop/rp-26-22.pdf): "For calendar year 2027,
+    // the adjusted $2,000 amount under 4980H(c)(1) is $3,780 ... and the adjusted $3,000 amount under
+    // 4980H(b)(1) is $5,670".
+    a_annual_per_employee: 3780, // 4980H(a) amount, Rev. Proc. 2026-22
+    b_annual_per_employee: 5670, // 4980H(b) amount, Rev. Proc. 2026-22
+    source: 'IRS Rev. Proc. 2026-22',
+  },
 };
 
 function num(v) {

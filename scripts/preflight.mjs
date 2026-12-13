@@ -2602,6 +2602,8 @@ const GATES = [
   // `_`-prefix filename convention, and reproduces the near-miss the convention shape could not
   // catch before trusting the mutation gate below to build a complete sandbox.
   ['Mutation tier sandbox dependency self-test (SANDBOX-FILELIST-SWEEP-2)', 'node scripts/run-mutation-tier.test.mjs'],
+  // MUTATION-SHARD-BINPACK-1: the full-estate scan's bin-packed shard assignment fits 330 min.
+  ['Mutation tier shard bin-pack self-test (MUTATION-SHARD-BINPACK-1)', 'node scripts/run-mutation-tier-shards.test.mjs'],
   // MUTATION-TIERED-ROLLOUT-1: PR-incremental mutation gate, generalized from FV-STRYKER-PILOT-1
   // (board/done/FV-STRYKER-PILOT-1.md). Scoped to TOUCHED_KERNEL_IDS — the SAME touched-kernel-id
   // set the per-kernel `Kernel preflight (${id})` gates above already use — so a push touching
@@ -2867,6 +2869,8 @@ const GATES = [
   ['No copyright-year splash (INDEX-SIMPLIFY-1)', 'node scripts/check-no-copyright-year.mjs'],
   ['CSP consistency (FOOTER-1)',   'node scripts/check-csp-consistency.mjs'],
   ['Internal-lang leak (INTERNAL-LANG-LEAK-1)', 'node scripts/check-internal-lang-leak.mjs'],
+  ['No new internal research/ paths (PUBLIC-RESEARCH-PATH-GUARD-1)', 'node scripts/check-no-internal-research-paths.mjs'],
+  ['No new internal research/ paths self-test (RED+GREEN)', 'node scripts/check-no-internal-research-paths.selftest.mjs'],
   ['Verify-path no-egress (AV-NOEGRESS-1)', 'node scripts/check-verify-no-egress.mjs'],
   ['Site static egress scan (EGRESS-SITE-1)', 'node scripts/check-site-egress.mjs'],
   ['Ledger hermetic',              'node scripts/check-ledger-hermetic.mjs'],

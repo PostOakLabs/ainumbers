@@ -41,7 +41,7 @@
 // records. --dry-run computes and prints but appends nothing. Chrome absent -> the P leg
 // records NO-CHROME, nothing is appended, exit 0 (never a red tick). No repo checkout ->
 // NO-REPO, exit 0.
-import { existsSync, readFileSync, appendFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { spawnSync, spawn, execFileSync } from 'node:child_process';
 import { execPath } from 'node:process';
 import { join, dirname, resolve } from 'node:path';
@@ -70,6 +70,7 @@ const MCP_MIN_GAP_MS = 550;   // <=2 calls/s across ALL MCP requests (census saf
 const LOAD_BUDGET_MS = 15000;
 const PAGE_BUDGET_MS = 45000;
 
+const PROFILE_EXIT_LISTENERS = new Map(); // declared before the --self-test block (TDZ); see makeProfileDir
 const args = process.argv.slice(2);
 const DRY = args.includes('--dry-run');
 const SELF = args.includes('--self-test');
@@ -210,6 +211,18 @@ if (SELF) {
   t('a throwing compute still yields why (fallback path intact)', !!throwP && !throwP.hash && !!throwP.why);
   const nonObjP = await runDirect(S376, () => ({ output_payload: 'junk' }), async () => 'x');
   t('a non-object wrapped payload still yields why', !!nonObjP && !nonObjP.hash && !!nonObjP.why);
+  // 1d) TEMP-DIR-LEAK-CLEANUP-1: the Chrome profile dir leaves nothing behind after a normal
+  //     close or after a thrown error, and the exit listener is unregistered once it is gone.
+  const exitListeners = () => process.listeners('exit').length;
+  const baseListeners = exitListeners();
+  const profA = makeProfileDir();
+  writeFileSync(join(profA, 'DevToolsActivePort'), '1\n');
+  t('profile dir exists after makeProfileDir', existsSync(profA) && exitListeners() === baseListeners + 1);
+  removeProfileDir(profA);
+  t('profile dir removed after a normal close', !existsSync(profA) && exitListeners() === baseListeners);
+  let profB = null;
+  try { profB = makeProfileDir(); throw new Error('chrome failed to start'); } catch { removeProfileDir(profB); }
+  t('profile dir removed after a thrown error', !!profB && !existsSync(profB) && exitListeners() === baseListeners);
   // 2) cursor walker: a paginated transport is walked to exhaustion, cursor honoured.
   const page1 = JSON.parse(readFileSync(join(FIXTURES, 'tools-list-page1.json'), 'utf8'));
   const page2 = JSON.parse(readFileSync(join(FIXTURES, 'tools-list-page2.json'), 'utf8'));
@@ -292,9 +305,26 @@ async function rpc(session, id, method, params) {
 }
 
 // ---------------------------------------------------------------- (P) zero-dep CDP client (page-smoke shape)
+// TEMP-DIR-LEAK-CLEANUP-1: the Chrome profile dir is removed on every exit path. Chrome keeps
+// handles open for a moment after taskkill (EBUSY on Windows), so the removal retries; an exit
+// listener covers process.exit() and an uncaught throw between launch and the finally block.
+function makeProfileDir() {
+  const profile = mkdtempSync(join(tmpdir(), 'triple-hash-profile-'));
+  const onExit = () => { try { rmSync(profile, { recursive: true, force: true }); } catch { /* best effort */ } };
+  PROFILE_EXIT_LISTENERS.set(profile, onExit);
+  process.on('exit', onExit);
+  return profile;
+}
+function removeProfileDir(profile) {
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* the exit listener retries once more */ }
+  if (!existsSync(profile)) {
+    const onExit = PROFILE_EXIT_LISTENERS.get(profile);
+    if (onExit) { process.removeListener('exit', onExit); PROFILE_EXIT_LISTENERS.delete(profile); }
+  }
+}
 function cdpLaunch() {
   return (async () => {
-    const profile = mkdtempSync(join(tmpdir(), 'triple-hash-profile-'));
+    const profile = makeProfileDir();
     const child = spawn(CHROME, [
       '--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions',
       '--disable-background-networking', '--disable-component-update', '--mute-audio',
@@ -315,7 +345,7 @@ function cdpLaunch() {
 }
 function cdpClose({ child, profile }) {
   try { if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); else child.kill(); } catch {}
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  removeProfileDir(profile);
 }
 
 /** Open the page and read one execution_hash off it. Two routings:

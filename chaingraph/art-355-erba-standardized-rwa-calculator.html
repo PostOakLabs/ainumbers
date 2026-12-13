@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>ERBA / Standardized RWA Calculator &middot; ART-355 &middot; OpenChainGraph &middot; AINumbers.co</title>
-<meta name="description" content="Credit-risk ERBA / standardized-approach RWA calculator for the 2026 Basel Endgame reproposal -- residential RE LTV bands, retail buckets, corporate ECRA/SCRA, SME support factor, off-balance CCFs. Run vs the 2023 original NPR for a capital delta. ZERO PII.">
+<meta name="description" content="Credit-risk ERBA / standardized-approach RWA calculator for the 2026 Basel Endgame reproposal -- residential RE LTV bands, retail buckets, corporate risk weights (unrated and investment grade), off-balance CCFs. Run vs the 2023 original NPR for a capital delta. ZERO PII.">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-355-erba-standardized-rwa-calculator.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-355-erba-standardized-rwa-calculator.md">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
@@ -102,7 +102,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
 </style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-355-erba-standardized-rwa-calculator.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:99791def46ab9a59fb40a172849acf5aa989fe19c873d272759c2ddf8bcfd80d">
+<meta name="kernel-digest" content="sha256:4d30abe12fbbe0fe6f570f3f68b78cbea5b50d06a12cf79151ee5de6fbcb512a">
 </head>
 <body>
 <nav>
@@ -140,12 +140,11 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <div class="wrap">
   <div class="eyebrow">OpenChainGraph Suite &middot; ART-355 &middot; Basel Endgame 2026 &middot; Credit Risk</div>
   <h1>ERBA / Standardized RWA Calculator</h1>
-  <p class="sub">Run an exposure book through the credit-risk expanded risk-based approach (ERBA) / standardized-approach risk-weight tables for the 2026 Basel Endgame reproposal (BCBS/US NPR, reproposed 2026-03-19, comments closed 2026-06-18, final expected ~Q4 2026) &mdash; residential real estate by LTV band, retail (QRRE transactor/revolver, other retail), corporate (ECRA external-rating or SCRA unrated), SME support factor, and off-balance-sheet CCFs. Choose <code>rule_set</code> 2026 or the original 2023 NPR to see the capital delta on your own book (<a href="chaingraph-hub.html">OpenChainGraph Suite</a>).</p>
+  <p class="sub">Run an exposure book through the credit-risk expanded risk-based approach (ERBA) / standardized-approach risk-weight tables for the 2026 Basel Endgame reproposal (BCBS/US NPR, reproposed 2026-03-19, comments closed 2026-06-18, final expected ~Q4 2026) &mdash; residential real estate by LTV band, retail (QRRE transactor/revolver, other retail), corporate (unrated or investment-grade on the bank's internal rating), and off-balance-sheet CCFs. Neither rule set carries an SME supporting factor or an external-ratings table. Scope: Table 2 only; the Table 3 cash-flow treatment and the footnote 106 past-due treatment are not modelled. Choose <code>rule_set</code> 2026 or the original 2023 NPR to see the capital delta on your own book (<a href="chaingraph-hub.html">OpenChainGraph Suite</a>).</p>
   <div style="margin-bottom:6px">
     <span class="flag warn">Rule Status: PROPOSED, Not Final</span>
     <span class="flag info">Basel Endgame 2026</span>
     <span class="flag">Standardized / ERBA</span>
-    <span class="flag warn">Illustrative Constants</span>
   </div>
   <div class="pii-notice">&#128274; All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data &mdash; use synthetic or anonymised inputs only.</div>
 
@@ -161,7 +160,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     </div>
     <div class="section-head">Exposures (JSON array)</div>
     <div class="q">
-      <div class="q-help">Fields: id, category (residential_re | retail_qrre_transactor | retail_qrre_revolver | retail_other | corporate | off_balance), exposure_amount, ltv (residential_re), external_rating (corporate/off_balance), investment_grade_unrated (bool), sme (bool), commitment_type (off_balance: under_1y | over_1y | direct_credit_substitute | note_issuance_uw | unconditionally_cancellable).</div>
+      <div class="q-help">Fields: id, category (residential_re | retail_qrre_transactor | retail_qrre_revolver | retail_other | corporate | off_balance), exposure_amount, ltv (residential_re), investment_grade_unrated (bool, corporate/off_balance), publicly_traded (bool, 2023 rule set only: the investment-grade weight applies only if the company or a controlling parent has a publicly traded security), commitment_type (off_balance: under_1y | over_1y | direct_credit_substitute | note_issuance_uw | unconditionally_cancellable).</div>
       <textarea id="exposuresInput" spellcheck="false"></textarea>
       <div class="err" id="inputErr"></div>
     </div>
@@ -206,7 +205,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-355-erba-standardized-rwa-calculator.kernel.mjs">art-355-erba-standardized-rwa-calculator.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:99791def46ab9a59fb40a172849acf5aa989fe19c873d272759c2ddf8bcfd80d</li>
+  <li>Kernel digest: sha256:4d30abe12fbbe0fe6f570f3f68b78cbea5b50d06a12cf79151ee5de6fbcb512a</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-355-erba-standardized-rwa-calculator.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-355-erba-standardized-rwa-calculator.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-355-erba-standardized-rwa-calculator.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -216,8 +215,8 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/99791def46ab9a59fb40a172849acf5aa989fe19c873d272759c2ddf8bcfd80d.json">99791def46ab9a59fb40a172849acf5aa989fe19c873d272759c2ddf8bcfd80d</a></li>
-  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=a0f13feff62e6e60f71ad06df9087fa1e5eb4f3a220cab7a4c7bf5f69f9bd696">record this example execution hash</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/4d30abe12fbbe0fe6f570f3f68b78cbea5b50d06a12cf79151ee5de6fbcb512a.json">4d30abe12fbbe0fe6f570f3f68b78cbea5b50d06a12cf79151ee5de6fbcb512a</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=9a9afab41e2193d4b3e46a8085ba4baa5658ee92dbee0b2a88b702102d354383">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
 </details>
@@ -231,12 +230,12 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   </div>
   <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
   <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `compute_rwa_erba_2026`. Task: Credit-risk expanded risk-based approach (ERBA) / standardized-approach RWA calculator per the 2026 Basel Endgame reproposal (BCBS/US NPR, reproposed 2026-03-19, comments closed 2026-06-18, final expected ~Q4 2026).
-Call it with arguments: {"policy_parameters":{"rule_set":"2026","exposures":[{"id":"e1","category":"residential_re","exposure_amount":200000,"ltv":75},{"id":"e2","category":"retail_qrre_transactor","exposure_amount":5000},{"id":"e3","category":"corporate","exposure_amount":1000000,"external_rating":"BBB"},{"id":"e4","category":"corporate","exposure_amount":500000,"sme":true,"external_rating":"BB"},{"id":"e5","category":"off_balance","exposure_amount":300000,"commitment_type":"unconditionally_cancellable"}]}}
+Call it with arguments: {"policy_parameters":{"rule_set":"2026","exposures":[{"id":"e1","category":"residential_re","exposure_amount":200000,"ltv":75},{"id":"e2","category":"retail_qrre_transactor","exposure_amount":5000},{"id":"e3","category":"corporate","exposure_amount":1000000},{"id":"e4","category":"corporate","exposure_amount":500000,"sme":true},{"id":"e5","category":"off_balance","exposure_amount":300000,"commitment_type":"unconditionally_cancellable"}]}}
 Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string.
 Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
 PII rule: All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.
 Over MCP, the run happens on the AINumbers worker. No AINumbers server stores your inputs.
-Open the tool with the sample prefilled: https://ainumbers.co/chaingraph/art-355-erba-standardized-rwa-calculator.html#p=v1.H4sIAAAAAAAA_wHTASz-eyJydWxlX3NldCI6IjIwMjYiLCJleHBvc3VyZXMiOlt7ImlkIjoiZTEiLCJjYXRlZ29yeSI6InJlc2lkZW50aWFsX3JlIiwiZXhwb3N1cmVfYW1vdW50IjoyMDAwMDAsImx0diI6NzV9LHsiaWQiOiJlMiIsImNhdGVnb3J5IjoicmV0YWlsX3FycmVfdHJhbnNhY3RvciIsImV4cG9zdXJlX2Ftb3VudCI6NTAwMH0seyJpZCI6ImUzIiwiY2F0ZWdvcnkiOiJjb3Jwb3JhdGUiLCJleHBvc3VyZV9hbW91bnQiOjEwMDAwMDAsImV4dGVybmFsX3JhdGluZyI6IkJCQiJ9LHsiaWQiOiJlNCIsImNhdGVnb3J5IjoiY29ycG9yYXRlIiwiZXhwb3N1cmVfYW1vdW50Ijo1MDAwMDAsInNtZSI6dHJ1ZSwiZXh0ZXJuYWxfcmF0aW5nIjoiQkIifSx7ImlkIjoiZTUiLCJjYXRlZ29yeSI6Im9mZl9iYWxhbmNlIiwiZXhwb3N1cmVfYW1vdW50IjozMDAwMDAsImNvbW1pdG1lbnRfdHlwZSI6InVuY29uZGl0aW9uYWxseV9jYW5jZWxsYWJsZSJ9XX2SfY4z0wEAAA</pre>
+Open the tool with the sample prefilled: https://ainumbers.co/chaingraph/art-355-erba-standardized-rwa-calculator.html#p=v1.H4sIAAAAAAAA_wGkAVv-eyJydWxlX3NldCI6IjIwMjYiLCJleHBvc3VyZXMiOlt7ImlkIjoiZTEiLCJjYXRlZ29yeSI6InJlc2lkZW50aWFsX3JlIiwiZXhwb3N1cmVfYW1vdW50IjoyMDAwMDAsImx0diI6NzV9LHsiaWQiOiJlMiIsImNhdGVnb3J5IjoicmV0YWlsX3FycmVfdHJhbnNhY3RvciIsImV4cG9zdXJlX2Ftb3VudCI6NTAwMH0seyJpZCI6ImUzIiwiY2F0ZWdvcnkiOiJjb3Jwb3JhdGUiLCJleHBvc3VyZV9hbW91bnQiOjEwMDAwMDB9LHsiaWQiOiJlNCIsImNhdGVnb3J5IjoiY29ycG9yYXRlIiwiZXhwb3N1cmVfYW1vdW50Ijo1MDAwMDAsInNtZSI6dHJ1ZX0seyJpZCI6ImU1IiwiY2F0ZWdvcnkiOiJvZmZfYmFsYW5jZSIsImV4cG9zdXJlX2Ftb3VudCI6MzAwMDAwLCJjb21taXRtZW50X3R5cGUiOiJ1bmNvbmRpdGlvbmFsbHlfY2FuY2VsbGFibGUifV19a8p56qQBAAA</pre>
 </section>
 <!-- ASK-AGENT:END -->
 
@@ -365,8 +364,8 @@ var MANIFEST = {
               category: { type: 'string', enum: ['residential_re', 'retail_qrre_transactor', 'retail_qrre_revolver', 'retail_other', 'corporate', 'off_balance'] },
               exposure_amount: { type: 'number' },
               ltv: { type: 'number', description: 'residential_re only, percent.' },
-              external_rating: { type: 'string', description: 'corporate/off_balance ECRA rating, e.g. AAA..CCC.' },
               investment_grade_unrated: { type: 'boolean' },
+              publicly_traded: { type: 'boolean', description: '2023 only: investment-grade 65 applies only if the company or a controlling parent has a publicly traded security outstanding.' },
               sme: { type: 'boolean' },
               commitment_type: { type: 'string', enum: ['under_1y', 'over_1y', 'direct_credit_substitute', 'note_issuance_uw', 'unconditionally_cancellable'] },
             },
@@ -382,35 +381,37 @@ var MANIFEST = {
 var EXAMPLE_EXPOSURES = [
   { id: 'e1', category: 'residential_re', exposure_amount: 200000, ltv: 75 },
   { id: 'e2', category: 'retail_qrre_transactor', exposure_amount: 5000 },
-  { id: 'e3', category: 'corporate', exposure_amount: 1000000, external_rating: 'BBB' },
-  { id: 'e4', category: 'corporate', exposure_amount: 500000, sme: true, external_rating: 'BB' },
+  { id: 'e3', category: 'corporate', exposure_amount: 1000000 },
+  { id: 'e4', category: 'corporate', exposure_amount: 500000, sme: true },
   { id: 'e5', category: 'off_balance', exposure_amount: 300000, commitment_type: 'unconditionally_cancellable' }
 ];
 
 var RULE_SETS = {
   '2023': {
     label: 'Basel III Endgame -- original 2023 US NPR',
-    rre_ltv_bands: [ {max_ltv:50,risk_weight:35}, {max_ltv:60,risk_weight:40}, {max_ltv:80,risk_weight:45}, {max_ltv:90,risk_weight:60}, {max_ltv:100,risk_weight:75}, {max_ltv:Infinity,risk_weight:90} ],
-    retail_risk_weight: { qrre_transactor: 75, qrre_revolver: 75, other_retail: 75 },
-    corporate_risk_weight: { unrated: 100, investment_grade_unrated: 100 },
+    rre_ltv_bands: [ {max_ltv:50,risk_weight:40}, {max_ltv:60,risk_weight:45}, {max_ltv:80,risk_weight:50}, {max_ltv:90,risk_weight:60}, {max_ltv:100,risk_weight:70}, {max_ltv:Infinity,risk_weight:90} ],
+    retail_risk_weight: { qrre_transactor: 55, qrre_revolver: 85, other_retail: 110 },
+    corporate_risk_weight: { unrated: 100, investment_grade_unrated: 65 },
+    ig_requires_publicly_traded: true,
     corporate_ecra_by_rating: null,
     sme_support_factor: 1.0,
-    ccf: { under_1y: 20, over_1y: 50, direct_credit_substitute: 100, note_issuance_uw: 50, unconditionally_cancellable: 0 }
+    ccf: { under_1y: 40, over_1y: 40, direct_credit_substitute: 100, note_issuance_uw: 50, unconditionally_cancellable: 10 }
   },
   '2026': {
     label: 'Basel III Endgame -- 2026 reproposal (BCBS/US NPR, comments closed 2026-06-18)',
     rre_ltv_bands: [ {max_ltv:50,risk_weight:20}, {max_ltv:60,risk_weight:25}, {max_ltv:80,risk_weight:30}, {max_ltv:90,risk_weight:40}, {max_ltv:100,risk_weight:50}, {max_ltv:Infinity,risk_weight:70} ],
-    retail_risk_weight: { qrre_transactor: 45, qrre_revolver: 75, other_retail: 75 },
+    retail_risk_weight: { qrre_transactor: 45, qrre_revolver: 75, other_retail: 100 },
     corporate_risk_weight: { unrated: 100, investment_grade_unrated: 65 },
-    corporate_ecra_by_rating: { AAA:20, AA:20, A:50, BBB:75, BB:100, B:100, CCC:150 },
-    sme_support_factor: 0.85,
-    ccf: { under_1y: 20, over_1y: 50, direct_credit_substitute: 100, note_issuance_uw: 50, unconditionally_cancellable: 10 }
+    ig_requires_publicly_traded: false,
+    corporate_ecra_by_rating: null,
+    sme_support_factor: 1.0,
+    ccf: { under_1y: 40, over_1y: 40, direct_credit_substitute: 100, note_issuance_uw: 50, unconditionally_cancellable: 10 }
   }
 };
 
 var RULE_STATUS = 'proposed';
-var CONSTANTS_VERSION = 'BASEL-TAKE2-ERBA-2026-07-17-V1';
-var TABLE_SOURCE = 'Illustrative approximation of BCBS/US Basel III Endgame reproposal (2026-03-19) standardized/ERBA risk-weight bucket structure, contrasted against the original 2023 US NPR. NOT a verbatim regulatory-text transcription -- verify against the final published rule (~Q4 2026).';
+var CONSTANTS_VERSION = 'BASEL-ART355-FR-TRANSCRIPTION-2026-12-07-V2';
+var TABLE_SOURCE = '2023: 88 FR 64028 -- Table 2 (RRE not cash-flow dependent) p 64048; retail 55/85/110 p 64052; IG corporate 65 with publicly-traded gate pp 64053-64054; CCF 40 flat and UCC 10 p 64056; CCF list (note issuance 50, guarantees 100) p 64193. 2026: 91 FR 14952 -- Table 2 p 14971; retail 45/75/100 p 14974; IG corporate 65 on internal ratings pp 14974-14975; no external-ratings table, fn 119 p 14975; CCF 40 flat, UCC 10, note issuance 50 pp 14978. https://www.govinfo.gov/link/fr/88/64028 and https://www.govinfo.gov/link/fr/91/14952. Both texts are proposals: verify against the final rule.';
 
 var _lastResult = null;
 
@@ -423,11 +424,8 @@ function rreRiskWeight(rules, ltv){
 }
 
 function corporateRiskWeight(rules, exp){
-  var rating = typeof exp.external_rating === 'string' ? exp.external_rating.toUpperCase() : '';
-  if (rules.corporate_ecra_by_rating && rating && rules.corporate_ecra_by_rating[rating] != null){
-    return { risk_weight: rules.corporate_ecra_by_rating[rating], basis: 'ecra_external_rating' };
-  }
-  if (exp.investment_grade_unrated === true){
+  var igGateOk = !rules.ig_requires_publicly_traded || exp.publicly_traded === true;
+  if (exp.investment_grade_unrated === true && igGateOk){
     return { risk_weight: rules.corporate_risk_weight.investment_grade_unrated, basis: 'scra_investment_grade_unrated' };
   }
   return { risk_weight: rules.corporate_risk_weight.unrated, basis: 'scra_unrated' };

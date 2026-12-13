@@ -111,9 +111,10 @@
  *                          changes either way — survivor detail only, so
  *                          review no longer needs Stryker's temp
  *                          mutation-report.json.
- *     --shard <i> <n>      with --all only: process every kernel id whose
- *                          position (0-indexed) in the sorted full id list
- *                          satisfies `i % n === index`. Used by
+ *     --shard <i> <n>      with --all only: process the kernel ids that
+ *                          binPackShards() (longest timeout bound first, into the
+ *                          least-loaded shard; MUTATION-SHARD-BINPACK-1) assigns
+ *                          to shard index i of n. Used by
  *                          .github/workflows/mutation-full-scheduled.yml to
  *                          fan the ~633-kernel full-estate scan out across N
  *                          parallel matrix jobs — a single-job serial run
@@ -250,6 +251,35 @@ export function kernelTimeoutSecondsForKernel(id, env = process.env, config = nu
     return v;
   }
   return DEFAULT_KERNEL_TIMEOUT_S;
+}
+
+// MUTATION-SHARD-BINPACK-1: deterministic longest-first bin-packing of kernel ids
+// into `shardCount` shards by weight (the per-kernel timeout bound, seconds).
+// Heaviest first (tie: id ascending), each into the currently least-loaded shard
+// (tie: lowest shard index). Pure: no clock, no randomness, so every shard job
+// derives the identical, disjoint, complete assignment. Returns shardCount arrays
+// of ids; each shard's ids are returned in ascending id order.
+// Kernels whose timeout bound exceeds the 330-min shard job
+// timeout. They are excluded from binPackShards' normal assignment and each runs in its
+// own named "over-330" job in mutation-full-scheduled.yml (timeout-minutes =
+// min(ceil(bound * 1.1), 360), the hosted per-job ceiling). Owner decision: run the
+// over-limit kernels solo. sim-01-lcr-nsfr-liquidity-stress-test (500 min) is deliberately NOT
+// listed: it exceeds the 360-min hosted ceiling, so it is parked and keeps its #3642 handling.
+export const SOLO_OVERLIMIT = ['art-703-mandate-authorization-gate'];
+
+export function binPackShards(ids, weights, shardCount) {
+  if (!Number.isInteger(shardCount) || shardCount <= 0) throw new Error(`binPackShards: shardCount must be a positive integer, got ${shardCount}`);
+  const w = (id) => Number(weights[id]) || 0;
+  const order = [...ids].sort((a, b) => w(b) - w(a) || (a < b ? -1 : a > b ? 1 : 0));
+  const load = new Array(shardCount).fill(0);
+  const shards = Array.from({ length: shardCount }, () => []);
+  for (const id of order) {
+    let best = 0;
+    for (let s = 1; s < shardCount; s++) if (load[s] < load[best]) best = s;
+    load[best] += w(id);
+    shards[best].push(id);
+  }
+  return shards.map((list) => list.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 // MUTATION-TRIALS-BUDGET-458-1: the opt-in per-kernel trial budget. Unlike the
@@ -1638,7 +1668,11 @@ export async function runTier(argv, repoRoot = REPO) {
         console.error(`run-mutation-tier: invalid --shard ${opts.shardIndex} ${opts.shardCount} (index must be 0 <= index < count).`);
         process.exit(1);
       }
-      ids = ids.filter((_, i) => i % opts.shardCount === opts.shardIndex);
+      // MUTATION-SHARD-BINPACK-1: bin-pack by config timeout bound (env override
+      // deliberately ignored so every shard job derives the same assignment).
+      const bounds = {};
+      for (const id of ids) bounds[id] = Object.prototype.hasOwnProperty.call(excluded, id) ? 0 : kernelTimeoutSecondsForKernel(id, {}, config);
+      ids = binPackShards(ids.filter((id) => !SOLO_OVERLIMIT.includes(id)), bounds, opts.shardCount)[opts.shardIndex];
       console.log(`run-mutation-tier: --all --shard ${opts.shardIndex} ${opts.shardCount} selects ${ids.length} of ${allKernelIds(repoRoot).length} kernel id(s).`);
     }
   }
@@ -1686,6 +1720,9 @@ export async function runTier(argv, repoRoot = REPO) {
   const scratchRoot = path.join(os.tmpdir(), `ain-mutation-tier-${process.pid}`);
   rmSync(scratchRoot, { recursive: true, force: true });
   mkdirSync(scratchRoot, { recursive: true });
+  // TEMP-DIR-LEAK-CLEANUP-1: remove the scratch on every exit path (the many process.exit() calls
+  // below skip any finally block, so an exit listener plus SIGINT/SIGTERM handlers carry it).
+  installScratchCleanup(scratchRoot);
 
   console.log(`run-mutation-tier: running ${toRun.length} kernel(s) (${skipped.length} named exception(s) skipped), scratch=${scratchRoot}`);
   console.log(`run-mutation-tier: per-kernel wall-clock bound resolution: env MUTATION_TIER_KERNEL_TIMEOUT_S > config kernelTimeoutSeconds > default ${DEFAULT_KERNEL_TIMEOUT_S}s (on expiry the stryker tree is killed and the kernel is a HARD FAIL — MUTATION-TIER-HANG-MMS03-PNR01-1)`);
@@ -1803,6 +1840,27 @@ export async function runTier(argv, repoRoot = REPO) {
     process.exit(1);
   }
   console.log('\n✓ run-mutation-tier PASSED — every examined kernel met its tier floor(s) or is a named exception.');
+}
+
+/**
+ * installScratchCleanup — TEMP-DIR-LEAK-CLEANUP-1. Removes `dir` when the process exits for any
+ * reason (normal end, process.exit, uncaught throw) and on SIGINT/SIGTERM. Returns a function
+ * that runs the removal now and unregisters the listeners (used by the selftest).
+ */
+export function installScratchCleanup(dir) {
+  const remove = () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } };
+  const onSignal = (sig) => { remove(); process.exit(sig === 'SIGINT' ? 130 : 143); };
+  const onSigint = () => onSignal('SIGINT');
+  const onSigterm = () => onSignal('SIGTERM');
+  process.on('exit', remove);
+  process.on('SIGINT', onSigint);
+  process.on('SIGTERM', onSigterm);
+  return () => {
+    remove();
+    process.removeListener('exit', remove);
+    process.removeListener('SIGINT', onSigint);
+    process.removeListener('SIGTERM', onSigterm);
+  };
 }
 
 const IS_MAIN = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

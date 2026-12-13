@@ -1259,15 +1259,31 @@ function withScratchWorktree(fn, opts = {}) {
   if (!scratch) {
     throw new ScratchSetupError(`${lastFailure}. An instant failure with no output is usually the host refusing to start a process under load (a HOST-STATE failure, not a derived-set verdict); re-run before reporting anything.`);
   }
-  try {
-    return fn(scratch);
-  } finally {
+  // TEMP-DIR-LEAK-CLEANUP-1: the finally below skips on process.exit()/SIGINT/SIGTERM, so the same
+  // removal also runs from an exit listener and signal handlers; `removed` makes it run once.
+  let removed = false;
+  const removeScratch = () => {
+    if (removed) return;
+    removed = true;
     try {
       execSync(`git worktree remove --force "${scratch}"`, { cwd: repo, ...GIT_EXEC_OPTS });
     } catch {
       try { rmSync(scratch, { recursive: true, force: true }); execSync('git worktree prune', { cwd: repo, stdio: 'ignore', env: cleanGitEnv() }); }
       catch { /* best effort cleanup — a stray scratch worktree is annoying, never load-bearing */ }
     }
+  };
+  const onSigint = () => { removeScratch(); process.exit(130); };
+  const onSigterm = () => { removeScratch(); process.exit(143); };
+  process.on('exit', removeScratch);
+  process.on('SIGINT', onSigint);
+  process.on('SIGTERM', onSigterm);
+  try {
+    return fn(scratch);
+  } finally {
+    removeScratch();
+    process.removeListener('exit', removeScratch);
+    process.removeListener('SIGINT', onSigint);
+    process.removeListener('SIGTERM', onSigterm);
   }
 }
 

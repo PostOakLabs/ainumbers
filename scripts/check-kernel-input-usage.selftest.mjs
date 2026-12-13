@@ -257,6 +257,79 @@ try {
     nr('export function compute(pp) { return (a) / pp.k1; }\n', ['k1']) === '[]'
     && nr('export function compute(pp) { return f(x) / pp.k1 / 2; }\n', ['k1']) === '[]');
 
+  // ---------------------------------------------------------------- layer 1f: same-kernel helper reads
+  // KERNEL-INPUT-USAGE-SCANNER-OWNGET-1: `H(pp, 'key', ...)` reads `key` when H is defined in the SAME kernel
+  // and H's own body reads its 2nd parameter from its 1st (static proof). Fixtures mirror the helper families on
+  // main/PR branches: ownGet (art-859 body), readAmount / readEnum / optionalBool (art-856 bodies, hasOwn const arrow).
+  console.log('layer 1f — same-kernel helper reads: H(pp, literal) with a body-read proof (red-proofs)');
+  const OWNGET_DEF = ['function ownGet(obj, key) {', '  if (obj === null || typeof obj !== \'object\') return undefined;', '  return Object.hasOwn(obj, key) ? obj[key] : undefined;', '}'].join('\n');
+  const A856_DEFS = [
+    'const hasOwn = (o, k) => Object.hasOwn(o, k);',
+    'function readAmount(holder, key, errors, path, opts) {',
+    '  if (!hasOwn(holder, key) || holder[key] === null) { return null; }',
+    '  const v = holder[key]; return v;',
+    '}',
+    'function readEnum(holder, key, allowed, errors, path, opts) {',
+    '  if (!hasOwn(holder, key) || holder[key] === null) { return null; }',
+    '  const v = holder[key]; return allowed.includes(v) ? v : null;',
+    '}',
+    'function optionalBool(holder, key, errors, path) {',
+    '  if (!hasOwn(holder, key) || holder[key] === null) return null;',
+    '  return holder[key];',
+    '}',
+  ].join('\n');
+  const withBody = (defs, body) => `${defs}\nexport function compute(pp) {\n${body}\n}\n`;
+  // positives
+  check("(H+) GREEN: local ownGet + ownGet(pp, 'a') marks a as read (single quotes)",
+    nr(withBody(OWNGET_DEF, "  const a = ownGet(pp, 'a'); return a;"), ['a']) === '[]');
+  check('(H+) GREEN: double-quoted key',
+    nr(withBody(OWNGET_DEF, '  return ownGet(pp, "a");'), ['a']) === '[]');
+  check('(H+) GREEN: spacing, newline and a comment between the tokens',
+    nr(withBody(OWNGET_DEF, "  return ownGet (  /* c */ pp ,\n    // c2\n    'a'\n  );"), ['a']) === '[]');
+  check('(H+) GREEN: policy_parameters spelling as the first argument',
+    nr(OWNGET_DEF + "\nexport function compute(policy_parameters) { return ownGet(policy_parameters, 'a'); }\n", ['a']) === '[]');
+  check('(H+) GREEN: art-856 families readAmount / readEnum / optionalBool (hasOwn const arrow + bracket read)',
+    nr(withBody(A856_DEFS, "  return [readAmount(pp, 'n', errors, 'pp', {}), readEnum(pp, 'e', ['x'], errors, 'pp', {}), optionalBool(pp, 'b', errors, 'pp')];"), ['n', 'e', 'b']) === '[]');
+  check('(H+) GREEN: const arrow helper (expression body) and function-expression helper, bracket / `in` / hasOwnProperty bodies',
+    nr(withBody('const g1 = (o, k) => o[k];\nconst g2 = function (o, k) { return k in o; };\nconst g3 = (o, k) => { return o.hasOwnProperty(k); };\nconst g4 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);',
+      "  return [g1(pp, 'a'), g2(pp, 'b'), g3(pp, 'c'), g4(pp, 'd')];"), ['a', 'b', 'c', 'd']) === '[]');
+  check('(H+) GREEN: a helper that delegates to another same-kernel proven helper counts (wrap -> ownGet)',
+    nr(withBody(OWNGET_DEF + '\nfunction wrap(p, name) { return ownGet(p, name); }', "  return wrap(pp, 'a');"), ['a']) === '[]');
+  check('(H+) a helper read adds no READ-NOT-USED (inline read)',
+    classifyKernel(withBody(OWNGET_DEF, "  const a = ownGet(pp, 'a'); return 1;"), ['a']).unusedBound.length === 0);
+  // negatives: all must stay flagged
+  check("(H-) RED: computed key `ownGet(pp, k)` reads nothing",
+    nr(withBody(OWNGET_DEF, '  const k = x(); return ownGet(pp, k);'), ['a']) === '["a"]');
+  check('(H-) RED: template-literal key reads nothing',
+    nr(withBody(OWNGET_DEF, '  return ownGet(pp, `a`);'), ['a']) === '["a"]');
+  check("(H-) RED: a different first argument (`ownGet(other, 'a')`, `ownGet(pp.sub, 'a')`) reads nothing",
+    nr(withBody(OWNGET_DEF, "  return ownGet(other, 'a');"), ['a']) === '["a"]'
+    && nr(withBody(OWNGET_DEF, "  return ownGet(ppx, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: imported helper with no local definition reads nothing",
+    nr("import { ownGet } from './_input.mjs';\nexport function compute(pp) { return ownGet(pp, 'a'); }\n", ['a']) === '["a"]');
+  check("(H-) RED: undefined helper reads nothing",
+    nr("export function compute(pp) { return mystery(pp, 'a'); }\n", ['a']) === '["a"]');
+  check("(H-) RED: helper that ignores its key (logs it) reads nothing",
+    nr(withBody('function peek(obj, key) { log(key); return obj; }', "  return peek(pp, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: helper reading a DIFFERENT key (`obj.fixed`, `obj['x']`) is not a body read of its 2nd param",
+    nr(withBody("function peek(obj, key) { return [obj.fixed, obj['x'], key]; }", "  return peek(pp, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: helper reading its 1st parameter from the key position (`key[obj]`) reads nothing",
+    nr(withBody('function peek(obj, key) { return key[obj]; }', "  return peek(pp, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: helper whose body only WRITES `obj[key] = 1` reads nothing",
+    nr(withBody('function put(obj, key) { obj[key] = 1; return 0; }', "  return put(pp, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: helper delegating to an unproven helper reads nothing",
+    nr(withBody('function dead(o, k) { return o; }\nfunction wrap(p, n) { return dead(p, n); }', "  return wrap(pp, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: the key is the FIRST argument (`ownGet('a', pp)`) reads nothing",
+    nr(withBody(OWNGET_DEF, "  return ownGet('a', pp);"), ['a']) === '["a"]');
+  check("(H-) RED: a call inside a line comment, block comment or string reads nothing",
+    nr(withBody(OWNGET_DEF, "  // ownGet(pp, 'a')\n  /* ownGet(pp, 'a') */\n  const s = \"ownGet(pp, 'a')\"; return s;"), ['a']) === '["a"]');
+  check("(H-) RED: a method call `x.ownGet(pp, 'a')` is not the local helper",
+    nr(withBody(OWNGET_DEF, "  return x.ownGet(pp, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: a helper defined only inside a comment or string is not a definition",
+    nr("// function ownGet(obj, key) { return obj[key]; }\nexport function compute(pp) { return ownGet(pp, 'a'); }\n", ['a']) === '["a"]');
+  check("(H-) a helper read of an undeclared key does add READ-NOT-DECLARED (read, like pp.<key>)",
+    JSON.stringify(classifyKernel(withBody(OWNGET_DEF, "  return ownGet(pp, 'zzz');"), ['a']).notDeclared) === '["zzz"]');
+
   // ---------------------------------------------------------------- layer 2: ratchet mechanics
   console.log('layer 2— ratchet mechanics (accept, shield, fail-new, prune, json, missing-baseline)');
 
