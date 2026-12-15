@@ -6,6 +6,23 @@ Bias testing across protected characteristics (disparate impact ratios, equalize
 - Markdown twin: https://ainumbers.co/chaingraph/art-05-eu-ai-act-credit-scoring-conformity.md
 - MCP tool: assess_ai_act_conformity (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- characteristics (array,null, optional)
+- data_answers (object,null, optional)
+- art_answers (object,null, optional)
+
+## Outputs
+
+- applicable_deadline (string, required)
+- applicable_deadline_note (string, required)
+- art_checklist_score_pct (integer, required)
+- bias_results (array, required)
+- data_governance_score_pct (integer, required)
+- determination (string, required)
+- failing_dimensions (array, required)
+- regulatory_framework (string, required)
+
 ## Sample
 
 ```json

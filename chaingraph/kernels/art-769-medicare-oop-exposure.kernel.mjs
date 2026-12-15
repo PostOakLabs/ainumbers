@@ -155,6 +155,44 @@ export const PLAN_YEAR_PARAMS = {
     //   $0.00 | $14.50 | $37.50 | $60.40 | $83.30 | $91.00.
     part_d_irmaa_by_tier_cents: [0, 1450, 3750, 6040, 8330, 9100],
   },
+
+  // 2027 row (ART768-PLAN-YEAR-2027-1, same push as the art-768 plan-year key, authorized by
+  // RULINGS TIM-2027-ROWS-FIVE-REPROVE-1203). Every figure below was opened in an official
+  // cms.gov capture; no 2026 value is carried over. Statutory ratios and the 60 reserve days
+  // do not change by year, so they repeat the 2026 row's literals.
+  // Fact sheet "2027 Medicare Parts A & B Premiums and Deductibles" (CMS, 2026-11-17):
+  //   https://www.cms.gov/newsroom/fact-sheets/2027-medicare-parts-b-premiums-deductibles
+  // Rate Announcement CY 2027 (CMS, 2026-04-06), Attachment V Table V-2:
+  //   https://www.cms.gov/files/document/2027-announcement.pdf
+  2027: {
+    // Fact sheet: "The Medicare Part A inpatient hospital deductible ... will be $1,776 in 2027".
+    part_a_deductible_cents: 177600,
+    // Fact sheet: "$444 per day for the 61st through 90th day".
+    part_a_coinsurance_days_61_90_cents: 44400,
+    // Fact sheet: "$888 per day for lifetime reserve days" (the table is authoritative; the
+    // fact sheet prose repeats a stale "($868 in 2025)" parenthetical).
+    part_a_lifetime_reserve_day_cents: 88800,
+    lifetime_reserve_days: 60,
+    // Fact sheet: "days 21 through 100 of extended care services ... will be $222 in 2027".
+    snf_daily_coinsurance_cents: 22200,
+    snf_days_covered_in_full: 20,
+    snf_days_covered_per_period: 100,
+    // Fact sheet: "The annual deductible for all Medicare Part B beneficiaries will be $292 in 2027".
+    part_b_deductible_cents: 29200,
+    part_b_coinsurance_bp: 2000,
+    // Rate Announcement Table V-2: "Deductible $615 $700" (2026 | 2027).
+    part_d_max_deductible_cents: 70000,
+    // Rate Announcement Table V-2: "Out-of-Pocket Threshold $2,100 $2,400".
+    part_d_oop_cap_cents: 240000,
+    part_d_standard_coinsurance_bp: 2500,
+    // Fact sheet Part B table, total monthly premium by income band, full Part B coverage:
+    //   $209.40 | $293.10 | $418.80 | $544.40 | $670.00 | $711.80
+    // (tier 0 is the standard premium $209.40; $292 is the DEDUCTIBLE, not the premium.)
+    part_b_premium_by_tier_cents: [20940, 29310, 41880, 54440, 67000, 71180],
+    // Fact sheet Part D table, income-related monthly adjustment amount, same six bands:
+    //   $0.00 | $15.40 | $39.70 | $64.00 | $88.30 | $96.40
+    part_d_irmaa_by_tier_cents: [0, 1540, 3970, 6400, 8830, 9640],
+  },
 };
 
 export const DEFAULT_PLAN_YEAR = 2026;

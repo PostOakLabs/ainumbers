@@ -6,7 +6,7 @@
 // below run over a committed mulberry32 seed (deterministic) plus a fixed
 // corpus of structural cases.
 //
-// kernel_digest_at_authoring: sha256:b9e2ac19f3a7bba67b8bef47d7c1ef77a631ed51cb3d865f9859117e790164cd
+// kernel_digest_at_authoring: sha256:d7aa86f41b8825ea65b966b0859af245c71de3a24449bafcad20e6102ff8bedf
 // spec: VALON reduction map §B2 item 3 (research/VALON-AI-INVENTORY-AND-AINUMBERS-REDUCTION-MAP-2026-10-05.md)
 //   — recompute a servicer's escrow statement from borrower-supplied values only;
 //   built to the pinned primary text (12 CFR 1024.17, aggregate analysis method).
@@ -104,6 +104,18 @@ function checkCushionBound() {
     checked++;
     if (overCap !== flagged) violations++;
     if (output_payload.cushion_within_cap !== (overCap ? false : true)) violations++;
+  }
+  // Deterministic sub-cent window (12 CFR 1024.17(c)(1), "no greater than one-sixth"): the
+  // random corpus above never lands here. Total 1200.04 has exact cap 200.00666...; 200.01
+  // exceeds it by 0.00333 and must be flagged, with the emitted cap floored (200), never 200.01.
+  for (const [cushion, within, capAmt] of [[200.01, false, 200], [200, true, 200], [200.004, false, 200]]) {
+    const total = cushion === 200.01 ? 1200.04 : 1200;
+    const pp = { starting_balance: 0, monthly_payments: [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100], disbursements: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, total], stated_cushion: cushion, borrower_current: true, stated_balances: [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200 - total] };
+    const { output_payload, compliance_flags } = compute(pp);
+    checked++;
+    if (output_payload.cushion_within_cap !== within) violations++;
+    if (output_payload.cushion_cap_amount !== capAmt) violations++;
+    if ((compliance_flags.indexOf('CUSHION_ABOVE_STATUTORY_CAP') !== -1) !== !within) violations++;
   }
   return { name: 'P2-cushion-cap-bound-holds', checked, violations };
 }

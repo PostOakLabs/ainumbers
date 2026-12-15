@@ -6,6 +6,33 @@ Computes period-over-period movement per declared general-ledger account from in
 - Markdown twin: https://ainumbers.co/chaingraph/art-840-gl-flux-explainer.md
 - MCP tool: explain_gl_flux_with_gate (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- accounts (array, optional)
+- prior_balances (array, optional)
+- current_balances (array, optional)
+- threshold_policy (object, optional)
+- reason_codes (array, optional)
+- explanations (array, optional)
+
+## Outputs
+
+- accounts (array, required)
+- breaches (array, required)
+- detail (string, optional)
+- domain_errors (array, optional)
+- error (string, optional)
+- gate_policy_equivalent (string,null, required)
+- gate_status (string,null, required)
+- note (string, required)
+- orphan_explanations (array, required)
+- policy_version (string,null, optional)
+- summary (object,null, required)
+- threshold_rule (string, optional)
+- unexplained_breaches (array, required)
+- warnings (array, required)
+- zero_prior_rule (string, optional)
+
 ## Sample
 
 ```json

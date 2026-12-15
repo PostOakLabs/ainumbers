@@ -13,8 +13,9 @@ Given caller-supplied CET1/Tier1/Tier2 capital components and risk-weighted asse
 - cet1_min_pct (number, optional): Percentage value
 - constants_version (any, required): type not evidenced by kernel source
 - entity_id (any, required): type not evidenced by kernel source
-- eslr_buffer_pct (number, optional): Percentage value
+- eslr_buffer_pct (any, optional): Percentage value; type not evidenced by kernel source
 - is_gsib (boolean, required)
+- method1_surcharge_pct (number, optional): Percentage value
 - reporting_period (any, required): type not evidenced by kernel source
 - slr_min_pct (number, optional): Percentage value
 - tier1_capital_usd (number, required): Amount in US dollars

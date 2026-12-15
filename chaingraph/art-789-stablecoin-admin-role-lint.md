@@ -6,6 +6,29 @@ Lints a stablecoin token's declared admin-role configuration for separation of d
 - Markdown twin: https://ainumbers.co/chaingraph/art-789-stablecoin-admin-role-lint.md
 - MCP tool: lint_stablecoin_admin_roles (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- profile (string, required)
+- holders (array, required)
+- roles (object, required): role name to holder label
+- minters (array, optional)
+- policy (object, optional)
+
+## Outputs
+
+- capabilities (object, optional)
+- concentration (object, optional)
+- fail_count (number, optional)
+- findings (array, optional)
+- issuance (object, optional)
+- manual_review_required (boolean, required)
+- profile (string, optional)
+- reason (string, optional)
+- refused (array, optional)
+- separation (object, optional)
+- verdict (string, required)
+- warn_count (number, optional)
+
 ## Sample
 
 ```json
