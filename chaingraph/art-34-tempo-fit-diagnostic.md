@@ -6,6 +6,31 @@
 - Markdown twin: https://ainumbers.co/chaingraph/art-34-tempo-fit-diagnostic.md
 - MCP tool: run_tempo_fit_diagnostic (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- q1_regulatory_approval (string, optional)
+- q2_reserve_management (string, optional)
+- q3_attestation_readiness (string, optional)
+- q4_payment_volume (string, optional)
+- q5_cross_border_volume (string, optional)
+- q6_settlement_latency_requirement (string, optional)
+- q7_agent_payments_live (string, optional)
+- q8_mpp_integration (string, optional)
+- q9_api_key_management (string, optional)
+- q10_merchant_acceptance (string, optional)
+- q11_checkout_flow (string, optional)
+- q12_refund_handling (string, optional)
+
+## Outputs
+
+- dim_results (array, required)
+- primary_chain (string, required)
+- primary_dim (string, required)
+- total_max (number, required)
+- total_pct (number, required)
+- total_score (number, required)
+- verdict (string, required)
+
 ## Sample
 
 ```json
