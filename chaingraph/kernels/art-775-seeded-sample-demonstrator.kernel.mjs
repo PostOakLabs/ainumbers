@@ -113,7 +113,7 @@ import { executionHash } from './_hash.mjs';
 // check-kernel-exports.mjs / check-kernel-coverage.mjs. Proven nodes never adopt this
 // bundle by editing: art-371 keeps its frozen inline copy, tied to this bundle's verbatim
 // core by the 'prng-splitmix64-371' / 'prng-xoshiro256ss-371' equivalence pairs
-// (equivalence, not import -- research/no-reprove-shared-bundle-design-2026-10-17.md
+// (equivalence, not import -- the internal no-reprove shared-bundle design note
 // option 1).
 //
 // Zero-import, zero-network, zero-dependency. Pure JS only.
@@ -339,7 +339,7 @@ const MASK64    = (1n << 64n) - 1n;
 // proven kernel). Equivalence to art-371's frozen inline copy is gated by the
 // 'prng-splitmix64-371' and 'prng-xoshiro256ss-371' pairs in
 // scripts/inline-ssot-sync-manifest.json (equivalence, not import: art-371 is proven and
-// never adopts this bundle -- research/no-reprove-shared-bundle-design-2026-10-17.md
+// never adopts this bundle -- the internal no-reprove shared-bundle design note
 // option 1). art-371's rotl is byte-identical to the copy below as well; it is not a
 // line-pair of its own because five unrelated kernels carry 32-bit rotl text, so rotl
 // drift is covered by the 20-seed stream differential in the art-775 property floor.

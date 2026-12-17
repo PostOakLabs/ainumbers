@@ -1,5 +1,5 @@
 // art-775-seeded-sample-demonstrator -- class-K property-test FLOOR.
-// kernel_digest_at_authoring: sha256:3d2dafaca05131423ea34fd237c1bf115cea39dd4e88258ec15f55aba104e2a6
+// kernel_digest_at_authoring: sha256:685fa8bd0dbf0e498bbcd2dcaf32fe9c03264ebfee1656d20c52dc0e425007c6
 // spec: ACCT-INFRA-KERNELS-BUILD-SPEC.md Sec.0.1 (bundle + demonstrator) + Sec.4 (composition
 //       contract) + board row SHARED-PRNG-BUNDLE-1 + SPEC.md Sec.24.6.2 (seed receipt discipline)
 // human_sign_off: PENDING
@@ -42,6 +42,9 @@ import { readFileSync } from 'node:fs';
 import { compute, buildArtifact } from '../art-775-seeded-sample-demonstrator.kernel.mjs';
 import * as PRNG from '../_prng.bundle.mjs';
 import { compute as compute774 } from '../art-774-beacon-seeded-fair-sampling-v2.kernel.mjs';
+// Static import so the mutation-tier sandbox (import-closure derived) copies art-371's kernel
+// source, which P2 below reads at runtime via readFileSync. The binding itself is unused.
+import { compute as _compute371ForSandbox } from '../art-371-simulate-var-monte-carlo.kernel.mjs';
 import { runFixtureOracle, findShapeViolations, summarize, mulberry32, pickNasty } from './_pbt-common.mjs';
 
 const KERNEL_ID = 'art-775-seeded-sample-demonstrator';
