@@ -2,7 +2,7 @@
 // (FV-PBT-FLOOR-BUILD-SPEC.md). Authored against the APEXPORT-153 porting payload
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV
 // 2026-10-18, Builder-verifies-at-land 35/35).
-// kernel_digest_at_authoring: sha256:6ff9267e9f0d21e4d41ddfd58002d583a93cb9b1a0bbde24df335df244c38f71
+// kernel_digest_at_authoring: sha256:de061a5223e0eb0f311f294f209d01f97b250f19f23e967be07bde2f0d8a0924
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
