@@ -76,6 +76,8 @@ const FLAG_REASON = 'reportability cannot be decided without it (12 CFR 1003.3(c
 const SCOPE_ASSUMPTION = 'Assumes a covered loan per 12 CFR 1003.3(c); the partial-exemption Exempt value is not modelled.';
 
 function refusal(missing, invalid) {
+  const compliance_flags = [];
+  if (missing.length || invalid.length) compliance_flags.push('HMDA_RATE_SPREAD_INPUT_REFUSED');
   const parts = [];
   if (missing.length) parts.push('missing: ' + missing.join(', '));
   if (invalid.length) parts.push('invalid: ' + invalid.map((x) => x.field).join(', '));
@@ -91,7 +93,7 @@ function refusal(missing, invalid) {
       table_source: TABLE_SOURCE,
       pii_note: 'All inputs are processed locally in your browser. No data is transmitted.',
     },
-    compliance_flags: ['HMDA_RATE_SPREAD_INPUT_REFUSED'],
+    compliance_flags,
   };
 }
 
@@ -102,6 +104,7 @@ export function compute(pp) {
   const invalid = [];
 
   // The four reportability flags: optional in the schema, refused when absent or malformed.
+  /** @type {Record<string, boolean>} */
   const flags = {};
   for (const f of REQUIRED_FLAGS) {
     if (isAbsent(pp[f])) { missing.push(f); continue; }
@@ -111,6 +114,7 @@ export function compute(pp) {
   }
 
   // Rates: a missing, blank, non-numeric or negative APR or APOR is refused, never read as zero.
+  /** @type {Record<string, number>} */
   const rates = {};
   for (const f of ['apr_pct', 'apor_pct']) {
     if (isAbsent(pp[f])) { missing.push(f); continue; }

@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:1fdae1a9055e69d33419d042329f82205cf622cc6b0109abd84030f219417e8e
+// kernel_digest_at_authoring: sha256:83e9a5f3107b268f1244b46181801618bf53bc79468ba7e266430dc447affc0f
 //
 // FV-PROPFLOOR-SHARD-B7-1 — property-test floor for art-230-compute-hmda-rate-spread.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (apr_pct - apor_pct subtraction through r3
@@ -131,7 +131,7 @@ const ULP_BOUNDARY_CASES = [
 function checkP5_forced() {
   const rows = [];
   for (const [overrides, label] of ULP_BOUNDARY_CASES) {
-    const pp = { apr_pct: 8, apor_pct: 6, lien_type: 'first', product_type: 'closed_end', lock_date: '2026-01-01', is_assumption: false, is_purchased_covered_loan: false, is_reverse_mortgage: false, subject_to_reg_z: true, ...overrides };
+    const pp = { apr_pct: 8, apor_pct: 6, lien_type: 'first', product_type: 'closed_end', lock_date: '2026-01-01', is_assumption: false, is_purchased_covered_loan: false, is_reverse_mortgage: false, subject_to_reg_z: true, .../** @type {any} */ (overrides) };
     const r = compute(pp).output_payload;
     const ov = /** @type {any} */ (overrides);
     const bothZero = ov.apr_pct === 0 && ov.apor_pct === 0;
