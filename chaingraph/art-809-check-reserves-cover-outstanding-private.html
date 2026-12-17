@@ -849,6 +849,10 @@ if (mc) {
       if (typeof params.outstanding_salt !== 'string') throw new Error('outstanding_salt must be a string; received ' + (params.outstanding_salt === null ? 'null' : Array.isArray(params.outstanding_salt) ? 'array' : typeof params.outstanding_salt) + '.');
       if (typeof params.unit !== 'string') throw new Error('unit must be a string; received ' + JSON.stringify(params.unit) + '.');
       if (typeof params.as_of !== 'string') throw new Error('as_of must be a string; received ' + JSON.stringify(params.as_of) + '.');
+      if (params.reserves_salt.length < 64) throw new Error('reserves_salt is shorter than the 64-character minimum.');
+      if (!new RegExp("^[0-9a-fA-F]+$").test(params.reserves_salt)) throw new Error('reserves_salt does not match the required format.');
+      if (params.outstanding_salt.length < 64) throw new Error('outstanding_salt is shorter than the 64-character minimum.');
+      if (!new RegExp("^[0-9a-fA-F]+$").test(params.outstanding_salt)) throw new Error('outstanding_salt does not match the required format.');
       var echo = document.getElementById('webmcp-inputs-echo');
       if (!echo) {
         echo = document.createElement('pre');
@@ -859,7 +863,8 @@ if (mc) {
       }
       var __witnessFields = ["reserves","outstanding","reserves_salt","outstanding_salt"];
       var __shown = {};
-      Object.keys(params).forEach(function(k) { __shown[k] = __witnessFields.indexOf(k) >= 0 ? '[redacted: private witness]' : params[k]; });
+      var __declared = ["reserves","outstanding","reserves_salt","outstanding_salt","unit","as_of"];
+      Object.keys(params).forEach(function(k) { __shown[k] = __witnessFields.indexOf(k) >= 0 ? '[redacted: private witness]' : (__declared.indexOf(k) >= 0 ? params[k] : '[redacted: undeclared field]'); });
       echo.textContent = 'Inputs used by the agent: ' + JSON.stringify(__shown, null, 2);
       var __normalizeNullMembers = function __normalizeNullMembers(value, schema) {
         if (Array.isArray(value)) {
@@ -900,7 +905,11 @@ if (mc) {
       await renderResults();
       return _lastArtifact;
       } catch (err) {
-        return { error: 'compute_failed', detail: String((err && err.message) || err) };
+        var __detail = String((err && err.message) || err);
+        var __leaves = [];
+        (function __walk(v) { if (typeof v === 'string') { if (v.length >= 4) __leaves.push(v); } else if (v && typeof v === 'object') { Object.keys(v).forEach(function(k) { __walk(v[k]); }); } })(["reserves","outstanding","reserves_salt","outstanding_salt"].map(function(n) { return params && params[n]; }));
+        if (__leaves.some(function(s) { return __detail.indexOf(s) >= 0; })) __detail = 'compute failed; detail withheld (private witness).';
+        return { error: 'compute_failed', detail: __detail };
       }
     }
   })).catch(() => {});

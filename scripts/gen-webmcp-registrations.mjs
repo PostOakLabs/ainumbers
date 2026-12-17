@@ -4416,6 +4416,15 @@ export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn, op
     }
     lines.push(`      ${vl}`);
   }
+  // Browser-side format/length enforcement for private string witness fields
+  // (e.g. kernel salts): the manifest's own minLength/pattern, refused with the
+  // field name only, never the submitted value.
+  for (const [name, spec] of props) {
+    if (!required.includes(name) || !isWitnessProp(spec) || spec.type !== 'string') continue;
+    if (Number.isInteger(spec.minLength)) lines.push(`      if (params.${name}.length < ${spec.minLength}) throw new Error('${jsStr(name)} is shorter than the ${spec.minLength}-character minimum.');`);
+    if (Number.isInteger(spec.maxLength)) lines.push(`      if (params.${name}.length > ${spec.maxLength}) throw new Error('${jsStr(name)} is longer than the ${spec.maxLength}-character maximum.');`);
+    if (typeof spec.pattern === 'string') lines.push(`      if (!new RegExp(${JSON.stringify(spec.pattern)}).test(params.${name})) throw new Error('${jsStr(name)} does not match the required format.');`);
+  }
   lines.push("      var echo = document.getElementById('webmcp-inputs-echo');");
   lines.push('      if (!echo) {');
   lines.push("        echo = document.createElement('pre');");
@@ -4432,7 +4441,8 @@ export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn, op
   if (witnessNames.length) {
     lines.push(`      var __witnessFields = ${JSON.stringify(witnessNames)};`);
     lines.push('      var __shown = {};');
-    lines.push("      Object.keys(params).forEach(function(k) { __shown[k] = __witnessFields.indexOf(k) >= 0 ? '[redacted: private witness]' : params[k]; });");
+    lines.push(`      var __declared = ${JSON.stringify(props.map(([n]) => n))};`);
+    lines.push("      Object.keys(params).forEach(function(k) { __shown[k] = __witnessFields.indexOf(k) >= 0 ? '[redacted: private witness]' : (__declared.indexOf(k) >= 0 ? params[k] : '[redacted: undeclared field]'); });");
     lines.push("      echo.textContent = 'Inputs used by the agent: ' + JSON.stringify(__shown, null, 2);");
   } else {
     lines.push("      echo.textContent = 'Inputs used by the agent: ' + JSON.stringify(params, null, 2);");
@@ -4454,7 +4464,17 @@ export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn, op
   if (renderFn) lines.push(`      await ${renderFn}();`);
   lines.push(`      return ${resGlobal};`);
   lines.push('      } catch (err) {');
-  lines.push("        return { error: 'compute_failed', detail: String((err && err.message) || err) };");
+  if (witnessNames.length) {
+    // Private-profile page: a thrown message that contains any submitted witness
+    // string is withheld, so a catch can never echo a witness value.
+    lines.push('        var __detail = String((err && err.message) || err);');
+    lines.push('        var __leaves = [];');
+    lines.push("        (function __walk(v) { if (typeof v === 'string') { if (v.length >= 4) __leaves.push(v); } else if (v && typeof v === 'object') { Object.keys(v).forEach(function(k) { __walk(v[k]); }); } })(" + JSON.stringify(witnessNames) + ".map(function(n) { return params && params[n]; }));");
+    lines.push("        if (__leaves.some(function(s) { return __detail.indexOf(s) >= 0; })) __detail = 'compute failed; detail withheld (private witness).';");
+    lines.push("        return { error: 'compute_failed', detail: __detail };");
+  } else {
+    lines.push("        return { error: 'compute_failed', detail: String((err && err.message) || err) };");
+  }
   lines.push('      }');
   lines.push('    }');
   lines.push('  })).catch(() => {});');
