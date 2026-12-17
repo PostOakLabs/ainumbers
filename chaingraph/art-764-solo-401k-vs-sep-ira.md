@@ -1,6 +1,6 @@
 # Solo 401(k) vs. SEP-IRA Optimizer
 
-Self-employed retirement-contribution comparator ported from ApexLogics Apex #112 (AL-119). For a tax year, net self-employment profit, age at end of tax year, marginal rate, outside-plan flag and existing elective deferrals, the node prices three retirement-vehicle ceilings under one dated set of IRS limits; Solo 401(k) (402(g) deferral + 414(v)/SECURE 2.0 catch-up + 25% employer profit sharing under 415(c)), SEP-IRA (25% of net earnings after the one-half SE-tax deduction, capped at 72,000) and SIMPLE IRA (408(p)(2)(E)(iii) salary reduction plus a 2% nonelective employer contribution); ranks them by maximum contribution with a declared tie order, reports each plan's binding cap, and returns the estimated tax saving at the caller-supplied marginal rate. The tax year is an explicit as_of input selecting the pinned LIMITS_BY_TAX_YEAR table (2026 only); any other year is a NO_LIMITS_FOR_TAX_YEAR refusal, never a silent fallback. Money is integer cents with floor division. Where Apex disagreed with the official 2026 figures the official figure won (DIFFERS.md D1: SIMPLE age-50+ catch-up 4,000 vs Apex's 5,000), a zero net income and a zero marginal rate are honoured instead of silently substituted (D2, D5), the dead existing_employer_plan input is echoed and flagged (D4), and the unreachable Solo total cap is kept for shape fidelity with its binding reported (D7).
+Self-employed retirement-contribution comparator ported from ApexLogics Apex #112 (AL-119). For a tax year, net self-employment profit, age at end of tax year, marginal rate, outside-plan flag and existing elective deferrals, the node prices three retirement-vehicle ceilings under one dated set of IRS limits; Solo 401(k) (402(g) deferral + 414(v)/SECURE 2.0 catch-up + 25% employer profit sharing under 415(c)), SEP-IRA (25% of net earnings after the one-half SE-tax deduction, capped at the annual dollar limit, 72,000 for 2026 and 75,000 for 2027) and SIMPLE IRA (408(p)(2)(E)(iii) salary reduction plus a 2% nonelective employer contribution); ranks them by maximum contribution with a declared tie order, reports each plan's binding cap, and returns the estimated tax saving at the caller-supplied marginal rate. The tax year is an explicit as_of input selecting the pinned LIMITS_BY_TAX_YEAR table (2026 and 2027); any other year is a NO_LIMITS_FOR_TAX_YEAR refusal, never a silent fallback. Money is integer cents with floor division. Where Apex disagreed with the official 2026 figures the official figure won (DIFFERS.md D1: SIMPLE age-50+ catch-up 4,000 vs Apex's 5,000), a zero net income and a zero marginal rate are honoured instead of silently substituted (D2, D5), the dead existing_employer_plan input is echoed and flagged (D4), and the unreachable Solo total cap is kept for shape fidelity with its binding reported (D7).
 
 - Page: https://ainumbers.co/chaingraph/art-764-solo-401k-vs-sep-ira.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-764-solo-401k-vs-sep-ira.md
@@ -20,11 +20,11 @@ Self-employed retirement-contribution comparator ported from ApexLogics Apex #11
 ```json
 {
   "tax_year": 2026,
-  "net_income_usd_cents": 12000000,
-  "age": 45,
-  "marginal_rate_bp": 2400,
-  "existing_employer_plan": false,
-  "existing_deferrals_cents": 0
+  "net_income_usd_cents": 24000000,
+  "age": 55,
+  "marginal_rate_bp": 3200,
+  "existing_employer_plan": true,
+  "existing_deferrals_cents": 1000000
 }
 ```
 
