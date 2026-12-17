@@ -1,6 +1,6 @@
 {
   "tool_id": "art-758-hdhp-ppo-break-even",
-  "note": "The ApexLogics #105 source page divides the marginal tax rate by 100 a second time inside its own hdhpTotal (its lines 357 and 378), and the original port carried that source bug 1:1, so the HDHP totals subtracted an HSA tax shield 100 times too small while the reported hsa_tax_shield field was already correct; this corpus pins the corrected single-scale shield (HSA limits unchanged per IRS Rev. Proc. 2025-19 sec. 2.01(1): self-only $4,400, family $8,750), with the b1/b2/b3 boundary pairs re-pointed to their new boundaries, their pre-fix inputs kept under *-old-inputs-post-fix ids, and case-a/case-b/case-c/case-d pinning the verified example, the family case, the zero-rate invariant and the case-d recommendation flip.",
+  "note": "The ApexLogics #105 source page divides the marginal tax rate by 100 a second time inside its own hdhpTotal (its lines 357 and 378), and the original port carried that source bug 1:1, so the HDHP totals subtracted an HSA tax shield 100 times too small while the reported hsa_tax_shield field was already correct; this corpus pins the corrected single-scale shield (HSA limits unchanged per IRS Rev. Proc. 2025-19 sec. 2.01(1): self-only $4,400, family $8,750), with the b1/b2/b3 boundary pairs re-pointed to their new boundaries, their pre-fix inputs kept under *-old-inputs-post-fix ids, and case-a/case-b/case-c/case-d pinning the verified example, the family case, the zero-rate invariant and the case-d recommendation flip. Plan-year keying (ART758-HSA-2027-CURE-2): the HSA limit is read from the calendar year of as_of, 2026 from IRS Rev. Proc. 2025-19 sec. 2.01(1) ($4,400 / $8,750) and 2027 from Rev. Proc. 2026-24 sec. 3.01(1) ($4,500 / $9,000); the y2026-edge and y2027-edge vectors pin the 12-31 / 01-01 boundary for both coverage classes and r7/r8 pin the refusal of a year with no table.",
   "vectors": [
     {
       "name": "v1-page-defaults-individual",
@@ -2022,6 +2022,520 @@
         "scope_note": "Plan-cost model only: premium + in-network cost sharing to the OOP maximum, minus the HSA tax shield on contributions up to the coverage limit. No FSA/HRA interactions, no out-of-network or balance-billing, no prescription-tier carve-outs, no premium tax credits, no state-specific HSA deduction rules, and no investment growth on HSA balances. The HSA catch-up contribution for age 55+ is not applied (the source page does not apply it). Totals are the source page's own dollar arithmetic, unrounded; display rounds to cents."
       },
       "golden_hash": "be2c43ab96eb57e28f62c90e33ed940e41259565b466e5ad1df70f43fa876dae"
+    },
+    {
+      "name": "y2026-edge-individual-cap-4400",
+      "policy_parameters": {
+        "hdhp_premium_monthly": 300,
+        "hdhp_deductible": 3500,
+        "hdhp_oop_max": 6000,
+        "hdhp_coinsurance_pct": 20,
+        "ppo_premium_monthly": 500,
+        "ppo_deductible": 500,
+        "ppo_oop_max": 5000,
+        "ppo_coinsurance_pct": 20,
+        "employer_hsa": 1000,
+        "additional_hsa": 20000,
+        "marginal_tax_rate_pct": 24,
+        "expected_annual_spend": 4000,
+        "as_of": "2026-12-31",
+        "coverage": "individual"
+      },
+      "output_payload": {
+        "as_of": "2026-12-31",
+        "coverage": "individual",
+        "break_even_spend": 0,
+        "hdhp_total_at_expected": 6144,
+        "ppo_total_at_expected": 7200,
+        "winner": "HDHP",
+        "savings": 1056,
+        "hsa_total_applied": 4400,
+        "hsa_tax_shield": 1056,
+        "comparison_table": [
+          {
+            "spend": 0,
+            "hdhp_total": 2544,
+            "ppo_total": 6000,
+            "hdhp_saves": 3456
+          },
+          {
+            "spend": 1500,
+            "hdhp_total": 4044,
+            "ppo_total": 6700,
+            "hdhp_saves": 2656
+          },
+          {
+            "spend": 3000,
+            "hdhp_total": 5544,
+            "ppo_total": 7000,
+            "hdhp_saves": 1456
+          },
+          {
+            "spend": 4000,
+            "hdhp_total": 6144,
+            "ppo_total": 7200,
+            "hdhp_saves": 1056
+          },
+          {
+            "spend": 5000,
+            "hdhp_total": 6344,
+            "ppo_total": 7400,
+            "hdhp_saves": 1056
+          },
+          {
+            "spend": 10000,
+            "hdhp_total": 7344,
+            "ppo_total": 8400,
+            "hdhp_saves": 1056
+          },
+          {
+            "spend": 15000,
+            "hdhp_total": 8344,
+            "ppo_total": 9400,
+            "hdhp_saves": 1056
+          },
+          {
+            "spend": 20000,
+            "hdhp_total": 8544,
+            "ppo_total": 10400,
+            "hdhp_saves": 1856
+          }
+        ],
+        "recommendation": "HDHP_BETTER",
+        "refusals": [],
+        "refusal_reason": null,
+        "domain_errors": [],
+        "scope_note": "Plan-cost model only: premium + in-network cost sharing to the OOP maximum, minus the HSA tax shield on contributions up to the coverage limit. No FSA/HRA interactions, no out-of-network or balance-billing, no prescription-tier carve-outs, no premium tax credits, no state-specific HSA deduction rules, and no investment growth on HSA balances. The HSA catch-up contribution for age 55+ is not applied (the source page does not apply it). Totals are the source page's own dollar arithmetic, unrounded; display rounds to cents."
+      },
+      "golden_hash": "1ddb14b4e38b3318e9a388dcc7b03d332d901cf66b32f46585fa00a230d2f12b"
+    },
+    {
+      "name": "y2026-edge-family-cap-8750",
+      "policy_parameters": {
+        "hdhp_premium_monthly": 300,
+        "hdhp_deductible": 3500,
+        "hdhp_oop_max": 6000,
+        "hdhp_coinsurance_pct": 20,
+        "ppo_premium_monthly": 500,
+        "ppo_deductible": 500,
+        "ppo_oop_max": 5000,
+        "ppo_coinsurance_pct": 20,
+        "employer_hsa": 1000,
+        "additional_hsa": 20000,
+        "marginal_tax_rate_pct": 24,
+        "expected_annual_spend": 4000,
+        "as_of": "2026-12-31",
+        "coverage": "family"
+      },
+      "output_payload": {
+        "as_of": "2026-12-31",
+        "coverage": "family",
+        "break_even_spend": 0,
+        "hdhp_total_at_expected": 5100,
+        "ppo_total_at_expected": 7200,
+        "winner": "HDHP",
+        "savings": 2100,
+        "hsa_total_applied": 8750,
+        "hsa_tax_shield": 2100,
+        "comparison_table": [
+          {
+            "spend": 0,
+            "hdhp_total": 1500,
+            "ppo_total": 6000,
+            "hdhp_saves": 4500
+          },
+          {
+            "spend": 1500,
+            "hdhp_total": 3000,
+            "ppo_total": 6700,
+            "hdhp_saves": 3700
+          },
+          {
+            "spend": 3000,
+            "hdhp_total": 4500,
+            "ppo_total": 7000,
+            "hdhp_saves": 2500
+          },
+          {
+            "spend": 4000,
+            "hdhp_total": 5100,
+            "ppo_total": 7200,
+            "hdhp_saves": 2100
+          },
+          {
+            "spend": 5000,
+            "hdhp_total": 5300,
+            "ppo_total": 7400,
+            "hdhp_saves": 2100
+          },
+          {
+            "spend": 10000,
+            "hdhp_total": 6300,
+            "ppo_total": 8400,
+            "hdhp_saves": 2100
+          },
+          {
+            "spend": 15000,
+            "hdhp_total": 7300,
+            "ppo_total": 9400,
+            "hdhp_saves": 2100
+          },
+          {
+            "spend": 20000,
+            "hdhp_total": 7500,
+            "ppo_total": 10400,
+            "hdhp_saves": 2900
+          }
+        ],
+        "recommendation": "HDHP_BETTER",
+        "refusals": [],
+        "refusal_reason": null,
+        "domain_errors": [],
+        "scope_note": "Plan-cost model only: premium + in-network cost sharing to the OOP maximum, minus the HSA tax shield on contributions up to the coverage limit. No FSA/HRA interactions, no out-of-network or balance-billing, no prescription-tier carve-outs, no premium tax credits, no state-specific HSA deduction rules, and no investment growth on HSA balances. The HSA catch-up contribution for age 55+ is not applied (the source page does not apply it). Totals are the source page's own dollar arithmetic, unrounded; display rounds to cents."
+      },
+      "golden_hash": "4e23856525830558e918757766f1212c219dd28d6829cb26fd192f196ef3dd8b"
+    },
+    {
+      "name": "y2027-edge-individual-cap-4500",
+      "policy_parameters": {
+        "hdhp_premium_monthly": 300,
+        "hdhp_deductible": 3500,
+        "hdhp_oop_max": 6000,
+        "hdhp_coinsurance_pct": 20,
+        "ppo_premium_monthly": 500,
+        "ppo_deductible": 500,
+        "ppo_oop_max": 5000,
+        "ppo_coinsurance_pct": 20,
+        "employer_hsa": 1000,
+        "additional_hsa": 20000,
+        "marginal_tax_rate_pct": 24,
+        "expected_annual_spend": 4000,
+        "as_of": "2027-01-01",
+        "coverage": "individual"
+      },
+      "output_payload": {
+        "as_of": "2027-01-01",
+        "coverage": "individual",
+        "break_even_spend": 0,
+        "hdhp_total_at_expected": 6120,
+        "ppo_total_at_expected": 7200,
+        "winner": "HDHP",
+        "savings": 1080,
+        "hsa_total_applied": 4500,
+        "hsa_tax_shield": 1080,
+        "comparison_table": [
+          {
+            "spend": 0,
+            "hdhp_total": 2520,
+            "ppo_total": 6000,
+            "hdhp_saves": 3480
+          },
+          {
+            "spend": 1500,
+            "hdhp_total": 4020,
+            "ppo_total": 6700,
+            "hdhp_saves": 2680
+          },
+          {
+            "spend": 3000,
+            "hdhp_total": 5520,
+            "ppo_total": 7000,
+            "hdhp_saves": 1480
+          },
+          {
+            "spend": 4000,
+            "hdhp_total": 6120,
+            "ppo_total": 7200,
+            "hdhp_saves": 1080
+          },
+          {
+            "spend": 5000,
+            "hdhp_total": 6320,
+            "ppo_total": 7400,
+            "hdhp_saves": 1080
+          },
+          {
+            "spend": 10000,
+            "hdhp_total": 7320,
+            "ppo_total": 8400,
+            "hdhp_saves": 1080
+          },
+          {
+            "spend": 15000,
+            "hdhp_total": 8320,
+            "ppo_total": 9400,
+            "hdhp_saves": 1080
+          },
+          {
+            "spend": 20000,
+            "hdhp_total": 8520,
+            "ppo_total": 10400,
+            "hdhp_saves": 1880
+          }
+        ],
+        "recommendation": "HDHP_BETTER",
+        "refusals": [],
+        "refusal_reason": null,
+        "domain_errors": [],
+        "scope_note": "Plan-cost model only: premium + in-network cost sharing to the OOP maximum, minus the HSA tax shield on contributions up to the coverage limit. No FSA/HRA interactions, no out-of-network or balance-billing, no prescription-tier carve-outs, no premium tax credits, no state-specific HSA deduction rules, and no investment growth on HSA balances. The HSA catch-up contribution for age 55+ is not applied (the source page does not apply it). Totals are the source page's own dollar arithmetic, unrounded; display rounds to cents."
+      },
+      "golden_hash": "5d1c8e2899fc442cb883cfac913948430eaac589ad6c9324604e3d9a7f5a5dc0"
+    },
+    {
+      "name": "y2027-edge-family-cap-9000",
+      "policy_parameters": {
+        "hdhp_premium_monthly": 300,
+        "hdhp_deductible": 3500,
+        "hdhp_oop_max": 6000,
+        "hdhp_coinsurance_pct": 20,
+        "ppo_premium_monthly": 500,
+        "ppo_deductible": 500,
+        "ppo_oop_max": 5000,
+        "ppo_coinsurance_pct": 20,
+        "employer_hsa": 1000,
+        "additional_hsa": 20000,
+        "marginal_tax_rate_pct": 24,
+        "expected_annual_spend": 4000,
+        "as_of": "2027-01-01",
+        "coverage": "family"
+      },
+      "output_payload": {
+        "as_of": "2027-01-01",
+        "coverage": "family",
+        "break_even_spend": 0,
+        "hdhp_total_at_expected": 5040,
+        "ppo_total_at_expected": 7200,
+        "winner": "HDHP",
+        "savings": 2160,
+        "hsa_total_applied": 9000,
+        "hsa_tax_shield": 2160,
+        "comparison_table": [
+          {
+            "spend": 0,
+            "hdhp_total": 1440,
+            "ppo_total": 6000,
+            "hdhp_saves": 4560
+          },
+          {
+            "spend": 1500,
+            "hdhp_total": 2940,
+            "ppo_total": 6700,
+            "hdhp_saves": 3760
+          },
+          {
+            "spend": 3000,
+            "hdhp_total": 4440,
+            "ppo_total": 7000,
+            "hdhp_saves": 2560
+          },
+          {
+            "spend": 4000,
+            "hdhp_total": 5040,
+            "ppo_total": 7200,
+            "hdhp_saves": 2160
+          },
+          {
+            "spend": 5000,
+            "hdhp_total": 5240,
+            "ppo_total": 7400,
+            "hdhp_saves": 2160
+          },
+          {
+            "spend": 10000,
+            "hdhp_total": 6240,
+            "ppo_total": 8400,
+            "hdhp_saves": 2160
+          },
+          {
+            "spend": 15000,
+            "hdhp_total": 7240,
+            "ppo_total": 9400,
+            "hdhp_saves": 2160
+          },
+          {
+            "spend": 20000,
+            "hdhp_total": 7440,
+            "ppo_total": 10400,
+            "hdhp_saves": 2960
+          }
+        ],
+        "recommendation": "HDHP_BETTER",
+        "refusals": [],
+        "refusal_reason": null,
+        "domain_errors": [],
+        "scope_note": "Plan-cost model only: premium + in-network cost sharing to the OOP maximum, minus the HSA tax shield on contributions up to the coverage limit. No FSA/HRA interactions, no out-of-network or balance-billing, no prescription-tier carve-outs, no premium tax credits, no state-specific HSA deduction rules, and no investment growth on HSA balances. The HSA catch-up contribution for age 55+ is not applied (the source page does not apply it). Totals are the source page's own dollar arithmetic, unrounded; display rounds to cents."
+      },
+      "golden_hash": "c7b664e5a8baced9d80a05407c22fc7363ac7f6d784ddc54803f3da17e56bf31"
+    },
+    {
+      "name": "y2027-under-cap-unchanged",
+      "policy_parameters": {
+        "hdhp_premium_monthly": 300,
+        "hdhp_deductible": 3500,
+        "hdhp_oop_max": 6000,
+        "hdhp_coinsurance_pct": 20,
+        "ppo_premium_monthly": 500,
+        "ppo_deductible": 500,
+        "ppo_oop_max": 5000,
+        "ppo_coinsurance_pct": 20,
+        "employer_hsa": 500,
+        "additional_hsa": 1500,
+        "marginal_tax_rate_pct": 24,
+        "expected_annual_spend": 4000,
+        "as_of": "2027-06-15",
+        "coverage": "individual"
+      },
+      "output_payload": {
+        "as_of": "2027-06-15",
+        "coverage": "individual",
+        "break_even_spend": 0,
+        "hdhp_total_at_expected": 6720,
+        "ppo_total_at_expected": 7200,
+        "winner": "HDHP",
+        "savings": 480,
+        "hsa_total_applied": 2000,
+        "hsa_tax_shield": 480,
+        "comparison_table": [
+          {
+            "spend": 0,
+            "hdhp_total": 3120,
+            "ppo_total": 6000,
+            "hdhp_saves": 2880
+          },
+          {
+            "spend": 1500,
+            "hdhp_total": 4620,
+            "ppo_total": 6700,
+            "hdhp_saves": 2080
+          },
+          {
+            "spend": 3000,
+            "hdhp_total": 6120,
+            "ppo_total": 7000,
+            "hdhp_saves": 880
+          },
+          {
+            "spend": 4000,
+            "hdhp_total": 6720,
+            "ppo_total": 7200,
+            "hdhp_saves": 480
+          },
+          {
+            "spend": 5000,
+            "hdhp_total": 6920,
+            "ppo_total": 7400,
+            "hdhp_saves": 480
+          },
+          {
+            "spend": 10000,
+            "hdhp_total": 7920,
+            "ppo_total": 8400,
+            "hdhp_saves": 480
+          },
+          {
+            "spend": 15000,
+            "hdhp_total": 8920,
+            "ppo_total": 9400,
+            "hdhp_saves": 480
+          },
+          {
+            "spend": 20000,
+            "hdhp_total": 9120,
+            "ppo_total": 10400,
+            "hdhp_saves": 1280
+          }
+        ],
+        "recommendation": "HDHP_BETTER",
+        "refusals": [],
+        "refusal_reason": null,
+        "domain_errors": [],
+        "scope_note": "Plan-cost model only: premium + in-network cost sharing to the OOP maximum, minus the HSA tax shield on contributions up to the coverage limit. No FSA/HRA interactions, no out-of-network or balance-billing, no prescription-tier carve-outs, no premium tax credits, no state-specific HSA deduction rules, and no investment growth on HSA balances. The HSA catch-up contribution for age 55+ is not applied (the source page does not apply it). Totals are the source page's own dollar arithmetic, unrounded; display rounds to cents."
+      },
+      "golden_hash": "4c2667cb3689979cfaad9e9858c1ad8b64acd750354d43a7b9bf4a809db6aa0d"
+    },
+    {
+      "name": "r7-unsupported-plan-year-2028",
+      "policy_parameters": {
+        "hdhp_premium_monthly": 300,
+        "hdhp_deductible": 3500,
+        "hdhp_oop_max": 6000,
+        "hdhp_coinsurance_pct": 20,
+        "ppo_premium_monthly": 500,
+        "ppo_deductible": 500,
+        "ppo_oop_max": 5000,
+        "ppo_coinsurance_pct": 20,
+        "employer_hsa": 1000,
+        "additional_hsa": 20000,
+        "marginal_tax_rate_pct": 24,
+        "expected_annual_spend": 4000,
+        "as_of": "2028-01-01",
+        "coverage": "individual"
+      },
+      "output_payload": {
+        "as_of": null,
+        "coverage": null,
+        "break_even_spend": null,
+        "hdhp_total_at_expected": null,
+        "ppo_total_at_expected": null,
+        "winner": null,
+        "savings": null,
+        "hsa_total_applied": null,
+        "hsa_tax_shield": null,
+        "comparison_table": [],
+        "recommendation": null,
+        "refusals": [],
+        "refusal_reason": "REFUSED_UNSUPPORTED_PLAN_YEAR",
+        "domain_errors": [
+          {
+            "code": "REFUSED_UNSUPPORTED_PLAN_YEAR",
+            "text": "as_of year 2028 has no HSA limit table; supported plan years: 2026, 2027"
+          }
+        ],
+        "scope_note": "Plan-cost model only: premium + in-network cost sharing to the OOP maximum, minus the HSA tax shield on contributions up to the coverage limit. No FSA/HRA interactions, no out-of-network or balance-billing, no prescription-tier carve-outs, no premium tax credits, no state-specific HSA deduction rules, and no investment growth on HSA balances. The HSA catch-up contribution for age 55+ is not applied (the source page does not apply it). Totals are the source page's own dollar arithmetic, unrounded; display rounds to cents."
+      },
+      "golden_hash": "03e6fc45a15d333d36e9ce80ad2957d7d950de304a2f6de5d0986bd59a3a6fd8"
+    },
+    {
+      "name": "r8-unsupported-plan-year-2025",
+      "policy_parameters": {
+        "hdhp_premium_monthly": 300,
+        "hdhp_deductible": 3500,
+        "hdhp_oop_max": 6000,
+        "hdhp_coinsurance_pct": 20,
+        "ppo_premium_monthly": 500,
+        "ppo_deductible": 500,
+        "ppo_oop_max": 5000,
+        "ppo_coinsurance_pct": 20,
+        "employer_hsa": 1000,
+        "additional_hsa": 20000,
+        "marginal_tax_rate_pct": 24,
+        "expected_annual_spend": 4000,
+        "as_of": "2025-12-31",
+        "coverage": "individual"
+      },
+      "output_payload": {
+        "as_of": null,
+        "coverage": null,
+        "break_even_spend": null,
+        "hdhp_total_at_expected": null,
+        "ppo_total_at_expected": null,
+        "winner": null,
+        "savings": null,
+        "hsa_total_applied": null,
+        "hsa_tax_shield": null,
+        "comparison_table": [],
+        "recommendation": null,
+        "refusals": [],
+        "refusal_reason": "REFUSED_UNSUPPORTED_PLAN_YEAR",
+        "domain_errors": [
+          {
+            "code": "REFUSED_UNSUPPORTED_PLAN_YEAR",
+            "text": "as_of year 2025 has no HSA limit table; supported plan years: 2026, 2027"
+          }
+        ],
+        "scope_note": "Plan-cost model only: premium + in-network cost sharing to the OOP maximum, minus the HSA tax shield on contributions up to the coverage limit. No FSA/HRA interactions, no out-of-network or balance-billing, no prescription-tier carve-outs, no premium tax credits, no state-specific HSA deduction rules, and no investment growth on HSA balances. The HSA catch-up contribution for age 55+ is not applied (the source page does not apply it). Totals are the source page's own dollar arithmetic, unrounded; display rounds to cents."
+      },
+      "golden_hash": "d8879f8b3cff5e4d8aec7c34ec432862f8b05a59012c6d159293d8bfcc56b7e2"
     }
   ]
 }

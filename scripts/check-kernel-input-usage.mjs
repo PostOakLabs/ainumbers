@@ -175,7 +175,8 @@ export function maskSource(src) {
 
 // Reads of one kernel, keyed by input key:
 //   { bound: localName | null, declLine: <0-based line of the binding>, inline: bool }
-// The FIRST (lowest-line) const binding wins; a later plain read sets `inline`.
+// `bound`/`declLine` name the FIRST (lowest-line) const binding; `bindings` lists EVERY const binding
+// ({ local, declLine }); a plain read sets `inline`.
 function readKeysOf(rawSrc) {
   const { clean, masked } = maskSource(rawSrc);
   const lines = rawSrc.split(/\r?\n/);          // identifier-recurrence (localUsedAfter) keeps the raw text
@@ -185,9 +186,13 @@ function readKeysOf(rawSrc) {
   const reads = new Map();
   const mark = (key, local, line) => {
     if (!KEYRE.test(key)) return;
-    const e = reads.get(key) || { bound: null, declLine: -1, inline: false };
-    if (local !== null && (e.bound === null || line < e.declLine)) { e.bound = local; e.declLine = line; }
-    else if (local === null) e.inline = true;
+    const e = reads.get(key) || { bound: null, declLine: -1, inline: false, bindings: [] };
+    if (local !== null) {
+      // KERNEL-INPUT-USAGE-SCANNER-FP-1: every const binding of the key is kept (the key is used when ANY
+      // binding's local is used); `bound`/`declLine` still name the earliest one.
+      e.bindings.push({ local, declLine: line });
+      if (e.bound === null || line < e.declLine) { e.bound = local; e.declLine = line; }
+    } else e.inline = true;
     reads.set(key, e);
   };
   mlines.forEach((l, i) => {
@@ -216,7 +221,7 @@ function readKeysOf(rawSrc) {
   for (const r of destructureReads(src, lineOf)) mark(r.key, null, r.line);
   for (const r of helperReads(src, lineOf)) mark(r.key, null, r.line); // KERNEL-INPUT-USAGE-SCANNER-OWNGET-1: H(pp,'key') same-kernel helper reads
   const computed = new Set(computedReadKeys(src, lineOf).map((r) => r.key));
-  return { lines, reads, computed };
+  return { lines, mlines, reads, computed };
 }
 
 // ---- KERNEL-INPUT-USAGE-SCANNER-DEFAULTS-COMPUTED-1 (2026-12-05): two read shapes the line regexes
@@ -579,6 +584,20 @@ function localUsedAfter(lines, declLine, local) {
   return false;
 }
 
+// KERNEL-INPUT-USAGE-SCANNER-FP-1: the local also counts as used when it recurs on its OWN declaration
+// line after the declaration itself (`const t = f(pp.k); return t ...`). Property positions (`pp.k`,
+// `o.t`) are not uses of the local, and the scan is on the masked line (no comments / strings).
+function localRecursOnDeclLine(mline, local) {
+  const re = new RegExp(`(?<![.\\w$])${local.replace(/\$/g, '\\$')}(?![\\w$])`, 'g');
+  return (mline.match(re) || []).length >= 2;
+}
+
+// A key's read is USED when ANY of its const bindings has its local recur (later line, or same line
+// after the declaration).
+function bindingUsed(lines, mlines, b) {
+  return localUsedAfter(lines, b.declLine, b.local) || localRecursOnDeclLine(mlines[b.declLine] || '', b.local);
+}
+
 // KERNEL-INPUT-USAGE-PRIVATE-PROFILE-1 (2026-12-03). A kernel that declares a section 25
 // `private_input_profile` (SPEC.md section 25, `ocg-private-input@1`) takes its PRIVATE WITNESS as
 // buildArtifact's first argument (art-809: `buildArtifact(raw, ...)`, `const r = raw || {}`, then
@@ -635,11 +654,11 @@ function witnessReadKeys(src) {
 // Pure kernel half of the scan (exported for the self-test): given one kernel's source and its
 // manifest's declared input keys, return { read: Set, unusedBound: Set, neverRead: Set, notDeclared: Set }.
 export function classifyKernel(src, declared) {
-  const { lines, reads, computed } = readKeysOf(src);
+  const { lines, mlines, reads, computed } = readKeysOf(src);
   const neverRead = [], unusedBound = [], notDeclared = [];
   for (const [key, e] of reads) {
     if (!declared.includes(key)) { notDeclared.push(key); continue; }
-    if (e.bound !== null && !localUsedAfter(lines, e.declLine, e.bound)) unusedBound.push(key);
+    if (e.bindings.length > 0 && !e.bindings.some((b) => bindingUsed(lines, mlines, b))) unusedBound.push(key);
   }
   const witness = isPrivateProfileKernel(src) ? witnessReadKeys(src) : new Set();
   for (const d of declared) if (!reads.has(d) && !witness.has(d) && !computed.has(d)) neverRead.push(d);
