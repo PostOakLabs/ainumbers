@@ -1332,6 +1332,419 @@
         },
         "manual_review_required": true
       }
+    },
+    {
+      "name": "cushion-exactly-one-sixth-within-cap",
+      "note": "Rule: 12 CFR 1024.17(c)(1), the cushion shall be no greater than one-sixth of the estimated total annual payments from the escrow account. Total disbursements 1,200, so one-sixth is exactly 200.00. A stated cushion of exactly 200 is not greater than the cap: cushion_within_cap true, no CUSHION_ABOVE_STATUTORY_CAP flag, cushion_cap_amount 200.",
+      "golden_hash": "fb82c8b2836ab6cec38b413ccaedb8a1920430d21be463471f939796590578e1",
+      "independent_oracle": {
+        "source": "eCFR, 12 CFR 1024.17 (Reg X) escrow account analysis, aggregate analysis method, as pinned 2026-10-02",
+        "source_digest": "sha256:11f16f3eb36254fb45159d1c9f09f0264e851bd2f2c65a97191ea8b838170bb6",
+        "derivation": "Total annual disbursements 1,200 so the one-sixth bound is exactly 200.00 by the rule text; a stated cushion of 200 is not greater than it, so the cushion is within the cap and no cap flag is raised. Low point 0 against target 200 gives a shortage of 200, at or above the 100 monthly payment. Hand-derived from the rule text, not read off the kernel.",
+        "expect": {
+          "verdict": "completed",
+          "account_status": "shortage",
+          "periods_analyzed": 12,
+          "discrepancy_count": 0,
+          "cushion_within_cap": true,
+          "shortage_amount": 200,
+          "surplus_amount": 0,
+          "surplus_refund_required": false,
+          "surplus_refund_unverified": false,
+          "manual_review_required": false,
+          "compliance_flags": [
+            "ESCROW_SHORTAGE",
+            "ESCROW_SHORTAGE_COURSES_PERMITTED",
+            "ESCROW_SHORTAGE_AT_OR_ABOVE_ONE_MONTH_PAYMENT"
+          ]
+        }
+      },
+      "policy_parameters": {
+        "starting_balance": 0,
+        "borrower_current": true,
+        "monthly_payments": [
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "disbursements": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1200
+        ],
+        "stated_cushion": 200,
+        "stated_balances": [
+          100,
+          200,
+          300,
+          400,
+          500,
+          600,
+          700,
+          800,
+          900,
+          1000,
+          1100,
+          0
+        ]
+      },
+      "output_payload": {
+        "verdict": "completed",
+        "periods_analyzed": 12,
+        "starting_balance": 0,
+        "recomputed_balances": [
+          0,
+          100,
+          200,
+          300,
+          400,
+          500,
+          600,
+          700,
+          800,
+          900,
+          1000,
+          1100,
+          0
+        ],
+        "recomputed_low_point": 0,
+        "low_point_month": 12,
+        "target_low_point": 200,
+        "total_annual_disbursements": 1200,
+        "cushion_cap_amount": 200,
+        "stated_cushion": 200,
+        "cushion_within_cap": true,
+        "account_status": "shortage",
+        "shortage_amount": 200,
+        "surplus_amount": 0,
+        "shortage_threshold_base": 100,
+        "shortage_threshold_base_source": "mean_of_monthly_payments",
+        "shortage_at_or_above_one_month_payment": true,
+        "shortage_permitted_courses": [
+          "do_nothing",
+          "repay_equal_monthly_12_plus_months"
+        ],
+        "servicer_course_permitted": null,
+        "surplus_refund_required": false,
+        "surplus_refund_unverified": false,
+        "shortage_repay_min_months_if_elected": 12,
+        "discrepancies": {
+          "count": 0,
+          "lines": []
+        },
+        "evidence": {
+          "record_type": "escrow_statement_audit",
+          "tool_id": "732-borrower-escrow-auditor",
+          "tool_version": "1.0.0",
+          "method": "aggregate_escrow_accounting_values_only",
+          "periods_analyzed": 12,
+          "line_items_recomputed": 12,
+          "discrepancy_count": 0,
+          "account_status": "shortage",
+          "cushion_checked": true,
+          "cushion_within_cap": true,
+          "computed_from": "borrower_supplied_values_only",
+          "pii_carried": false,
+          "total_annual_disbursements": 1200,
+          "recomputed_low_point": 0,
+          "refusal_free": true
+        },
+        "manual_review_required": false
+      }
+    },
+    {
+      "name": "cushion-sub-cent-above-one-sixth-flagged",
+      "note": "Rule: 12 CFR 1024.17(c)(1), no greater than one-sixth. Total disbursements 1,200.04, so the exact cap is 200.00666...; the largest lawful whole-cent cushion is 200.00. A stated cushion of 200.01 is greater than one-sixth by 0.00333...: cushion_within_cap false, flag CUSHION_ABOVE_STATUTORY_CAP, and the emitted cap is floored to 200 (never rounded up to 200.01).",
+      "golden_hash": "1382d3567c455db0fae72f963c4f92a8c2731e842aee2752ba9b0a10bccf7519",
+      "independent_oracle": {
+        "source": "eCFR, 12 CFR 1024.17 (Reg X) escrow account analysis, aggregate analysis method, as pinned 2026-10-02",
+        "source_digest": "sha256:11f16f3eb36254fb45159d1c9f09f0264e851bd2f2c65a97191ea8b838170bb6",
+        "derivation": "Total annual disbursements 1,200.04; one-sixth is 200.00666..., so a stated cushion of 200.01 exceeds the bound by 0.00333... and is above the cap; the whole-cent cap is 200.00 (floored). Deposits 12 x 100.01 = 1,200.12 leave 0.08 after the December disbursement, so the low point is 0.08 against a capped target of 200.00: shortage 199.92, at or above the 100.01 monthly payment. Hand-derived from the rule text, not read off the kernel.",
+        "expect": {
+          "verdict": "completed",
+          "account_status": "shortage",
+          "periods_analyzed": 12,
+          "discrepancy_count": 0,
+          "cushion_within_cap": false,
+          "shortage_amount": 199.92,
+          "surplus_amount": 0,
+          "surplus_refund_required": false,
+          "surplus_refund_unverified": false,
+          "manual_review_required": false,
+          "compliance_flags": [
+            "CUSHION_ABOVE_STATUTORY_CAP",
+            "ESCROW_SHORTAGE",
+            "ESCROW_SHORTAGE_COURSES_PERMITTED",
+            "ESCROW_SHORTAGE_AT_OR_ABOVE_ONE_MONTH_PAYMENT"
+          ]
+        }
+      },
+      "policy_parameters": {
+        "starting_balance": 0,
+        "borrower_current": true,
+        "monthly_payments": [
+          100.01,
+          100.01,
+          100.01,
+          100.01,
+          100.01,
+          100.01,
+          100.01,
+          100.01,
+          100.01,
+          100.01,
+          100.01,
+          100.01
+        ],
+        "disbursements": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1200.04
+        ],
+        "stated_cushion": 200.01,
+        "stated_balances": [
+          100.01,
+          200.02,
+          300.03,
+          400.04,
+          500.05,
+          600.06,
+          700.07,
+          800.08,
+          900.09,
+          1000.1,
+          1100.11,
+          0.08
+        ]
+      },
+      "output_payload": {
+        "verdict": "completed",
+        "periods_analyzed": 12,
+        "starting_balance": 0,
+        "recomputed_balances": [
+          0,
+          100.01,
+          200.02,
+          300.03,
+          400.04,
+          500.05,
+          600.06,
+          700.07,
+          800.08,
+          900.09,
+          1000.1,
+          1100.11,
+          0.08
+        ],
+        "recomputed_low_point": 0.08,
+        "low_point_month": 12,
+        "target_low_point": 200,
+        "total_annual_disbursements": 1200.04,
+        "cushion_cap_amount": 200,
+        "stated_cushion": 200.01,
+        "cushion_within_cap": false,
+        "account_status": "shortage",
+        "shortage_amount": 199.92,
+        "surplus_amount": 0,
+        "shortage_threshold_base": 100.01,
+        "shortage_threshold_base_source": "mean_of_monthly_payments",
+        "shortage_at_or_above_one_month_payment": true,
+        "shortage_permitted_courses": [
+          "do_nothing",
+          "repay_equal_monthly_12_plus_months"
+        ],
+        "servicer_course_permitted": null,
+        "surplus_refund_required": false,
+        "surplus_refund_unverified": false,
+        "shortage_repay_min_months_if_elected": 12,
+        "discrepancies": {
+          "count": 0,
+          "lines": []
+        },
+        "evidence": {
+          "record_type": "escrow_statement_audit",
+          "tool_id": "732-borrower-escrow-auditor",
+          "tool_version": "1.0.0",
+          "method": "aggregate_escrow_accounting_values_only",
+          "periods_analyzed": 12,
+          "line_items_recomputed": 12,
+          "discrepancy_count": 0,
+          "account_status": "shortage",
+          "cushion_checked": true,
+          "cushion_within_cap": false,
+          "computed_from": "borrower_supplied_values_only",
+          "pii_carried": false,
+          "total_annual_disbursements": 1200.04,
+          "recomputed_low_point": 0.08,
+          "refusal_free": true
+        },
+        "manual_review_required": false
+      }
+    },
+    {
+      "name": "cushion-fraction-of-cent-above-one-sixth-flagged",
+      "note": "Rule: 12 CFR 1024.17(c)(1), no greater than one-sixth. Total disbursements 1,200, exact cap 200.00. A stated cushion of 200.004 exceeds the cap by 0.004, a fraction of a cent: cushion_within_cap false and the flag is raised. The cap is not rounded and no tolerance is added.",
+      "golden_hash": "56308243e5c8538e73c3d240e3f8d35229f7e8dfae3c036f4d702fac1786f0c2",
+      "independent_oracle": {
+        "source": "eCFR, 12 CFR 1024.17 (Reg X) escrow account analysis, aggregate analysis method, as pinned 2026-10-02",
+        "source_digest": "sha256:11f16f3eb36254fb45159d1c9f09f0264e851bd2f2c65a97191ea8b838170bb6",
+        "derivation": "Total annual disbursements 1,200 so the one-sixth bound is exactly 200.00; a stated cushion of 200.004 is greater than it by 0.004 and is above the cap. Low point 0 against the capped target 200 gives a shortage of 200. Hand-derived from the rule text, not read off the kernel.",
+        "expect": {
+          "verdict": "completed",
+          "account_status": "shortage",
+          "periods_analyzed": 12,
+          "discrepancy_count": 0,
+          "cushion_within_cap": false,
+          "shortage_amount": 200,
+          "surplus_amount": 0,
+          "surplus_refund_required": false,
+          "surplus_refund_unverified": false,
+          "manual_review_required": false,
+          "compliance_flags": [
+            "CUSHION_ABOVE_STATUTORY_CAP",
+            "ESCROW_SHORTAGE",
+            "ESCROW_SHORTAGE_COURSES_PERMITTED",
+            "ESCROW_SHORTAGE_AT_OR_ABOVE_ONE_MONTH_PAYMENT"
+          ]
+        }
+      },
+      "policy_parameters": {
+        "starting_balance": 0,
+        "borrower_current": true,
+        "monthly_payments": [
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "disbursements": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1200
+        ],
+        "stated_cushion": 200.004,
+        "stated_balances": [
+          100,
+          200,
+          300,
+          400,
+          500,
+          600,
+          700,
+          800,
+          900,
+          1000,
+          1100,
+          0
+        ]
+      },
+      "output_payload": {
+        "verdict": "completed",
+        "periods_analyzed": 12,
+        "starting_balance": 0,
+        "recomputed_balances": [
+          0,
+          100,
+          200,
+          300,
+          400,
+          500,
+          600,
+          700,
+          800,
+          900,
+          1000,
+          1100,
+          0
+        ],
+        "recomputed_low_point": 0,
+        "low_point_month": 12,
+        "target_low_point": 200,
+        "total_annual_disbursements": 1200,
+        "cushion_cap_amount": 200,
+        "stated_cushion": 200,
+        "cushion_within_cap": false,
+        "account_status": "shortage",
+        "shortage_amount": 200,
+        "surplus_amount": 0,
+        "shortage_threshold_base": 100,
+        "shortage_threshold_base_source": "mean_of_monthly_payments",
+        "shortage_at_or_above_one_month_payment": true,
+        "shortage_permitted_courses": [
+          "do_nothing",
+          "repay_equal_monthly_12_plus_months"
+        ],
+        "servicer_course_permitted": null,
+        "surplus_refund_required": false,
+        "surplus_refund_unverified": false,
+        "shortage_repay_min_months_if_elected": 12,
+        "discrepancies": {
+          "count": 0,
+          "lines": []
+        },
+        "evidence": {
+          "record_type": "escrow_statement_audit",
+          "tool_id": "732-borrower-escrow-auditor",
+          "tool_version": "1.0.0",
+          "method": "aggregate_escrow_accounting_values_only",
+          "periods_analyzed": 12,
+          "line_items_recomputed": 12,
+          "discrepancy_count": 0,
+          "account_status": "shortage",
+          "cushion_checked": true,
+          "cushion_within_cap": false,
+          "computed_from": "borrower_supplied_values_only",
+          "pii_carried": false,
+          "total_annual_disbursements": 1200,
+          "recomputed_low_point": 0,
+          "refusal_free": true
+        },
+        "manual_review_required": false
+      }
     }
   ]
 }

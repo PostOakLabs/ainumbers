@@ -1,6 +1,6 @@
 # LCR / NSFR / Leverage Ratio Calculator
 
-Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalized BCBS 360) point-in-time calculator from caller-supplied HQLA positions, outflow/inflow categories, ASF/RSF items, and capital/exposure figures. Deterministic single-scenario point calculation, distinct from the Monte Carlo stress distribution in sim-01-lcr-nsfr-liquidity-stress-test. Provable node counterpart to tools/469-lcr-calculator.html, tools/470-nsfr-calculator.html, and tools/471-leverage-ratio-calculator.html.
+Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalised in Basel III: Finalising post-crisis reforms, BCBS d424, Dec 2017) point-in-time calculator from caller-supplied HQLA positions, outflow/inflow categories, ASF/RSF items, and capital/exposure figures. Deterministic single-scenario point calculation, distinct from the Monte Carlo stress distribution in sim-01-lcr-nsfr-liquidity-stress-test. Provable node counterpart to tools/469-lcr-calculator.html, tools/470-nsfr-calculator.html, and tools/471-leverage-ratio-calculator.html.
 
 - Page: https://ainumbers.co/chaingraph/art-364-compute-lcr-nsfr-leverage.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-364-compute-lcr-nsfr-leverage.md
@@ -36,6 +36,7 @@ Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 29
       },
       {
         "level": "l2b",
+        "category": "corporate_debt",
         "market_value_musd": 500
       }
     ],
@@ -82,7 +83,7 @@ Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 29
         "factor_pct": 100
       },
       {
-        "label": "Retail stable deposits >=1yr",
+        "label": "Retail stable deposits <1yr",
         "amount_musd": 5000,
         "factor_pct": 95
       },
@@ -92,7 +93,7 @@ Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 29
         "factor_pct": 90
       },
       {
-        "label": "Other liabilities residual <1yr",
+        "label": "Funding from financial institutions <6m",
         "amount_musd": 3000,
         "factor_pct": 0
       }
@@ -109,7 +110,7 @@ Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 29
         "factor_pct": 50
       },
       {
-        "label": "Loans to non-financial corporate >=1yr",
+        "label": "Loans to non-financial corporate >=1yr, RW <=35%",
         "amount_musd": 3000,
         "factor_pct": 65
       },
