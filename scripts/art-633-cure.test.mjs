@@ -16,7 +16,7 @@ function check(name, ok, detail) {
 
 const ID = 'art-633-asc280-reportable-segment-tester';
 
-// 1. no internal research/ or board/ pointer in the published manifest, graph node or page
+// 1. no internal-directory pointer in the published manifest, graph node or page
 for (const p of [`manifests/${ID}.manifest.json`, `chaingraph/graph/nodes/${ID}.json`, `chaingraph/${ID}.html`]) {
   check('no internal path in ' + p, !/(^|[^a-z])(research|board)\//.test(rd(p)));
 }
