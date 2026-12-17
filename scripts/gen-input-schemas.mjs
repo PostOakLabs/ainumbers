@@ -549,12 +549,25 @@ export function schemaOverridesHome(manifest) {
 export function applySchemaOverrides(manifest, schema) {
   const h = schemaOverridesHome(manifest);
   if (!h) return schema;
+  const bad = (m) => new Error(`x_schema_overrides invalid (tool ${manifest?.tool_id}): ${m}`);
+  const typeSet = (t) => (Array.isArray(t) ? t : [t]);
   for (const [f, o] of Object.entries(h.properties || {})) {
-    if (!schema.properties[f]) throw new Error(`x_schema_overrides names "${f}", which is not in the kernel-evidenced read set (tool ${manifest?.tool_id}) — a home may only name derived properties`);
-    schema.properties[f] = { ...schema.properties[f], ...JSON.parse(JSON.stringify(o)) };
+    if (!Object.hasOwn(schema.properties, f)) throw new Error(`x_schema_overrides names "${f}", which is not in the kernel-evidenced read set (tool ${manifest?.tool_id}) — a home may only name derived properties`);
+    const d = schema.properties[f];
+    // Non-widening: a derived type may only be kept or narrowed; a derived enum may only shrink.
+    if (Object.hasOwn(o, 'type')) {
+      const ot = typeSet(o.type);
+      if (!ot.length || !ot.every((x) => typeof x === 'string')) throw bad(`properties.${f}.type must be a type name or non-empty array of names`);
+      if (d.type !== undefined && !ot.every((x) => typeSet(d.type).includes(x))) throw bad(`properties.${f}.type widens the derived type ${JSON.stringify(d.type)}`);
+    }
+    if (Object.hasOwn(o, 'enum')) {
+      if (!Array.isArray(o.enum) || o.enum.length === 0) throw bad(`properties.${f}.enum must be a non-empty array`);
+      if (Array.isArray(d.enum) && !o.enum.every((v) => d.enum.some((x) => JSON.stringify(x) === JSON.stringify(v)))) throw bad(`properties.${f}.enum widens the derived enum`);
+    }
+    schema.properties[f] = { ...d, ...JSON.parse(JSON.stringify(o)) };
   }
   for (const f of h.required_add || []) {
-    if (!schema.properties[f]) throw new Error(`x_schema_overrides.required_add names "${f}", which is not in the kernel-evidenced read set (tool ${manifest?.tool_id})`);
+    if (!Object.hasOwn(schema.properties, f)) throw new Error(`x_schema_overrides.required_add names "${f}", which is not in the kernel-evidenced read set (tool ${manifest?.tool_id})`);
     if (!schema.required.includes(f)) schema.required = [...schema.required, f].sort();
   }
   return schema;
