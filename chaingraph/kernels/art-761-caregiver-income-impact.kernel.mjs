@@ -59,8 +59,18 @@ import { executionHash } from './_hash.mjs';
 //     (DIFFERS-D2): the kernel defaults to C2 and still accepts a caller-supplied
 //     override so a verifier can reproduce Apex's 23,000 exactly.
 // ---------------------------------------------------------------------------
-const SS_WAGE_BASE_BY_VINTAGE = { 2025: 176100, 2026: 184500 };
-const SS_AVERAGE_ANNUAL_BENEFIT_BY_VINTAGE = { 2025: 24180, 2026: 24864 };
+// 2027 vintage (added): C1 2027 -> $192,300 (federalregister.gov FR Doc. 2026-21796,
+//     https://www.federalregister.gov/documents/2026/10/26/2026-21796: "The Old-Age,
+//     Survivors, and Disability Insurance (OASDI) contribution and benefit base will be
+//     $192,300 for remuneration paid in 2027"; the same figure is on the SSA fact sheet
+//     https://www.ssa.gov/news/en/cola/factsheets/2027.html, "Maximum Taxable Earnings ...
+//     2026 $184,500 / 2027 $192,300"). Equal to art-339 and art-713's 2027 base.
+//   C2 2027 -> $26,040/yr = $2,170/mo x 12, SSA ESTIMATE of the average retired-worker
+//     benefit payable January 2027 after the 3.6% COLA (same fact sheet, table "Estimated
+//     Average Monthly Social Security Benefits Payable in January 2027": "All Retired
+//     Workers $2,095 (before COLA) $2,170 (after 3.6% COLA)").
+const SS_WAGE_BASE_BY_VINTAGE = { 2025: 176100, 2026: 184500, 2027: 192300 };
+const SS_AVERAGE_ANNUAL_BENEFIT_BY_VINTAGE = { 2025: 24180, 2026: 24864, 2027: 26040 };
 
 // UNGROUNDED (CITES.md U1) - Apex page line 332: `setbackCost =
 // fv(annualSetbackLoss, 0.02, yearsAfterCare)` with the comment "salary grows
