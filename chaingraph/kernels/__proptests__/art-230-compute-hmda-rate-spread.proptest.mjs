@@ -133,7 +133,8 @@ function checkP5_forced() {
     const r = compute(pp).output_payload;
     const finite = Number.isFinite(r.rate_spread_pct) && typeof r.is_reportable === 'boolean';
     // Zero-state contract: apr and apor both (signed) zero hits the guard branch.
-    const bothZero = overrides.apr_pct === 0 && overrides.apor_pct === 0;
+    const ov = /** @type {any} */ (overrides);
+    const bothZero = ov.apr_pct === 0 && ov.apor_pct === 0;
     const zeroStateOk = !bothZero || (r.rate_spread_pct === 0 && r.is_reportable === false && r.hmda_report_code === 'NA');
     rows.push({ label, overrides, rate_spread_pct: r.rate_spread_pct, is_reportable: r.is_reportable, hmda_report_code: r.hmda_report_code, finite, plausible: finite && zeroStateOk });
   }
