@@ -6,6 +6,37 @@ Recomputes a bank-to-book reconciliation and an optional proof of cash from decl
 - Markdown twin: https://ainumbers.co/chaingraph/art-835-bank-reconciliation-recompute.md
 - MCP tool: recompute_bank_reconciliation (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- statement_ending_balance_minor (number, optional)
+- ledger_ending_balance_minor (number, optional)
+- as_of_date (string, optional)
+- stale_threshold_days (number, optional)
+- outstanding_deposits (array, optional)
+- outstanding_payments (array, optional)
+- other_items (array, optional)
+- proof_of_cash (any, optional)
+
+## Outputs
+
+- adjusted_bank_balance_minor (number,null, required)
+- adjusted_book_balance_minor (number,null, required)
+- as_of_date (string,null, required)
+- bank_side_adjustments_minor (number,null, required)
+- book_side_adjustments_minor (number,null, required)
+- item_counts (object,null, required)
+- ledger_ending_balance_minor (number,null, required)
+- outstanding_deposits_total_minor (number,null, required)
+- outstanding_payments_total_minor (number,null, required)
+- proof_of_cash (null,object, required)
+- refusal_code (null,string, required)
+- stale_items (array, required)
+- stale_threshold_days (number,null, required)
+- statement_ending_balance_minor (number,null, required)
+- unreconciled_difference_minor (number,null, required)
+- verdict (string, required)
+- warnings (array, required)
+
 ## Sample
 
 ```json
