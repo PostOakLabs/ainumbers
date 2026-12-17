@@ -1,5 +1,5 @@
 // art-294-einvoice-vat-calc-verifier.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C10-1).
-// kernel_digest_at_authoring: sha256:986d37866299487054398f63d3e4ea13b3ae3c3ccd2e7c315e21d8269f9696e2
+// kernel_digest_at_authoring: sha256:1d0abf6fe782b7313caa989378ca873a4e7a0ea6d76a1848a7453ed8173599fe
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.

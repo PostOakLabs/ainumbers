@@ -1,5 +1,5 @@
 // art-536-reg-w-affiliate-transaction-tester.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C27-1).
-// kernel_digest_at_authoring: sha256:97f5aa7c56c8afd1021f3e175b556a66dfbbf632cee7c0f9f88cf0752eae17a4
+// kernel_digest_at_authoring: sha256:b9b5e67dfd7351878936a202e9de5c9d9bc73f29d16b1704fe444b08d3deb649
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.

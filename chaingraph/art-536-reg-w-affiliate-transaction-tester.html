@@ -112,7 +112,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 </style>
 <style>.generated-at{font-family:'JetBrains Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.06em;text-align:center;margin-bottom:10px}</style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-536-reg-w-affiliate-transaction-tester.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:97f5aa7c56c8afd1021f3e175b556a66dfbbf632cee7c0f9f88cf0752eae17a4">
+<meta name="kernel-digest" content="sha256:b9b5e67dfd7351878936a202e9de5c9d9bc73f29d16b1704fe444b08d3deb649">
 </head>
 <body>
 <nav>
@@ -216,7 +216,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-536-reg-w-affiliate-transaction-tester.kernel.mjs">art-536-reg-w-affiliate-transaction-tester.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:97f5aa7c56c8afd1021f3e175b556a66dfbbf632cee7c0f9f88cf0752eae17a4</li>
+  <li>Kernel digest: sha256:b9b5e67dfd7351878936a202e9de5c9d9bc73f29d16b1704fe444b08d3deb649</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-536-reg-w-affiliate-transaction-tester.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-536-reg-w-affiliate-transaction-tester.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-536-reg-w-affiliate-transaction-tester.json">art-536-reg-w-affiliate-transaction-tester.json</a></li>
@@ -543,16 +543,18 @@ function testRegW(pp) {
   var byAffiliate = {};
   transactions.forEach(function(t) { byAffiliate[t.affiliate_id] = (byAffiliate[t.affiliate_id] || 0) + t.amount; });
 
-  var single_affiliate_limit_amount = r2(capital_base * (single_affiliate_limit_pct / 100));
+  var exact_single_limit = capital_base * (single_affiliate_limit_pct / 100);
+  var single_affiliate_limit_amount = r2(exact_single_limit);
   var single_affiliate_tests = Object.keys(byAffiliate).map(function(affiliate_id) {
     var exposure = byAffiliate[affiliate_id];
-    return { affiliate_id: affiliate_id, exposure: r2(exposure), limit_amount: single_affiliate_limit_amount, breach: exposure > single_affiliate_limit_amount };
+    return { affiliate_id: affiliate_id, exposure: r2(exposure), limit_amount: single_affiliate_limit_amount, breach: exposure > exact_single_limit };
   });
   var single_affiliate_breach = single_affiliate_tests.some(function(r) { return r.breach; });
 
   var aggregate_exposure = transactions.reduce(function(acc, t) { return acc + t.amount; }, 0);
-  var aggregate_limit_amount = r2(capital_base * (aggregate_affiliate_limit_pct / 100));
-  var aggregate_breach = aggregate_exposure > aggregate_limit_amount;
+  var exact_aggregate_limit = capital_base * (aggregate_affiliate_limit_pct / 100);
+  var aggregate_limit_amount = r2(exact_aggregate_limit);
+  var aggregate_breach = aggregate_exposure > exact_aggregate_limit;
   var aggregate_test = { exposure: r2(aggregate_exposure), limit_amount: aggregate_limit_amount, breach: aggregate_breach };
 
   var collateral_tests = transactions.filter(function(t) { return t.transaction_type === 'credit'; }).map(function(t) {
