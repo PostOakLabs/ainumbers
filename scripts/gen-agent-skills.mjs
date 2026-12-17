@@ -343,7 +343,7 @@ export function buildIndex(prompts, version, files) {
 }
 
 /** Independent check of an index against the SKILL.md map (digests re-derived). */
-export function validateIndex(indexText, files, expectDigest) {
+export function validateIndex(indexText, files, expectDigest, inventoryIds) {
   let idx;
   try { idx = JSON.parse(indexText); } catch (e) { return [`index.json: not valid JSON (${e.message})`]; }
   if (!idx || !Array.isArray(idx.skills) || idx.skills.length < 1) return ['index.json: skills[] is missing or empty'];
@@ -368,6 +368,12 @@ export function validateIndex(indexText, files, expectDigest) {
     if (s.digest !== want) errs.push(`index.json: "${n}" digest does not match the SKILL.md bytes`);
   }
   for (const d of dirs) if (!seen.has(d)) errs.push(`index.json: skill "${d}" is missing from the index`);
+  // Full prompt inventory (when given): a prompt whose skill is absent from the
+  // map or the index is reported, never silently skipped because the disk lacks it.
+  for (const id of inventoryIds ?? []) {
+    if (!dirs.has(id)) errs.push(`skills/: prompt "${id}" has no ${id}/SKILL.md (missing on disk)`);
+    if (!seen.has(id)) errs.push(`index.json: prompt "${id}" is missing from the index`);
+  }
   return errs;
 }
 
@@ -558,7 +564,7 @@ if (VALIDATE) {
   }
   if (!n) errs.push(`${OUT_REL}/: no <name>/SKILL.md found`);
   if (!onDisk.has('index.json')) errs.push(`${OUT_REL}/index.json: missing`);
-  else errs.push(...validateIndex(onDisk.get('index.json'), onDisk, ssotVersion()));
+  else errs.push(...validateIndex(onDisk.get('index.json'), onDisk, ssotVersion(), loadPrompts().map((p) => String(p.id ?? ''))));
   if (errs.length) {
     console.error(`gen-agent-skills --validate: ${errs.length} problem(s) across ${n} skill(s):`);
     for (const e of errs) console.error('  ' + e);
