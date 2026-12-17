@@ -14,7 +14,7 @@ Domain: Sanctions
 ### Steps
 
 1. art-90-sanctions-screening-fit-diagnostic
-   program grade routes to sanctions-ownership / sanctions-list-coverage / sanctions-fuzzy-calibration / ec-eccn-classify / ec-circumvention / sanctions-screening-quality / sanctions-audit-pack
+   program grade routes to sanctions-ownership / sanctions-list-coverage / sanctions-fuzzy-calibration / export-control-eccn / export-control-circumvention / sanctions-screening-quality / sanctions-audit-pack
 
 ### Chain verify
 
