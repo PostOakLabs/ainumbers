@@ -398,6 +398,20 @@ async function main() {
     check('override minLength negative is REJECTED', throws(() => tryOvr({ mode: { minLength: -1 } })));
     check('override description non-string is REJECTED', throws(() => tryOvr({ n: { description: 7 } })));
     check('override with valid numeric/string keywords is allowed', !throws(() => tryOvr({ n: { minimum: 0, maximum: 10, description: 'ok' }, mode: { pattern: '^a', minLength: 1 } })));
+    // Meta-schema keyword-value table (PR 3682 FOLD-METASCHEMA-CURE-1)
+    check('override numeric items is REJECTED', throws(() => tryOvr({ n: { items: 5 } })));
+    check('override items as a string is REJECTED', throws(() => tryOvr({ n: { items: 'x' } })));
+    check('override items as an array (2020-12 uses prefixItems) is REJECTED', throws(() => tryOvr({ n: { items: [{}] } })));
+    check('override items as a boolean/object schema is allowed', !throws(() => tryOvr({ n: { items: true } })) && !throws(() => tryOvr({ n: { items: { type: 'string' } } })));
+    check('override nested malformed items (anyOf[0].items = 3) is REJECTED', throws(() => tryOvr({ n: { anyOf: [{ items: 3 }] } })));
+    check('override examples as an object (array-valued class) is REJECTED', throws(() => tryOvr({ mode: { examples: { a: 1 } } })));
+    check('override anyOf as an empty array is REJECTED', throws(() => tryOvr({ n: { anyOf: [] } })));
+    check('override anyOf with a non-schema member is REJECTED', throws(() => tryOvr({ n: { anyOf: [1] } })));
+    check('override patternProperties as an array (object-valued class) is REJECTED', throws(() => tryOvr({ n: { patternProperties: [] } })));
+    check('override additionalProperties as a number is REJECTED', throws(() => tryOvr({ n: { additionalProperties: 1 } })));
+    check('override deprecated as a string is REJECTED', throws(() => tryOvr({ n: { deprecated: 'yes' } })));
+    check('override minContains fractional (numeric class) is REJECTED', throws(() => tryOvr({ n: { minContains: 1.5 } })));
+    check('override contains object schema is allowed', !throws(() => tryOvr({ n: { contains: { minimum: 0 } } })));
     check('override naming an inherited name (constructor) is REJECTED', throws(() => tryOvr({ constructor: { description: 'x' } })));
     check('override naming a field outside the read set -> RED (never invents)',
       throws(() => applySchemaOverrides({ tool_id: 'x', x_schema_overrides: { properties: { ghost: { description: 'x' } } } }, JSON.parse(JSON.stringify(ovrSchema)))));

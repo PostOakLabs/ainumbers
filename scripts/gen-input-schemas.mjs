@@ -533,22 +533,59 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isNonNegInt = (v) => Number.isInteger(v) && v >= 0;
 const isStr = (v) => typeof v === 'string';
 const isRegex = (v) => { if (typeof v !== 'string') return false; try { new RegExp(v, 'u'); return true; } catch { return false; } };
+// Zero-dependency table mirroring the Draft 2020-12 meta-schema value rules
+// (applicator / validation / meta-data / content vocabularies). Sub-schema
+// positions recurse, so a malformed value nested at any depth fails the fold.
+const isBool = (v) => typeof v === 'boolean';
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const JSON_TYPES = ['array', 'boolean', 'integer', 'null', 'number', 'object', 'string'];
+const isSchema = (v) => isBool(v) || (isObj(v) && Object.entries(v).every(([k, x]) => { const r = OVERRIDE_KEYWORD_TYPES[k]; return !r || r(x); }));
+const isSchemaArray = (v) => Array.isArray(v) && v.length > 0 && v.every(isSchema);
+const isSchemaMap = (v) => isObj(v) && Object.values(v).every(isSchema);
+const isStrArray = (v) => Array.isArray(v) && v.every(isStr);
+const isUniqueStrArray = (v) => isStrArray(v) && new Set(v).size === v.length;
 const OVERRIDE_KEYWORD_TYPES = {
+  // validation vocabulary
   minimum: isNum, maximum: isNum, exclusiveMinimum: isNum, exclusiveMaximum: isNum,
   multipleOf: (v) => isNum(v) && v > 0,
   minLength: isNonNegInt, maxLength: isNonNegInt, minItems: isNonNegInt, maxItems: isNonNegInt,
-  minProperties: isNonNegInt, maxProperties: isNonNegInt,
+  minProperties: isNonNegInt, maxProperties: isNonNegInt, minContains: isNonNegInt, maxContains: isNonNegInt,
   pattern: isRegex,
+  uniqueItems: isBool,
+  type: (v) => (isStr(v) ? JSON_TYPES.includes(v) : Array.isArray(v) && v.length > 0 && v.every((t) => JSON_TYPES.includes(t)) && new Set(v).size === v.length),
+  enum: Array.isArray,
+  required: isUniqueStrArray,
+  dependentRequired: (v) => isObj(v) && Object.values(v).every(isUniqueStrArray),
+  // applicator vocabulary
+  items: isSchema, additionalProperties: isSchema, contains: isSchema, propertyNames: isSchema,
+  unevaluatedItems: isSchema, unevaluatedProperties: isSchema, not: isSchema,
+  if: isSchema, then: isSchema, else: isSchema,
+  prefixItems: isSchemaArray, allOf: isSchemaArray, anyOf: isSchemaArray, oneOf: isSchemaArray,
+  properties: isSchemaMap, patternProperties: isSchemaMap, dependentSchemas: isSchemaMap, $defs: isSchemaMap,
+  // meta-data / format / content / core
   format: isStr, description: isStr, title: isStr, $comment: isStr,
-  uniqueItems: (v) => typeof v === 'boolean',
+  contentEncoding: isStr, contentMediaType: isStr, contentSchema: isSchema,
+  $id: isStr, $ref: isStr, $schema: isStr, $anchor: isStr, $dynamicRef: isStr, $dynamicAnchor: isStr,
+  deprecated: isBool, readOnly: isBool, writeOnly: isBool,
   examples: Array.isArray,
 };
 const OVERRIDE_KEYWORD_EXPECT = {
   minimum: 'a finite number', maximum: 'a finite number', exclusiveMinimum: 'a finite number', exclusiveMaximum: 'a finite number',
   multipleOf: 'a number > 0', minLength: 'a non-negative integer', maxLength: 'a non-negative integer',
   minItems: 'a non-negative integer', maxItems: 'a non-negative integer', minProperties: 'a non-negative integer', maxProperties: 'a non-negative integer',
+  minContains: 'a non-negative integer', maxContains: 'a non-negative integer',
   pattern: 'a valid regex string', format: 'a string', description: 'a string', title: 'a string', $comment: 'a string',
-  uniqueItems: 'a boolean', examples: 'an array',
+  uniqueItems: 'a boolean', examples: 'an array', enum: 'an array',
+  type: 'a JSON type name or non-empty array of unique type names', required: 'an array of unique strings',
+  dependentRequired: 'an object of arrays of unique strings',
+  items: 'a schema object or boolean', additionalProperties: 'a schema object or boolean', contains: 'a schema object or boolean',
+  propertyNames: 'a schema object or boolean', unevaluatedItems: 'a schema object or boolean', unevaluatedProperties: 'a schema object or boolean',
+  not: 'a schema object or boolean', if: 'a schema object or boolean', then: 'a schema object or boolean', else: 'a schema object or boolean',
+  contentSchema: 'a schema object or boolean',
+  prefixItems: 'a non-empty array of schemas', allOf: 'a non-empty array of schemas', anyOf: 'a non-empty array of schemas', oneOf: 'a non-empty array of schemas',
+  properties: 'an object of schemas', patternProperties: 'an object of schemas', dependentSchemas: 'an object of schemas', $defs: 'an object of schemas',
+  contentEncoding: 'a string', contentMediaType: 'a string', $id: 'a string', $ref: 'a string', $schema: 'a string', $anchor: 'a string',
+  $dynamicRef: 'a string', $dynamicAnchor: 'a string', deprecated: 'a boolean', readOnly: 'a boolean', writeOnly: 'a boolean',
 };
 
 export function schemaOverridesHome(manifest) {
