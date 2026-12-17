@@ -68,6 +68,14 @@ assert(fileHits(`const env={ap2_version:'1.0'};`, false).length === 1, '(ii) RED
 assert(fileHits(`{ "ap2_version": "1.0"`, true).length === 1, 'CONTROL: unparseable manifest gets no exemption');
 assert(fileHits(mk({ input_example: { note: 'brace } " in string', payload: { ap2_version: '1.0' } } }), true).length === 0, 'GREEN: braces/quotes inside strings do not confuse the range walk');
 
+// ── shared-line / minified fixtures (AUDIT-CURE: line-granular exemption was fail-open) ──
+const minIn = { payload: { ap2_version: '1.0' } };
+assert(fileHits(JSON.stringify({ input_example: minIn }), true).length === 0, 'GREEN: minified manifest, ap2_version only inside input_example, passes');
+assert(fileHits(JSON.stringify({ input_example: minIn, output_example: { ap2_version: '1.0' } }), true).length === 1, 'RED: minified single-line manifest, emit in output_example on the SAME line as input_example, fails');
+assert(fileHits(JSON.stringify({ output_example: { ap2_version: '1.0' }, input_example: minIn }), true).length === 1, 'RED: minified, emit BEFORE input_example on the same line, fails');
+assert(fileHits('{"input_example":{"a":1},\n"x":{"ap2_version":"1.0"}}', true).length === 1, 'RED: emit on the line where input_example closes (shared closing line) fails');
+assert(fileHits('{"input_example":{\n"ap2_version":"1.0"},"output_example":{"ap2_version":"1.0"}}', true).length === 1, 'RED: emit on the shared closing line after input_example fails; the inside one is exempt');
+
 if (failures) {
   console.error(`\n✗ check-retired-ap2-version.test.mjs: ${failures} assertion(s) failed.`);
   process.exit(1);

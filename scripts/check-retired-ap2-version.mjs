@@ -46,7 +46,8 @@ export function lineHits(line) {
   return EMIT_SHAPE.test(line);
 }
 
-// Manifest `input_example` payload line ranges (1-based, inclusive). A manifest's
+// Manifest `input_example` payload CHAR-OFFSET ranges [start, end) into the text (not lines:
+// a minified or shared-line manifest must not exempt a sibling key on the same line). A manifest's
 // input_example is a DOMAIN INPUT handed to the tool (art-17 validates Policy Mandates,
 // whose own ap2_version field is the thing under validation), not something the node
 // emits. Only the top-level `input_example` value is exempt: output_example, schemas and
@@ -75,10 +76,10 @@ export function inputExampleRanges(text) {
     }
     if (c === '{' || c === '[') {
       depth++;
-      if (depth === 2 && pendingKey === 'input_example') openAt = { startLine: line, depth };
+      if (depth === 2 && pendingKey === 'input_example') openAt = { start: i, depth };
       pendingKey = null;
     } else if (c === '}' || c === ']') {
-      if (openAt && depth === openAt.depth) { ranges.push([openAt.startLine, line]); openAt = null; }
+      if (openAt && depth === openAt.depth) { ranges.push([openAt.start, i + 1]); openAt = null; }
       depth--;
     } else if (c === ',') {
       pendingKey = null;
@@ -92,10 +93,18 @@ export function inputExampleRanges(text) {
 export function fileHits(text, isManifest) {
   const skip = isManifest ? inputExampleRanges(text) : [];
   const out = [];
-  text.split('\n').forEach((l, i) => {
-    const n = i + 1;
-    if (lineHits(l) && !skip.some(([a, b]) => n >= a && n <= b)) out.push({ line: n, text: l });
-  });
+  const re = new RegExp(EMIT_SHAPE.source, 'g');
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    // Fail closed: a match is exempt only if its OWN offset lies inside an input_example value.
+    if (skip.some(([a, b]) => m.index >= a && m.index < b)) continue;
+    const ls = text.lastIndexOf('\n', m.index - 1) + 1;
+    let le = text.indexOf('\n', m.index);
+    if (le < 0) le = text.length;
+    const line = text.slice(0, m.index).split('\n').length;
+    // Show the hit itself, not the start of a (possibly minified) line.
+    out.push({ line, text: text.slice(Math.max(ls, m.index - 20), Math.min(le, m.index + 90)) });
+  }
   return out;
 }
 
