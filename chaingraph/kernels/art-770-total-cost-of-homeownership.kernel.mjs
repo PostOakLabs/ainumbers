@@ -81,8 +81,8 @@ export const SALT_ROWS = {
   2027: { cap: 40804, threshold: 510050, floor: 10000 },
 };
 export function saltLimitForYear(year, magi, mfs) {
+  if (!Object.prototype.hasOwnProperty.call(SALT_ROWS, year)) return null;
   const row = SALT_ROWS[year];
-  if (!row) return null;
   const threshold = mfs ? row.threshold / 2 : row.threshold;
   const excess = Math.max(0, magi - threshold);
   const reduced = Math.max(row.floor, row.cap - Math.round(excess * 0.3 * 100) / 100);
