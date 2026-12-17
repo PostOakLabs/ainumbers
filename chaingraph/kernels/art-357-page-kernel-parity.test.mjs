@@ -1,3 +1,4 @@
+// @ts-nocheck — plain CLI gate script, only swept into tsc --checkJs because it lives under chaingraph/kernels/.
 // art-357 page <-> kernel parity + flag assertions (PR #3690 audit cure).
 // RED on the pre-cure head: the page's inline compute() still carried the superseded
 // risk-weight table and a flat 12% / 9% operational-risk coefficient while only its
