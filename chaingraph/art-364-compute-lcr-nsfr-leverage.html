@@ -446,13 +446,18 @@ function computeNsfr(nsfrInput) {
   var nsfrRatio = totalRsf>0 ? totalAsf/totalRsf : null;
   return { total_asf_musd: r2(totalAsf), total_rsf_musd: r2(totalRsf), nsfr_pct: nsfrRatio===null?null:r2(nsfrRatio*100), nsfr_compliant: nsfrRatio===null?true:nsfrRatio>=1 };
 }
+// G-SIB higher-loss-absorbency requirement by bucket, % of RWA (RBC40.4 Table 1). The leverage
+// buffer is 50% of it (BCBS d424 leverage para 9; LEV40). Mirrors the kernel.
+var HLA_RATE_PCT = { 1: 1.0, 2: 1.5, 3: 2.0, 4: 2.5, 5: 3.5 };
 function computeLeverage(lv) {
   var tier1 = lv.cet1_musd+lv.at1_musd;
-  var lrBufferPct = lv.gsib_bucket>0 ? lv.gsib_bucket*0.5 : 0;
+  var bucketOk = typeof lv.gsib_bucket === 'number' && isFinite(lv.gsib_bucket) && Math.floor(lv.gsib_bucket) === lv.gsib_bucket && lv.gsib_bucket >= 0 && lv.gsib_bucket <= 5;
+  var bucket = bucketOk ? lv.gsib_bucket : 0;
+  var lrBufferPct = bucket>0 ? 0.5*HLA_RATE_PCT[bucket] : 0;
   var minLrPct = 3.0+lrBufferPct;
   var totalExp = lv.onbs_exposure_musd+lv.derivative_exposure_musd+lv.sft_exposure_musd+lv.offbs_exposure_musd+lv.other_exposure_musd;
   var lr = totalExp>0 ? (tier1/totalExp)*100 : null;
-  return { tier1_capital_musd: r2(tier1), total_exposure_musd: r2(totalExp), leverage_ratio_pct: r2(lr), min_leverage_ratio_pct: r2(minLrPct), leverage_ratio_compliant: lr===null?true:lr>=minLrPct, gsib_leverage_buffer_pct: r2(lrBufferPct) };
+  return { tier1_capital_musd: r2(tier1), total_exposure_musd: r2(totalExp), leverage_ratio_pct: r2(lr), min_leverage_ratio_pct: r2(minLrPct), leverage_ratio_compliant: bucketOk ? (lr===null?true:lr>=minLrPct) : null, gsib_leverage_buffer_pct: r2(lrBufferPct), _bucket_invalid: !bucketOk };
 }
 
 function runCombined() {
@@ -498,6 +503,9 @@ function runCombined() {
   var lcr = computeLcr(pp.lcr), nsfr = computeNsfr(pp.nsfr), leverage = computeLeverage(pp.leverage);
 
   var flags = [];
+  var bucketInvalid = leverage._bucket_invalid === true;
+  delete leverage._bucket_invalid;
+  if (bucketInvalid) flags.push('GSIB_BUCKET_INVALID_INDETERMINATE');
   if (lcr.lcr_compliant === false) flags.push('LCR_BELOW_100PCT_DEFICIENT');
   if (nsfr.nsfr_compliant === false) flags.push('NSFR_BELOW_100PCT_DEFICIENT');
   if (leverage.leverage_ratio_compliant === false) flags.push('LEVERAGE_RATIO_BELOW_MINIMUM_DEFICIENT');
@@ -509,13 +517,15 @@ function runCombined() {
     note: 'Deterministic point calculation from caller-supplied positions and regulatory factors for a single reporting date. For a stochastic multi-scenario liquidity stress distribution, use sim-01-lcr-nsfr-liquidity-stress-test.'
   };
 
+  if (bucketInvalid) { op.verdict = 'INDETERMINATE'; op.missing_required_fields = ['leverage.gsib_bucket']; }
+
   _lastResult = { pp: pp, output_payload: op, compliance_flags: flags };
 
   var allOk = flags.indexOf('ALL_THREE_RATIOS_COMPLIANT') >= 0;
   var vColor = allOk ? 'var(--green)' : 'var(--red)';
   var vBox = document.getElementById('verdictBox');
   vBox.style.color = vColor; vBox.style.background = 'rgba(20,184,166,.08)'; vBox.style.border = '1px solid ' + vColor;
-  vBox.textContent = (allOk ? 'ALL THREE RATIOS COMPLIANT' : 'ONE OR MORE RATIOS DEFICIENT');
+  vBox.textContent = (allOk ? 'ALL THREE RATIOS COMPLIANT' : (bucketInvalid ? 'INDETERMINATE: G-SIB BUCKET MUST BE AN INTEGER 0 TO 5' : 'ONE OR MORE RATIOS DEFICIENT'));
 
   document.getElementById('statRow').innerHTML =
     '<div class="stat"><span class="stat-val">'+(lcr.lcr_pct===null?'&mdash;':lcr.lcr_pct.toFixed(1)+'%')+'</span><span class="stat-key">LCR (min 100%)</span></div>'+
