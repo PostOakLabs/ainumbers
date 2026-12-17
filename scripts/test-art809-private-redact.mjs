@@ -66,25 +66,62 @@ const call = async (p) => { echoEl.textContent = ''; const r = await tool.execut
   check('catch detail omits witness salt', !s.includes(goodSalt), s);
   check('catch detail omits witness amount', !s.includes('00000000000000000002'), s);
 }
-// 3b. same detail shape on every branch: always the message with witness
-// values replaced in place, never a whole-message swap that depends on input
+// 3b. SAFE-CATCH-CURE: the tool catch returns ONE fixed generic message, never
+// exception text, whatever the exception carries.
+const GENERIC = 'compute failed; detail withheld.';
 {
   const p = base(); p.unit = 'THROW_WITNESS';
   const { r } = await call(p);
-  check('witness branch keeps message shape', r && r.error === 'compute_failed' && /^bad \[redacted\] /.test(r.detail || ''), JSON.stringify(r));
-  check('witness branch redacts amount in place', r && /"outstanding_minor":"\[redacted\]"/.test(r.detail || ''), JSON.stringify(r));
-  const q = base(); q.unit = 'THROW_PLAIN';
-  sandbox.computeReservesCover = async () => { throw new Error('plain failure'); };
-  const { r: r2 } = await call(q);
-  check('non-witness branch same shape', r2 && r2.error === 'compute_failed' && r2.detail === 'plain failure', JSON.stringify(r2));
+  check('tool catch returns the fixed generic message', r && r.error === 'compute_failed' && r.detail === GENERIC, JSON.stringify(r));
+  const SECRET = 'sk-live-SECRET-9f8e7d6c5b4a';
+  sandbox.computeReservesCover = async () => { throw new Error('boom ' + SECRET); };
+  const { r: r2 } = await call(base());
+  check('tool catch: secret-like exception text not returned', r2 && r2.detail === GENERIC && !JSON.stringify(r2).includes(SECRET), JSON.stringify(r2));
+  sandbox.computeReservesCover = async () => { throw { toString() { return SECRET; }, stack: SECRET }; };
+  const { r: r3 } = await call(base());
+  check('tool catch: non-Error throw not returned', r3 && r3.detail === GENERIC && !JSON.stringify(r3).includes(SECRET), JSON.stringify(r3));
   sandbox.computeReservesCover = async () => ({ ok: true });
 }
-// 4. salt format/length enforced in the browser path, field name only
+// 4. salt format/length enforced in the browser path; generic refusal, value not echoed
 for (const [label, salt] of [['short', 'abcd'], ['non-hex', 'z'.repeat(64)]]) {
   const p = base(); p.reserves_salt = salt;
   const { r } = await call(p);
-  check('salt ' + label + ' refused', r && r.error === 'compute_failed' && /reserves_salt/.test(r.detail || ''), JSON.stringify(r));
+  check('salt ' + label + ' refused', r && r.error === 'compute_failed' && r.detail === GENERIC, JSON.stringify(r));
   check('salt ' + label + ' value not echoed', !JSON.stringify(r).includes(salt), JSON.stringify(r));
+}
+// 4b. form catch (runCompute): fixed generic text, no exception text
+{
+  const fm = html.match(/async function runCompute\(\) \{[\s\S]*?\n\}\n/);
+  check('runCompute found in page', !!fm);
+  if (fm) {
+    const SECRET = 'sk-live-SECRET-form-123456';
+    const errEl = { textContent: '' };
+    const fs = {
+      RESERVE_SLOTS: 1, pad20: (v) => v, _lastArtifact: null, _lastWitness: null, renderResults() {},
+      document: { getElementById: (id) => (id === 'inputError' ? errEl : { value: '1' }) },
+      computeReservesCover: async () => { throw new Error('bad ' + SECRET); },
+    };
+    vm.createContext(fs);
+    vm.runInContext(fm[0] + '\nthis.__run = runCompute;', fs);
+    await fs.__run();
+    check('form catch: fixed generic text', errEl.textContent === 'Refused: the inputs could not be computed.', errEl.textContent);
+    check('form catch: secret-like text not shown', !errEl.textContent.includes(SECRET), errEl.textContent);
+  }
+}
+// 4c. emitter output: the generated witness catch has no exception-text return,
+// and the page region matches it (regen is byte-stable).
+{
+  const gen = readFileSync(path.join(here, 'gen-webmcp-registrations.mjs'), 'utf8');
+  const i = gen.indexOf('Private-profile page: the catch returns ONE');
+  const j = gen.indexOf('} else {', i);
+  const wb = gen.slice(i, j);
+  check('emitter witness catch located', i > 0 && j > i);
+  check('emitter witness catch: no err.message / String(err)', !/err\.message|String\(\(err|__detail|\.stack/.test(wb), wb);
+  check('emitter witness catch: fixed generic detail', wb.includes("detail: '" + GENERIC + "'"), wb);
+  const cs = html.indexOf('} catch (err) {', html.indexOf('execute: async function'));
+  const ce = html.indexOf('\n      }\n', cs);
+  const pc = html.slice(cs, ce);
+  check('page tool catch: no exception text', !/err\.message|String\(\(err|__detail|\.stack/.test(pc), pc);
 }
 // 5. good input still passes
 {

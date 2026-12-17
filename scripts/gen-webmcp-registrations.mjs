@@ -4465,13 +4465,9 @@ export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn, op
   lines.push(`      return ${resGlobal};`);
   lines.push('      } catch (err) {');
   if (witnessNames.length) {
-    // Private-profile page: a thrown message that contains any submitted witness
-    // string is withheld, so a catch can never echo a witness value.
-    lines.push('        var __detail = String((err && err.message) || err);');
-    lines.push('        var __leaves = [];');
-    lines.push("        (function __walk(v) { if (typeof v === 'string') { if (v.length >= 4) __leaves.push(v); } else if (v && typeof v === 'object') { Object.keys(v).forEach(function(k) { __walk(v[k]); }); } })(" + JSON.stringify(witnessNames) + ".map(function(n) { return params && params[n]; }));");
-    lines.push("        if (__leaves.some(function(s) { return __detail.indexOf(s) >= 0; })) __detail = 'compute failed; detail withheld (private witness).';");
-    lines.push("        return { error: 'compute_failed', detail: __detail };");
+    // Private-profile page: the catch returns ONE fixed generic message. No
+    // exception text, stack or substitution of either ever reaches the caller.
+    lines.push("        return { error: 'compute_failed', detail: 'compute failed; detail withheld.' };");
   } else {
     lines.push("        return { error: 'compute_failed', detail: String((err && err.message) || err) };");
   }
