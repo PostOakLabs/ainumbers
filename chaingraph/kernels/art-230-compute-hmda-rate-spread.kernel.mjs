@@ -103,12 +103,24 @@ export function compute(pp) {
   const missing = [];
   const invalid = [];
 
+  // Optional-chained reads: these inputs are optional in the schema; absence is refused below, not defaulted.
+  /** @type {Record<string, any>} */
+  const raw = {
+    is_assumption: pp?.is_assumption,
+    is_purchased_covered_loan: pp?.is_purchased_covered_loan,
+    is_reverse_mortgage: pp?.is_reverse_mortgage,
+    subject_to_reg_z: pp?.subject_to_reg_z,
+    apr_pct: pp?.apr_pct,
+    apor_pct: pp?.apor_pct,
+    action_taken: pp?.action_taken,
+  };
+
   // The four reportability flags: optional in the schema, refused when absent or malformed.
   /** @type {Record<string, boolean>} */
   const flags = {};
   for (const f of REQUIRED_FLAGS) {
-    if (isAbsent(pp[f])) { missing.push(f); continue; }
-    const b = strictBool(pp[f]);
+    if (isAbsent(raw[f])) { missing.push(f); continue; }
+    const b = strictBool(raw[f]);
     if (b === null) invalid.push({ field: f, reason: 'must be true or false; ' + FLAG_REASON });
     else flags[f] = b;
   }
@@ -117,8 +129,8 @@ export function compute(pp) {
   /** @type {Record<string, number>} */
   const rates = {};
   for (const f of ['apr_pct', 'apor_pct']) {
-    if (isAbsent(pp[f])) { missing.push(f); continue; }
-    const n = strictRate(pp[f]);
+    if (isAbsent(raw[f])) { missing.push(f); continue; }
+    const n = strictRate(raw[f]);
     if (n === null) invalid.push({ field: f, reason: 'must be a finite number of zero or more' });
     else rates[f] = n;
   }
@@ -128,8 +140,8 @@ export function compute(pp) {
 
   // Action taken (optional, HMDA codes 1-8). Absent: an originated loan is assumed.
   let action_taken = null;
-  if (!isAbsent(pp.action_taken)) {
-    action_taken = strictActionTaken(pp.action_taken);
+  if (!isAbsent(raw.action_taken)) {
+    action_taken = strictActionTaken(raw.action_taken);
     if (action_taken === null) invalid.push({ field: 'action_taken', reason: 'must be an HMDA action taken code from 1 to 8' });
   }
 
