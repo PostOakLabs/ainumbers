@@ -6,6 +6,26 @@ Builds W3C TDMRep AI-training rights reservation records from a reservation flag
 - Markdown twin: https://ainumbers.co/chaingraph/art-202-tdmrep-reservation-builder.md
 - MCP tool: build_tdm_reservation (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- iscc_ref (string, required)
+- location (string, required)
+- policy_url (string, required)
+- reserved (any, required): type not evidenced by kernel source
+
+## Outputs
+
+- tdm_reservation (number, required)
+- location (string, required)
+- tdmrep_json (array, required)
+- content_usage_header (string, required)
+- meta_tag_html (string, required)
+- iscc_ref (string,null, required)
+- tdmrep_spec (string, required)
+- aipref_spec (string, required)
+- schema_checks (array, required)
+- all_checks_pass (boolean, required)
+
 ## Sample
 
 ```json

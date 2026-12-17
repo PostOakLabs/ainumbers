@@ -6,6 +6,27 @@ Monte Carlo BFS simulation of Authorised Push Payment (APP) fraud propagation ac
 - Markdown twin: https://ainumbers.co/chaingraph/mms-03-app-fraud-graph.md
 - MCP tool: simulate_app_fraud_graph (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- detection_rate (any, required): type not evidenced by kernel source
+- n_paths (any, required): type not evidenced by kernel source
+- psr_threshold (any, required): type not evidenced by kernel source
+- seed (any, required): type not evidenced by kernel source
+- topology (any, optional): type not evidenced by kernel source
+
+## Outputs
+
+- fraud_verdict (string, required)
+- error (string, optional)
+- mean_loss_at_risk (number, optional)
+- loss_p95 (number, optional)
+- psr_threshold_breach_probability (number, optional)
+- mean_detection_hop (number, optional)
+- node_reach_probabilities (object, optional)
+- n_paths (number, optional)
+- compliance_flags (array, required)
+- input_guards (array, optional)
+
 ## Sample
 
 ```json

@@ -6,6 +6,19 @@ Paste a published Merkle-sum-tree root (hash + sum) and an inclusion proof for o
 - Markdown twin: https://ainumbers.co/chaingraph/art-620-summa-mst-inclusion-checker.md
 - MCP tool: verify_summa_mst_inclusion (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- root (object, required): {hash, sum}
+- proof (object, required): {leaf:{id,balance}, path:[{side,sibling_hash,sibling_sum}]}
+- max_balance (string, optional): Decimal-string BigInt domain bound
+
+## Outputs
+
+- verdict (string, optional)
+- reason (string,null, optional)
+- computed_root (object,null, optional)
+- declared_root (object, optional)
+
 ## Sample
 
 ```json
