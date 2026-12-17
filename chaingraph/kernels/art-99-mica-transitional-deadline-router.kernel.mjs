@@ -1,7 +1,7 @@
 import { executionHash } from './_hash.mjs';
 
 const TOOL_ID = 'art-99-mica-transitional-deadline-router';
-const TOOL_VERSION = '1.1.0';
+const TOOL_VERSION = '1.2.0';
 
 export const meta = {
   tool_id: TOOL_ID,
@@ -13,11 +13,11 @@ export const meta = {
 
 // PRIMARY SUPPORT for the single retained date constant (ART99-MICA-DEADLINE-FIX-1).
 // Source: Regulation (EU) 2023/1114 (MiCA), CELEX 32023R1114, transitional-measures
-// provision, retrieved from EUR-Lex 2026-09-11. Operative rule, third subparagraph:
+// provision, retrieved from EUR-Lex 2026-09-11. Operative rule, first subparagraph:
 // providers lawfully serving before 30 December 2024 may continue until 1 July 2026,
 // or until authorisation under the authorisation article is granted or refused,
 // whichever is sooner. The second subparagraph lets Member States disapply or shorten
-// the regime; ESMA's published grandfathering list records national expectations and
+// the regime (the third subparagraph is the 30 June 2024 notification duty); ESMA's published grandfathering list records national expectations and
 // states expressly that some "may not have been incorporated into national law yet".
 // Neither primary supports a cliff/extended distinction, so the former
 // CLIFF_DEADLINE ('2026-06-30'), EXTENDED_DEADLINE ('2026-12-30') and DEFAULT_DEADLINE
@@ -38,24 +38,80 @@ function isoDateOrNull(v) {
   return Number.isFinite(Date.parse(v)) ? v : null;
 }
 
+// Granted-or-refused limb of the transitional rule (ART99-GRANTED-REFUSED-2). Optional
+// and active ONLY when the caller supplies authorisation_status 'granted' or 'refused'; with no
+// status (or 'pending') every output is byte-identical to the prior version. The date is the
+// CALLER-DECLARED decision date: the Regulation fixes no decision, notification or day-after
+// trigger and allows notification up to five working days after the decision, so the
+// date is never asserted to be the legal end moment and no day is added. Boundary convention,
+// the same as for the 1 July 2026 end date: as_of equal to the date is not yet past it.
+// The two new keys are also read from the top level of pp as a fallback, so a flat caller
+// and the nested `inputs` container both work and the usage scanner sees each key.
+const AUTH_STATUS_VALUES = ['granted', 'refused', 'pending'];
+const DECISION_DATE_SEMANTICS = 'The declared decision date is supplied by the caller and is not asserted to be the legal moment cover ends: Art 143(3) first subparagraph ends cover when an authorisation is "granted or refused" and does not fix a decision, notification or later date, and Art 63(9) provides that competent authorities "shall notify the applicant of their decision within five working days of the date of that decision". Confirm the date against the competent authority decision.';
+const MEMBER_STATE_PERIODS_NOTE = 'Shortened Member State transitional periods (Art 143(3) second subparagraph) are not modelled: the single date of 1 July 2026 is kept, and it overstates remaining cover where a Member State disapplied or shortened the regime.';
+const PRECONDITIONS_AUTHORISED = ['Continue under the Article 63 authorisation; the transitional regime no longer applies'];
+const PRECONDITIONS_MUST_CEASE = [
+  'Cease providing crypto-asset services in the Union: the transitional period ended when the authorisation was refused',
+  'Providing crypto-asset services again requires authorisation under Article 63',
+];
+
 export function compute(pp) {
+  const { authorisation_status: flat_status, declared_decision_date: flat_date } = pp;
   const {
     existing_registration = 'no',
     as_of,
+    authorisation_status = flat_status,
+    declared_decision_date = flat_date,
   } = pp.inputs ?? pp;
   const asOf = isoDateOrNull(as_of);
+
+  const statusSupplied = authorisation_status !== undefined && authorisation_status !== null && authorisation_status !== '';
+  const statusInvalid = statusSupplied && !AUTH_STATUS_VALUES.includes(authorisation_status);
+  const statusActive = authorisation_status === 'granted' || authorisation_status === 'refused';
+  const granted = authorisation_status === 'granted';
+  // A malformed or absent date is treated as not supplied (named flag below), never guessed.
+  const declared = statusActive ? isoDateOrNull(declared_decision_date) : null;
+  const cap = TRANSITIONAL_END;
 
   let window_months = null;
   let decision;
   const compliance_flags = [];
   let expired = false;
+  let verdict = false;
+  let effective_end_date = null;
+  let end_reason = granted ? 'authorisation_granted' : 'authorisation_refused';
+  let decision_label = null;
+  let endDate = cap;
 
   if (asOf === null) {
     // No evaluation date supplied: no window and no file/wind-down verdict can be computed.
     decision = 'unresolved';
     compliance_flags.push('AS_OF_REQUIRED');
+  } else if (statusInvalid) {
+    decision = 'unresolved';
+    compliance_flags.push('AUTH_STATUS_INVALID');
+  } else if (statusActive && declared === null) {
+    // The status verdict stands; only the date and window computation is refused. A refusal
+    // without a date is never reported as pending or file.
+    verdict = true;
+    compliance_flags.push('DECISION_DATE_REQUIRED');
+  } else if (statusActive && asOf > declared) {
+    verdict = true;
+    window_months = 0;
+    effective_end_date = declared < cap ? declared : cap;
+    if (declared > cap) {
+      end_reason = 'statutory_deadline';
+      compliance_flags.push('DECISION_AFTER_TRANSITIONAL_END');
+    }
   } else {
-    const diffMs = new Date(TRANSITIONAL_END).getTime() - new Date(asOf).getTime();
+    if (statusActive) {
+      // Decision date not yet past as_of: compute to the sooner of the cap and the date.
+      endDate = declared < cap ? declared : cap;
+      effective_end_date = endDate;
+      if (declared >= cap) end_reason = 'statutory_deadline';
+    }
+    const diffMs = new Date(endDate).getTime() - new Date(asOf).getTime();
     if (diffMs < 0) {
       // The transitional rule allows continuation "until 1 July 2026" at the latest, so any
       // as_of after that date is past the transitional regime. There is no remaining
@@ -77,6 +133,12 @@ export function compute(pp) {
       if (window_months < 1) compliance_flags.push('DEADLINE_IMMINENT');
       if (decision === 'wind-down') compliance_flags.push('WIND_DOWN_PATH');
     }
+    if (statusActive) compliance_flags.push('DECISION_NOT_YET_EFFECTIVE');
+  }
+
+  if (verdict) {
+    decision = granted ? 'authorised' : 'must-cease';
+    decision_label = granted ? 'authorised (transitional period ended)' : 'must cease (transitional period ended)';
   }
 
   // FLAG-MIRROR doctrine (AUTHORING-STANDARD, flag-mirror section): the conditional
@@ -86,7 +148,9 @@ export function compute(pp) {
     as_of: asOf,
     transitional_end_date: TRANSITIONAL_END,
     window_months,
-    file_by_preconditions: expired
+    file_by_preconditions: verdict
+      ? (granted ? PRECONDITIONS_AUTHORISED : PRECONDITIONS_MUST_CEASE)
+      : expired
       ? [
           'Transitional period ended on 1 July 2026, so cease providing crypto-asset services in the Union until authorised under Article 63',
           'Ensure Art 62 application pack complete',
@@ -101,6 +165,16 @@ export function compute(pp) {
     reference_version: '2026-09',
     note: 'DECISION-SUPPORT DRAFT. Verify current ESMA grandfathering list and national implementation against official sources.',
   };
+  if (statusActive && asOf !== null) {
+    // New outputs exist only when the caller supplied a granted/refused status.
+    output_payload.authorisation_status = authorisation_status;
+    output_payload.declared_decision_date = declared;
+    output_payload.effective_end_date = effective_end_date;
+    output_payload.end_reason = end_reason;
+    output_payload.decision_label = decision_label;
+    output_payload.decision_date_semantics = DECISION_DATE_SEMANTICS;
+    output_payload.member_state_periods_note = MEMBER_STATE_PERIODS_NOTE;
+  }
 
   return { output_payload, compliance_flags };
 }
