@@ -8,7 +8,7 @@
 import { executionHash } from './_hash.mjs';
 
 const TOOL_ID = 'art-17-ap2-mcp-policy-validator';
-const TOOL_VERSION = '1.0.0';
+const TOOL_VERSION = '1.1.0';
 
 export const meta = {
   tool_id: TOOL_ID,
@@ -18,8 +18,11 @@ export const meta = {
   gpu: false,
 };
 
+const RETIRED_FIELD = 'ap2_version';
+const RETIRED_DETAIL = 'ap2_version is retired and ignored (CONTRACT 3.1, A3.2); its value is not validated and carries no penalty. Remove it.';
+
 const AP2_SCHEMA_V1 = {
-  required_fields: ['ap2_version', 'mandate_id', 'issued_at', 'issued_by', 'tool_id', 'tool_version', 'mandate_type', 'jurisdiction', 'payload', 'audit_metadata'],
+  required_fields: ['mandate_id', 'issued_at', 'issued_by', 'tool_id', 'tool_version', 'mandate_type', 'jurisdiction', 'payload', 'audit_metadata'],
   optional_fields: ['summary', 'agent_instructions', 'valid_from', 'valid_until', 'last_reviewed', 'source_tool_inputs', 'regulatory_citations', 'regulatory_frameworks'],
   mandate_type_enum: [
     'payment_policy', 'aml_rule', 'kyc_requirement', 'routing_policy', 'compliance_control',
@@ -53,13 +56,10 @@ function validateAP2Schema(obj) {
     rows.push({ field, status: present ? 'PASS' : 'MISSING', detail: present ? fieldDetail(field, obj[field]) : `Required field is missing. Add "${field}" to your AP2 payload.` });
   });
 
-  const versionRow = rows.find((r) => r.field === 'ap2_version');
-  if (obj.ap2_version === '1.0.0') {
-    points -= 5;
-    if (versionRow) { versionRow.status = 'FAIL'; versionRow.detail = 'ap2_version must be "1.0" (string), not "1.0.0". Update per UBC §3.1.'; }
-  } else if (obj.ap2_version && obj.ap2_version !== '1.0') {
-    points -= 5;
-    if (versionRow) { versionRow.status = 'FAIL'; versionRow.detail = `ap2_version "${obj.ap2_version}" is not recognised. Must be "1.0".`; }
+  // Retired field (CONTRACT 3.1 / A3.2): absent is accepted; present of any value is one WARN row,
+  // zero points, value not validated, not listed as deprecated.
+  if (Object.prototype.hasOwnProperty.call(obj, RETIRED_FIELD)) {
+    rows.push({ field: RETIRED_FIELD, status: 'WARN', detail: RETIRED_DETAIL });
   }
 
   if (obj.mandate_type) {
