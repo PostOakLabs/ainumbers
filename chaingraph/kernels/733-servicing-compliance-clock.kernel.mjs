@@ -165,6 +165,9 @@ function isBusinessDay(z) {
 function addBusinessDays(z, n) {
   let cur = z;
   let left = n;
+  // A non-business trigger day is not itself day 0: the next business day is
+  // business day 1, so it consumes one of the n counted days.
+  if (n > 0 && !isBusinessDay(z)) left = n - 1;
   for (let guard = 0; guard <= MAX_STEP_GUARD; guard++) {
     if (guard === MAX_STEP_GUARD) return null; // bound refusal, never silent
     if (!isBusinessDay(cur)) { cur += 1; continue; }
