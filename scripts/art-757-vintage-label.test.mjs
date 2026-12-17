@@ -9,10 +9,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const ID = 'art-757-dual-career-household-optimizer';
 const EXPECTED = 'BLS CES 2025 · ChildCare Aware of America 2025';
 
-const kernel = await import(`./${ID}.kernel.mjs`);
+const kernel = await import(`../chaingraph/kernels/${ID}.kernel.mjs`);
 assert.equal(kernel.DATA_VINTAGE_LABEL, EXPECTED, 'kernel DATA_VINTAGE_LABEL pinned');
 
-const html = readFileSync(join(here, '..', `${ID}.html`), 'utf8');
+const html = readFileSync(join(here, '..', 'chaingraph', `${ID}.html`), 'utf8');
 const m = html.match(/const DATA_VINTAGE_LABEL = "([^"]*)"/);
 assert.ok(m, 'page declares DATA_VINTAGE_LABEL');
 assert.equal(m[1], EXPECTED, 'page DATA_VINTAGE_LABEL matches kernel');
