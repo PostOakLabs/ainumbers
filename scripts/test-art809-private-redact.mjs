@@ -66,6 +66,19 @@ const call = async (p) => { echoEl.textContent = ''; const r = await tool.execut
   check('catch detail omits witness salt', !s.includes(goodSalt), s);
   check('catch detail omits witness amount', !s.includes('00000000000000000002'), s);
 }
+// 3b. same detail shape on every branch: always the message with witness
+// values replaced in place, never a whole-message swap that depends on input
+{
+  const p = base(); p.unit = 'THROW_WITNESS';
+  const { r } = await call(p);
+  check('witness branch keeps message shape', r && r.error === 'compute_failed' && /^bad \[redacted\] /.test(r.detail || ''), JSON.stringify(r));
+  check('witness branch redacts amount in place', r && /"outstanding_minor":"\[redacted\]"/.test(r.detail || ''), JSON.stringify(r));
+  const q = base(); q.unit = 'THROW_PLAIN';
+  sandbox.computeReservesCover = async () => { throw new Error('plain failure'); };
+  const { r: r2 } = await call(q);
+  check('non-witness branch same shape', r2 && r2.error === 'compute_failed' && r2.detail === 'plain failure', JSON.stringify(r2));
+  sandbox.computeReservesCover = async () => ({ ok: true });
+}
 // 4. salt format/length enforced in the browser path, field name only
 for (const [label, salt] of [['short', 'abcd'], ['non-hex', 'z'.repeat(64)]]) {
   const p = base(); p.reserves_salt = salt;
