@@ -21,7 +21,10 @@ export const meta = {
 //   2. Compare the servicer's STATED end-of-month balances against the
 //      recomputed balances, one statement line at a time; any line whose stated
 //      balance disagrees beyond a 0.01 rounding tolerance is flagged as a
-//      discrepancy with a per-line reason.
+//      discrepancy with a per-line reason. The tolerance is an audit-design
+//      choice, not a regulatory parameter, and it is disclosed on the manifest
+//      and the page: a line that differs by one cent or less (after the
+//      variance is rounded to the cent) is not reported as a discrepancy.
 //   3. Cushion check (method step C / cushion cap): the servicer's stated
 //      cushion must be no greater than one-sixth of the estimated total annual
 //      disbursements. A larger stated cushion is flagged.
@@ -181,10 +184,14 @@ export function compute(pp) {
 
   // -- 3. Cushion cap check.
   const totalAnnualDisbursements = r2(disbursements.reduce((a, b) => a + b, 0));
-  const cushionCap = r2(CUSHION_FRACTION_MAX * totalAnnualDisbursements);
+  // The cushion "shall be no greater than one-sixth (1/6)" of the estimated total annual
+  // payments (see the node metadata for the rule). The bound is exact, so the cap is NEVER rounded up:
+  // the stated cushion is compared against the exact one-sixth (six times the cushion
+  // must not exceed the total), and the cent figure emitted as the cap is floored to the cent.
+  const cushionCap = Math.floor(totalAnnualDisbursements / 6 * 100 + 1e-9) / 100;
   let cushionWithinCap = null;
   if (hasStatedCushion) {
-    cushionWithinCap = statedCushion <= cushionCap + 1e-9;
+    cushionWithinCap = statedCushion * 6 <= totalAnnualDisbursements + 1e-9;
     if (!cushionWithinCap) compliance_flags.push('CUSHION_ABOVE_STATUTORY_CAP');
   }
 
