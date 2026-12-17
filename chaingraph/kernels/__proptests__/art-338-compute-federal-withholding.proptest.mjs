@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:46a6760364fcee3139cb41a22bf6b546e43e985db09c4425d627a2d8d3e888e5
+// kernel_digest_at_authoring: sha256:6895933ea20327b802ce5111a7a34ca19fb9e3a86a695de99162c3fab7e668e1
 //
 // FV-PROPFLOOR-SHARD-B20-1 — property-test floor for art-338-compute-federal-withholding.
 // Class B (bounded-numeric), FLOAT-SENSITIVE — bracket math divides/rounds dollar
@@ -156,6 +156,8 @@ const ULP_BOUNDARY_CASES = [
   [{ gross_wages_per_period: 2000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, 'tax_year absent entirely (the v1.0.0 call shape) — must fail closed with unsupported_or_missing_tax_year and compute NO withholding, never silently apply a default edition'],
   [{ tax_year: '2024', gross_wages_per_period: 2000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, 'tax_year one year below the supported range — fail closed'],
   [{ tax_year: '2028', gross_wages_per_period: 2000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, 'tax_year one year above the supported range — fail closed'],
+  [{ tax_year: 'constructor', gross_wages_per_period: 2000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, 'tax_year "constructor", a key every object inherits but not an own key of the table — fail closed, never a TypeError'],
+  [{ tax_year: '__proto__', gross_wages_per_period: 2000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, 'tax_year "__proto__" — fail closed, never a TypeError'],
   [{ tax_year: 2026, gross_wages_per_period: 2000, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, 'tax_year as a NUMBER rather than the required string — fail closed, no type coercion into a supported key'],
   // --- 2026 edition boundaries ------------------------------------------------
   [{ tax_year: '2026', gross_wages_per_period: 0, pay_frequency: 'biweekly', filing_status: 'single_or_mfs' }, '2026: gross_wages_per_period exactly zero — WITHHOLDING_ZERO_WAGES flag, withholding must be 0'],

@@ -33,11 +33,16 @@ export const meta = {
 // verbatim -- keep byte-identical to the canonical copies):
 //   data/reference/irs-pub15t-2025-percentage-method.json
 //   data/reference/irs-pub15t-2026-percentage-method.json
+// The 2027 row is entered from Publication 15-T (2027) directly; no 2027
+// dataset file exists yet.
 //
 // Pure ECMA-262 arithmetic only -- no Math.pow, no Date.now/new Date(), no
-// Math.random, no Intl/.toLocaleString. Dollar values rounded to 2 decimals
-// (r2) only at declared output boundaries; the annual bracket math itself is
-// exact (table values are already 2-decimal-clean).
+// Math.random, no Intl/.toLocaleString. Dollar values are cent-rounded (r2) at
+// each worksheet line (1c, 1e, 1h, 1i, 2e, 2g, 2h, 3b, 3c, 4b); the rounded
+// 2h and 3b values are also reused in line 3c, so the emitted tentative and
+// credit fields feed the final amount. Pub 15-T fixes no intermediate
+// precision, so per-line cent rounding is this kernel's stated convention. The
+// bracket table values are already 2-decimal-clean.
 
 const FILING_STATUSES = ['single_or_mfs', 'married_filing_jointly', 'head_of_household'];
 
@@ -166,8 +171,8 @@ const PARAMS = {
         { at_least: 677675, less_than: null,   base_tax: 197360.00, rate: 0.37 },
       ],
     },
-    // Worksheet 1A line 1g, box-not-checked amounts. Unchanged from 2026
-    // (Pub 15-T (2027): $12,900 married filing jointly, $8,600 otherwise).
+    // Worksheet 1A line 1g, box-not-checked amounts. Same amounts as the 2026
+    // edition (Pub 15-T (2027): $12,900 married filing jointly, $8,600 otherwise).
     multiple_jobs_backout_amount: {
       married_filing_jointly: 12900, single_or_mfs: 8600, head_of_household: 8600,
     },
@@ -193,7 +198,8 @@ export function compute(pp) {
   pp = pp || {};
 
   // Year key first: an absent or unsupported tax_year computes NOTHING.
-  const taxYear = typeof pp.tax_year === 'string' && PARAMS[pp.tax_year] ? pp.tax_year : null;
+  // Own-key test: "constructor", "__proto__" and the like are refused, never looked up.
+  const taxYear = typeof pp.tax_year === 'string' && Object.prototype.hasOwnProperty.call(PARAMS, pp.tax_year) ? pp.tax_year : null;
   if (!taxYear) {
     return {
       output_payload: {
