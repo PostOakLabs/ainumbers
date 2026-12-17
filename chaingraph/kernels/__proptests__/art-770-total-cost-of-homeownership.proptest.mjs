@@ -37,7 +37,7 @@
 //
 // Run: node chaingraph/kernels/__proptests__/art-770-total-cost-of-homeownership.proptest.mjs
 
-import { compute } from '../art-770-total-cost-of-homeownership.kernel.mjs';
+import { compute, saltLimitForYear } from '../art-770-total-cost-of-homeownership.kernel.mjs';
 import { runFixtureOracle, summarize, mulberry32, pick, findShapeViolations } from './_pbt-common.mjs';
 
 const KERNEL_ID = 'art-770-total-cost-of-homeownership';
@@ -204,6 +204,32 @@ function checkP7NoMiBelowThreshold() {
   return { name: 'P7 initial-LTV at/below threshold means zero MI', checked, violations };
 }
 
+// P8 — 2027 SALT row (STATUTE-DERIVED, 26 USC 164(b)(7)); expected values hand-derived
+// from the statute arithmetic, never read back from the kernel. 2026 row kept.
+function checkP8Salt2027() {
+  let checked = 0, violations = 0;
+  const cases = [
+    // [year, magi, mfs, expected]
+    [2027, 0, false, 40804],
+    [2027, 510050, false, 40804],
+    [2027, 610050, false, 10804], // 40804 - 0.3 * 100000
+    [2027, 2000000, false, 10000], // floor binds
+    [2027, 0, true, 20402], // MFS halves the cap
+    [2027, 355025, true, 5402], // MFS threshold 255025; excess 100000 -> 40804 - 30000 = 10804, halved 5402
+    [2027, 600000, true, 5000], // reduced 40804 - 103492.5 -> floor 10000, THEN halved = 5000 (halve-first would give 10000)
+    [2026, 0, false, 40400],
+    [2026, 605000, false, 10400],
+  ];
+  for (const [year, magi, mfs, want] of cases) {
+    checked++;
+    const got = saltLimitForYear(year, magi, mfs);
+    if (got !== want) { violations++; console.log(`P8 violation: ${year} magi ${magi} mfs ${mfs} -> ${got}, want ${want}`); }
+  }
+  checked++;
+  if (saltLimitForYear(2031, 0, false) !== null) { violations++; console.log('P8 violation: unknown year must be null'); }
+  return { name: 'P8 2027 SALT row (statute-derived; MFS halved after phase-down and floor)', checked, violations };
+}
+
 // ---------- run ----------
 let oracle;
 try {
@@ -219,6 +245,7 @@ const properties = [
   checkP5MonthlyIdentities(),
   checkP6FallbackQuirks(),
   checkP7NoMiBelowThreshold(),
+  checkP8Salt2027(),
 ];
 console.log(`[${KERNEL_ID}] class-K floor property test`);
 const ok = summarize(KERNEL_ID, oracle, properties);
