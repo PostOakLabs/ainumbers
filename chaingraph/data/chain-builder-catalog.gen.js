@@ -6025,7 +6025,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "CSDR Penalty Recompute (Caller Reference Price)",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-543-csdr-penalty-recompute.html",
-    "description": "Per-ISIN/day CSDR cash-penalty recompute over a caller-declared open-fails set: selects the RTS asset-class/penalty-type daily rate (CSDR-RT",
+    "description": "Per-ISIN/day CSDR cash-penalty recompute over a caller-declared open-fails set: selects the daily rate for the asset class from the Annex of",
     "consumes": [],
     "feeds": [],
     "status": "live"
