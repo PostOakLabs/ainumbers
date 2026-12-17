@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:e3d07f821f9fc9d25d6be32991ca7dbef07bf601581eacb1ac2692f1cff1bfb2
+// kernel_digest_at_authoring: sha256:1fdae1a9055e69d33419d042329f82205cf622cc6b0109abd84030f219417e8e
 //
 // FV-PROPFLOOR-SHARD-B7-1 — property-test floor for art-230-compute-hmda-rate-spread.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (apr_pct - apor_pct subtraction through r3
@@ -104,7 +104,9 @@ function checkP3_reportCodeAgreement() {
 function checkP4_noThreshold() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
+    // apor kept at 2.5 or more so apr = apor - 2 stays a valid (non-negative) rate
     const base = { ...mkPP(rand), is_assumption: false, is_purchased_covered_loan: false, is_reverse_mortgage: false, subject_to_reg_z: true };
+    base.apor_pct = Math.max(base.apor_pct, 2.5);
     for (const delta of [-2, 0.4, 1.0, 2.0, 7.0]) {
       const r = compute({ ...base, apr_pct: base.apor_pct + delta }).output_payload;
       checked++;
@@ -121,24 +123,62 @@ const ULP_BOUNDARY_CASES = [
   [{ apr_pct: 5.0, apor_pct: 6.5, lien_type: 'subordinate', product_type: 'closed_end' }, 'negative rate_spread -1.5 — reported as -1.500'],
   [{ apr_pct: 13.0, apor_pct: 6.5, lien_type: 'first', product_type: 'heloc' }, 'rate_spread exactly 6.5 on a HELOC — reported (no 6.5 gate)'],
   [{ apr_pct: 8.0, apor_pct: 6.5, is_reverse_mortgage: true }, 'reverse mortgage — hmda_report_code NA'],
-  [{ apr_pct: 0, apor_pct: 0 }, 'apr_pct and apor_pct both exactly zero — guard branch returns rate_spread_pct 0, hmda_report_code NA'],
+  [{ apr_pct: 0, apor_pct: 0 }, 'apr_pct and apor_pct both exactly zero — refused (never NA, never a spread)'],
   [{ apr_pct: 6.5 + 0.1 * 3 - 0.3, apor_pct: 5.0 }, 'apr_pct built from (0.1*3-0.3) rounding-noise offset — rate_spread_pct must be the r3()-rounded EXACT double difference'],
-  [{ apr_pct: -0, apor_pct: 0 }, 'apr_pct negative zero, apor_pct zero — must hit the (apr==0 && apor==0) guard branch, not fall through'],
+  [{ apr_pct: -0, apor_pct: 0 }, 'apr_pct negative zero, apor_pct zero — both zero, refused'],
 ];
 
 function checkP5_forced() {
   const rows = [];
   for (const [overrides, label] of ULP_BOUNDARY_CASES) {
-    const pp = { apr_pct: 8, apor_pct: 6, lien_type: 'first', product_type: 'closed_end', lock_date: '2026-01-01', ...overrides };
+    const pp = { apr_pct: 8, apor_pct: 6, lien_type: 'first', product_type: 'closed_end', lock_date: '2026-01-01', is_assumption: false, is_purchased_covered_loan: false, is_reverse_mortgage: false, subject_to_reg_z: true, ...overrides };
     const r = compute(pp).output_payload;
-    const finite = Number.isFinite(r.rate_spread_pct) && typeof r.is_reportable === 'boolean';
-    // Zero-state contract: apr and apor both (signed) zero hits the guard branch.
     const ov = /** @type {any} */ (overrides);
     const bothZero = ov.apr_pct === 0 && ov.apor_pct === 0;
-    const zeroStateOk = !bothZero || (r.rate_spread_pct === 0 && r.is_reportable === false && r.hmda_report_code === 'NA');
-    rows.push({ label, overrides, rate_spread_pct: r.rate_spread_pct, is_reportable: r.is_reportable, hmda_report_code: r.hmda_report_code, finite, plausible: finite && zeroStateOk });
+    // Both-zero contract: refused, with no spread and no NA code.
+    const refusedOk = r.refused === true && r.hmda_report_code === undefined && r.rate_spread_pct === undefined;
+    const finite = bothZero ? refusedOk : (Number.isFinite(r.rate_spread_pct) && typeof r.is_reportable === 'boolean');
+    rows.push({ label, overrides, rate_spread_pct: r.rate_spread_pct, is_reportable: r.is_reportable, hmda_report_code: r.hmda_report_code, finite, plausible: finite });
   }
   return rows;
+}
+
+// ---------- P6: refuse-when-absent — each required input absent (one at a time, and all four flags) is refused and named; never a throw ----------
+function checkP6_refuseWhenAbsent() {
+  let violations = 0, checked = 0;
+  const required = ['is_assumption', 'is_purchased_covered_loan', 'is_reverse_mortgage', 'subject_to_reg_z', 'apr_pct', 'apor_pct'];
+  for (let i = 0; i < 2000; i++) {
+    const pp = mkPP(rand);
+    for (const f of required) {
+      for (const absent of [undefined, null]) {
+        const q = { ...pp, [f]: absent };
+        let r;
+        try { r = compute(q).output_payload; } catch { violations++; checked++; continue; }
+        checked++;
+        if (r.refused !== true || !r.missing.includes(f) || r.hmda_report_code !== undefined) violations++;
+      }
+    }
+    const none = { ...pp }; for (const f of required) delete none[f];
+    checked++;
+    try { const r = compute(none).output_payload; if (r.refused !== true || r.missing.length !== required.length) violations++; } catch { violations++; }
+  }
+  return { name: 'P6_absent_required_input_is_refused_and_named', trials: checked, violations };
+}
+
+// ---------- P7: action taken — 1, 2, 8 compute; 3-7 give NA; others refuse ----------
+function checkP7_actionTaken() {
+  let violations = 0, checked = 0;
+  for (let i = 0; i < 2000; i++) {
+    const pp = { ...mkPP(rand), is_assumption: false, is_purchased_covered_loan: false, is_reverse_mortgage: false, subject_to_reg_z: true };
+    for (const c of [1, 2, 3, 4, 5, 6, 7, 8, 0, 9, 'x']) {
+      const r = compute({ ...pp, action_taken: c }).output_payload;
+      checked++;
+      if ([1, 2, 8].includes(/** @type {any} */ (c))) { if (!r.is_reportable || r.hmda_report_code === 'NA') violations++; }
+      else if ([3, 4, 5, 6, 7].includes(/** @type {any} */ (c))) { if (r.is_reportable || r.hmda_report_code !== 'NA') violations++; }
+      else if (r.refused !== true) violations++;
+    }
+  }
+  return { name: 'P7_action_taken_1_2_8_compute_3_to_7_NA_else_refused', trials: checked, violations };
 }
 
 const oracleOk = runFixtureOracle();
@@ -151,6 +191,8 @@ results.properties.push(checkP1_rateSpreadRoundTrip());
 results.properties.push(checkP2_reportabilityAgreement());
 results.properties.push(checkP3_reportCodeAgreement());
 results.properties.push(checkP4_noThreshold());
+results.properties.push(checkP6_refuseWhenAbsent());
+results.properties.push(checkP7_actionTaken());
 results.boundary_forced = checkP5_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);

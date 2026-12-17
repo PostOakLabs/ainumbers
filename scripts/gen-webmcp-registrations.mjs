@@ -600,6 +600,7 @@ export const propertyIdMap = {
   // pp assembly names every control explicitly:
   //   chaingraph/art-230-compute-hmda-rate-spread.html:389-393
   'art-230-compute-hmda-rate-spread': {
+    action_taken: { element_id: 'actionTaken', via: 'string' },
     apor_pct: { element_id: 'aporPct', via: 'string' },
     apr_pct: { element_id: 'aprPct', via: 'string' },
     is_assumption: { element_id: 'isAssumption', via: 'boolstring' },

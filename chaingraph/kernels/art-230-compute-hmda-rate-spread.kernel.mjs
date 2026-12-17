@@ -35,68 +35,120 @@ export const meta = {
 // Inputs: apr_pct and apor_pct from the date the rate is set. The user must supply
 //   the APOR from the FFIEC weekly table (https://www.ffiec.gov/ratespread/apors.aspx).
 //   This kernel validates the arithmetic; it does not fetch the live APOR table
-//   (zero-network design). Optional booleans: is_assumption, is_purchased_covered_loan,
-//   is_reverse_mortgage (each default false) and subject_to_reg_z (default true).
+//   (zero-network design). The four flags is_assumption, is_purchased_covered_loan,
+//   is_reverse_mortgage and subject_to_reg_z are optional in the schema but required to
+//   decide reportability: when any is absent the tool refuses, naming the field, and never
+//   infers a value. A missing, blank, non-numeric or negative apr_pct or apor_pct is refused,
+//   and so is a both-zero pair. Optional action_taken (HMDA codes 1-8): the spread is reported
+//   only for 1, 2 and 8 and is NA for 3-7; absent assumes an originated loan.
 //
 // Disambiguation: compute_hmda_rate_spread calculates the HMDA reporting rate
 //   spread (APR minus APOR). This is distinct from classify_qm_apr_apor_spread which
 //   tests QM safe-harbor thresholds (+2.25/3.5/6.5pp ATR/QM rule) -- those thresholds
 //   serve a different legal function.
 
-function safeNum(v, def) { const n = Number(v); return Number.isFinite(n) ? n : def; }
 function safeStr(v) { return typeof v === 'string' ? v.trim() : ''; }
 function r3(v) { return Number.isFinite(v) ? Math.round(v * 1e3) / 1e3 : 0; }
-function safeBool(v, def) {
-  if (v === true || v === 'true' || v === 1 || v === '1') return true;
-  if (v === false || v === 'false' || v === 0 || v === '0') return false;
-  return def;
-}
 
 const TABLE_SOURCE = '12 CFR §1003.4(a)(12)(i) (eCFR as of 2026-12-03); FFIEC HMDA Filing Instructions Guide 2026, entry 4(a)(12) (rate spread); FFIEC Rate Spread Calculator (ffiec.gov/ratespread)';
+
+// Strict readers for the refuse-when-absent contract. Absent means undefined, null or a blank string.
+function isAbsent(v) { return v === undefined || v === null || (typeof v === 'string' && v.trim() === ''); }
+function strictBool(v) {
+  if (v === true || v === 'true' || v === 1 || v === '1') return true;
+  if (v === false || v === 'false' || v === 0 || v === '0') return false;
+  return null;
+}
+// A rate must be a finite, non-negative number (or a numeric string); anything else is invalid.
+function strictRate(v) {
+  if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? v : null;
+  if (typeof v === 'string') { const n = Number(v.trim()); return Number.isFinite(n) && n >= 0 ? n : null; }
+  return null;
+}
+// HMDA action taken: integer code 1-8 (number or numeric string).
+function strictActionTaken(v) {
+  const n = typeof v === 'number' ? v : (typeof v === 'string' ? Number(v.trim()) : NaN);
+  return Number.isInteger(n) && n >= 1 && n <= 8 ? n : null;
+}
+
+const REQUIRED_FLAGS = ['is_assumption', 'is_purchased_covered_loan', 'is_reverse_mortgage', 'subject_to_reg_z'];
+const FLAG_REASON = 'reportability cannot be decided without it (12 CFR 1003.3(c) / 1003.4(a)(12))';
+const SCOPE_ASSUMPTION = 'Assumes a covered loan per 12 CFR 1003.3(c); the partial-exemption Exempt value is not modelled.';
+
+function refusal(missing, invalid) {
+  const parts = [];
+  if (missing.length) parts.push('missing: ' + missing.join(', '));
+  if (invalid.length) parts.push('invalid: ' + invalid.map((x) => x.field).join(', '));
+  return {
+    output_payload: {
+      refused: true,
+      error: missing.length ? 'missing_required_input' : 'invalid_input',
+      missing,
+      invalid,
+      reason: 'The tool refuses; it never infers a value. ' + parts.join('; ') + '. The four flags (' + REQUIRED_FLAGS.join(', ') + ') are optional in the schema but each is required to decide reportability: ' + FLAG_REASON + '.',
+      regulatory_basis: '12 CFR §1003.4(a)(12)(i); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
+      table_version: 'HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003',
+      table_source: TABLE_SOURCE,
+      pii_note: 'All inputs are processed locally in your browser. No data is transmitted.',
+    },
+    compliance_flags: ['HMDA_RATE_SPREAD_INPUT_REFUSED'],
+  };
+}
 
 export function compute(pp) {
   pp = pp || {};
 
-  const apr_pct = safeNum(pp.apr_pct, 0);
-  const apor_pct = safeNum(pp.apor_pct, 0);
+  const missing = [];
+  const invalid = [];
+
+  // The four reportability flags: optional in the schema, refused when absent or malformed.
+  const flags = {};
+  for (const f of REQUIRED_FLAGS) {
+    if (isAbsent(pp[f])) { missing.push(f); continue; }
+    const b = strictBool(pp[f]);
+    if (b === null) invalid.push({ field: f, reason: 'must be true or false; ' + FLAG_REASON });
+    else flags[f] = b;
+  }
+
+  // Rates: a missing, blank, non-numeric or negative APR or APOR is refused, never read as zero.
+  const rates = {};
+  for (const f of ['apr_pct', 'apor_pct']) {
+    if (isAbsent(pp[f])) { missing.push(f); continue; }
+    const n = strictRate(pp[f]);
+    if (n === null) invalid.push({ field: f, reason: 'must be a finite number of zero or more' });
+    else rates[f] = n;
+  }
+  if (rates.apr_pct === 0 && rates.apor_pct === 0) {
+    invalid.push({ field: 'apr_pct,apor_pct', reason: 'both zero is not a rate pair; the spread is not computed and NA is not returned' });
+  }
+
+  // Action taken (optional, HMDA codes 1-8). Absent: an originated loan is assumed.
+  let action_taken = null;
+  if (!isAbsent(pp.action_taken)) {
+    action_taken = strictActionTaken(pp.action_taken);
+    if (action_taken === null) invalid.push({ field: 'action_taken', reason: 'must be an HMDA action taken code from 1 to 8' });
+  }
+
+  if (missing.length || invalid.length) return refusal(missing, invalid);
+
+  const apr_pct = rates.apr_pct;
+  const apor_pct = rates.apor_pct;
   const lien_type = safeStr(pp.lien_type || 'first'); // 'first' | 'subordinate'
   const product_type = safeStr(pp.product_type || 'closed_end'); // 'closed_end' | 'heloc'
   const lock_date = safeStr(pp.lock_date || '');
-  const is_assumption = safeBool(pp.is_assumption, false);
-  const is_purchased_covered_loan = safeBool(pp.is_purchased_covered_loan, false);
-  const is_reverse_mortgage = safeBool(pp.is_reverse_mortgage, false);
-  const subject_to_reg_z = safeBool(pp.subject_to_reg_z, true);
-
-  // Guard: empty inputs return finite zero-state
-  if (apr_pct === 0 && apor_pct === 0) {
-    return {
-      output_payload: {
-        rate_spread_pct: 0,
-        apr_pct: 0,
-        apor_pct: 0,
-        lien_type: lien_type || 'first',
-        product_type: product_type || 'closed_end',
-        is_assumption,
-        is_purchased_covered_loan,
-        is_reverse_mortgage,
-        subject_to_reg_z,
-        is_reportable: false,
-        hmda_report_code: 'NA',
-        lock_date,
-        regulatory_basis: '12 CFR §1003.4(a)(12)(i); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
-        table_version: 'HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003',
-        table_source: TABLE_SOURCE,
-        pii_note: 'All inputs are processed locally in your browser. No data is transmitted.',
-      },
-      compliance_flags: [],
-    };
-  }
+  const { is_assumption, is_purchased_covered_loan, is_reverse_mortgage, subject_to_reg_z } = flags;
 
   const rate_spread_pct = r3(apr_pct - apor_pct);
 
+  // Rate spread is reported only for action taken 1, 2 and 8 (absent = originated, 1); 3-7 give NA.
+  const action_applies = action_taken === null || action_taken === 1 || action_taken === 2 || action_taken === 8;
+  const assumptions = [];
+  if (action_taken === null) assumptions.push('action_taken not supplied: assumes an originated loan (HMDA action taken code 1).');
+  assumptions.push(SCOPE_ASSUMPTION);
+
   // The rate-spread field applies to every loan subject to Regulation Z other than
   // assumptions, purchased covered loans and reverse mortgages. No threshold.
-  const is_reportable = subject_to_reg_z && !is_assumption && !is_purchased_covered_loan && !is_reverse_mortgage;
+  const is_reportable = action_applies && subject_to_reg_z && !is_assumption && !is_purchased_covered_loan && !is_reverse_mortgage;
 
   // HMDA LAR field value: the spread to 3 decimal places (negatives included), or NA
   const hmda_report_code = is_reportable ? String(rate_spread_pct.toFixed(3)) : 'NA';
@@ -116,9 +168,11 @@ export function compute(pp) {
     is_purchased_covered_loan,
     is_reverse_mortgage,
     subject_to_reg_z,
+    action_taken,
     is_reportable,
     hmda_report_code,
     lock_date,
+    assumptions,
     apor_source_note: 'APOR must be sourced from FFIEC weekly table at ffiec.gov/ratespread for the date the rate is set and the comparable transaction term.',
     regulatory_basis: '12 CFR §1003.4(a)(12)(i); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
     table_version: 'HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003',

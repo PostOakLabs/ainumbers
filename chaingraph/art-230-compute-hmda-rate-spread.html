@@ -135,10 +135,10 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   </div>
 </nav>
 
-<div class="wrap" role="main" aria-description="Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and reports it for every covered loan subject to Regulation Z, as 12 CFR 1003.4(a)(12)(i) requires. There is no threshold: spreads below 1.5 pp and negative spreads are reported. hmda_report_code is the spread to three decimals, or NA for assumptions, purchased covered loans, reverse mortgages and loans not subject to Regulation Z. Outputs rate_spread_pct, is_reportable and hmda_report_code. Table version: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003.">
+<div class="wrap" role="main" aria-description="Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and reports it for every covered loan subject to Regulation Z, as 12 CFR 1003.4(a)(12)(i) requires. There is no threshold: spreads below 1.5 pp and negative spreads are reported. hmda_report_code is the spread to three decimals, or NA for assumptions, purchased covered loans, reverse mortgages and loans not subject to Regulation Z. Outputs rate_spread_pct, is_reportable and hmda_report_code. Table version: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003. The four flags is_assumption, is_purchased_covered_loan, is_reverse_mortgage and subject_to_reg_z are optional in the schema but required to decide reportability: when any is absent the tool refuses and names it. A missing, blank or invalid APR or APOR is refused. Optional action_taken (1 to 8) gives NA for codes 3 to 7. Assumes a covered loan per 12 CFR 1003.3(c); the partial-exemption Exempt value is not modelled.">
   <div class="eyebrow">OpenChainGraph Suite &middot; ART-230 &middot; Fair Lending &#38; Adverse Action &#20262;</div>
   <h1>HMDA Rate Spread Calculator</h1>
-  <p class="sub">Computes the HMDA rate spread (APR minus Average Prime Offer Rate) per FFIEC methodology and 12 CFR &sect;1003.4(a)(12)(i). The spread is reported for every covered loan subject to Regulation Z, including spreads below 1.5 points and negative spreads. The LAR field is NA only for assumptions, purchased covered loans, reverse mortgages and loans not subject to Regulation Z. APOR must be sourced from the FFIEC weekly table for the date the rate is set. Table: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003.</p>
+  <p class="sub">Computes the HMDA rate spread (APR minus Average Prime Offer Rate) per FFIEC methodology and 12 CFR &sect;1003.4(a)(12)(i). The spread is reported for every covered loan subject to Regulation Z, including spreads below 1.5 points and negative spreads. The rate-spread field is NA for assumptions, purchased covered loans, reverse mortgages, loans not subject to Regulation Z, and action taken codes 3 to 7; NA is a statement about that field, not a ruling that the transaction is outside HMDA. The four answers above and both rates are needed to decide: if one is missing or invalid the calculator refuses and names it, and never fills in a value. Assumes a covered loan per 12 CFR 1003.3(c); the partial-exemption Exempt value is not modelled. APOR must be sourced from the FFIEC weekly table for the date the rate is set. Table: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003.</p>
   <div class="reg-disclaimer" id="correction-note">&#9432; Correction, 2026-12-10: before this date the calculator applied reporting thresholds (1.5, 3.5 and 6.5 points) that the current rule does not use, so it returned NA for some spreads that 12 CFR &sect;1003.4(a)(12)(i) requires you to report. Results produced earlier are kept as records and are not rewritten.</div>
   <div style="margin-bottom:6px">
     <span class="flag info">12 CFR &sect;1003.4(a)(12)(i)</span>
@@ -156,12 +156,12 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <div class="q">
         <label class="q-label" for="aprPct">APR (%)</label>
         <div class="q-help">Annual Percentage Rate at loan closing. Use the final Reg Z APR expressed as a percentage.</div>
-        <input type="number" id="aprPct" value="7.0" min="0" max="100" step="0.001" aria-label="apr_pct" aria-description="Percentage value">
+        <input type="number" id="aprPct" value="7.0" min="0" max="100" step="0.001" aria-label="apr_pct" aria-description="APR as a percentage. Required to compute; a missing, blank, non-numeric or negative value is refused, never read as zero.">
       </div>
       <div class="q">
         <label class="q-label" for="aporPct">APOR (%) &mdash; lock date</label>
         <div class="q-help">Average Prime Offer Rate from the FFIEC weekly table (ffiec.gov/ratespread) for the applicable lock date and comparable transaction term.</div>
-        <input type="number" id="aporPct" value="5.5" min="0" max="100" step="0.001" aria-label="apor_pct" aria-description="Percentage value">
+        <input type="number" id="aporPct" value="5.5" min="0" max="100" step="0.001" aria-label="apor_pct" aria-description="Average prime offer rate as a percentage, for the comparable transaction at the date the rate is set. Required to compute; a missing, blank, non-numeric or negative value is refused, and APR and APOR both zero is refused.">
       </div>
     </div>
 
@@ -189,21 +189,24 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       </div>
     </div>
 
-    <div class="section-head">Reporting exclusions</div>
+    <div class="section-head">Rate-spread field applicability</div>
+    <div class="q-help">Answer all four. Each is required to decide reportability (12 CFR 1003.3(c) / 1003.4(a)(12)); when one is left unanswered the calculator refuses and names it. It never fills in a value. Assumes a covered loan per 12 CFR 1003.3(c); the partial-exemption Exempt value is not modelled.</div>
     <div class="row2">
       <div class="q">
         <label class="q-label" for="subjectRegZ">Subject to Regulation Z?</label>
-        <div class="q-help">12 CFR part 1026. If the loan is outside Regulation Z the field is NA.</div>
-        <select id="subjectRegZ" aria-label="subject_to_reg_z" aria-description="type not evidenced by kernel source">
-          <option value="true" selected>Yes</option>
+        <div class="q-help">12 CFR part 1026. If the loan is outside Regulation Z the rate-spread field is NA.</div>
+        <select id="subjectRegZ" aria-label="subject_to_reg_z" aria-description="Boolean. True if the loan is subject to Regulation Z (12 CFR part 1026); false gives NA. Required to decide reportability; when absent the tool refuses.">
+          <option value="" selected>Select</option>
+          <option value="true">Yes</option>
           <option value="false">No</option>
         </select>
       </div>
       <div class="q">
         <label class="q-label" for="isAssumption">Assumption?</label>
-        <div class="q-help">Assumptions are excluded; the field is NA.</div>
-        <select id="isAssumption" aria-label="is_assumption" aria-description="type not evidenced by kernel source">
-          <option value="false" selected>No</option>
+        <div class="q-help">For assumptions the rate-spread field is NA.</div>
+        <select id="isAssumption" aria-label="is_assumption" aria-description="Boolean. True if the transaction is an assumption under 12 CFR 1003.2(d); the rate-spread field is then NA. Required to decide reportability; when absent the tool refuses.">
+          <option value="" selected>Select</option>
+          <option value="false">No</option>
           <option value="true">Yes</option>
         </select>
       </div>
@@ -211,18 +214,37 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     <div class="row2">
       <div class="q">
         <label class="q-label" for="isPurchased">Purchased covered loan?</label>
-        <div class="q-help">Purchased covered loans are excluded; the field is NA.</div>
-        <select id="isPurchased" aria-label="is_purchased_covered_loan" aria-description="type not evidenced by kernel source">
-          <option value="false" selected>No</option>
+        <div class="q-help">For purchased covered loans the rate-spread field is NA.</div>
+        <select id="isPurchased" aria-label="is_purchased_covered_loan" aria-description="Boolean. True if the loan is a purchased covered loan; the rate-spread field is then NA. Required to decide reportability; when absent the tool refuses.">
+          <option value="" selected>Select</option>
+          <option value="false">No</option>
           <option value="true">Yes</option>
         </select>
       </div>
       <div class="q">
         <label class="q-label" for="isReverse">Reverse mortgage?</label>
-        <div class="q-help">Reverse mortgages are excluded; the field is NA.</div>
-        <select id="isReverse" aria-label="is_reverse_mortgage" aria-description="type not evidenced by kernel source">
-          <option value="false" selected>No</option>
+        <div class="q-help">For reverse mortgages the rate-spread field is NA.</div>
+        <select id="isReverse" aria-label="is_reverse_mortgage" aria-description="Boolean. True if the loan is a reverse mortgage under 12 CFR 1003.2(q); the rate-spread field is then NA. Required to decide reportability; when absent the tool refuses.">
+          <option value="" selected>Select</option>
+          <option value="false">No</option>
           <option value="true">Yes</option>
+        </select>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="q">
+        <label class="q-label" for="actionTaken">Action taken (optional)</label>
+        <div class="q-help">HMDA action taken code. The spread is reported for 1, 2 and 8; for 3 to 7 the field is NA. Left blank, an originated loan is assumed.</div>
+        <select id="actionTaken" aria-label="action_taken" aria-description="Optional HMDA action taken code, 1 to 8. The rate spread is reported only for 1, 2 and 8; codes 3 to 7 give NA. When absent the loan is assumed originated (code 1). An invalid code is refused.">
+          <option value="" selected>Not supplied (assume originated)</option>
+          <option value="1">1 Loan originated</option>
+          <option value="2">2 Application approved but not accepted</option>
+          <option value="3">3 Application denied</option>
+          <option value="4">4 Application withdrawn by applicant</option>
+          <option value="5">5 File closed for incompleteness</option>
+          <option value="6">6 Purchased loan</option>
+          <option value="7">7 Preapproval request denied</option>
+          <option value="8">8 Preapproval approved but not accepted</option>
         </select>
       </div>
     </div>
@@ -262,7 +284,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-230-compute-hmda-rate-spread.kernel.mjs">art-230-compute-hmda-rate-spread.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:e3d07f821f9fc9d25d6be32991ca7dbef07bf601581eacb1ac2692f1cff1bfb2</li>
+  <li>Kernel digest: sha256:1fdae1a9055e69d33419d042329f82205cf622cc6b0109abd84030f219417e8e</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-230-compute-hmda-rate-spread.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-230-compute-hmda-rate-spread.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-230-compute-hmda-rate-spread.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -272,8 +294,8 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/e3d07f821f9fc9d25d6be32991ca7dbef07bf601581eacb1ac2692f1cff1bfb2.json">e3d07f821f9fc9d25d6be32991ca7dbef07bf601581eacb1ac2692f1cff1bfb2</a></li>
-  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=cb6974cd40c1cef2ab6f8ad72e047d484d67a1214122683c6729d0fc3ab7a23e">record this example execution hash</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/1fdae1a9055e69d33419d042329f82205cf622cc6b0109abd84030f219417e8e.json">1fdae1a9055e69d33419d042329f82205cf622cc6b0109abd84030f219417e8e</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=da58963095a65c7ae99db4e586809781ddf56b818a0df3b2b23c5e378c52fe32">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
 </details>
@@ -307,7 +329,7 @@ Open the tool with the sample prefilled: https://ainumbers.co/chaingraph/art-230
 (function () {
   'use strict';
   var RUN_TARGET = "runCompute";
-  var TABLE = {"apor_pct":["aporPct","Percentage value"],"apr_pct":["aprPct","Percentage value"],"is_assumption":["isAssumption","type not evidenced by kernel source"],"is_purchased_covered_loan":["isPurchased","type not evidenced by kernel source"],"is_reverse_mortgage":["isReverse","type not evidenced by kernel source"],"lien_type":["lienType","type not evidenced by kernel source"],"lock_date":["lockDate","type not evidenced by kernel source"],"product_type":["productType","type not evidenced by kernel source"],"subject_to_reg_z":["subjectRegZ","type not evidenced by kernel source"]};
+  var TABLE = {"action_taken":["actionTaken","Optional HMDA action taken code, 1 to 8. The rate spread is reported only for 1, 2 and 8; codes 3 to 7 give NA. When absent the loan is assumed originated (code 1). An invalid code is refused."],"apor_pct":["aporPct","Average prime offer rate as a percentage, for the comparable transaction at the date the rate is set. Required to compute; a missing, blank, non-numeric or negative value is refused, and APR and APOR both zero is refused."],"apr_pct":["aprPct","APR as a percentage. Required to compute; a missing, blank, non-numeric or negative value is refused, never read as zero."],"is_assumption":["isAssumption","Boolean. True if the transaction is an assumption under 12 CFR 1003.2(d); the rate-spread field is then NA. Required to decide reportability; when absent the tool refuses."],"is_purchased_covered_loan":["isPurchased","Boolean. True if the loan is a purchased covered loan; the rate-spread field is then NA. Required to decide reportability; when absent the tool refuses."],"is_reverse_mortgage":["isReverse","Boolean. True if the loan is a reverse mortgage under 12 CFR 1003.2(q); the rate-spread field is then NA. Required to decide reportability; when absent the tool refuses."],"lien_type":["lienType","type not evidenced by kernel source"],"lock_date":["lockDate","type not evidenced by kernel source"],"product_type":["productType","type not evidenced by kernel source"],"subject_to_reg_z":["subjectRegZ","Boolean. True if the loan is subject to Regulation Z (12 CFR part 1026); false gives NA. Required to decide reportability; when absent the tool refuses."]};
   var VERDICT_KEYS = ["verdict","final_verdict","overall_verdict","significance_verdict","classification","entity_classification","conclusion","outcome","decision","grade","overall_status","status"];
   var st = null;
   function ensureRegion() {
@@ -486,48 +508,93 @@ var MANIFEST = {
 var ANCHOR_BASE = 'https://anchor.ainumbers.co';
 var _lastResult = null;
 
-function safeNum(v, d) { var n = Number(v); return Number.isFinite(n) ? n : d; }
 function safeStr(v) { return typeof v === 'string' ? v.trim() : ''; }
 function r3(v) { return Number.isFinite(v) ? Math.round(v * 1e3) / 1e3 : 0; }
-function safeBool(v, def) {
+function isAbsent(v) { return v === undefined || v === null || (typeof v === 'string' && v.trim() === ''); }
+function strictBool(v) {
   if (v === true || v === 'true' || v === 1 || v === '1') return true;
   if (v === false || v === 'false' || v === 0 || v === '0') return false;
-  return def;
+  return null;
+}
+function strictRate(v) {
+  if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? v : null;
+  if (typeof v === 'string') { var n = Number(v.trim()); return Number.isFinite(n) && n >= 0 ? n : null; }
+  return null;
+}
+function strictActionTaken(v) {
+  var n = typeof v === 'number' ? v : (typeof v === 'string' ? Number(v.trim()) : NaN);
+  return Number.isInteger(n) && n >= 1 && n <= 8 ? n : null;
 }
 
 var TABLE_SOURCE = '12 CFR §1003.4(a)(12)(i) (eCFR as of 2026-12-03); FFIEC HMDA Filing Instructions Guide 2026, entry 4(a)(12) (rate spread); FFIEC Rate Spread Calculator (ffiec.gov/ratespread)';
+var REQUIRED_FLAGS = ['is_assumption', 'is_purchased_covered_loan', 'is_reverse_mortgage', 'subject_to_reg_z'];
+var FLAG_REASON = 'reportability cannot be decided without it (12 CFR 1003.3(c) / 1003.4(a)(12))';
+var SCOPE_ASSUMPTION = 'Assumes a covered loan per 12 CFR 1003.3(c); the partial-exemption Exempt value is not modelled.';
+
+function refusal(missing, invalid) {
+  var parts = [];
+  if (missing.length) parts.push('missing: ' + missing.join(', '));
+  if (invalid.length) parts.push('invalid: ' + invalid.map(function(x) { return x.field; }).join(', '));
+  return {
+    output_payload: {
+      refused: true,
+      error: missing.length ? 'missing_required_input' : 'invalid_input',
+      missing: missing,
+      invalid: invalid,
+      reason: 'The tool refuses; it never infers a value. ' + parts.join('; ') + '. The four flags (' + REQUIRED_FLAGS.join(', ') + ') are optional in the schema but each is required to decide reportability: ' + FLAG_REASON + '.',
+      regulatory_basis: '12 CFR §1003.4(a)(12)(i); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
+      table_version: 'HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003',
+      table_source: TABLE_SOURCE,
+      pii_note: 'All inputs are processed locally in your browser. No data is transmitted.'
+    },
+    compliance_flags: ['HMDA_RATE_SPREAD_INPUT_REFUSED']
+  };
+}
 
 function computeHmda(pp) {
   pp = pp || {};
-  var apr_pct = safeNum(pp.apr_pct, 0);
-  var apor_pct = safeNum(pp.apor_pct, 0);
+  var missing = [];
+  var invalid = [];
+  var flags = {};
+  REQUIRED_FLAGS.forEach(function(f) {
+    if (isAbsent(pp[f])) { missing.push(f); return; }
+    var b = strictBool(pp[f]);
+    if (b === null) invalid.push({ field: f, reason: 'must be true or false; ' + FLAG_REASON });
+    else flags[f] = b;
+  });
+  var rates = {};
+  ['apr_pct', 'apor_pct'].forEach(function(f) {
+    if (isAbsent(pp[f])) { missing.push(f); return; }
+    var n = strictRate(pp[f]);
+    if (n === null) invalid.push({ field: f, reason: 'must be a finite number of zero or more' });
+    else rates[f] = n;
+  });
+  if (rates.apr_pct === 0 && rates.apor_pct === 0) {
+    invalid.push({ field: 'apr_pct,apor_pct', reason: 'both zero is not a rate pair; the spread is not computed and NA is not returned' });
+  }
+  var action_taken = null;
+  if (!isAbsent(pp.action_taken)) {
+    action_taken = strictActionTaken(pp.action_taken);
+    if (action_taken === null) invalid.push({ field: 'action_taken', reason: 'must be an HMDA action taken code from 1 to 8' });
+  }
+  if (missing.length || invalid.length) return refusal(missing, invalid);
+
+  var apr_pct = rates.apr_pct;
+  var apor_pct = rates.apor_pct;
   var lien_type = safeStr(pp.lien_type || 'first');
   var product_type = safeStr(pp.product_type || 'closed_end');
   var lock_date = safeStr(pp.lock_date || '');
-  var is_assumption = safeBool(pp.is_assumption, false);
-  var is_purchased_covered_loan = safeBool(pp.is_purchased_covered_loan, false);
-  var is_reverse_mortgage = safeBool(pp.is_reverse_mortgage, false);
-  var subject_to_reg_z = safeBool(pp.subject_to_reg_z, true);
-
-  if (apr_pct === 0 && apor_pct === 0) {
-    return {
-      output_payload: {
-        rate_spread_pct: 0, apr_pct: 0, apor_pct: 0,
-        lien_type: lien_type || 'first', product_type: product_type || 'closed_end',
-        is_assumption: is_assumption, is_purchased_covered_loan: is_purchased_covered_loan,
-        is_reverse_mortgage: is_reverse_mortgage, subject_to_reg_z: subject_to_reg_z,
-        is_reportable: false, hmda_report_code: 'NA', lock_date: lock_date,
-        regulatory_basis: '12 CFR §1003.4(a)(12)(i); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
-        table_version: 'HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003',
-        table_source: TABLE_SOURCE,
-        pii_note: 'All inputs are processed locally in your browser. No data is transmitted.'
-      },
-      compliance_flags: []
-    };
-  }
+  var is_assumption = flags.is_assumption;
+  var is_purchased_covered_loan = flags.is_purchased_covered_loan;
+  var is_reverse_mortgage = flags.is_reverse_mortgage;
+  var subject_to_reg_z = flags.subject_to_reg_z;
 
   var rate_spread_pct = r3(apr_pct - apor_pct);
-  var is_reportable = subject_to_reg_z && !is_assumption && !is_purchased_covered_loan && !is_reverse_mortgage;
+  var action_applies = action_taken === null || action_taken === 1 || action_taken === 2 || action_taken === 8;
+  var assumptions = [];
+  if (action_taken === null) assumptions.push('action_taken not supplied: assumes an originated loan (HMDA action taken code 1).');
+  assumptions.push(SCOPE_ASSUMPTION);
+  var is_reportable = action_applies && subject_to_reg_z && !is_assumption && !is_purchased_covered_loan && !is_reverse_mortgage;
   var hmda_report_code = is_reportable ? rate_spread_pct.toFixed(3) : 'NA';
 
   var compliance_flags = [];
@@ -542,9 +609,11 @@ function computeHmda(pp) {
       lien_type: lien_type, product_type: product_type,
       is_assumption: is_assumption, is_purchased_covered_loan: is_purchased_covered_loan,
       is_reverse_mortgage: is_reverse_mortgage, subject_to_reg_z: subject_to_reg_z,
+      action_taken: action_taken,
       is_reportable: is_reportable,
       hmda_report_code: hmda_report_code,
       lock_date: lock_date,
+      assumptions: assumptions,
       apor_source_note: 'APOR must be sourced from FFIEC weekly table at ffiec.gov/ratespread for the date the rate is set and the comparable transaction term.',
       regulatory_basis: '12 CFR §1003.4(a)(12)(i); HMDA 12 USC §2801; FFIEC Rate Spread methodology',
       table_version: 'HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003',
@@ -566,20 +635,42 @@ async function computeExecHash(pp, op) {
 }
 
 function runCompute() {
+  // A blank answer is left out of the call so the calculator refuses and names it; nothing is filled in.
   var pp = {
-    apr_pct: parseFloat(document.getElementById('aprPct').value) || 0,
-    apor_pct: parseFloat(document.getElementById('aporPct').value) || 0,
     lien_type: document.getElementById('lienType').value,
     product_type: document.getElementById('productType').value,
-    lock_date: document.getElementById('lockDate').value.trim(),
-    is_assumption: document.getElementById('isAssumption').value === 'true',
-    is_purchased_covered_loan: document.getElementById('isPurchased').value === 'true',
-    is_reverse_mortgage: document.getElementById('isReverse').value === 'true',
-    subject_to_reg_z: document.getElementById('subjectRegZ').value === 'true'
+    lock_date: document.getElementById('lockDate').value.trim()
   };
+  [['apr_pct', 'aprPct'], ['apor_pct', 'aporPct'], ['action_taken', 'actionTaken']].forEach(function(p) {
+    var raw = document.getElementById(p[1]).value.trim();
+    if (raw !== '') pp[p[0]] = Number(raw);
+  });
+  [['is_assumption', 'isAssumption'], ['is_purchased_covered_loan', 'isPurchased'], ['is_reverse_mortgage', 'isReverse'], ['subject_to_reg_z', 'subjectRegZ']].forEach(function(p) {
+    var raw = document.getElementById(p[1]).value;
+    if (raw !== '') pp[p[0]] = raw === 'true';
+  });
   var result = computeHmda(pp);
   var op = result.output_payload;
   _lastResult = { pp: pp, output_payload: op };
+
+  if (op.refused) {
+    var refHtml = '<div class="rc-title">Refused</div><span class="badge badge-warn">&#9888; REFUSED: no value was inferred</span>';
+    refHtml += '<div class="kv"><span class="kv-k">Missing</span><span class="kv-v">' + (op.missing.length ? op.missing.join(', ') : 'none') + '</span></div>';
+    refHtml += '<div class="kv"><span class="kv-k">Invalid</span><span class="kv-v">' + (op.invalid.length ? op.invalid.map(function(x) { return x.field; }).join(', ') : 'none') + '</span></div>';
+    refHtml += '<div style="margin-top:8px;font-size:.7rem;color:var(--body)">' + op.reason.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>';
+    document.getElementById('spreadCard').innerHTML = refHtml;
+    document.getElementById('resultsPanel').classList.add('show');
+    document.getElementById('execHashBox').textContent = 'computing...';
+    document.getElementById('verifyResult').textContent = '';
+    document.getElementById('anchorBtn').style.display = 'none';
+    computeExecHash(pp, op).then(function(h) {
+      document.getElementById('execHashBox').textContent = h;
+      var rBtn = document.getElementById('anchorBtn');
+      rBtn.href = ANCHOR_BASE + '/?hash=' + encodeURIComponent(h);
+      rBtn.style.display = 'inline-block';
+    });
+    return;
+  }
 
   var repColor = op.is_reportable ? 'var(--warn)' : 'var(--green)';
   var spreadHtml = '<div class="rc-title">HMDA Rate Spread</div>';
@@ -593,6 +684,8 @@ function runCompute() {
   spreadHtml += '<div class="kv"><span class="kv-k">Lien type</span><span class="kv-v">' + op.lien_type + '</span></div>';
   spreadHtml += '<div class="kv"><span class="kv-k">Product type</span><span class="kv-v">' + op.product_type + '</span></div>';
   spreadHtml += '<div class="kv"><span class="kv-k">Lock date</span><span class="kv-v">' + (op.lock_date || 'not specified') + '</span></div>';
+  spreadHtml += '<div class="kv"><span class="kv-k">Action taken</span><span class="kv-v">' + (op.action_taken === null ? 'not supplied (originated assumed)' : op.action_taken) + '</span></div>';
+  spreadHtml += '<div class="kv"><span class="kv-k">Assumptions</span><span class="kv-v">' + op.assumptions.join(' ') + '</span></div>';
   spreadHtml += '<div class="kv"><span class="kv-k">Table version</span><span class="kv-v">' + op.table_version + '</span></div>';
   if (result.compliance_flags.indexOf('NEGATIVE_RATE_SPREAD_VERIFY') !== -1) {
     spreadHtml += '<div style="margin-top:8px;font-family:JetBrains Mono,monospace;font-size:.62rem;color:var(--warn)">&#9888; Negative rate spread. Verify APR and APOR inputs.</div>';
@@ -673,38 +766,43 @@ const mc = document.modelContext;
 if (mc) {
   Promise.resolve(mc.registerTool({
     name: 'compute_hmda_rate_spread',
-    description: 'Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and reports it for every covered loan subject to Regulation Z, as 12 CFR 1003.4(a)(12)(i) requires. There is no threshold: spreads below 1.5 pp and negative spreads are reported. hmda_report_code is the spread to three decimals, or NA for assumptions, purchased covered loans, reverse mortgages and loans not subject to Regulation Z. Outputs rate_spread_pct, is_reportable and hmda_report_code. Table version: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003.',
+    description: 'Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and reports it for every covered loan subject to Regulation Z, as 12 CFR 1003.4(a)(12)(i) requires. There is no threshold: spreads below 1.5 pp and negative spreads are reported. hmda_report_code is the spread to three decimals, or NA for assumptions, purchased covered loans, reverse mortgages and loans not subject to Regulation Z. Outputs rate_spread_pct, is_reportable and hmda_report_code. Table version: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003. The four flags is_assumption, is_purchased_covered_loan, is_reverse_mortgage and subject_to_reg_z are optional in the schema but required to decide reportability: when any is absent the tool refuses and names it. A missing, blank or invalid APR or APOR is refused. Optional action_taken (1 to 8) gives NA for codes 3 to 7. Assumes a covered loan per 12 CFR 1003.3(c); the partial-exemption Exempt value is not modelled.',
     title: 'Compute HMDA Rate Spread',
     inputSchema: {
       "type": "object",
       "required": [
-        "is_assumption",
-        "is_purchased_covered_loan",
-        "is_reverse_mortgage",
         "lien_type",
         "lock_date",
-        "product_type",
-        "subject_to_reg_z"
+        "product_type"
       ],
       "properties": {
+        "action_taken": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Optional HMDA action taken code, 1 to 8. The rate spread is reported only for 1, 2 and 8; codes 3 to 7 give NA. When absent the loan is assumed originated (code 1). An invalid code is refused."
+        },
         "apor_pct": {
           "type": "number",
           "default": 0,
-          "description": "Percentage value"
+          "description": "Average prime offer rate as a percentage, for the comparable transaction at the date the rate is set. Required to compute; a missing, blank, non-numeric or negative value is refused, and APR and APOR both zero is refused."
         },
         "apr_pct": {
           "type": "number",
           "default": 0,
-          "description": "Percentage value"
+          "description": "APR as a percentage. Required to compute; a missing, blank, non-numeric or negative value is refused, never read as zero."
         },
         "is_assumption": {
-          "description": "type not evidenced by kernel source"
+          "type": "boolean",
+          "description": "Boolean. True if the transaction is an assumption under 12 CFR 1003.2(d); the rate-spread field is then NA. Required to decide reportability; when absent the tool refuses."
         },
         "is_purchased_covered_loan": {
-          "description": "type not evidenced by kernel source"
+          "type": "boolean",
+          "description": "Boolean. True if the loan is a purchased covered loan; the rate-spread field is then NA. Required to decide reportability; when absent the tool refuses."
         },
         "is_reverse_mortgage": {
-          "description": "type not evidenced by kernel source"
+          "type": "boolean",
+          "description": "Boolean. True if the loan is a reverse mortgage under 12 CFR 1003.2(q); the rate-spread field is then NA. Required to decide reportability; when absent the tool refuses."
         },
         "lien_type": {
           "description": "type not evidenced by kernel source"
@@ -716,13 +814,20 @@ if (mc) {
           "description": "type not evidenced by kernel source"
         },
         "subject_to_reg_z": {
-          "description": "type not evidenced by kernel source"
+          "type": "boolean",
+          "description": "Boolean. True if the loan is subject to Regulation Z (12 CFR part 1026); false gives NA. Required to decide reportability; when absent the tool refuses."
         }
       }
     },
     outputSchema: {
       "type": "object",
       "properties": {
+        "action_taken": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "apor_pct": {
           "type": "number"
         },
@@ -732,8 +837,23 @@ if (mc) {
         "apr_pct": {
           "type": "integer"
         },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "error": {
+          "type": "string"
+        },
         "hmda_report_code": {
           "type": "string"
+        },
+        "invalid": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
         },
         "is_assumption": {
           "type": "boolean"
@@ -753,6 +873,12 @@ if (mc) {
         "lock_date": {
           "type": "string"
         },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "pii_note": {
           "type": "string"
         },
@@ -761,6 +887,13 @@ if (mc) {
         },
         "rate_spread_pct": {
           "type": "number"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "refused": {
+          "type": "boolean",
+          "description": "Present and true only when the tool refuses an absent or invalid input."
         },
         "regulatory_basis": {
           "type": "string"
@@ -779,22 +912,19 @@ if (mc) {
     annotations: { readOnlyHint: true },
     execute: async function(params) {
       try {
-      if (params.is_assumption === undefined) throw new Error('is_assumption is required; received ' + JSON.stringify(params.is_assumption) + '.');
-      if (params.is_purchased_covered_loan === undefined) throw new Error('is_purchased_covered_loan is required; received ' + JSON.stringify(params.is_purchased_covered_loan) + '.');
-      if (params.is_reverse_mortgage === undefined) throw new Error('is_reverse_mortgage is required; received ' + JSON.stringify(params.is_reverse_mortgage) + '.');
       if (params.lien_type === undefined) throw new Error('lien_type is required; received ' + JSON.stringify(params.lien_type) + '.');
       if (params.lock_date === undefined) throw new Error('lock_date is required; received ' + JSON.stringify(params.lock_date) + '.');
       if (params.product_type === undefined) throw new Error('product_type is required; received ' + JSON.stringify(params.product_type) + '.');
-      if (params.subject_to_reg_z === undefined) throw new Error('subject_to_reg_z is required; received ' + JSON.stringify(params.subject_to_reg_z) + '.');
+      if (params.action_taken !== undefined && params.action_taken !== null) document.getElementById('actionTaken').value = String(params.action_taken);
       if (params.apor_pct !== undefined && params.apor_pct !== null) document.getElementById('aporPct').value = String(params.apor_pct);
       if (params.apr_pct !== undefined && params.apr_pct !== null) document.getElementById('aprPct').value = String(params.apr_pct);
-      document.getElementById('isAssumption').value = String(params.is_assumption === true);
-      document.getElementById('isPurchased').value = String(params.is_purchased_covered_loan === true);
-      document.getElementById('isReverse').value = String(params.is_reverse_mortgage === true);
+      if (params.is_assumption !== undefined && params.is_assumption !== null) document.getElementById('isAssumption').value = String(params.is_assumption === true);
+      if (params.is_purchased_covered_loan !== undefined && params.is_purchased_covered_loan !== null) document.getElementById('isPurchased').value = String(params.is_purchased_covered_loan === true);
+      if (params.is_reverse_mortgage !== undefined && params.is_reverse_mortgage !== null) document.getElementById('isReverse').value = String(params.is_reverse_mortgage === true);
       document.getElementById('lienType').value = (params.lien_type !== null && typeof params.lien_type === 'object') ? JSON.stringify(params.lien_type) : String(params.lien_type);
       document.getElementById('lockDate').value = (params.lock_date !== null && typeof params.lock_date === 'object') ? JSON.stringify(params.lock_date) : String(params.lock_date);
       document.getElementById('productType').value = (params.product_type !== null && typeof params.product_type === 'object') ? JSON.stringify(params.product_type) : String(params.product_type);
-      document.getElementById('subjectRegZ').value = String(params.subject_to_reg_z === true);
+      if (params.subject_to_reg_z !== undefined && params.subject_to_reg_z !== null) document.getElementById('subjectRegZ').value = String(params.subject_to_reg_z === true);
       await runCompute();
       return _lastResult;
       } catch (err) {
@@ -816,7 +946,7 @@ if (mc) {
   'use strict';
   var BUDGET = 30000;
   var RUN_TARGET = "runCompute";
-  var PREFILL = {"apor_pct":["aporPct","string"],"apr_pct":["aprPct","string"],"is_assumption":["isAssumption","boolstring"],"is_purchased_covered_loan":["isPurchased","boolstring"],"is_reverse_mortgage":["isReverse","boolstring"],"lien_type":["lienType","string"],"lock_date":["lockDate","string"],"product_type":["productType","string"],"subject_to_reg_z":["subjectRegZ","boolstring"]};
+  var PREFILL = {"action_taken":["actionTaken","string"],"apor_pct":["aporPct","string"],"apr_pct":["aprPct","string"],"is_assumption":["isAssumption","boolstring"],"is_purchased_covered_loan":["isPurchased","boolstring"],"is_reverse_mortgage":["isReverse","boolstring"],"lien_type":["lienType","string"],"lock_date":["lockDate","string"],"product_type":["productType","string"],"subject_to_reg_z":["subjectRegZ","boolstring"]};
   var PII_BANNER = 'All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.';
 
   function b64uDec(s) {
@@ -962,7 +1092,7 @@ if (mc) {
   'use strict';
   var MAX = 1000000;
   var RUN_TARGET = "runCompute";
-  var PREFILL = {"apor_pct":["aporPct","string"],"apr_pct":["aprPct","string"],"is_assumption":["isAssumption","boolstring"],"is_purchased_covered_loan":["isPurchased","boolstring"],"is_reverse_mortgage":["isReverse","boolstring"],"lien_type":["lienType","string"],"lock_date":["lockDate","string"],"product_type":["productType","string"],"subject_to_reg_z":["subjectRegZ","boolstring"]};
+  var PREFILL = {"action_taken":["actionTaken","string"],"apor_pct":["aporPct","string"],"apr_pct":["aprPct","string"],"is_assumption":["isAssumption","boolstring"],"is_purchased_covered_loan":["isPurchased","boolstring"],"is_reverse_mortgage":["isReverse","boolstring"],"lien_type":["lienType","string"],"lock_date":["lockDate","string"],"product_type":["productType","string"],"subject_to_reg_z":["subjectRegZ","boolstring"]};
   var PII_BANNER = 'All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.';
 
   function fail(msg) {
