@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (786 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (787 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -1651,7 +1651,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "AP2/MCP Policy Validator",
     "mandate_type": "scheme_rule",
     "url": "https://ainumbers.co/chaingraph/art-17-ap2-mcp-policy-validator.html",
-    "description": "Validates a caller-supplied payload against the AINumbers Unified Build Contract v1.0 Policy Mandate field set (ap2_version, mandate_id, too",
+    "description": "Validates a caller-supplied payload against the AINumbers Unified Build Contract v1.0 Policy Mandate field set (mandate_id, tool_id, mandate",
     "consumes": [
       "art-16-google-ap2-mandate-builder",
       "art-27-agentic-readiness-diagnostic"
@@ -2310,7 +2310,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "QM Points and Fees Test",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-218-qm-points-and-fees.html",
-    "description": "Qualified Mortgage points-and-fees test per Reg Z §1026.43(e)(3). Applies version-pinned 2021-2026 tier table with Federal Register citation",
+    "description": "Qualified Mortgage points-and-fees test per Reg Z §1026.43(e)(3). Applies version-pinned 2021-2027 tier table with Federal Register citation",
     "consumes": [],
     "feeds": [
       "art-219-qm-apr-apor-spread"
@@ -6025,7 +6025,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "CSDR Penalty Recompute (Caller Reference Price)",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-543-csdr-penalty-recompute.html",
-    "description": "Per-ISIN/day CSDR cash-penalty recompute over a caller-declared open-fails set: selects the RTS asset-class/penalty-type daily rate (CSDR-RT",
+    "description": "Per-ISIN/day CSDR cash-penalty recompute over a caller-declared open-fails set: selects the daily rate for the asset class from the Annex of",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -7725,7 +7725,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "CBAM Certificate Cost & Free-Allocation Engine",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-71-cbam-certificate-cost-engine.html",
-    "description": "Converts embedded emissions into a CBAM certificate liability: screens the 50 tonne mass-based de minimis exemption, applies the CBAM factor",
+    "description": "Converts embedded emissions into a CBAM certificate liability: screens the 50 tonne mass-based de minimis exemption, deducts the free alloca",
     "consumes": [
       "art-69-cbam-embedded-emissions-calculator"
     ],
@@ -8733,6 +8733,16 @@ window.CHAINBUILDER_CATALOG = [
     "status": "live"
   },
   {
+    "tool_id": "art-865-stripe-payout-gl-recon",
+    "display_name": "Stripe Payout to GL and Bank Tie-Out",
+    "mandate_type": "attestation_mandate",
+    "url": "https://ainumbers.co/chaingraph/art-865-stripe-payout-gl-recon.html",
+    "description": "Ties each automatic Stripe payout to the balance transactions it settles, then to the bank deposit and the GL clearing credit you declare fo",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
     "tool_id": "art-87-iso20022-pqc-readiness-checker",
     "display_name": "SWIFT / ISO 20022 PQC Readiness Checker",
     "mandate_type": "compliance_mandate",
@@ -8921,7 +8931,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "MiCA Transitional-Deadline Router",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-99-mica-transitional-deadline-router.html",
-    "description": "Single-deadline router for the Art 143(3) MiCA transitional period. 1 July 2026 is the last permitted day, with no member-state routing. Emi",
+    "description": "Single-deadline router for the Art 143(3) MiCA transitional period. 1 July 2026 is the last permitted day, with no member-state routing. Opt",
     "consumes": [
       "art-98-mica-casp-fit-diagnostic"
     ],
