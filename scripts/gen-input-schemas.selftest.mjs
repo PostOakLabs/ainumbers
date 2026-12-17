@@ -391,6 +391,13 @@ async function main() {
     check('override widening type (union) is REJECTED', throws(() => tryOvr({ n: { type: ['integer', 'string'] } })));
     check('override changing type is REJECTED', throws(() => tryOvr({ n: { type: 'string' } })));
     check('override narrowing enum is allowed', !throws(() => tryOvr({ mode: { enum: ['a'] } })));
+    check('override minimum as a string is REJECTED', throws(() => tryOvr({ n: { minimum: '0' } })));
+    check('override maximum NaN/non-finite is REJECTED', throws(() => tryOvr({ n: { maximum: null } })));
+    check('override pattern as a number is REJECTED', throws(() => tryOvr({ mode: { pattern: 5 } })));
+    check('override pattern with an invalid regex is REJECTED', throws(() => tryOvr({ mode: { pattern: '(' } })));
+    check('override minLength negative is REJECTED', throws(() => tryOvr({ mode: { minLength: -1 } })));
+    check('override description non-string is REJECTED', throws(() => tryOvr({ n: { description: 7 } })));
+    check('override with valid numeric/string keywords is allowed', !throws(() => tryOvr({ n: { minimum: 0, maximum: 10, description: 'ok' }, mode: { pattern: '^a', minLength: 1 } })));
     check('override naming an inherited name (constructor) is REJECTED', throws(() => tryOvr({ constructor: { description: 'x' } })));
     check('override naming a field outside the read set -> RED (never invents)',
       throws(() => applySchemaOverrides({ tool_id: 'x', x_schema_overrides: { properties: { ghost: { description: 'x' } } } }, JSON.parse(JSON.stringify(ovrSchema)))));

@@ -528,6 +528,29 @@ export function foldXNullDistinct(schema, paths) {
 // carries `required` or `properties` (no structural rewrites).
 const OVERRIDE_FORBIDDEN_KEYS = new Set(['required', 'properties']);
 
+// Value-type check per known JSON-Schema keyword (unknown keywords pass through unchanged).
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isNonNegInt = (v) => Number.isInteger(v) && v >= 0;
+const isStr = (v) => typeof v === 'string';
+const isRegex = (v) => { if (typeof v !== 'string') return false; try { new RegExp(v, 'u'); return true; } catch { return false; } };
+const OVERRIDE_KEYWORD_TYPES = {
+  minimum: isNum, maximum: isNum, exclusiveMinimum: isNum, exclusiveMaximum: isNum,
+  multipleOf: (v) => isNum(v) && v > 0,
+  minLength: isNonNegInt, maxLength: isNonNegInt, minItems: isNonNegInt, maxItems: isNonNegInt,
+  minProperties: isNonNegInt, maxProperties: isNonNegInt,
+  pattern: isRegex,
+  format: isStr, description: isStr, title: isStr, $comment: isStr,
+  uniqueItems: (v) => typeof v === 'boolean',
+  examples: Array.isArray,
+};
+const OVERRIDE_KEYWORD_EXPECT = {
+  minimum: 'a finite number', maximum: 'a finite number', exclusiveMinimum: 'a finite number', exclusiveMaximum: 'a finite number',
+  multipleOf: 'a number > 0', minLength: 'a non-negative integer', maxLength: 'a non-negative integer',
+  minItems: 'a non-negative integer', maxItems: 'a non-negative integer', minProperties: 'a non-negative integer', maxProperties: 'a non-negative integer',
+  pattern: 'a valid regex string', format: 'a string', description: 'a string', title: 'a string', $comment: 'a string',
+  uniqueItems: 'a boolean', examples: 'an array',
+};
+
 export function schemaOverridesHome(manifest) {
   const h = manifest?.x_schema_overrides;
   if (h === undefined) return null;
@@ -563,6 +586,11 @@ export function applySchemaOverrides(manifest, schema) {
     if (Object.hasOwn(o, 'enum')) {
       if (!Array.isArray(o.enum) || o.enum.length === 0) throw bad(`properties.${f}.enum must be a non-empty array`);
       if (Array.isArray(d.enum) && !o.enum.every((v) => d.enum.some((x) => JSON.stringify(x) === JSON.stringify(v)))) throw bad(`properties.${f}.enum widens the derived enum`);
+    }
+    // Keyword-value validation: every known JSON-Schema keyword must carry a value of its own type.
+    for (const [k, v] of Object.entries(o)) {
+      const rule = OVERRIDE_KEYWORD_TYPES[k];
+      if (rule && !rule(v)) throw bad(`properties.${f}.${k} has an invalid value ${JSON.stringify(v)} (expected ${OVERRIDE_KEYWORD_EXPECT[k]})`);
     }
     schema.properties[f] = { ...d, ...JSON.parse(JSON.stringify(o)) };
   }
