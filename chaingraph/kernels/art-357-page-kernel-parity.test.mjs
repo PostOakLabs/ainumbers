@@ -38,11 +38,8 @@ for (const v of fixtures.vectors) {
 const need = ['high_ltv_mortgage_band_90_100', 'business_indicator_above_30bn_top_tier'];
 for (const n of need) if (!fixtures.vectors.some((v) => v.name === n && Array.isArray(v.expected_compliance_flags))) fail('missing flag-asserting vector ' + n);
 
-// Manifest types: numeric money fields are numbers, not integers; business_indicator is typed.
-const bi = manifest.input_schema.properties.business_indicator;
-if (!bi || bi.type !== 'number') fail('manifest input_schema.business_indicator.type must be number');
-const mbi = manifest.mcp_tool_definition.inputSchema.properties.business_indicator;
-if (!mbi || mbi.type !== 'number') fail('manifest mcp_tool_definition business_indicator.type must be number');
+// Manifest types: numeric money fields are numbers, not integers.
+// (input_schema is generator-owned, gen-input-schemas.mjs --check; only output_schema is asserted here.)
 const outp = manifest.output_schema.properties;
 for (const f of ['business_indicator', 'credit_rwa_2023', 'credit_rwa_2026', 'op_capital_2023', 'op_capital_2026', 'op_rwa_2023', 'op_rwa_2026', 'total_rwa_2023', 'total_rwa_2026', 'total_capital_2023', 'total_capital_2026', 'delta_rwa', 'delta_capital']) {
   if (!outp[f] || outp[f].type !== 'number') fail('manifest output_schema.' + f + '.type must be number (kernel emits non-integers)');
