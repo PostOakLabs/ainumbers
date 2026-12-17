@@ -12,7 +12,7 @@
      transcription of chaingraph/kernels/art-234-test-hoepa-high-cost.kernel.mjs; this records the kernel
      digest the page was built against. scripts/check-page-kernel-digest.mjs recomputes that digest
      from the kernel source and fails on a mismatch. Do not hand-edit; re-stamp when the kernel moves. -->
-<meta name="kernel-digest" content="sha256:55ffa3354198aee2a6c610962a6463ee8c8b54ae0f605f4f5f67b3501780d1d4">
+<meta name="kernel-digest" content="sha256:9a8f79dbb49a30f053ea03507cbf273357fe1e27f6e65748989140c0619ca824">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -254,7 +254,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-234-test-hoepa-high-cost.kernel.mjs">art-234-test-hoepa-high-cost.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:55ffa3354198aee2a6c610962a6463ee8c8b54ae0f605f4f5f67b3501780d1d4</li>
+  <li>Kernel digest: sha256:9a8f79dbb49a30f053ea03507cbf273357fe1e27f6e65748989140c0619ca824</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-234-test-hoepa-high-cost.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-234-test-hoepa-high-cost.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-234-test-hoepa-high-cost.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -264,7 +264,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/55ffa3354198aee2a6c610962a6463ee8c8b54ae0f605f4f5f67b3501780d1d4.json">55ffa3354198aee2a6c610962a6463ee8c8b54ae0f605f4f5f67b3501780d1d4</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/9a8f79dbb49a30f053ea03507cbf273357fe1e27f6e65748989140c0619ca824.json">9a8f79dbb49a30f053ea03507cbf273357fe1e27f6e65748989140c0619ca824</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=eba8aaa043e01cb3df6f64a680189cedbda3422a5291e38d7fe01e960476af5b">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -452,12 +452,42 @@ function runHoepa() {
   var isSmall = document.getElementById('isSmallDwelling').checked;
   var loan = safeNum(document.getElementById('loanAmount').value, 0);
   var pf = safeNum(document.getElementById('pointsFees').value, 0);
-  var year = parseInt(document.getElementById('year').value) || 2026;
+  // Mirrors the kernel: blank/omitted -> 2026; anything else must be a finite number that is a table year.
+  var yearRawStr = document.getElementById('year').value;
+  var yearBlank = yearRawStr === undefined || yearRawStr === null || yearRawStr === '';
+  var yearNum = yearBlank ? 2026 : Number(yearRawStr);
+  var year = Number.isFinite(yearNum) ? Math.round(yearNum) : null;
   var hasPp = document.getElementById('hasPpPenalty').checked;
   var ppMonths = safeNum(document.getElementById('ppMonths').value, 0);
   var ppPct = safeNum(document.getElementById('ppPct').value, 0);
 
-  var pfData = HOEPA_PF[year] || HOEPA_PF[2026];
+  // Fail closed: a year outside the pinned table is refused, never answered from 2026 figures.
+  if (year === null || !HOEPA_PF[year]) {
+    var yrs = Object.keys(HOEPA_PF).sort().join(' and ');
+    var refBox = document.getElementById('verdictBox');
+    refBox.style.color = 'var(--red)'; refBox.style.background = 'rgba(239,68,68,.08)'; refBox.style.border = '1px solid var(--red)';
+    refBox.textContent = 'YEAR NOT IN TABLE: ' + (year === null ? yearRawStr : year) + ' (this build carries ' + yrs + ' only). No verdict returned.';
+    document.getElementById('statRow').innerHTML = '';
+    document.getElementById('flagRow').innerHTML = '<span class="badge fail">LOOKUP_YEAR_UNAVAILABLE</span>';
+    document.getElementById('triggerGrid').innerHTML = '';
+    document.getElementById('kvDiv').innerHTML = '';
+    document.getElementById('resultsPanel').classList.add('show');
+    document.getElementById('execHashBox').textContent = '';
+    document.getElementById('anchorBtn').style.display = 'none';
+    // Same refusal payload as the kernel's year_not_in_table branch, string for string.
+    var availYears = Object.keys(HOEPA_PF).map(Number).sort(function(a, b) { return a - b; });
+    var refusalPayload = {
+      error: 'year_not_in_table',
+      year: year,
+      available_years: availYears,
+      table_version: 'HOEPA-REGZ-2026-01-01',
+      regulatory_basis: '12 CFR §1026.32(a)(1) HOEPA high-cost mortgage trigger test.',
+      note: 'Only years ' + availYears.join(' and ') + ' are in this version-pinned table. No verdict is returned for any other year: the points-and-fees figures are CPI-adjusted annually, so answering from the wrong vintage would be silently wrong.'
+    };
+    _lastResult = { pp: { apr_pct: apr, apor_pct: apor, lien_type: lien, is_small_dwelling: isSmall, loan_amount: loan, points_and_fees: pf, has_prepayment_penalty: hasPp, prepayment_penalty_period_months: ppMonths, prepayment_penalty_pct: r4(ppPct), year: year }, output_payload: refusalPayload, compliance_flags: ['LOOKUP_YEAR_UNAVAILABLE'] };
+    return;
+  }
+  var pfData = HOEPA_PF[year];
 
   // (i) APR trigger
   var spread = r4(apr - apor);

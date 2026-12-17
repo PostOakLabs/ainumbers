@@ -3,8 +3,9 @@
  * CBAM Certificate Cost & Free-Allocation Engine.
  * Converts embedded emissions (from ART-69) into CBAM certificate liability:
  * screens the mass-based de minimis exemption, selects the pricing rule for the
- * vintage year, applies the CBAM factor (free-allocation phase-out), deducts
- * origin carbon price, and projects the purchase/surrender schedule.
+ * vintage year, deducts the free allocation adjustment (CBAM factor x CSCF x
+ * caller-supplied benchmark x imported mass), deducts origin carbon price, and
+ * projects the purchase/surrender schedule.
  * Pure decision kernel — no DOM, no window, no Date.now().
  *
  * Provenance for every threshold, date and rule below lives in node metadata
@@ -52,6 +53,19 @@ const CBAM_FACTOR_FALLBACK = 1.000;
 const getCbamFactor = (year) => CBAM_FACTOR[+year] ?? CBAM_FACTOR_FALLBACK;
 const isTabledYear  = (year) => Object.prototype.hasOwnProperty.call(CBAM_FACTOR, String(+year));
 
+// ─── Free allocation adjustment (CIR (EU) 2025/2620) ────────────────────────
+// FAA_g = SEFA_g x M_g (Eq 1). Actual data: SEFA = CBAM_y x CSCF_y x BM*_g (Eq 2/3);
+// complex goods add the precursor term (Eq 4/5); default values: CBAM_y x CSCF_y x BM_g (Eq 6).
+// CBAM_y is the legal CBAM factor = 1 minus the unabated share held in CBAM_FACTOR above.
+// The benchmark is a caller-supplied value from Annex pt 5.3 of that regulation and is
+// never embedded here. CSCF defaults to 100% for 2026-2030 only (the 2026 uniform-factor Implementing Decision).
+const CSCF_DEFAULT_FROM_YEAR = 2026;
+const CSCF_DEFAULT_TO_YEAR   = 2030;
+const CSCF_DEFAULT_VALUE     = 1.0;
+const ELECTRICITY_CN_CODE    = '27160000';
+const isFiniteNum   = (v) => typeof v === 'number' && Number.isFinite(v);
+const normCn        = (c) => (typeof c === 'string' ? c.replace(/\s+/g, '') : '');
+
 // ─── Quarterly minimum holding ──────────────────────────────────────────────
 const QUARTERLY_HOLDING_MINIMUM_SHARE = 0.50;
 const HOLDING_RULE_APPLIES_FROM_YEAR  = 2027;
@@ -93,6 +107,12 @@ const CAVEAT_TEXT = {
   ORIGIN_PRICE_CREDIT_APPLIED:          'An origin carbon price was supplied and credited; it must be verified against the origin scheme before relying on it.',
   ORIGIN_PRICE_UNVERIFIED:              'No origin carbon price was supplied, so no credit was deducted.',
   HIGH_CBAM_FACTOR_YEAR:                'The vintage falls in the steep part of the free-allocation phase-out; liability rises sharply year on year.',
+  FREE_ALLOCATION_BENCHMARK_MISSING:    'No benchmark value was supplied, so the free allocation adjustment could not be computed and every liability figure is withheld (null). Supply the Annex pt 5.3 benchmark for the CN code and year band.',
+  FREE_ALLOCATION_IMPORT_MASS_MISSING:  'No imported mass for the good was supplied, so the free allocation adjustment could not be computed and every liability figure is withheld (null).',
+  FREE_ALLOCATION_CSCF_UNAVAILABLE:     'No cross-sectoral correction factor was supplied and none is published for this year, so the free allocation adjustment could not be computed and every liability figure is withheld (null).',
+  FREE_ALLOCATION_ZERO_ELECTRICITY:     'Electricity (CN 2716 00 00) takes a free allocation adjustment of zero, so no deduction was made.',
+  FREE_ALLOCATION_EXCEEDS_EMBEDDED:     'The free allocation adjustment exceeds the embedded emissions, so the signed liability is negative. The captured implementing regulation sets no floor or cap; the certificate count is not reduced below zero.',
+  FREE_ALLOCATION_DEFAULT_VALUES_BASIS: 'Default values are declared, so the default benchmark (Annex pt 5.3 column B) applies and precursor terms are not added.',
 };
 
 export function compute(pp) {
@@ -106,6 +126,12 @@ export function compute(pp) {
     cbam_sector                   = null, // 'iron_steel'|'aluminium'|'fertilisers'|'cement'|'electricity'|'hydrogen'
     threshold_exceeded_quarter    = null, // 'Q1'..'Q4' — quarter the mass threshold was exceeded in
     eua_quarter_avg_prices        = null, // { Q1?, Q2?, Q3?, Q4? } EUR/tCO₂e quarterly averages
+    cn_code                       = null, // CN code of the good, e.g. '2523 10 00'; electricity (2716 00 00) takes FAA = 0
+    import_mass_t                 = null, // M_g: tonnes of this good imported in the declaration year
+    benchmark_tco2e_per_t         = null, // BM* (actual data) or BM (default values), Annex pt 5.3, caller-supplied
+    use_default_values            = false,// true: default values declared, benchmark is the column B value
+    cscf                          = null, // CSCF_y; null means 1.0 for 2026-2030 and unavailable otherwise
+    precursor_sefa_sum_tco2e_per_t = 0,   // complex goods: SUM of m_i x SEFA_i (Eq 4/5), caller-supplied
   } = pp;
 
   const compliance_flags = [];
@@ -147,22 +173,63 @@ export function compute(pp) {
     return null; // caller supplied no average for this quarter
   };
 
-  // ── 3. Net CBAM liability ──
-  const gross_liability_tco2e = de_minimis_exemption
+  // ── 3. Free allocation adjustment (CIR (EU) 2025/2620 Eq 1/2/4/6) ──
+  const legal_cbam_factor = +(1 - cbam_factor).toFixed(3);
+  const is_electricity = cbam_sector === 'electricity' || normCn(cn_code) === ELECTRICITY_CN_CODE;
+  const cscf_in_default_range = year >= CSCF_DEFAULT_FROM_YEAR && year <= CSCF_DEFAULT_TO_YEAR;
+  const cscf_applied = isFiniteNum(cscf) ? cscf : (cscf_in_default_range ? CSCF_DEFAULT_VALUE : null);
+  const precursor_term = (!use_default_values && isFiniteNum(precursor_sefa_sum_tco2e_per_t))
+    ? precursor_sefa_sum_tco2e_per_t : 0;
+
+  let free_allocation_adjustment_tco2e = 0;
+  let free_allocation_refusal = null;
+  let free_allocation_status = 'COMPUTED';
+  if (de_minimis_exemption) {
+    free_allocation_status = 'NOT_APPLICABLE_DE_MINIMIS';
+  } else if (is_electricity) {
+    // The adjustment for electricity (CN 2716 00 00) is zero by rule.
+    free_allocation_status = 'ZERO_ELECTRICITY';
+    compliance_flags.push('FREE_ALLOCATION_ZERO_ELECTRICITY');
+  } else if (!isFiniteNum(benchmark_tco2e_per_t) || benchmark_tco2e_per_t < 0) {
+    free_allocation_refusal = 'FREE_ALLOCATION_BENCHMARK_MISSING';
+  } else if (!isFiniteNum(import_mass_t) || import_mass_t < 0) {
+    free_allocation_refusal = 'FREE_ALLOCATION_IMPORT_MASS_MISSING';
+  } else if (cscf_applied === null) {
+    free_allocation_refusal = 'FREE_ALLOCATION_CSCF_UNAVAILABLE';
+  } else {
+    const sefa = legal_cbam_factor * cscf_applied * benchmark_tco2e_per_t + precursor_term;
+    free_allocation_adjustment_tco2e = +(sefa * import_mass_t).toFixed(3);
+    if (use_default_values) compliance_flags.push('FREE_ALLOCATION_DEFAULT_VALUES_BASIS');
+  }
+  if (free_allocation_refusal) {
+    free_allocation_status = 'REFUSED';
+    compliance_flags.push(free_allocation_refusal);
+  }
+  const refused = free_allocation_refusal !== null;
+
+  // ── 4. Net CBAM liability: embedded emissions minus the free allocation adjustment ──
+  // No floor or cap is applied to the signed figure: neither the CBAM Regulation's free
+  // allocation article nor the implementing regulation states one. A surplus is reported by flag; the certificate count
+  // itself never goes below zero.
+  const signed_liability_tco2e = de_minimis_exemption
     ? 0
-    : +(embedded_emissions_tco2e * cbam_factor).toFixed(3);
-  const origin_price_credit = de_minimis_exemption
+    : +(embedded_emissions_tco2e - free_allocation_adjustment_tco2e).toFixed(3);
+  if (!refused && !de_minimis_exemption && free_allocation_adjustment_tco2e > embedded_emissions_tco2e) {
+    compliance_flags.push('FREE_ALLOCATION_EXCEEDS_EMBEDDED');
+  }
+  const gross_liability_tco2e = refused ? null : signed_liability_tco2e;
+  const origin_price_credit = refused ? null : (de_minimis_exemption
     ? 0
     : Math.min(
         +(origin_carbon_price_eur_per_t * embedded_emissions_tco2e).toFixed(2),
-        +(gross_liability_tco2e * eua_reference_price).toFixed(2)
-      );
-  const net_liability_eur = de_minimis_exemption
+        +(Math.max(0, signed_liability_tco2e) * eua_reference_price).toFixed(2)
+      ));
+  const net_liability_eur = refused ? null : (de_minimis_exemption
     ? 0
-    : Math.max(0, +(gross_liability_tco2e * eua_reference_price - origin_price_credit).toFixed(2));
-  const certificates_required = (!de_minimis_exemption && eua_reference_price > 0)
+    : Math.max(0, +(signed_liability_tco2e * eua_reference_price - origin_price_credit).toFixed(2)));
+  const certificates_required = refused ? null : ((!de_minimis_exemption && eua_reference_price > 0)
     ? +Math.ceil(net_liability_eur / eua_reference_price)
-    : 0;
+    : 0);
   const certificate_liability_eur = net_liability_eur;
 
   // ── 4. Free-allocation phase-out context ──
@@ -182,15 +249,18 @@ export function compute(pp) {
   if (import_schedule.length > 0 && !holding_rule_applies) {
     compliance_flags.push('HOLDING_RULE_PRE_2027');
   }
-  if (import_schedule.length > 0 && !de_minimis_exemption) {
+  if (import_schedule.length > 0 && !de_minimis_exemption && !refused) {
     let cumulative_certs = 0;
+    const schedule_total = import_schedule.reduce((s, e) => s + (isFiniteNum(e.emissions) ? e.emissions : 0), 0);
     for (const entry of import_schedule) {
       const q_price_applied = quarterPrice(entry.quarter);
       const price = q_price_applied === null ? eua_reference_price : q_price_applied;
       if (quarterly_pricing && q_price_applied === null && !compliance_flags.includes('QUARTER_PRICE_FALLBACK')) {
         compliance_flags.push('QUARTER_PRICE_FALLBACK');
       }
-      const q_liability = +(entry.emissions * cbam_factor * price - origin_price_credit / import_schedule.length).toFixed(2);
+      // The quarter carries its emissions share of the free allocation adjustment.
+      const q_faa = schedule_total > 0 ? free_allocation_adjustment_tco2e * entry.emissions / schedule_total : 0;
+      const q_liability = +((entry.emissions - q_faa) * price - origin_price_credit / import_schedule.length).toFixed(2);
       cumulative_certs += price > 0 ? Math.ceil(Math.max(0, q_liability) / price) : 0;
       // Grace: enforcement starts at the END of the quarter FOLLOWING the one
       // in which the mass threshold was exceeded.
@@ -230,6 +300,16 @@ export function compute(pp) {
     cbam_factor_applied:        cbam_factor,
     cbam_factor_year_tabled:    isTabledYear(year),
     free_allocation_phaseout_pct,
+    free_allocation_status,
+    free_allocation_adjustment_tco2e: refused ? null : free_allocation_adjustment_tco2e,
+    free_allocation_legal_cbam_factor: legal_cbam_factor,
+    free_allocation_cscf_applied: cscf_applied,
+    free_allocation_benchmark_basis: use_default_values
+      ? 'default benchmark BM (Annex pt 5.3 column B), caller-supplied'
+      : 'actual-data benchmark BM* (Annex pt 5.3 column A), caller-supplied',
+    free_allocation_benchmark_tco2e_per_t: isFiniteNum(benchmark_tco2e_per_t) ? benchmark_tco2e_per_t : null,
+    free_allocation_import_mass_t: isFiniteNum(import_mass_t) ? import_mass_t : null,
+    free_allocation_source: 'Implementing Regulation (EU) 2025/2620 Annex pt 2 Eq 1, pt 3 Eq 2-5 (actual data), pt 4 Eq 6 (default values), Art 1(2) (electricity zero), Art 3; Reg. (EU) 2023/956 Art 31; Directive 2003/87/EC Art 10a(1a) as inserted by Directive (EU) 2023/959; Implementing Decision (EU) 2026/1862 Art 1 (CSCF 100% for 2026-2030). The benchmark is the caller\'s Annex pt 5.3 value and is not embedded; the 2026 benchmarks are due an update for goods imported from 1 Jan 2027. No floor or cap is applied beyond the text of those acts.',
     origin_price_credit,
     gross_liability_tco2e,
     net_liability_eur,
