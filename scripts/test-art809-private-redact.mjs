@@ -73,7 +73,7 @@ const GENERIC = 'compute failed; detail withheld.';
   const p = base(); p.unit = 'THROW_WITNESS';
   const { r } = await call(p);
   check('tool catch returns the fixed generic message', r && r.error === 'compute_failed' && r.detail === GENERIC, JSON.stringify(r));
-  const SECRET = 'sk-live-SECRET-9f8e7d6c5b4a';
+  const SECRET = 'LEAKME-tool-9f8e7d6c';
   sandbox.computeReservesCover = async () => { throw new Error('boom ' + SECRET); };
   const { r: r2 } = await call(base());
   check('tool catch: secret-like exception text not returned', r2 && r2.detail === GENERIC && !JSON.stringify(r2).includes(SECRET), JSON.stringify(r2));
@@ -94,7 +94,7 @@ for (const [label, salt] of [['short', 'abcd'], ['non-hex', 'z'.repeat(64)]]) {
   const fm = html.match(/async function runCompute\(\) \{[\s\S]*?\n\}\n/);
   check('runCompute found in page', !!fm);
   if (fm) {
-    const SECRET = 'sk-live-SECRET-form-123456';
+    const SECRET = 'LEAKME-form-123456';
     const errEl = { textContent: '' };
     const fs = {
       RESERVE_SLOTS: 1, pad20: (v) => v, _lastArtifact: null, _lastWitness: null, renderResults() {},
