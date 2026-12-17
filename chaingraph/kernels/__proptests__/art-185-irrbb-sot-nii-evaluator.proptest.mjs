@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:2d05e7c0659fd1f50c44dfda82c85033da1c389295bdad27c99998a4077f98cc
+// kernel_digest_at_authoring: sha256:0cae2796db98b3a5c8d8beb90fc4cd76d65cb703f79ae767694b5aee97ae7e7c
 //
 // FV-PROPFLOOR-SHARD-B5-1 — property-test floor for art-185-irrbb-sot-nii-evaluator.
 // Class B (bounded supervisory-outlier evaluator, caller-supplied threshold). float-sensitive:
@@ -70,7 +70,9 @@ function checkP1_thresholdAgreement() {
     const declineAbs = Math.abs(Math.min(0, expWorst));
     const expPct = pp.baseline.projected_nii > 0 ? Math.round((declineAbs / pp.baseline.projected_nii) * 10000) / 100 : 0;
     const expThresholdSet = pp.baseline.sot_nii_threshold_pct > 0;
-    const expOutlier = expThresholdSet && expPct > pp.baseline.sot_nii_threshold_pct;
+    // Unrounded compare (strict >); the rounded expPct is display only.
+    const expOutlier = expThresholdSet && pp.baseline.projected_nii > 0
+      && declineAbs * 100 > pp.baseline.sot_nii_threshold_pct * pp.baseline.projected_nii;
     if (r.worst_delta_nii !== expWorst) violations++;
     if (r.delta_nii_pct_of_nii !== expPct) violations++;
     if (r.threshold_set !== expThresholdSet) violations++;

@@ -6,6 +6,55 @@ Attests that a daily reconciliation duty was discharged over a caller-declared p
 - Markdown twin: https://ainumbers.co/chaingraph/art-516-daily-reconciliation-attestation.md
 - MCP tool: attest_daily_reconciliation (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- reconciliation_date (string, optional)
+- as_of (string, optional)
+- currency (string, optional)
+- ageing_tolerance_days (number, optional)
+- declared_population (object, optional)
+- exceptions (array, optional)
+- prior_period_exceptions (array, optional)
+- resolved_exceptions (array, optional)
+
+## Outputs
+
+- aged_exception_count (number, required)
+- ageing_tolerance_days (number, required)
+- as_of (string, required)
+- attested (boolean, required)
+- continuity_verifiable (boolean, required)
+- count_break (number, required)
+- currency (string, required)
+- declared_control_total_display (string, required)
+- declared_control_total_minor_units (number, required)
+- declared_record_count (number, required)
+- documented_resolutions (array, required)
+- exception_count (number, required)
+- exceptions (array, required)
+- has_unexplained_difference (boolean, required)
+- matched (object, required)
+- note (string, required)
+- partially_matched (object, required)
+- population_complete (boolean, required)
+- population_count_complete (boolean, required)
+- population_value_complete (boolean, required)
+- prior_period_exception_count (number, required)
+- rationale (array, required)
+- reconciled_record_count (number, required)
+- reconciled_value_display (string, required)
+- reconciled_value_minor_units (number, required)
+- reconciliation_date (string, required)
+- rejected_inputs (array, required)
+- unexplained_difference_display (string, required)
+- unexplained_difference_minor_units (number, required)
+- unexplained_exception_total_minor_units (number, required)
+- unmatched (object, required)
+- value_break_display (string, required)
+- value_break_minor_units (number, required)
+- vanished_exception_count (number, required)
+- vanished_exceptions (array, required)
+
 ## Sample
 
 ```json

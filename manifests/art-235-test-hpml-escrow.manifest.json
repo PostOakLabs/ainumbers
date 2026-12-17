@@ -1,0 +1,589 @@
+{
+  "tool_id": "art-235-test-hpml-escrow",
+  "version": "2.0.0",
+  "title": "HPML Definition and Escrow Requirement Test",
+  "description": "Tests whether a closed-end consumer credit transaction secured by a principal dwelling is a Higher-Priced Mortgage Loan per Reg Z §1026.35(a)(1): APOR+1.5pp first lien, APOR+2.5pp first-lien jumbo, APOR+3.5pp subordinate lien, structural Dodd-Frank thresholds unchanged since 2014. It then applies the §1026.35(b)(1) escrow requirement for first-lien HPMLs together with every exemption §1026.35(b)(2) provides. The small-creditor exemption at §1026.35(b)(2)(iii) is implemented as the four-condition conjunctive test comment 35(b)(2)(iii)-1 describes, including leg (D), under which neither the creditor nor its affiliate maintains an escrow account for any serviced extension of consumer credit secured by real property or a dwelling, subject to the (D)(1) window for applications received on or after 2010-04-01 and before 2021-06-17 and the (D)(2) post-consummation accommodations for distressed consumers. Leg (B) counts no more than 2,000 covered transactions secured by first liens that were sold, assigned or otherwise transferred to another person, or that were subject at consummation to a commitment to be acquired, taken for the creditor and its affiliates together as §1026.32(b)(5) defines affiliate; portfolio-retained loans fall outside that count. Leg (C) tests total assets against the annually indexed limit, carried as a dated table entry (CY2026 $2,785,000,000, comment 35(b)(2)(iii)-1.iii.E) with a caller-supplied versioned-parameter override, never a hardcoded figure. Legs (A), (B) and (C) each carry the look-back stated inline in those paragraphs: the preceding calendar year, or either of the two preceding calendar years where the application was received before April 1 of the current calendar year, satisfied if either candidate year qualifies. §1026.35(b)(2)(ii) is implemented as the limited exemption it is: insurance premiums need not be included in escrow for dwellings in a condominium, planned unit development or other common interest community whose governing association maintains a master policy, and comment 35(b)(2)(ii)-1 requires the property-tax escrow regardless. Also implemented: the five categorical exemptions at §1026.35(b)(2)(i)(A) to (E), including the PACE transaction added by 90 FR 2501 (2025-01-10); the insured depository institution and insured credit union alternative path at §1026.35(b)(2)(vi), with CY2026 assets of $12,485,000,000 or less counted for the institution alone, no more than 1,000 first-lien principal-dwelling covered transactions counted for creditor and affiliates including portfolio, plus §1026.35(b)(2)(iii)(A) and (D); and the §1026.35(b)(2)(v) commitment-to-acquire override, which requires an escrow account notwithstanding either exemption path where the acquiring person does not itself satisfy one. The §1026.35(b)(2)(iv) rural and underserved determination is a declared boundary rather than a computed one: it turns on census-block and county datasets that are not inputs here, so leg (A) is taken as a caller attestation. Any exemption leg the supplied inputs cannot answer denies the exemption and raises manual_review_required, so an unevidenced exemption is never granted. Consumes art-220 (lookup_reg_z_thresholds) for the pinned HPML threshold table. For HOEPA high-cost triggers (APOR+6.5pp/8.5pp) use test_hoepa_high_cost (art-234), not this node.",
+  "category": "fair-lending-and-adverse-action",
+  "tags": [
+    "TODO_TAGS_REVIEW",
+    "TODO_AP2_EXPORT_REVIEW"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "apr_pct": {
+        "type": "number"
+      },
+      "apor_pct": {
+        "type": "number"
+      },
+      "lien_type": {
+        "type": "string"
+      },
+      "is_jumbo": {
+        "type": "boolean"
+      },
+      "year": {
+        "type": "number"
+      },
+      "application_received_date": {},
+      "application_received_before_april_1": {},
+      "rural_or_underserved_preceding_year": {
+        "type": "boolean"
+      },
+      "rural_or_underserved_next_to_last_year": {},
+      "first_lien_covered_txns_sold_or_transferred_count": {
+        "type": "number"
+      },
+      "first_lien_covered_txns_sold_or_transferred_count_next_to_last_year": {},
+      "creditor_and_affiliate_total_assets": {
+        "type": "number"
+      },
+      "creditor_and_affiliate_total_assets_next_to_last_year": {},
+      "threshold_parameters": {},
+      "maintains_escrow_for_serviced_loans": {
+        "type": "boolean"
+      },
+      "serviced_escrows_within_carve_outs": {
+        "type": "boolean"
+      },
+      "carve_out_pre_june_2021_first_lien_hpml_escrows": {},
+      "carve_out_distressed_consumer_accommodation_escrows": {},
+      "creditor_is_insured_depository_or_credit_union": {},
+      "insured_institution_total_assets": {},
+      "insured_institution_total_assets_next_to_last_year": {},
+      "first_lien_principal_dwelling_covered_txns_count": {},
+      "first_lien_principal_dwelling_covered_txns_count_next_to_last_year": {},
+      "subject_to_commitment_to_be_acquired": {},
+      "acquiring_person_satisfies_exemption_conditions": {},
+      "property_in_common_interest_community_with_master_policy": {}
+    }
+  },
+  "mcp_tool_definition": {
+    "name": "test_hpml_escrow",
+    "description": "Tests whether a closed-end consumer credit transaction secured by a principal dwelling is a Higher-Priced Mortgage Loan per Reg Z §1026.35(a)(1): APOR+1.5pp first lien, APOR+2.5pp first-lien jumbo, APOR+3.5pp subordinate lien, structural Dodd-Frank thresholds unchanged since 2014. It then applies the §1026.35(b)(1) escrow requirement for first-lien HPMLs together with every exemption §1026.35(b)(2) provides. The small-creditor exemption at §1026.35(b)(2)(iii) is implemented as the four-condition conjunctive test comment 35(b)(2)(iii)-1 describes, including leg (D), under which neither the creditor nor its affiliate maintains an escrow account for any serviced extension of consumer credit secured by real property or a dwelling, subject to the (D)(1) window for applications received on or after 2010-04-01 and before 2021-06-17 and the (D)(2) post-consummation accommodations for distressed consumers. Leg (B) counts no more than 2,000 covered transactions secured by first liens that were sold, assigned or otherwise transferred to another person, or that were subject at consummation to a commitment to be acquired, taken for the creditor and its affiliates together as §1026.32(b)(5) defines affiliate; portfolio-retained loans fall outside that count. Leg (C) tests total assets against the annually indexed limit, carried as a dated table entry (CY2026 $2,785,000,000, comment 35(b)(2)(iii)-1.iii.E) with a caller-supplied versioned-parameter override, never a hardcoded figure. Legs (A), (B) and (C) each carry the look-back stated inline in those paragraphs: the preceding calendar year, or either of the two preceding calendar years where the application was received before April 1 of the current calendar year, satisfied if either candidate year qualifies. §1026.35(b)(2)(ii) is implemented as the limited exemption it is: insurance premiums need not be included in escrow for dwellings in a condominium, planned unit development or other common interest community whose governing association maintains a master policy, and comment 35(b)(2)(ii)-1 requires the property-tax escrow regardless. Also implemented: the five categorical exemptions at §1026.35(b)(2)(i)(A) to (E), including the PACE transaction added by 90 FR 2501 (2025-01-10); the insured depository institution and insured credit union alternative path at §1026.35(b)(2)(vi), with CY2026 assets of $12,485,000,000 or less counted for the institution alone, no more than 1,000 first-lien principal-dwelling covered transactions counted for creditor and affiliates including portfolio, plus §1026.35(b)(2)(iii)(A) and (D); and the §1026.35(b)(2)(v) commitment-to-acquire override, which requires an escrow account notwithstanding either exemption path where the acquiring person does not itself satisfy one. The §1026.35(b)(2)(iv) rural and underserved determination is a declared boundary rather than a computed one: it turns on census-block and county datasets that are not inputs here, so leg (A) is taken as a caller attestation. Any exemption leg the supplied inputs cannot answer denies the exemption and raises manual_review_required, so an unevidenced exemption is never granted. Consumes art-220 (lookup_reg_z_thresholds) for the pinned HPML threshold table. For HOEPA high-cost triggers (APOR+6.5pp/8.5pp) use test_hoepa_high_cost (art-234), not this node.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "apr_pct": {
+          "type": "number"
+        },
+        "apor_pct": {
+          "type": "number"
+        },
+        "lien_type": {
+          "type": "string"
+        },
+        "is_jumbo": {
+          "type": "boolean"
+        },
+        "year": {
+          "type": "number"
+        },
+        "application_received_date": {},
+        "application_received_before_april_1": {},
+        "rural_or_underserved_preceding_year": {
+          "type": "boolean"
+        },
+        "rural_or_underserved_next_to_last_year": {},
+        "first_lien_covered_txns_sold_or_transferred_count": {
+          "type": "number"
+        },
+        "first_lien_covered_txns_sold_or_transferred_count_next_to_last_year": {},
+        "creditor_and_affiliate_total_assets": {
+          "type": "number"
+        },
+        "creditor_and_affiliate_total_assets_next_to_last_year": {},
+        "threshold_parameters": {},
+        "maintains_escrow_for_serviced_loans": {
+          "type": "boolean"
+        },
+        "serviced_escrows_within_carve_outs": {
+          "type": "boolean"
+        },
+        "carve_out_pre_june_2021_first_lien_hpml_escrows": {},
+        "carve_out_distressed_consumer_accommodation_escrows": {},
+        "creditor_is_insured_depository_or_credit_union": {},
+        "insured_institution_total_assets": {},
+        "insured_institution_total_assets_next_to_last_year": {},
+        "first_lien_principal_dwelling_covered_txns_count": {},
+        "first_lien_principal_dwelling_covered_txns_count_next_to_last_year": {},
+        "subject_to_commitment_to_be_acquired": {},
+        "acquiring_person_satisfies_exemption_conditions": {},
+        "property_in_common_interest_community_with_master_policy": {}
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  "execution": {
+    "type": "browser-javascript",
+    "entry": "chaingraph/art-235-test-hpml-escrow.html",
+    "function_name": "runHpml",
+    "timeout_ms": 5000
+  },
+  "ap2_export": false,
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "apor_pct": {
+        "type": "number"
+      },
+      "apr_pct": {
+        "type": "number"
+      },
+      "apr_spread_pct": {
+        "type": "number"
+      },
+      "carve_out_window": {
+        "type": "object",
+        "properties": {
+          "applications_received_before": {
+            "type": "string"
+          },
+          "applications_received_from": {
+            "type": "string"
+          },
+          "distressed_consumer_accommodations": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "applications_received_before",
+          "applications_received_from",
+          "distressed_consumer_accommodations"
+        ],
+        "additionalProperties": false
+      },
+      "categorical_exemption": {
+        "type": [
+          "null",
+          "string"
+        ]
+      },
+      "compliance_notes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "consumes": {
+        "type": "string"
+      },
+      "escrow_exemption": {
+        "type": [
+          "null",
+          "string"
+        ]
+      },
+      "escrow_exemption_basis": {
+        "type": [
+          "null",
+          "string"
+        ]
+      },
+      "escrow_insurance_premiums_required": {
+        "type": "boolean",
+        "enum": [
+          false,
+          true
+        ]
+      },
+      "escrow_limited_exemption": {
+        "type": [
+          "null",
+          "string"
+        ]
+      },
+      "escrow_limited_exemption_basis": {
+        "type": [
+          "null",
+          "string"
+        ]
+      },
+      "escrow_property_taxes_required": {
+        "type": "boolean",
+        "enum": [
+          false,
+          true
+        ]
+      },
+      "escrow_required": {
+        "type": "boolean",
+        "enum": [
+          false,
+          true
+        ]
+      },
+      "forward_commitment_override_applied": {
+        "type": "boolean",
+        "enum": [
+          false,
+          true
+        ]
+      },
+      "input_contract_version": {
+        "type": "string"
+      },
+      "insured_institution_test": {
+        "type": "object",
+        "properties": {
+          "asset_limit_applied": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "asset_limit_provenance": {
+            "type": "null"
+          },
+          "asset_limit_source": {
+            "type": "string",
+            "enum": [
+              "dated_table_2026",
+              "unresolved"
+            ]
+          },
+          "leg_a_assets": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "enum": [
+              false,
+              true,
+              null
+            ]
+          },
+          "leg_b_first_lien_principal_dwelling_count": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "enum": [
+              false,
+              true,
+              null
+            ]
+          },
+          "leg_c_area_and_no_other_escrows": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "enum": [
+              false,
+              true,
+              null
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "incomplete",
+              "not_claimed",
+              "not_satisfied",
+              "satisfied"
+            ]
+          },
+          "txn_limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "asset_limit_applied",
+          "asset_limit_provenance",
+          "asset_limit_source",
+          "leg_a_assets",
+          "leg_b_first_lien_principal_dwelling_count",
+          "leg_c_area_and_no_other_escrows",
+          "status",
+          "txn_limit"
+        ],
+        "additionalProperties": false
+      },
+      "is_hpml": {
+        "type": "boolean",
+        "enum": [
+          false,
+          true
+        ]
+      },
+      "is_jumbo": {
+        "type": "boolean",
+        "enum": [
+          false,
+          true
+        ]
+      },
+      "lien_type": {
+        "type": "string",
+        "enum": [
+          "first",
+          "subordinate"
+        ]
+      },
+      "look_back": {
+        "type": "object",
+        "properties": {
+          "application_before_april_1_grace": {
+            "type": "boolean",
+            "enum": [
+              false,
+              true
+            ]
+          },
+          "candidate_years": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "grace_source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_before_april_1_grace",
+          "candidate_years",
+          "grace_source"
+        ],
+        "additionalProperties": false
+      },
+      "manual_review_required": {
+        "type": "boolean",
+        "enum": [
+          false,
+          true
+        ]
+      },
+      "note": {
+        "type": "string"
+      },
+      "retired_input_keys_present": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "creditor_assets_under_2b",
+            "is_rural_or_underserved",
+            "loan_count_under_500",
+            "property_is_condo_master_policy"
+          ]
+        }
+      },
+      "small_originator_test": {
+        "type": "object",
+        "properties": {
+          "asset_limit_applied": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "asset_limit_provenance": {
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "asset_limit_source": {
+            "type": "string",
+            "enum": [
+              "caller_versioned_parameter",
+              "dated_table_2026",
+              "unresolved"
+            ]
+          },
+          "leg_a_area": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "leg_b_transferred_txn_count": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "enum": [
+              false,
+              true,
+              null
+            ]
+          },
+          "leg_c_assets": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "enum": [
+              false,
+              true,
+              null
+            ]
+          },
+          "leg_d_no_other_escrows": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "enum": [
+              false,
+              true,
+              null
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "incomplete",
+              "not_claimed",
+              "not_satisfied",
+              "satisfied"
+            ]
+          },
+          "transferred_txn_limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "asset_limit_applied",
+          "asset_limit_provenance",
+          "asset_limit_source",
+          "leg_a_area",
+          "leg_b_transferred_txn_count",
+          "leg_c_assets",
+          "leg_d_no_other_escrows",
+          "status",
+          "transferred_txn_limit"
+        ],
+        "additionalProperties": false
+      },
+      "spread_threshold_basis": {
+        "type": "string"
+      },
+      "spread_threshold_pct": {
+        "type": "number"
+      },
+      "table_version": {
+        "type": "string"
+      },
+      "year": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "table_version",
+      "apor_pct",
+      "apr_pct",
+      "apr_spread_pct",
+      "carve_out_window",
+      "categorical_exemption",
+      "compliance_notes",
+      "consumes",
+      "escrow_exemption",
+      "escrow_exemption_basis",
+      "escrow_insurance_premiums_required",
+      "escrow_limited_exemption",
+      "escrow_limited_exemption_basis",
+      "escrow_property_taxes_required",
+      "escrow_required",
+      "forward_commitment_override_applied",
+      "input_contract_version",
+      "insured_institution_test",
+      "is_hpml",
+      "is_jumbo",
+      "lien_type",
+      "look_back",
+      "manual_review_required",
+      "note",
+      "retired_input_keys_present",
+      "small_originator_test",
+      "spread_threshold_basis",
+      "spread_threshold_pct",
+      "year"
+    ],
+    "additionalProperties": false
+  },
+  "source": "generated draft — scripts/generate-node-manifest.mjs (MFSTGEN-1/NODECAT-WIRE-1, derivation tier 2); tags, execution.function_name, ap2_export are TODO markers, no source found; category sourced from hub-categories.json cluster; output_schema derived from every fixture output_payload (union typing incl. null, MANIFEST-OUTPUTSCHEMA-ALL-FIXTURES-1) — review before treating as authoritative",
+  "author": "PostOakLabs",
+  "license": "CC-BY-4.0",
+  "input_example": {
+    "apr_pct": 7.5,
+    "apor_pct": 5.5,
+    "lien_type": "first",
+    "is_jumbo": false,
+    "year": 2026,
+    "rural_or_underserved_preceding_year": true,
+    "first_lien_covered_txns_sold_or_transferred_count": 120,
+    "creditor_and_affiliate_total_assets": 900000000,
+    "maintains_escrow_for_serviced_loans": true,
+    "serviced_escrows_within_carve_outs": false
+  },
+  "output_example": {
+    "is_hpml": true,
+    "escrow_required": true,
+    "escrow_property_taxes_required": true,
+    "escrow_insurance_premiums_required": true,
+    "escrow_exemption": null,
+    "escrow_exemption_basis": null,
+    "escrow_limited_exemption": null,
+    "escrow_limited_exemption_basis": null,
+    "categorical_exemption": null,
+    "forward_commitment_override_applied": false,
+    "small_originator_test": {
+      "status": "not_satisfied",
+      "leg_a_area": true,
+      "leg_b_transferred_txn_count": true,
+      "leg_c_assets": true,
+      "leg_d_no_other_escrows": false,
+      "transferred_txn_limit": 2000,
+      "asset_limit_applied": 2785000000,
+      "asset_limit_source": "dated_table_2026",
+      "asset_limit_provenance": null
+    },
+    "insured_institution_test": {
+      "status": "not_claimed",
+      "leg_a_assets": null,
+      "leg_b_first_lien_principal_dwelling_count": null,
+      "leg_c_area_and_no_other_escrows": null,
+      "txn_limit": 1000,
+      "asset_limit_applied": 12485000000,
+      "asset_limit_source": "dated_table_2026",
+      "asset_limit_provenance": null
+    },
+    "look_back": {
+      "application_before_april_1_grace": false,
+      "grace_source": "not_claimed",
+      "candidate_years": [
+        2025
+      ]
+    },
+    "carve_out_window": {
+      "applications_received_from": "2010-04-01",
+      "applications_received_before": "2021-06-17",
+      "distressed_consumer_accommodations": true
+    },
+    "apr_spread_pct": 2,
+    "apr_pct": 7.5,
+    "apor_pct": 5.5,
+    "lien_type": "first",
+    "is_jumbo": false,
+    "spread_threshold_pct": 1.5,
+    "spread_threshold_basis": "first_lien_standard_1.5pp",
+    "year": 2026,
+    "manual_review_required": false,
+    "retired_input_keys_present": [],
+    "compliance_notes": [],
+    "input_contract_version": "HPML-ESCROW-INPUTS-2",
+    "table_version": "HPML-ESCROW-2026-08-19",
+    "consumes": "art-220 (lookup_reg_z_thresholds) supplies the higher-priced spread table. The spread tiers are structural statutory percentages and are not indexed; the two asset limits ARE indexed annually and are carried as dated table entries here.",
+    "note": "The escrow requirement reaches first-lien higher-priced transactions only; subordinate liens are never in scope. escrow_required is the account; escrow_property_taxes_required and escrow_insurance_premiums_required are its two components, and the common-interest-community master-policy exemption removes the insurance component ALONE. APOR must be supplied by the caller from the FFIEC weekly table. For the high-cost trigger test use art-234 (test_hoepa_high_cost), not this node."
+  },
+  "example_execution_hash": "3b6cbc4fb2530578355e48fb05c13c7c6bca062f15e1e3745c8cb134891abe2f"
+}

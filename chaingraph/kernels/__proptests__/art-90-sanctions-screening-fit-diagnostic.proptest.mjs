@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:38748fbbd98786a5c965a54c809622a7dd0d1f193507e321aa3ad9fa9f06c178
+// kernel_digest_at_authoring: sha256:4ff0f992048c920bdf0f1a263b97280f499548429f760fffcee84c9f95f5b58a
 //
 // FV-PROPFLOOR-SHARD-B18-1 — property-test floor for art-90-sanctions-screening-fit-diagnostic.
 // Class B, FLOAT:YES per the WU row. Note on ULP-forcing shape for THIS kernel: there is no
@@ -118,6 +118,76 @@ function checkP3_listScoreExact() {
   return { name: 'P3_list_score_exact_rounding_formula', trials: checked, violations };
 }
 
+// ---------- P5: independent reference model — every output field, flags, gaps, routes, recommendation ----------
+const REF_REC = {
+  A: 'Program meets standards — schedule annual review and re-validate ownership screening against BIS Affiliates Rule',
+  B: 'Address ownership 50%-rule gaps and calibrate fuzzy-match engine',
+  C: 'Prioritise ownership screening, list coverage, and fuzzy-match calibration before next regulatory examination',
+  D: 'Launch emergency screening program review — material gaps across ownership, list coverage, and controls',
+  F: 'Immediate escalation — screening program does not meet minimum standards under OFAC/EU/BIS requirements',
+};
+function refModel(pp) {
+  const lists = pp.sanctions_lists_screened ?? [];
+  const nexus = pp.jurisdictional_nexus ?? [];
+  const own = pp.ownership_screening ?? 'none';
+  const exp = pp.export_control_exposure ?? 'none';
+  const fz = pp.fuzzy_match_governance ?? 'none';
+  const circ = pp.circumvention_controls ?? 'none';
+  const freq = pp.screening_frequency ?? 'daily';
+  const sla = pp.alert_review_sla ?? 'none';
+  const covered = ALL_LISTS.filter((l) => lists.includes(l)).length;
+  const list = Math.round((covered / 4) * 25);
+  const o = { '50pct-aware': 20, partial: 10 }[own] ?? 0;
+  const f = { calibrated: 20, partial: 10 }[fz] ?? 0;
+  const c = { 'no-russia-clause': 15, partial: 7 }[circ] ?? 0;
+  const fr = { real_time: 8, daily: 6, per_transaction: 5, on_boarding: 2 }[freq] ?? 0;
+  const s = { defined: 6, partial: 3 }[sla] ?? 0;
+  const ops = Math.min(20, fr + s + (pp.adverse_media === 'yes' ? 3 : 0) + (pp.pep_screening === 'yes' ? 3 : 0));
+  const raw = list + o + f + c + ops;
+  const grade = raw >= 85 ? 'A' : raw >= 70 ? 'B' : raw >= 55 ? 'C' : raw >= 40 ? 'D' : 'F';
+  const flags = [];
+  if (own === 'none') flags.push('NO_50PCT_RULE_SCREENING');
+  if (fz === 'none') flags.push('UNCALIBRATED_FUZZY_MATCH');
+  if (circ === 'none' && exp !== 'none') flags.push('NO_CIRCUMVENTION_CONTROLS');
+  if (!lists.includes('uk_sanctions')) flags.push('UK_SANCTIONS_LIST_GAP');
+  if (!lists.includes('eu_consolidated') && nexus.includes('eu')) flags.push('EU_LIST_NEXUS_GAP');
+  const gaps = [];
+  if (list < 25) gaps.push('Incomplete sanctions list coverage — missing: ' + ALL_LISTS.filter((l) => !lists.includes(l)).join(', '));
+  if (o === 0) gaps.push('No 50%-rule ownership screening — OFAC/EU/BIS constructive-blocking logic absent');
+  if (f === 0) gaps.push('Fuzzy-match engine uncalibrated — FPR/recall not governed');
+  if (c === 0 && exp !== 'none') gaps.push('No no-Russia clause or anti-circumvention due-diligence controls');
+  if (s === 0) gaps.push('Alert review SLA not defined');
+  const routes = [];
+  if (own !== '50pct-aware') routes.push('sanctions-ownership');
+  routes.push('sanctions-list-coverage');
+  if (fz !== 'calibrated') routes.push('sanctions-fuzzy-calibration');
+  if (exp !== 'none') routes.push('export-control-eccn', 'export-control-circumvention');
+  routes.push('sanctions-screening-quality');
+  return {
+    program_grade: grade, raw_score: raw,
+    dim_scores: { list_coverage: list, ownership_50pct: o, fuzzy_match: f, circumvention: c, screening_operations: ops },
+    gaps, primary_recommendation: REF_REC[grade], secondary_routes: routes,
+    always_route: ['sanctions-audit-pack'],
+    key_dates: { bis_affiliates_rule: '2025-09-29', eu_20th_package: '2026-04-23', eu_dual_use_update: '2025-11-15', uk_sanctions_list: '2026-01-28' },
+    reference_version: '2026-06',
+    note: 'DECISION-SUPPORT DRAFT. Operates on program config only. No real customer data processed. Verify all regulatory citations against current OFAC/BIS/EU/OFSI publications.',
+    _flags: flags,
+  };
+}
+function checkP5_referenceModel() {
+  let violations = 0, checked = 0;
+  const cases = [{}, ...BOUNDARY_CASES.map((b) => b[0])];
+  for (let i = 0; i < TRIALS; i++) cases.push(mkPP(rand));
+  for (const pp of cases) {
+    const r = compute(pp);
+    const { _flags, ...expected } = refModel(pp);
+    checked++;
+    if (JSON.stringify(r.output_payload) !== JSON.stringify(expected)) violations++;
+    if (JSON.stringify(r.compliance_flags) !== JSON.stringify(_flags)) violations++;
+  }
+  return { name: 'P5_reference_model_full_output_equality', trials: checked, violations };
+}
+
 // ---------- P4 (mandatory ULP/discrete-boundary forcing): exact grade thresholds + half-integer rounding ----------
 const BOUNDARY_CASES = [
   // raw_total exactly 85 (A boundary): list=25(4 lists)+owner=20(50pct-aware)+fuzzy=20(calibrated)+circ=15(no-russia)+ops=5(per_transaction only)=85
@@ -153,6 +223,7 @@ if (!oracleOk) {
 results.properties.push(checkP1_rawScoreBounded());
 results.properties.push(checkP2_gradeMonotonic());
 results.properties.push(checkP3_listScoreExact());
+results.properties.push(checkP5_referenceModel());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);

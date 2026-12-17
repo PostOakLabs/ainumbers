@@ -6,6 +6,31 @@ Applies the FASB proposed Update of 2026-08-18 (Statement of Cash Flows (Topic 2
 - Markdown twin: https://ainumbers.co/chaingraph/797-stablecoin-cash-equivalent-test.md
 - MCP tool: check_stablecoin_cash_equiv (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- profile (string, required)
+- holding (object, required)
+- policy (object, optional)
+
+## Outputs
+
+- classification (string, optional)
+- classification_label (string, optional)
+- criteria (array, optional)
+- disclosure_checklist (array, optional)
+- holding_declared (object, optional)
+- opinion_boundary (string, optional)
+- pinned_profiles (array, optional)
+- policy_declared (object, optional)
+- policy_mandate_export (object, optional)
+- profile (string, optional)
+- profile_status (string, optional)
+- refusal_reason (string, optional)
+- refused (boolean, required)
+- refused_terms (array, optional)
+- status_note (string, optional)
+- warnings (array, required)
+
 ## Sample
 
 ```json

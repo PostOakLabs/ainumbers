@@ -6,6 +6,30 @@ Hash-chains an identity-verification (IDV/KYC) session's declared results into a
 - Markdown twin: https://ainumbers.co/chaingraph/art-359-idv-session-receipt-builder.md
 - MCP tool: build_idv_session_receipt (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- session_id (string, optional)
+- verifier_id (string, optional)
+- verifier_version (string, optional)
+- timestamp (string, optional)
+- capture_chain (object, optional)
+- injection_detection (object, optional)
+- liveness (object, optional)
+- document_check (object, optional)
+- device_signal (object, optional)
+- prior_attempt_hash (any, optional)
+
+## Outputs
+
+- missing_fields (array, optional)
+- note (string, optional)
+- pii_violations (array, optional)
+- rejected (boolean, required)
+- rejection_reason (string, optional)
+- session (object,null, required)
+- session_complete (boolean, optional)
+- session_receipt (object, optional)
+
 ## Sample
 
 ```json

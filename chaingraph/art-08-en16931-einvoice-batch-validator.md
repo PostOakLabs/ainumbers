@@ -6,6 +6,26 @@ Batch validation of e-invoices against EN 16931 mandatory fields, VAT logic, and
 - Markdown twin: https://ainumbers.co/chaingraph/art-08-en16931-einvoice-batch-validator.md
 - MCP tool: validate_einvoice_batch (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- strictness (string, optional)
+- seed (any, optional)
+- n_invoices (any, optional)
+- error_rate (any, optional)
+- profile (any, optional)
+
+## Outputs
+
+- compliance_flags (array, required)
+- compliance_rate_pct (number, required)
+- deadline_readiness_score (number, required)
+- fail_count (number, required)
+- pass_count (number, required)
+- rule_failure_counts (object, required)
+- top_failure_rules (array, required)
+- total_invoices (number, required)
+- verdict (string, required)
+
 ## Sample
 
 ```json

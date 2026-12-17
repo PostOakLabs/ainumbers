@@ -2073,6 +2073,8 @@ const GATES = [
   // (and every pair of a kernel absent from it) exits 1. Label says "Kernel" so --affected picks it for kernel diffs.
   ['Kernel missing-input fail-closed enforce (stage 2, blocking, shrink-only baseline)', 'node scripts/check-kernel-missing-input-failclosed.mjs --enforce scripts/kernel-missing-input-failclosed.baseline.json'],
   ['Kernel missing-input fail-closed controls (RED+GREEN planted kernels)', 'node scripts/check-kernel-missing-input-failclosed.selftest.mjs'],
+  // OC-FAILOPEN-WU1: material-diff sweep, REPORT ONLY. Always exits 0, no baseline, never blocks.
+  ['Kernel missing-input material-diff sweep (advisory, report only, always exits 0, no baseline)', 'node scripts/check-kernel-missing-input-failclosed.mjs --material'],
   // HEADROOM-LIB-1: distance to the nearest verdict change found on a declared grid. ADVISORY by construction:
   // the runner prints the base-point report, gates H1/H2/H3/H5/H6 and their planted controls, and always exits 0.
   ['Kernel headroom search (advisory, always exits 0)', 'node chaingraph/kernels/__headroom__/run-headroom.mjs --advisory'],
@@ -2602,6 +2604,8 @@ const GATES = [
   // `_`-prefix filename convention, and reproduces the near-miss the convention shape could not
   // catch before trusting the mutation gate below to build a complete sandbox.
   ['Mutation tier sandbox dependency self-test (SANDBOX-FILELIST-SWEEP-2)', 'node scripts/run-mutation-tier.test.mjs'],
+  // MUTATION-SHARD-BINPACK-1: the full-estate scan's bin-packed shard assignment fits 330 min.
+  ['Mutation tier shard bin-pack self-test (MUTATION-SHARD-BINPACK-1)', 'node scripts/run-mutation-tier-shards.test.mjs'],
   // MUTATION-TIERED-ROLLOUT-1: PR-incremental mutation gate, generalized from FV-STRYKER-PILOT-1
   // (board/done/FV-STRYKER-PILOT-1.md). Scoped to TOUCHED_KERNEL_IDS — the SAME touched-kernel-id
   // set the per-kernel `Kernel preflight (${id})` gates above already use — so a push touching

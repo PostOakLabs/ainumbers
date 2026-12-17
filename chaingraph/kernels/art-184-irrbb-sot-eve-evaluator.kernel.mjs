@@ -11,9 +11,9 @@ export const meta = {
 
 // EBA Supervisory Outlier Test (SOT) on Economic Value of Equity: the worst-case
 // DeltaEVE decline across the 6 standardised shock scenarios is compared to the
-// hard EU-wide threshold of 15% of Tier 1 capital (EBA RTS on the SOT / EBA
-// Guidelines on IRRBB & CSRBB, EBA/GL/2022/14) -- breach requires immediate
-// supervisory dialogue. Second node of irrbb-supervisory-outlier-test chain.
+// threshold of 15% of Tier 1 capital (Basel Framework SRP31.82, in force
+// 2026-01-01; EBA Guidelines on IRRBB & CSRBB, EBA/GL/2022/14) -- breach requires
+// immediate supervisory dialogue. Second node of irrbb-supervisory-outlier-test chain.
 // Section 16 proof candidate. NaN-safe. Zero network, zero PII.
 const SOT_EVE_THRESHOLD_PCT = 15;
 
@@ -25,10 +25,16 @@ export function compute(pp) {
   const tier1_capital = g(capital.tier1_capital);
   const decline_abs = Math.abs(Math.min(0, worst_delta_eve));
 
+  // Reported figure only: rounded to 2 dp for display. The outlier test below
+  // never reads it (a 15.004% decline rounds to 15 and would miss the test).
   const delta_eve_pct_of_tier1 = tier1_capital > 0
     ? Math.round((decline_abs / tier1_capital) * 10000) / 100 : 0;
 
-  const eve_outlier = tier1_capital > 0 && delta_eve_pct_of_tier1 > SOT_EVE_THRESHOLD_PCT;
+  // Test on the unrounded values: decline/tier1 > 15/100, cross-multiplied so
+  // no division or rounding sits on the compare (BCBS SRP31.82: the bank's
+  // maximum DeltaEVE compared with 15% of its Tier 1 capital; strict >).
+  const eve_outlier = tier1_capital > 0
+    && decline_abs * 100 > SOT_EVE_THRESHOLD_PCT * tier1_capital;
 
   const compliance_flags = [];
   compliance_flags.push('IRRBB_SOT_EVE_EVALUATED');
