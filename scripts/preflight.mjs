@@ -2407,6 +2407,7 @@ const GATES = [
   // advisory gate. Schema/linkset validation of the files themselves rides the
   // existing 'SSOT schema-validate' gate above (blocking, both contexts).
   ['Well-known catalog freshness (AI-CATALOG-1)', 'node scripts/gen-wellknown-catalogs.mjs --check'],
+  ['Well-known catalog refuses a broken skills index (RED + GREEN)', 'node scripts/gen-wellknown-skills-index.test.mjs'],
   // A2A-CARD-SIGN-1 (AGENT-REACH-BUILD-SPEC §3.8): the committed A2A Signed Agent
   // Card verifies with WebCrypto against the published /.well-known/jwks.json.
   // BLOCKING in both contexts (unlike the generator freshness gates above): the

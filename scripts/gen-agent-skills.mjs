@@ -311,7 +311,7 @@ export function buildTree(repo = REPO) {
   }
   files.set('README.md', readmeMd(prompts, version));
   const indexText = buildIndex(prompts, version, files);
-  const badIndex = validateIndex(indexText, files);
+  const badIndex = validateIndex(indexText, files, version);
   if (badIndex.length) {
     throw new Error(`generated skills/index.json fails validateIndex:\n  ${badIndex.join('\n  ')}`);
   }
@@ -343,11 +343,16 @@ export function buildIndex(prompts, version, files) {
 }
 
 /** Independent check of an index against the SKILL.md map (digests re-derived). */
-export function validateIndex(indexText, files) {
-  const errs = [];
+export function validateIndex(indexText, files, expectDigest) {
   let idx;
   try { idx = JSON.parse(indexText); } catch (e) { return [`index.json: not valid JSON (${e.message})`]; }
   if (!idx || !Array.isArray(idx.skills) || idx.skills.length < 1) return ['index.json: skills[] is missing or empty'];
+  const errs = [];
+  // Source-backed top-level fields: `source` must name the SSOT file and
+  // `source_digest` must be the 12-hex digest every SKILL.md carries as metadata.version.
+  if (idx.source !== METADATA_SOURCE) errs.push(`index.json: source must be "${METADATA_SOURCE}"`);
+  if (typeof idx.source_digest !== 'string' || !/^[0-9a-f]{12}$/.test(idx.source_digest)) errs.push('index.json: source_digest must be 12 lowercase hex');
+  else if (expectDigest !== undefined && idx.source_digest !== expectDigest) errs.push(`index.json: source_digest ${idx.source_digest} does not match the SSOT digest ${expectDigest}`);
   const dirs = new Set();
   for (const rel of files.keys()) if (rel.endsWith('/SKILL.md')) dirs.add(rel.slice(0, -'/SKILL.md'.length));
   const seen = new Set();
@@ -510,12 +515,12 @@ if (SELFTEST) {
   // Discovery index: RED mutations + GREEN control over validateIndex().
   const goodIdx = files.get('index.json');
   const idxRed = (label, text, map = files) => {
-    const errs = validateIndex(text, map);
+    const errs = validateIndex(text, map, version);
     if (!errs.length) misses.push(`RED mutation "${label}" did NOT go red`);
     else console.log(`  selftest RED ok: ${label} -> ${errs[0]}`);
   };
   const mut = (fn) => { const o = JSON.parse(goodIdx); fn(o); return JSON.stringify(o, null, 2) + '\n'; };
-  const idxErrs = validateIndex(goodIdx, files);
+  const idxErrs = validateIndex(goodIdx, files, version);
   if (idxErrs.length) misses.push(`GREEN control "real index validates" went red: ${idxErrs[0]}`);
   else console.log('  selftest GREEN ok: the real generated index validates');
   idxRed('tampered digest', mut((o) => { o.skills[0].digest = 'sha256:' + '0'.repeat(64); }));
@@ -524,6 +529,9 @@ if (SELFTEST) {
   idxRed('orphan entry', mut((o) => { o.skills.push({ ...o.skills[0], name: 'no-such-skill' }); }));
   idxRed('wrong type', mut((o) => { o.skills[0].type = 'archive'; }));
   idxRed('not JSON', '{nope');
+  idxRed('wrong source', mut((o) => { o.source = 'example.com/other.json'; }));
+  idxRed('source_digest not hex', mut((o) => { o.source_digest = 'not-a-digest'; }));
+  idxRed('source_digest stale vs SSOT', mut((o) => { o.source_digest = '0'.repeat(12); }));
 
   if (misses.length) {
     console.error('selftest FAILED:');
@@ -550,7 +558,7 @@ if (VALIDATE) {
   }
   if (!n) errs.push(`${OUT_REL}/: no <name>/SKILL.md found`);
   if (!onDisk.has('index.json')) errs.push(`${OUT_REL}/index.json: missing`);
-  else errs.push(...validateIndex(onDisk.get('index.json'), onDisk));
+  else errs.push(...validateIndex(onDisk.get('index.json'), onDisk, ssotVersion()));
   if (errs.length) {
     console.error(`gen-agent-skills --validate: ${errs.length} problem(s) across ${n} skill(s):`);
     for (const e of errs) console.error('  ' + e);

@@ -117,7 +117,25 @@ if (webmcpExists)
 
 // skills/index.json is emitted by gen-agent-skills.mjs (ordered before this
 // generator); link it only when present so a partial checkout never gets a dead URL.
-if (existsSync(resolve(REPO, 'skills', 'index.json')))
+// A present-but-broken index is refused here (fail-closed) instead of being linked.
+const SKILLS_INDEX_PATH = resolve(REPO, 'skills', 'index.json');
+function skillsIndexProblems(text) {
+  let idx;
+  try { idx = JSON.parse(text); } catch (e) { return [`not valid JSON (${e.message})`]; }
+  if (!idx || !Array.isArray(idx.skills) || idx.skills.length < 1) return ['skills[] is missing or empty'];
+  const errs = [];
+  for (const s of idx.skills) {
+    if (!s || typeof s.name !== 'string' || !s.name) { errs.push('an entry has no name'); continue; }
+    if (s.url !== `${SITE}/skills/${s.name}/SKILL.md`) errs.push(`"${s.name}" url is not ${SITE}/skills/${s.name}/SKILL.md`);
+    if (typeof s.digest !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(s.digest)) errs.push(`"${s.name}" digest is not sha256:<64 hex>`);
+  }
+  return errs;
+}
+if (existsSync(SKILLS_INDEX_PATH)) {
+  const bad = skillsIndexProblems(readFileSync(SKILLS_INDEX_PATH, 'utf8'));
+  if (bad.length) fail(`skills/index.json is present but invalid, refusing to link it: ${bad.join('; ')}`);
+}
+if (existsSync(SKILLS_INDEX_PATH))
   entries.push({
     identifier: 'urn:air:ainumbers.co:skills:catalog',
     type: 'application/agent-skills+json',

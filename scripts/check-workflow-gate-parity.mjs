@@ -417,6 +417,8 @@ const SELF_TEST =
   "check-gate-selftest-pairing.mjs. Preflight-only is a deliberate CI-minutes trade, not an oversight.";
 
 const PREFLIGHT_ONLY = new Map([
+  // ── AGENT-SKILLS-DISCOVERY-INDEX-1 cure (2026-12-17) ───────────────────────
+  ["gen-wellknown-skills-index.test.mjs", SELF_TEST],
   // ── MQ-DERIVED-SELFTEST-VERDICT-SEED-1 (2026-12-05) ────────────────────────
   ["derived-selftest-seed.test.mjs", SELF_TEST],
   // ── ORA-INDEX-CONTACTPOINT-GEN-1 (2026-12-04) ──────────────────────────────
