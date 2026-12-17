@@ -39,6 +39,7 @@
  *     --write-baseline  record the current FAIL pairs (node id + deleted field)
  *     --enforce         blocking mode against a baseline (see above)
  *     --only            sweep just these kernel ids (seconds, for the kernel you just wrote)
+ *     --material        ADVISORY material-diff sweep over manifest input_example (reports, exit 0, no baseline)
  *     --root  directory holding chaingraph/kernels/ and manifests/ (default: this repo)
  *
  * Self-test: scripts/check-kernel-missing-input-failclosed.selftest.mjs
@@ -116,6 +117,67 @@ export async function analyzeKernel({ id, required, vectors, compute, suspectAll
   return out;
 }
 
+// ---------------------------------------------------------------------------------------------
+// --material (OC-FAILOPEN-WU1): ADVISORY material-diff sweep. Reports only; always exits 0; has
+// NO baseline and never reads or writes one. Base vector = manifest input_example. For each
+// manifest-required field present in it: delete the field, run compute(), and REPORT when any
+// numeric / boolean / string output leaf differs from the base output while the new output
+// neither refuses nor discloses the default.
+// ---------------------------------------------------------------------------------------------
+const REFUSAL_TOKEN = /(^|[^A-Z0-9])(REFUSED_INPUT_[A-Z0-9_]*|INDETERMINATE|NOT_EVALUABLE|NOT_EVALUATED|DID_NOT_RUN)([^A-Z0-9]|$)/;
+const VOLATILE_KEY = /hash|digest|signature|nonce/i;
+
+/** Flatten an output payload to { 'a.b[0].c': leaf } over number / boolean / string leaves. */
+export function flattenLeaves(v, path = '', out = {}) {
+  if (Array.isArray(v)) v.forEach((x, i) => flattenLeaves(x, `${path}[${i}]`, out));
+  else if (v && typeof v === 'object') {
+    for (const k of Object.keys(v)) if (!VOLATILE_KEY.test(k)) flattenLeaves(v[k], path ? `${path}.${k}` : k, out);
+  } else if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') out[path] = v;
+  return out;
+}
+
+/** True when the output refuses (a refusal token / verdict class) or discloses the default. */
+export function refusesOrDiscloses(payload) {
+  const rv = readVerdict(payload);
+  if (rv && rv.cls === 'refusal') return true;
+  let hit = false;
+  const walk = (v, key) => {
+    if (hit) return;
+    if (Array.isArray(v)) { if (/^rejected_inputs$/.test(key || '') && v.length > 0) hit = true; else v.forEach((x) => walk(x, key)); return; }
+    if (v && typeof v === 'object') { for (const k of Object.keys(v)) walk(v[k], k); return; }
+    if (typeof v === 'string' && REFUSAL_TOKEN.test(v.trim().toUpperCase())) hit = true;
+    else if (v === true && /_defaulted$|not_evaluable$|^did_not_run$/.test(key || '')) hit = true;
+  };
+  walk(payload, '');
+  return hit;
+}
+
+/**
+ * Pure analysis of one kernel. `example` is the manifest input_example; `compute` is injected.
+ * Returns { id, state: 'REPORT'|'CLEAN'|'SKIP', reports: [{field, changed:[paths]}] }.
+ */
+export async function analyzeMaterial({ id, required, example, compute }) {
+  const out = { id, state: 'SKIP', fields_tried: 0, reports: [] };
+  if (!Array.isArray(required) || required.length === 0 || !example || typeof example !== 'object' || !compute) return out;
+  const base = await run(compute, example);
+  if (base.error) return out;
+  const baseLeaves = flattenLeaves(base.payload);
+  for (const field of required) {
+    if (!Object.prototype.hasOwnProperty.call(example, field)) continue;
+    const mutated = clone(example);
+    delete mutated[field];
+    out.fields_tried++;
+    const r = await run(compute, mutated);
+    if (r.error) continue;                       // structured refusal
+    if (refusesOrDiscloses(r.payload)) continue; // refuses or discloses the default
+    const leaves = flattenLeaves(r.payload);
+    const changed = Object.keys(baseLeaves).filter((p) => !(p in leaves) || leaves[p] !== baseLeaves[p]);
+    if (changed.length) out.reports.push({ field, changed: changed.slice(0, 5) });
+  }
+  out.state = out.reports.length ? 'REPORT' : 'CLEAN';
+  return out;
+}
+
 /** Stable, sorted, de-duplicated FAIL pairs (node id + deleted field) for the baseline writer. */
 export function failPairs(results) {
   const pairs = new Set();
@@ -179,15 +241,56 @@ function parseArgs(argv) {
     else if (flag === '--only') a.only = val().split(',').map((s) => s.trim()).filter(Boolean);
     else if (flag === '--root') a.root = resolve(val());
     else if (flag === '--verbose') a.verbose = true;
+    else if (flag === '--material') a.material = true;
     else { console.error(`${usage} (unknown arg ${flag})`); process.exit(2); }
   }
+  if (a.material && (a.enforce || a.baseline)) { console.error(`${usage} (--material is advisory only: it takes no baseline and cannot be combined with --enforce or --write-baseline)`); process.exit(2); }
   if (a.only && a.only.length === 0) { console.error(`${usage} (--only needs at least one id)`); process.exit(2); }
   return a;
+}
+
+/** --material driver: ADVISORY, reports count + list, always exits 0, writes only to --json. */
+async function materialMain(args, kdir) {
+  const mdir = join(args.root, 'manifests');
+  let ids = readdirSync(kdir).filter((f) => f.endsWith('.kernel.mjs')).map((f) => f.replace(/\.kernel\.mjs$/, '')).sort();
+  if (args.only) ids = ids.filter((id) => args.only.includes(id));
+  const shardRequired = new Map();
+  const ndir = join(args.root, 'chaingraph', 'graph', 'nodes');
+  if (existsSync(ndir)) {
+    for (const nf of readdirSync(ndir).filter((x) => x.endsWith('.json'))) {
+      try { const s = JSON.parse(readFileSync(join(ndir, nf), 'utf8')); const req = s?.input_schema?.required; if (s?.tool_id && Array.isArray(req) && req.length) shardRequired.set(s.tool_id, req); } catch { /* declares nothing */ }
+    }
+  }
+  const results = [];
+  for (const id of ids) {
+    let m;
+    try { m = JSON.parse(readFileSync(join(mdir, `${id}.manifest.json`), 'utf8')); } catch { continue; }
+    let required = m?.input_schema?.required;
+    if (!Array.isArray(required) || required.length === 0) required = shardRequired.get(id) || [];
+    let compute;
+    try { compute = (await import(pathToFileURL(join(kdir, `${id}.kernel.mjs`)).href)).compute; } catch { continue; }
+    if (typeof compute !== 'function') continue;
+    results.push(await analyzeMaterial({ id, required, example: m.input_example, compute }));
+  }
+  const reported = results.filter((r) => r.state === 'REPORT');
+  const pairs = reported.reduce((n, r) => n + r.reports.length, 0);
+  const lines = reported.map((r) => `MATERIAL     ${r.id}  field(s) ${r.reports.map((x) => `${x.field} -> ${x.changed.join('|')}`).join('; ')}`);
+  const summary = [
+    'kernel-missing-input-failclosed (--material, ADVISORY, always exit 0, no baseline)',
+    ...lines,
+    `kernels swept: ${results.length}  fields tried: ${results.reduce((n, r) => n + r.fields_tried, 0)}`,
+    `MATERIAL-DIFF kernels: ${reported.length}  pairs: ${pairs}  (a field dropped, output moved, no refusal and no disclosed default)`,
+  ].join('\n');
+  console.log(summary);
+  if (args.json) { mkdirSync(dirname(resolve(args.json)), { recursive: true }); writeFileSync(args.json, JSON.stringify({ mode: 'material', advisory: true, kernels_with_reports: reported.length, pairs, kernels: results }, null, 2) + '\n'); }
+  if (process.env.GITHUB_STEP_SUMMARY) { try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, '```\n' + summary + '\n```\n'); } catch { /* best effort */ } }
+  process.exit(0);
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const kdir = join(args.root, 'chaingraph', 'kernels');
+  if (args.material) { await materialMain(args, kdir); return; }
   const fdir = join(kdir, 'fixtures');
   if (!existsSync(fdir)) { console.error(`fixtures dir not found: ${fdir}`); process.exit(2); }
   let files = readdirSync(fdir).filter((f) => f.endsWith('.fixtures.json')).sort();

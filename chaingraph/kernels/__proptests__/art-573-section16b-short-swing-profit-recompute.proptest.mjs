@@ -1,6 +1,6 @@
 // art-573-section16b-short-swing-profit-recompute.proptest.mjs -- FV property-test FLOOR
 // (FV-PROPFLOOR-SHARD-C29-1).
-// kernel_digest_at_authoring: sha256:ea37874e6b84c67d4d36a81673d0124380615956df289786362627e98fb08f8a
+// kernel_digest_at_authoring: sha256:2b8a2b67617255cc908516ef65813af26b45985e60d59fe8f8eb6cd9e0a820da
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md Sec3, class C). NOT a proof, NOT Dafny.

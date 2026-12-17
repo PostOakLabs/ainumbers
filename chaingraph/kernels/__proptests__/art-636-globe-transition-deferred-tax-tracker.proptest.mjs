@@ -1,6 +1,6 @@
 // art-636-globe-transition-deferred-tax-tracker.proptest.mjs — FV property-test FLOOR
 // (PILLAR2-DTTRANSITION-K-1).
-// kernel_digest_at_authoring: sha256:e169d6aa944749b9901ee5551ceac66d0aa1aabd278d1b6d5262313806bfa9c3
+// kernel_digest_at_authoring: sha256:bcfbc0e7ef26b75475aadc45060a68a54eb313936af17482fb7ff7d5086904aa
 // spec: research/PILLAR2-DTTRANSITION-K-1.spec.md (workspace root, untracked)
 // human_sign_off: PENDING
 //
@@ -303,11 +303,26 @@ function checkP12_cutoff_boundary_forced() {
   // day before the Transition Year start, ON it, and well after it. The middle case is the
   // one that distinguishes a both-ends window from a lower-bound-only one; asserting only
   // the lower bound is what let the missing upper bound ship.
-  for (const [date, shouldExclude] of [['2023-12-31', true], ['2024-01-01', false], ['2030-06-15', false]]) {
-    one('cmt_8_5_c_step_up_exclusion_' + date,
-      pp([item({ arising_date: date, arises_from_new_cit_basis_step_up: true })]),
-      (o) => o.items[0].excluded !== shouldExclude
-        ? `expected excluded=${shouldExclude} on ${date}, got ${o.items[0].excluded}` : null);
+  // The limb is keyed on the item's cit_enactment_date (the arising date is held at a
+  // date inside the window throughout, so it cannot decide the outcome), for DTAs and DTLs.
+  for (const type of ['deferred_tax_asset', 'deferred_tax_liability']) {
+    for (const [date, shouldExclude] of [['2021-11-30', false], ['2021-12-01', true], ['2023-12-31', true], ['2024-01-01', false], ['2030-06-15', false]]) {
+      one('cmt_8_5_c_step_up_exclusion_' + type + '_' + date,
+        pp([item({ attribute_type: type, arising_date: '2022-05-05', cit_enactment_date: date, arises_from_new_cit_basis_step_up: true })]),
+        (o) => o.items[0].excluded !== shouldExclude
+          ? `expected excluded=${shouldExclude} on enactment ${date}, got ${o.items[0].excluded}` : null);
+    }
+  }
+  // A flagged item with no enactment date is never excluded silently and carries review.
+  one('cmt_8_5_c_enactment_date_missing_raises_review',
+    pp([item({ arising_date: '2022-05-05', arises_from_new_cit_basis_step_up: true })]),
+    (o) => (o.items[0].excluded || !o.items[0].manual_review_required)
+      ? 'a flagged item with no cit_enactment_date must not be excluded and must raise manual review' : null);
+  // 9.1.2 and 8.5(a)/(b) exclude DTAs only: a DTL is never excluded under them.
+  for (const flag of ['arises_from_chapter3_excluded_item', 'arises_from_governmental_arrangement', 'arises_from_retroactive_election']) {
+    one('dta_only_limb_' + flag,
+      pp([item({ attribute_type: 'deferred_tax_liability', arising_date: '2022-05-05', [flag]: true })]),
+      (o) => o.items[0].excluded ? `a deferred tax liability must not be excluded under ${flag}` : null);
   }
 
   return { name: 'P12_cutoff_and_transition_year_boundaries_forced_all_limbs', trials: rows.length, violations, rows: rows.filter((r) => !r.ok) };
@@ -516,7 +531,7 @@ function checkK3_K4_exclusion_discipline() {
     item({ arises_from_chapter3_excluded_item: true, arising_date: '2022-05-05' }),
     item({ arises_from_governmental_arrangement: true, arising_date: '2022-05-05' }),
     item({ arises_from_retroactive_election: true, arising_date: '2022-05-05' }),
-    item({ arises_from_new_cit_basis_step_up: true, arising_date: '2022-05-05' }),
+    item({ arises_from_new_cit_basis_step_up: true, cit_enactment_date: '2022-05-05', arising_date: '2022-05-05' }),
     item({ reflectable_under_authorised_accounting_standard: false, arising_date: '2019-05-05' }),
   ];
   for (const c of cases) {

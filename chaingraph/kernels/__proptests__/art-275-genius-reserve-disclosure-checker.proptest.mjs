@@ -1,5 +1,5 @@
 // art-275-genius-reserve-disclosure-checker.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C13-1).
-// kernel_digest_at_authoring: sha256:2449b3e7a73e1c3bff2b3e03b01c6c35f1e9f5dc41a69abdb1bd136a3cfa1f97
+// kernel_digest_at_authoring: sha256:3b246d9d65f9f460a63b3c8acde67ae0fd5a5ce20e8aa3aceff8bded9b75fc03
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -167,7 +167,8 @@ function checkP4_scale_invariance() {
   for (let i = 0; i < 3000; i++) {
     const pp = randomPP(rand);
     if (pp.outstanding_tokens_reported === 0 || pp.assets.length === 0) continue;
-    const k = 1.5 + rand() * 5;
+    // Integer k: the kernel now compares reserves in exact integer cents, so only a whole-number scale (amounts here are whole dollars) is cent-exact.
+    const k = 2 + Math.floor(rand() * 5);
     const scaled = { ...pp, outstanding_tokens_reported: pp.outstanding_tokens_reported * k, assets: pp.assets.map((a) => ({ ...a, usd: a.usd * k })) };
     checked++;
     const r1 = compute(pp).output_payload;
