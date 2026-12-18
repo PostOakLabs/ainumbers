@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const DEFAULT_REPO = 'C:\\dev\\Claude\\Projects\\AINumbers\\repo';
+const DEFAULT_REPO = fileURLToPath(new URL('..', import.meta.url));
 
 function parseArgs(argv) {
   const opts = { repo: DEFAULT_REPO, tool: null, json: false, baseline: null, writeBaseline: null };
@@ -157,6 +157,14 @@ async function run() {
     const baseline = await readBaseline(path.resolve(opts.baseline));
     if (summary.missingExpect > baseline.missingExpect) {
       summary.ratchetFailures.push({ type: 'missing-expect-increased', baseline: baseline.missingExpect, current: summary.missingExpect });
+    }
+    // Per-tool ratchet: no tool may exceed its own baseline missing count; a tool absent from the baseline must have none.
+    for (const [toolId, data] of Object.entries(summary.byTool)) {
+      const prior = baseline.tools[toolId];
+      const allowed = Number.isInteger(prior?.missingExpect) ? prior.missingExpect : 0;
+      if (data.missingExpect > allowed) {
+        summary.ratchetFailures.push({ type: prior ? 'tool-missing-expect-increased' : 'new-tool-missing-expect', tool: toolId, baseline: prior ? allowed : null, current: data.missingExpect });
+      }
     }
     for (const [toolId, prior] of Object.entries(baseline.tools)) {
       const current = summary.byTool[toolId]?.coveredVectors ?? new Set();

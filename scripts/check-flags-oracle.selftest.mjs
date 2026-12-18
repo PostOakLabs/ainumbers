@@ -67,6 +67,46 @@ try {
   ]);
   await assertExit('ratchet dropped expected key at constant missing count', ['--baseline', baselinePath], 1);
 
+  // Case (a): per-tool improvement (missing drops 1 -> 0, covered key kept) passes.
+  await setVectors([
+    nestedVector('kept', ['FLAG_A'], ['FLAG_A']),
+    { name: 'was-missing', policy_parameters: { flags: [] } },
+  ]);
+  const seedA = spawnSync(process.execPath, [checker, '--repo', temp, '--json', '--write-baseline', baselinePath], { encoding: 'utf8', timeout: 10000 });
+  if (seedA.status !== 0) throw new Error(`baseline seed (a) failed: ${seedA.stderr || seedA.stdout}`);
+  await setVectors([
+    nestedVector('kept', ['FLAG_A'], ['FLAG_A']),
+    nestedVector('was-missing', [], []),
+  ]);
+  await assertExit('ratchet per-tool improvement passes', ['--baseline', baselinePath], 0);
+
+  // Case (b): tool A worse, tool B better, same global missing count, fails.
+  const toolB = 'selftest-oracle-b';
+  const fixtureB = path.join(fixtureDir, `${toolB}.fixtures.json`);
+  await fs.writeFile(path.join(kernelDir, `${toolB}.kernel.mjs`), 'export function compute(pp) { return { compliance_flags: pp.flags }; }\n');
+  await setVectors([
+    nestedVector('a-covered', ['FLAG_A'], ['FLAG_A']),
+    { name: 'a-gap', policy_parameters: { flags: [] } },
+  ]);
+  await fs.writeFile(fixtureB, JSON.stringify({ tool_id: toolB, vectors: [
+    { name: 'b-gap', policy_parameters: { flags: [] } },
+    { name: 'b-gap-2', policy_parameters: { flags: [] } },
+  ] }));
+  // Baseline: A missing 1, B missing 2 (global 3).
+  const seedB = spawnSync(process.execPath, [checker, '--repo', temp, '--json', '--write-baseline', baselinePath], { encoding: 'utf8', timeout: 10000 });
+  if (seedB.status !== 0) throw new Error(`baseline seed (b) failed: ${seedB.stderr || seedB.stdout}`);
+  // Now A: both missing (2), B: one covered (1), global still 3, covered keys of A dropped too? keep a-covered covered.
+  await setVectors([
+    nestedVector('a-covered', ['FLAG_A'], ['FLAG_A']),
+    { name: 'a-gap', policy_parameters: { flags: [] } },
+    { name: 'a-gap-new', policy_parameters: { flags: [] } },
+  ]);
+  await fs.writeFile(fixtureB, JSON.stringify({ tool_id: toolB, vectors: [
+    nestedVector('b-gap', [], []),
+    { name: 'b-gap-2', policy_parameters: { flags: [] } },
+  ] }));
+  await assertExit('ratchet shift A worse B better at same global count', ['--baseline', baselinePath], 1);
+
   console.log(JSON.stringify({ passed: cases.filter((item) => item.pass).length, failed: 0, cases }, null, 2));
 } catch (error) {
   console.error(JSON.stringify({ passed: cases.filter((item) => item.pass).length, failed: 1, cases, error: error.message }, null, 2));
