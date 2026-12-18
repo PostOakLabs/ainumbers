@@ -417,6 +417,10 @@ const SELF_TEST =
   "check-gate-selftest-pairing.mjs. Preflight-only is a deliberate CI-minutes trade, not an oversight.";
 
 const PREFLIGHT_ONLY = new Map([
+  // ── FLAGS-ORACLE-GATE-1 (2026-12-18) ───────────────────────────────────────
+  ["check-flags-oracle.mjs",
+    "FLAGS-ORACLE-1 compliance_flags oracle ratchet gate. TIM-GUARD1-PREFLIGHT-ONLY-1218: " +
+    "preflight-only by Tim's grant; blocking-workflow wiring is a later row."],
   // ── AGENT-SKILLS-DISCOVERY-INDEX-1 cure (2026-12-17) ───────────────────────
   ["gen-wellknown-skills-index.test.mjs", SELF_TEST],
   // ── MQ-DERIVED-SELFTEST-VERDICT-SEED-1 (2026-12-05) ────────────────────────
