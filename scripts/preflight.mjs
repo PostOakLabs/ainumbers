@@ -2907,6 +2907,9 @@ const GATES = [
   // label only when a gate actually exercises signature verification.
   ['art-424 checkpoint root/origin tamper (signature legs NOT exercised) (AV-REJECT-FIX-1)', 'node scripts/witness-checkpoint-424-tamper.test.mjs'],
   ['Generator coverage (meta-gate)', 'node scripts/check-generator-coverage.mjs'],
+  // FLAGS-ORACLE-1: enforce the declared compliance-flag oracle ratchet.
+  ['Compliance flags oracle ratchet (FLAGS-ORACLE-1)', 'node scripts/check-flags-oracle.mjs --baseline scripts/flags-oracle-baseline.json'],
+  ['Compliance flags oracle selftest (FLAGS-ORACLE-GATE-1)', 'node scripts/check-flags-oracle.selftest.mjs'],
   // PREFLIGHT-QUICK-1: setup-hooks.mjs grew a `--check` wiring verifier, and the
   // generator-coverage meta-gate above demands every --check-capable script be
   // called from preflight — so the hook wiring itself is now a gate. Verifies
