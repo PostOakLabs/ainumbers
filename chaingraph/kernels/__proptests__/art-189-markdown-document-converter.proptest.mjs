@@ -155,8 +155,11 @@ async function checkP4_forced() {
 // parser and inline-markup mutants survive (46.4% killed vs the 60% money-math floor). This
 // pins the full output of a fixed, independent-seed corpus (rich inline + block syntax) to one
 // sha256, so any behaviour change in the converter is caught. Trial-count independent.
+// LINE_KINDS[0] draws from the shared trial rng (its state depends on the trial count), so the
+// corpus uses LINE_KINDS[1..] plus a fixed heading, keeping the pinned digest trial-independent.
 const CORPUS_KINDS = [
-  ...LINE_KINDS,
+  () => '# Heading 7',
+  ...LINE_KINDS.slice(1),
   () => '## Sub **bold** heading ##',
   () => '###### H6 `code` here',
   () => 'text with [a link](https://x.io/a?b=1&c=2) and [bad](javascript:alert(1))',
@@ -185,7 +188,7 @@ async function checkP5_pinnedCorpus() {
   const digest = h.digest('hex');
   return { name: 'P5_pinned_output_corpus', trials: 160, digest, violations: digest === PINNED_CORPUS_DIGEST ? 0 : 1 };
 }
-const PINNED_CORPUS_DIGEST = 'ebdf97fe1d87cb12e5234a89a2e9a1ae625c53e00edce268db949dce270ad96d';
+const PINNED_CORPUS_DIGEST = '883323e8def40ff771cd3c74044330f698c5492c45d13c2715aaf68c72413995';
 
 // ---------- run ----------
 const oracleOk = await runFixtureOracle();
