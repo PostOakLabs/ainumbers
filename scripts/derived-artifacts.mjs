@@ -947,6 +947,9 @@ export const COVERED = [
     // command for both artifacts, so static resolution attributes BOTH paths to
     // EACH entry — declare the single path each entry owns.
     writes: ['.well-known/ai-catalog.json', '.well-known/ard.json'],
+    // AGENT-SKILLS-DISCOVERY-INDEX-1: the catalog links skills/index.json behind an
+    // existence probe, so it must run after 'agent-skills' writes that file.
+    after: 'agent-skills',
     share: 'n/a (new 2026-09-05, AI-CATALOG-1)',
   },
   {
