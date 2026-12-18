@@ -18,6 +18,7 @@
 
 import { compute } from '../art-189-markdown-document-converter.kernel.mjs';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -149,6 +150,43 @@ async function checkP4_forced() {
   return rows;
 }
 
+// ---------- P5: pinned-output corpus (PR-3627-CURE-3) ----------
+// Properties P1-P3 only bound counters / forbid <script / compare a run with itself, so most
+// parser and inline-markup mutants survive (46.4% killed vs the 60% money-math floor). This
+// pins the full output of a fixed, independent-seed corpus (rich inline + block syntax) to one
+// sha256, so any behaviour change in the converter is caught. Trial-count independent.
+const CORPUS_KINDS = [
+  ...LINE_KINDS,
+  () => '## Sub **bold** heading ##',
+  () => '###### H6 `code` here',
+  () => 'text with [a link](https://x.io/a?b=1&c=2) and [bad](javascript:alert(1))',
+  () => '![alt text](http://x.io/i.png) image and ![](data:text/html,x)',
+  () => 'inline `co<de>` and __strong__ and _em_ and *e* **s**',
+  () => '---',
+  () => '* star item',
+  () => '+ plus item with `c`',
+  () => '10. tenth item',
+  () => '~~~\nfenced <tilde> & code\n~~~',
+  () => '> quote line one\n> quote line two',
+  () => '| h1 | h2 | h3 |\n|:---|:---:|---:|\n| a | b | c |',
+  () => '   indented paragraph  ',
+  () => 'win line\r\nsecond',
+];
+async function checkP5_pinnedCorpus() {
+  const crng = mulberry32(0x189B1);
+  const h = createHash('sha256');
+  for (let i = 0; i < 160; i++) {
+    const n = Math.floor(crng() * 14);
+    const lines = [];
+    for (let j = 0; j < n; j++) lines.push(CORPUS_KINDS[Math.floor(crng() * CORPUS_KINDS.length)]());
+    const { output_payload } = await compute({ markdown: lines.join('\n') });
+    h.update(JSON.stringify(output_payload) + '\n');
+  }
+  const digest = h.digest('hex');
+  return { name: 'P5_pinned_output_corpus', trials: 160, digest, violations: digest === PINNED_CORPUS_DIGEST ? 0 : 1 };
+}
+const PINNED_CORPUS_DIGEST = 'ebdf97fe1d87cb12e5234a89a2e9a1ae625c53e00edce268db949dce270ad96d';
+
 // ---------- run ----------
 const oracleOk = await runFixtureOracle();
 if (!oracleOk) {
@@ -159,6 +197,7 @@ if (!oracleOk) {
 results.properties.push(await checkP1_termination());
 results.properties.push(await checkP2_injection_safe());
 results.properties.push(await checkP3_metamorphic_determinism());
+results.properties.push(await checkP5_pinnedCorpus());
 results.boundary_forced = await checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
