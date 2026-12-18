@@ -2028,6 +2028,7 @@ const GATES = [
   // ADVISORY_ON_PR categorisation downgrades it on a PR (the tree is written on
   // main after merge, SO #35) and keeps it blocking on main.
   ['Agent Skills export freshness (AGENT-SKILLS-EXPORT-1)', 'node scripts/gen-agent-skills.mjs --check'],
+  ['Agent Skills discovery index selftest (RED mutations + GREEN control)', 'node scripts/gen-agent-skills.mjs --selftest'],
   // CHANGELOG-1 (CONTRACT Amendment A12): the public changelog is generated
   // from LOCAL git history + the committed seed, fail-closed forward, with an
   // in-generator internal-language leak gate (check-copy-hallmarks scans .html
@@ -2408,6 +2409,7 @@ const GATES = [
   // advisory gate. Schema/linkset validation of the files themselves rides the
   // existing 'SSOT schema-validate' gate above (blocking, both contexts).
   ['Well-known catalog freshness (AI-CATALOG-1)', 'node scripts/gen-wellknown-catalogs.mjs --check'],
+  ['Well-known catalog refuses a broken skills index (RED + GREEN)', 'node scripts/gen-wellknown-skills-index.test.mjs'],
   // A2A-CARD-SIGN-1 (AGENT-REACH-BUILD-SPEC §3.8): the committed A2A Signed Agent
   // Card verifies with WebCrypto against the published /.well-known/jwks.json.
   // BLOCKING in both contexts (unlike the generator freshness gates above): the
