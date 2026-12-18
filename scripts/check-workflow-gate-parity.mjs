@@ -421,6 +421,7 @@ const PREFLIGHT_ONLY = new Map([
   ["check-flags-oracle.mjs",
     "FLAGS-ORACLE-1 compliance_flags oracle ratchet gate. TIM-GUARD1-PREFLIGHT-ONLY-1218: " +
     "preflight-only by Tim's grant; blocking-workflow wiring is a later row."],
+  ["check-flags-oracle.selftest.mjs", SELF_TEST],
   // ── AGENT-SKILLS-DISCOVERY-INDEX-1 cure (2026-12-17) ───────────────────────
   ["gen-wellknown-skills-index.test.mjs", SELF_TEST],
   // ── MQ-DERIVED-SELFTEST-VERDICT-SEED-1 (2026-12-05) ────────────────────────
