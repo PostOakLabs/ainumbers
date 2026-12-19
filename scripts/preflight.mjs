@@ -3125,6 +3125,19 @@ const GATES = [
   // sidecar being regenerated (`node scripts/gen-output-schema.mjs`). Hard because a stale sidecar is
   // a stale witness domain the L2-G checker would silently trust.
   ['Output-contract sidecars in sync with fixtures (CHAIN-FV-L2-G-RESCOPE-3)', 'node scripts/gen-output-schema.mjs --check --quiet'],
+  // Standalone fixture checks; keep these out of QUICK_GATES.
+  ['WebMCP optional-null handling', 'node --test scripts/gen-webmcp-registrations.null-normalize.test.mjs'],
+  ['WebMCP manifest-backed inputs', 'node --test scripts/gen-webmcp-registrations.manifest-fallback.test.mjs'],
+  ['Receipt bundle generation fixtures', 'node --test scripts/gen-receipt-bundles.test.mjs'],
+  ['Receipt bundle subject inventory', 'node --test scripts/receipt-bundle-attest-subjects.test.mjs'],
+  ['Infrastructure registry inclusion', 'node scripts/gen-infra-registry.test.mjs'],
+  ['Hub category resolution', 'node --test scripts/_hub-categories.selftest.mjs'],
+  ['Chain page markdown twins', 'node --test scripts/gen-page-md-twins.test.mjs'],
+  ['Obligation span comparison', 'node scripts/compare-obligation-spans.selftest.mjs'],
+  ['Estate map privacy wording', 'node scripts/gen-estate-map.privacy-stance.test.mjs'],
+  ['Count prose detection', 'node scripts/check-count-prose.test.mjs'],
+  ['Hub card count phrases', 'node scripts/counts-hub-phrase.test.mjs'],
+  ['Preflight slow-gate thresholds', 'node scripts/check-slow-gates.test.mjs'],
 ];
 
 // QUEUE-SELFTEST-OWN-JOB-1: apply PREFLIGHT_DERIVED_SELFTEST_LEG to the one
