@@ -11,7 +11,7 @@ export const meta = {
 
 // EUDR Annex I: 7 regulated commodities + their derivatives.
 // HS code → commodity determination → operator/trader/SME role → obligations + deadline.
-// Deadlines: 2026-12-30 by default; 2027-06-30 only under the Art. 38(3) tests below.
+// Deadlines: 2026-12-30 by default; 2027-06-30 only under the later-date tests below.
 // SME threshold: <250 employees AND (<€50M turnover OR <€43M balance sheet).
 // Micro: <10 employees AND <€2M turnover (postal-address geo exemption).
 // Feeds supply-chain risk scorer (art-168). Zero network.
@@ -52,10 +52,9 @@ export function compute(pp) {
         ? entity.entity_type
         : 'operator');
 
-  // Deadline: Reg. (EU) 2023/1115 Art. 38(2) applies from 2026-12-30. Art. 38(3), as amended by
-  // Reg. (EU) 2025/2650, moves it to 2027-06-30 ONLY for operators that are natural persons or
-  // micro/small undertakings (Directive 2013/34/EU Art. 3(1)/3(2) first subparagraph), established
-  // as such by 2024-12-31, for products NOT covered by the Annex to Reg. (EU) No 995/2010 (EUTR).
+  // Deadline: the ordinary start is 2026-12-30. The later date 2027-06-30 applies ONLY to operators
+  // that are natural persons or micro/small undertakings (accounting-directive size limits),
+  // established as such by 2024-12-31, for products NOT covered by the former timber-regulation Annex.
   // Medium and large undertakings, traders and anything unverified stay on 2026-12-30.
   // Small limits: average employees <=50, net turnover <=EUR 10m, balance sheet total <=EUR 5m;
   // at least two of the three must NOT exceed their limit (equality is not exceeding). The micro

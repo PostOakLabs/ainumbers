@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-167-eudr-commodity-scope-classifier.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:e6b23a06b9e9cc4aa6659961b84beb89ad9bef7a94e58566ec5ec9a56d74def9">
+<meta name="kernel-digest" content="sha256:1d8d24db5618dabc4452eff84f26167af156b43cdddd316f992aed12553620cf">
 <title>EUDR Commodity Scope Classifier · ART-167 · OpenChainGraph · AINumbers.co</title>
 <meta name="description" content="Classifies HS code to EUDR Annex I commodity scope (cattle, cocoa, coffee, oil palm, rubber, soya, wood). Determines operator/trader role, SME status, DDS obligation, and enforcement deadline. Terminal node of eudr-due-diligence-statement-validation chain. Zero network.">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-167-eudr-commodity-scope-classifier.html">
@@ -344,7 +344,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-167-eudr-commodity-scope-classifier.kernel.mjs">art-167-eudr-commodity-scope-classifier.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:e6b23a06b9e9cc4aa6659961b84beb89ad9bef7a94e58566ec5ec9a56d74def9</li>
+  <li>Kernel digest: sha256:1d8d24db5618dabc4452eff84f26167af156b43cdddd316f992aed12553620cf</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-167-eudr-commodity-scope-classifier.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-167-eudr-commodity-scope-classifier.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-167-eudr-commodity-scope-classifier.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -354,7 +354,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/40d480ee243c1129a894f873de670a195ee2a65e7057d3c68c734f66227fb2da.json">40d480ee243c1129a894f873de670a195ee2a65e7057d3c68c734f66227fb2da</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/1d8d24db5618dabc4452eff84f26167af156b43cdddd316f992aed12553620cf.json">1d8d24db5618dabc4452eff84f26167af156b43cdddd316f992aed12553620cf</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=c09f06d83c11bcf34c49a80875893915abd31b930370cced5ddf3cccc02a0f58">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -644,10 +644,9 @@ function compute(pp) {
         ? entity.entity_type
         : 'operator');
 
-  // Deadline: Reg. (EU) 2023/1115 Art. 38(2) applies from 2026-12-30. Art. 38(3), as amended by
-  // Reg. (EU) 2025/2650, moves it to 2027-06-30 ONLY for operators that are natural persons or
-  // micro/small undertakings (Directive 2013/34/EU Art. 3(1)/3(2) first subparagraph), established
-  // as such by 2024-12-31, for products NOT covered by the Annex to Reg. (EU) No 995/2010 (EUTR).
+  // Deadline: the ordinary start is 2026-12-30. The later date 2027-06-30 applies ONLY to operators
+  // that are natural persons or micro/small undertakings (accounting-directive size limits),
+  // established as such by 2024-12-31, for products NOT covered by the former timber-regulation Annex.
   // Medium and large undertakings, traders and anything unverified stay on 2026-12-30.
   // Small limits: average employees <=50, net turnover <=EUR 10m, balance sheet total <=EUR 5m;
   // at least two of the three must NOT exceed their limit (equality is not exceeding). The micro
@@ -925,12 +924,28 @@ if (mc) {
       "type": "object",
       "required": [],
       "properties": {
+        "annual_balance_sheet_eur": {
+          "description": "Optional. Balance sheet total in EUR; one of the three accounting-directive size metrics (at least two must not exceed their limit).",
+          "type": "number"
+        },
         "entity": {
           "description": "type not evidenced by kernel source"
+        },
+        "entity_established_by_2024_12_31": {
+          "description": "Optional. true only if established as an operator (not mere registration) by 2024-12-31; absent or false keeps the 2026-12-30 date.",
+          "type": "boolean"
+        },
+        "eutr_annex_product": {
+          "description": "Optional. true if the product is covered by the Annex to Regulation (EU) No 995/2010; must be false for the 2027-06-30 date, absent keeps 2026-12-30.",
+          "type": "boolean"
         },
         "hs_code": {
           "default": "",
           "description": "type not evidenced by kernel source"
+        },
+        "is_natural_person": {
+          "description": "Optional. true if the operator is a natural person; satisfies the size test without a size classification.",
+          "type": "boolean"
         }
       }
     },
@@ -978,8 +993,12 @@ if (mc) {
     annotations: { readOnlyHint: true },
     execute: async function(params) {
       try {
+      if (params.annual_balance_sheet_eur !== undefined && params.annual_balance_sheet_eur !== null) document.getElementById('annual_balance_sheet_eur').value = String(params.annual_balance_sheet_eur);
       if (params.entity !== undefined && params.entity !== null) document.getElementById('entity_type').value = (params.entity !== null && typeof params.entity === 'object') ? JSON.stringify(params.entity) : String(params.entity);
+      if (params.entity_established_by_2024_12_31 !== undefined && params.entity_established_by_2024_12_31 !== null) document.getElementById('entity_established_by_2024_12_31').checked = params.entity_established_by_2024_12_31 === true;
+      if (params.eutr_annex_product !== undefined && params.eutr_annex_product !== null) document.getElementById('eutr_annex_product').checked = params.eutr_annex_product === true;
       if (params.hs_code !== undefined && params.hs_code !== null) document.getElementById('hs_code').value = (params.hs_code !== null && typeof params.hs_code === 'object') ? JSON.stringify(params.hs_code) : String(params.hs_code);
+      if (params.is_natural_person !== undefined && params.is_natural_person !== null) document.getElementById('is_natural_person').checked = params.is_natural_person === true;
       await runClassification();
       return _lastArtifact;
       } catch (err) {
@@ -1001,7 +1020,7 @@ if (mc) {
   'use strict';
   var BUDGET = 30000;
   var RUN_TARGET = "runClassification";
-  var PREFILL = {"entity":["entity_type","string"],"hs_code":["hs_code","string"]};
+  var PREFILL = {"annual_balance_sheet_eur":["annual_balance_sheet_eur","string"],"entity":["entity_type","string"],"entity_established_by_2024_12_31":["entity_established_by_2024_12_31","checked"],"eutr_annex_product":["eutr_annex_product","checked"],"hs_code":["hs_code","string"],"is_natural_person":["is_natural_person","checked"]};
   var PII_BANNER = 'All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.';
 
   function b64uDec(s) {
@@ -1147,7 +1166,7 @@ if (mc) {
   'use strict';
   var MAX = 1000000;
   var RUN_TARGET = "runClassification";
-  var PREFILL = {"entity":["entity_type","string"],"hs_code":["hs_code","string"]};
+  var PREFILL = {"annual_balance_sheet_eur":["annual_balance_sheet_eur","string"],"entity":["entity_type","string"],"entity_established_by_2024_12_31":["entity_established_by_2024_12_31","checked"],"eutr_annex_product":["eutr_annex_product","checked"],"hs_code":["hs_code","string"],"is_natural_person":["is_natural_person","checked"]};
   var PII_BANNER = 'All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.';
 
   function fail(msg) {
