@@ -368,11 +368,12 @@ function solveRate(advances,payments){let rateDependent=false;for(const p of pay
 const MAX_PERIODS=600;const MAX_SEGMENTS=8;
 function schedule(params){const{principal,annual_rate,convention,periods,day_count_precision=10,rate_precision=10,money_precision=2,periods_per_year=12}=params;if(!CONVENTIONS.includes(convention))return{error:'UNKNOWN_CONVENTION'};if(!Array.isArray(periods)||periods.length===0)return{error:'NO_PERIODS'};if(periods.length>MAX_PERIODS)return{error:'MAX_PERIODS_EXCEEDED'};const rows=[];let opening=principal;for(let idx=0;idx<periods.length;idx++){const p=periods[idx];let period_fraction;if(convention==='UNIT_PERIOD'){period_fraction=dcfUNIT_PERIOD(p.unit_fraction);}else{const d1=parseISODate(p.start);const d2=parseISODate(p.end);if(!d1||!d2)return{error:'INVALID_DATE'};period_fraction=dayCountFraction(convention,d1,d2,{isTerminationDate:!!p.is_termination});}if(period_fraction===null||!Number.isFinite(period_fraction))return{error:'INVALID_PERIOD_FRACTION',period_index:idx};period_fraction=roundAt(period_fraction,day_count_precision,'half_up');const periodic_rate=convention==='UNIT_PERIOD'?roundAt((annual_rate/periods_per_year)*period_fraction,rate_precision,'half_up'):roundAt(annual_rate*period_fraction,rate_precision,'half_up');const interest=roundAt(opening*periodic_rate,money_precision,'half_up');const payment=Number(p.payment)||0;const principal_component=roundAt(payment-interest,money_precision,'half_up');const closing_balance=roundAt(opening-principal_component,money_precision,'half_up');rows.push({index:idx,opening_balance:opening,period_fraction,periodic_rate,interest,payment,principal_component,closing_balance});opening=closing_balance;}return{rows,error:null};}
 function applyFinalPlug(rows,maxPlug,moneyPrecision){if(!Array.isArray(rows)||rows.length===0)return{rows,plug:0,plug_applied:false,plug_error:false};const last=rows[rows.length-1];const residue=last.closing_balance;if(residue===0)return{rows,plug:0,plug_applied:false,plug_error:false};if(Math.abs(residue)>maxPlug)return{rows,plug:residue,plug_applied:false,plug_error:true};const pluggedLast=Object.assign({},last,{principal_component:roundAt(last.principal_component+residue,moneyPrecision,'half_up'),closing_balance:0});const newRows=rows.slice(0,-1).concat([pluggedLast]);return{rows:newRows,plug:residue,plug_applied:true,plug_error:false};}
-return Object.freeze({CONVENTIONS,MAX_PERIODS,MAX_SEGMENTS,BISECT_STEPS,parseISODate,isLeapYear,actualDays,dayCountFraction,roundAt,powInt,solveRate,schedule,applyFinalPlug});
+function remeasure(priorRows,remeasurementIndex,revisedParams){if(!Array.isArray(priorRows)||priorRows.length===0)return{error:'NO_PRIOR_SCHEDULE'};if(!(remeasurementIndex>=0&&remeasurementIndex<priorRows.length))return{error:'REMEASUREMENT_INDEX_OUT_OF_RANGE'};const openingBalance=priorRows[remeasurementIndex].closing_balance;const result=schedule({...revisedParams,principal:openingBalance});if(result.error)return result;const continuity_invariant=result.rows.length>0&&result.rows[0].opening_balance===openingBalance;return{prior_segment:priorRows,new_segment:result.rows,opening_balance:openingBalance,continuity_invariant,error:null};}
+return Object.freeze({CONVENTIONS,MAX_PERIODS,MAX_SEGMENTS,BISECT_STEPS,parseISODate,isLeapYear,actualDays,dayCountFraction,roundAt,powInt,solveRate,schedule,applyFinalPlug,remeasure});
 })();
 /* ===== END inlined _amort ===== */
 
-const{CONVENTIONS,MAX_PERIODS,MAX_SEGMENTS,schedule:amortSchedule,applyFinalPlug,solveRate}=_amort;
+const{CONVENTIONS,MAX_PERIODS,MAX_SEGMENTS,schedule:amortSchedule,applyFinalPlug,remeasure:amortRemeasure,solveRate}=_amort;
 const DAY_COUNT_PRECISION=10,RATE_PRECISION=10,MONEY_PRECISION=2,DEFAULT_MAX_PLUG=1;
 function safeNum(v,def){const n=Number(v);return Number.isFinite(n)?n:def;}
 function roundingSteps(){return[
@@ -389,7 +390,7 @@ function compute(pp){
   const compliance_flags=[];
   const convention=CONVENTIONS.includes(pp.convention)?pp.convention:null;
   if(!convention){
-    return{output_payload:{convention:pp.convention??null,schedule:null,rate_solve:null,final_plug:null,rounding_steps:roundingSteps(),bounds:{max_periods:MAX_PERIODS,max_segments:MAX_SEGMENTS,periods_used:0,segments_used:0},note:'convention must be one of the seven closed day-count modes.'},compliance_flags:['UNKNOWN_CONVENTION']};
+    return{output_payload:{convention:pp.convention??null,schedule:null,rate_solve:null,final_plug:null,remeasurement:null,rounding_steps:roundingSteps(),bounds:{max_periods:MAX_PERIODS,max_segments:MAX_SEGMENTS,periods_used:0,segments_used:0},day_count_source:null,note:'convention must be one of the seven closed day-count modes (build spec Sec 1.1).'},compliance_flags:['UNKNOWN_CONVENTION']};
   }
   const periods=Array.isArray(pp.periods)?pp.periods:[];
   const periods_per_year=Math.max(1,safeNum(pp.periods_per_year,12));
@@ -397,7 +398,7 @@ function compute(pp){
   const max_plug=safeNum(pp.max_plug,DEFAULT_MAX_PLUG);
   if(periods.length>MAX_PERIODS){
     compliance_flags.push('MAX_PERIODS_EXCEEDED');
-    return{output_payload:{convention,schedule:null,rate_solve:null,final_plug:null,rounding_steps:roundingSteps(),bounds:{max_periods:MAX_PERIODS,max_segments:MAX_SEGMENTS,periods_used:periods.length,segments_used:0},note:`periods.length (${periods.length}) exceeds MAX_PERIODS (${MAX_PERIODS}); no schedule computed.`},compliance_flags};
+    return{output_payload:{convention,schedule:null,rate_solve:null,final_plug:null,remeasurement:null,rounding_steps:roundingSteps(),bounds:{max_periods:MAX_PERIODS,max_segments:MAX_SEGMENTS,periods_used:periods.length,segments_used:0},day_count_source:convention==='UNIT_PERIOD'?'12 CFR 1026 Appendix J (b)(6) — declared unit-period stub fraction, precedent only':'ISDA 2006 Definitions Section 4.16',note:`periods.length (${periods.length}) exceeds MAX_PERIODS (${MAX_PERIODS}); no schedule computed.`},compliance_flags};
   }
   let rate_solve=null;
   let annual_rate=safeNum(pp.annual_rate,NaN);
@@ -416,23 +417,56 @@ function compute(pp){
     }
   }
   if(!Number.isFinite(annual_rate)){
-    return{output_payload:{convention,schedule:null,rate_solve,final_plug:null,rounding_steps:roundingSteps(),bounds:{max_periods:MAX_PERIODS,max_segments:MAX_SEGMENTS,periods_used:periods.length,segments_used:0},note:'No usable annual_rate: either annual_rate was not supplied, or solve_rate was requested but did not bracket/converge.'},compliance_flags:compliance_flags.length?compliance_flags:['RATE_NOT_BRACKETED']};
+    return{output_payload:{convention,schedule:null,rate_solve,final_plug:null,remeasurement:null,rounding_steps:roundingSteps(),bounds:{max_periods:MAX_PERIODS,max_segments:MAX_SEGMENTS,periods_used:periods.length,segments_used:0},day_count_source:convention==='UNIT_PERIOD'?'12 CFR 1026 Appendix J (b)(6) — declared unit-period stub fraction, precedent only':'ISDA 2006 Definitions Section 4.16',note:'No usable annual_rate: either annual_rate was not supplied, or solve_rate was requested but did not bracket/converge.'},compliance_flags:compliance_flags.length?compliance_flags:['RATE_NOT_BRACKETED']};
   }
   const primary=amortSchedule({principal,annual_rate,convention,periods,periods_per_year,day_count_precision:DAY_COUNT_PRECISION,rate_precision:RATE_PRECISION,money_precision:MONEY_PRECISION});
   if(primary.error){
     compliance_flags.push(primary.error);
-    return{output_payload:{convention,schedule:null,rate_solve,final_plug:null,rounding_steps:roundingSteps(),bounds:{max_periods:MAX_PERIODS,max_segments:MAX_SEGMENTS,periods_used:periods.length,segments_used:0},note:`schedule() reported ${primary.error}.`},compliance_flags};
+    return{output_payload:{convention,schedule:null,rate_solve,final_plug:null,remeasurement:null,rounding_steps:roundingSteps(),bounds:{max_periods:MAX_PERIODS,max_segments:MAX_SEGMENTS,periods_used:periods.length,segments_used:0},day_count_source:convention==='UNIT_PERIOD'?'12 CFR 1026 Appendix J (b)(6) — declared unit-period stub fraction, precedent only':'ISDA 2006 Definitions Section 4.16',note:`schedule() reported ${primary.error}.`},compliance_flags};
   }
   const doPlug=pp.apply_final_plug!==false;
   const primaryPlugged=doPlug?applyFinalPlug(primary.rows,max_plug,MONEY_PRECISION):{rows:primary.rows,plug:0,plug_applied:false,plug_error:false};
   if(primaryPlugged.plug_error)compliance_flags.push('FINAL_PLUG_EXCEEDS_BOUND');
+
+  // Mid-stream remeasurement (segmentation, build spec Sec 1.3) — optional; mirrors the kernel.
+  let remeasurement=null;
+  let segments_used=1;
+  if(pp.remeasurement&&Number.isInteger(pp.remeasurement.at_period_index)){
+    const rm=pp.remeasurement;
+    const revisedConvention=CONVENTIONS.includes(rm.convention)?rm.convention:convention;
+    const revisedPeriods=Array.isArray(rm.periods)?rm.periods:[];
+    const rmResult=amortRemeasure(primaryPlugged.rows,rm.at_period_index,{
+      annual_rate:safeNum(rm.annual_rate,annual_rate),
+      convention:revisedConvention,
+      periods:revisedPeriods,
+      periods_per_year:safeNum(rm.periods_per_year,periods_per_year),
+      day_count_precision:DAY_COUNT_PRECISION,rate_precision:RATE_PRECISION,money_precision:MONEY_PRECISION,
+    });
+    if(rmResult.error){
+      compliance_flags.push(rmResult.error);
+    }else{
+      segments_used=2;
+      const newPlugged=doPlug?applyFinalPlug(rmResult.new_segment,max_plug,MONEY_PRECISION):{rows:rmResult.new_segment,plug:0,plug_applied:false,plug_error:false};
+      if(newPlugged.plug_error)compliance_flags.push('FINAL_PLUG_EXCEEDS_BOUND');
+      if(!rmResult.continuity_invariant)compliance_flags.push('CONTINUITY_INVARIANT_FAILED');
+      remeasurement={
+        opening_balance:rmResult.opening_balance,
+        continuity_invariant:rmResult.continuity_invariant,
+        new_segment:newPlugged.rows,
+        final_plug:{applied:newPlugged.plug_applied,amount:newPlugged.plug,max_plug,error:newPlugged.plug_error},
+      };
+    }
+  }
+  if(segments_used>MAX_SEGMENTS)compliance_flags.push('MAX_SEGMENTS_EXCEEDED');
+
   const output_payload={
     convention,periods_per_year,schedule:primaryPlugged.rows,rate_solve,
     final_plug:{applied:primaryPlugged.plug_applied,amount:primaryPlugged.plug,max_plug,error:primaryPlugged.plug_error},
+    remeasurement,
     rounding_steps:roundingSteps(),
-    bounds:{max_periods:MAX_PERIODS,max_segments:MAX_SEGMENTS,periods_used:periods.length,segments_used:1},
+    bounds:{max_periods:MAX_PERIODS,max_segments:MAX_SEGMENTS,periods_used:periods.length,segments_used},
     day_count_source:convention==='UNIT_PERIOD'?'12 CFR 1026 Appendix J (b)(6) — declared unit-period stub fraction, precedent only, not a Reg Z APR claim':'ISDA 2006 Definitions Section 4.16',
-    note:'Deterministic amortization schedule via the effective-interest method. Demonstrator for the shared _amort.bundle.mjs kernel; not itself a wave-specific ASC 842 / ASC 606 / CECL tool.',
+    note:'Deterministic amortization schedule via the effective-interest method: period_fraction from a declared day-count convention (UNIT_PERIOD, or one of six ISDA 2006 Definitions Sec 4.16 calendar conventions), periodic_rate derived from annual_rate, interest/principal/closing per period, and a mandatory final-period plug when the schedule amortizes to zero. Remeasurement is schedule SEGMENTATION, never mutation: a new segment always opens at the prior segment\'s exact closing balance. Bracketed-bisection rate solve is scoped to UNIT_PERIOD only. Demonstrator for the shared _amort.bundle.mjs kernel (ACCT-AMORT-K-1); not itself a wave-specific ASC 842 / ASC 606 / CECL tool.',
   };
   return{output_payload,compliance_flags};
 }
