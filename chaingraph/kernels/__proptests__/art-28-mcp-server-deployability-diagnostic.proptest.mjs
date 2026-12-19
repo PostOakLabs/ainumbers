@@ -4,11 +4,11 @@
 // kernel as a separate research artifact — this floor file does not duplicate that
 // or claim totality). Family: "readiness-diagnostic" pct-grade, flat pp.qN keys.
 //
-// kernel_digest_at_authoring: sha256:9cb70b02e660f0da7401030929a6059c40e2e3fd4868b86226b71eaf9d1d7394
+// kernel_digest_at_authoring: sha256:93b1337cfa4fba9c5825be1157da56384fa677063209a9ea0ab6715edc58a616
 // human_sign_off: PENDING — manifest-style signing per FV-PBT-FLOOR-BUILD-SPEC.md §4 (revised);
 // this shard does not sign (see manifest at research/FV-PROPFLOOR-SHARD-A-TERNARY-1-MANIFEST.md).
 
-import { compute } from '../art-28-mcp-server-deployability-diagnostic.kernel.mjs';
+import { compute, buildArtifact } from '../art-28-mcp-server-deployability-diagnostic.kernel.mjs';
 import { mulberry32, randomAnswers, allOf, findShapeViolations, runFixtureOracle, summarize } from './_pbt-common.mjs';
 
 const KERNEL_ID = 'art-28-mcp-server-deployability-diagnostic';
@@ -109,8 +109,54 @@ function checkForcedBoundaries() {
   return { name: 'P6_forced_boundary_cases', checked, violations };
 }
 
+// P8 — one missing / null / invalid answer is INDETERMINATE naming exactly that question, never grade A.
+function checkP8_missingAnswerIndeterminate() {
+  let checked = 0, violations = 0;
+  const base = () => allOf(QUESTION_KEYS, 'yes');
+  if (compute(base()).output_payload.verdict !== 'A') violations++;
+  for (const q of QUESTION_KEYS) {
+    const del = base(); delete del[q];
+    for (const pp of [del, { ...base(), [q]: null }, { ...base(), [q]: true }, { ...base(), [q]: 'maybe' }]) {
+      const r = compute(pp);
+      checked++;
+      if (r.output_payload.verdict !== 'INDETERMINATE' || r.output_payload.score_pct !== null) violations++;
+      if (JSON.stringify(r.output_payload.missing_answers) !== JSON.stringify([q])) violations++;
+      if (r.compliance_flags.includes('MCP_SERVER_DEPLOYABLE')) violations++;
+    }
+  }
+  for (const nonObj of [null, undefined, 5, 'x', []]) {
+    checked++;
+    if (compute(nonObj).output_payload.verdict !== 'INDETERMINATE') violations++;
+  }
+  return { name: 'P8_one_missing_answer_is_indeterminate_never_grade_a', checked, violations };
+}
+
+// P9 (D6) — buildArtifact never throws: an unhashable input mints execution_hash null plus hash_refusal.
+async function checkP9_buildArtifactNeverThrows() {
+  let checked = 0, violations = 0;
+  const allYes = allOf(QUESTION_KEYS, 'yes');
+  /** @type {any} */
+  let deep = 1; for (let i = 0; i < 600; i++) deep = [deep];
+  const wide = new Array(1000001).fill(0);
+  for (const delta of [{ zzz: 1e300 }, { zzz: NaN }, { zzz: -Infinity }, { zzz: deep }, { zzz: wide }]) {
+    checked++;
+    try {
+      const art = await buildArtifact({ ...allYes, ...delta });
+      if (art.execution_hash !== null || !art.hash_refusal || !/^REFUSED_INPUT_(UNSAFE_NUMBER|HASH_LIMIT)$/.test(art.hash_refusal.reason)) violations++;
+    } catch { violations++; }
+  }
+  for (const pp of [allYes, {}, null]) {
+    checked++;
+    try {
+      const art = await buildArtifact(pp);
+      if (!/^[0-9a-f]{64}$/.test(art.execution_hash) || art.hash_refusal !== undefined) violations++;
+    } catch { violations++; }
+  }
+  return { name: 'buildArtifact_never_throws', checked, violations };
+}
+
 const oracleResult = runFixtureOracle(KERNEL_ID, compute);
 const ok = summarize(KERNEL_ID, oracleResult, [
-  checkP1_shape(), checkP2_bounded(), checkP3_enumClosure(), checkP4_gradeConsistency(), checkP5_determinism(), checkForcedBoundaries(),
+  checkP1_shape(), checkP2_bounded(), checkP3_enumClosure(), checkP4_gradeConsistency(), checkP5_determinism(), checkForcedBoundaries(), checkP8_missingAnswerIndeterminate(), await checkP9_buildArtifactNeverThrows(),
 ]);
 if (!ok) process.exit(1);
