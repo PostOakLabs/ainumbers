@@ -175,6 +175,22 @@ async function judgeDirectExecute(result, expectedHash, params) {
 const ART616_CHARGE_TYPES = ['credit_insurance_premium', 'single_premium_credit_insurance_charge', 'debt_cancellation_fee', 'debt_suspension_fee', 'credit_related_ancillary_product_fee', 'finance_charge', 'application_fee', 'participation_fee', 'other_credit_card_fee'];
 
 const RUN_PATH_ADAPTERS = {
+  '790-event-position-limit-check': {
+    run: 'runCompute',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'profile', pp.profile ?? '');
+      setVal(sandbox, 'as_of', pp.as_of ?? '');
+      setVal(sandbox, 'aggregation', pp.aggregation ?? '');
+      setVal(sandbox, 'netting', pp.netting ?? '');
+      setVal(sandbox, 'participant_class', pp.participant_class ?? '');
+      const mm = {};
+      if (pp.mm_accountability_multiplier !== undefined) mm.mm_accountability_multiplier = pp.mm_accountability_multiplier;
+      if (pp.mm_limit_exempt !== undefined) mm.mm_limit_exempt = pp.mm_limit_exempt;
+      setVal(sandbox, 'mm_overrides', Object.keys(mm).length ? JSON.stringify(mm) : '');
+      setVal(sandbox, 'positions', JSON.stringify(pp.positions, null, 1));
+    },
+  },
   'art-559-attest-calc-agent-independence': {
     run: 'runCheck',
     prefill(sandbox, fx) {
