@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:bb655f6f08ccd299198d1eff963940525ec31c073ef296bfce08503620cb28c7
+// kernel_digest_at_authoring: sha256:3caf96aa089a3b285438086c6f84e8dda2b65b03a12e88cd832e1eb649ffcd47
 //
 // FV-PROPFLOOR-SHARD-B1-1 — property-test floor for art-07-basel31-reporting-delta-calculator.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (RWA weighted-sum arithmetic, output-floor ratio) —
