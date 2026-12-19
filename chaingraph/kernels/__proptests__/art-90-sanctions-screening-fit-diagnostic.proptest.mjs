@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:4ff0f992048c920bdf0f1a263b97280f499548429f760fffcee84c9f95f5b58a
+// kernel_digest_at_authoring: sha256:06e6adee38b08393e31dad32bc90d3291021fe0f39dc3d09a6f36e0f4b9b920f
 //
 // FV-PROPFLOOR-SHARD-B18-1 — property-test floor for art-90-sanctions-screening-fit-diagnostic.
 // Class B, FLOAT:YES per the WU row. Note on ULP-forcing shape for THIS kernel: there is no
