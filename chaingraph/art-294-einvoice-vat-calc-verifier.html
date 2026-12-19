@@ -111,7 +111,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
 </style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-294-einvoice-vat-calc-verifier.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:986d37866299487054398f63d3e4ea13b3ae3c3ccd2e7c315e21d8269f9696e2">
+<meta name="kernel-digest" content="sha256:1d0abf6fe782b7313caa989378ca873a4e7a0ea6d76a1848a7453ed8173599fe">
 </head>
 <body>
 
@@ -229,7 +229,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-294-einvoice-vat-calc-verifier.kernel.mjs">art-294-einvoice-vat-calc-verifier.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:986d37866299487054398f63d3e4ea13b3ae3c3ccd2e7c315e21d8269f9696e2</li>
+  <li>Kernel digest: sha256:1d0abf6fe782b7313caa989378ca873a4e7a0ea6d76a1848a7453ed8173599fe</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-294-einvoice-vat-calc-verifier.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-294-einvoice-vat-calc-verifier.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-294-einvoice-vat-calc-verifier.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -239,7 +239,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/986d37866299487054398f63d3e4ea13b3ae3c3ccd2e7c315e21d8269f9696e2.json">986d37866299487054398f63d3e4ea13b3ae3c3ccd2e7c315e21d8269f9696e2</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/1d0abf6fe782b7313caa989378ca873a4e7a0ea6d76a1848a7453ed8173599fe.json">1d0abf6fe782b7313caa989378ca873a4e7a0ea6d76a1848a7453ed8173599fe</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=9d8889af914e0db9148fa90242a719aed431a468b0b79ccd97636833aab15bcb">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -389,12 +389,40 @@ function compute(pp) {
     if (method === 'half-even') { const floor = Math.floor(scaled); const diff = scaled - floor; let r; if (Math.abs(diff - 0.5) < 1e-9) r = (floor % 2 === 0) ? floor : floor + 1; else r = Math.round(scaled); return r / 100; }
     return Math.round(scaled) / 100;
   }
+  function decParts(x) {
+    const t = String(x);
+    if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
+    const neg = t[0] === '-';
+    const parts = (neg ? t.slice(1) : t).split('.');
+    const f = parts[1] || '';
+    const m = BigInt(parts[0] + f);
+    return { m: neg ? -m : m, d: f.length };
+  }
+  function vatHalfUpExact(net, rate) {
+    const a = decParts(net);
+    const b = decParts(rate);
+    if (!a || !b) return null;
+    const num = a.m * b.m;
+    const den = 10n ** BigInt(a.d + b.d);
+    const two = 2n * num + den;
+    const dd = 2n * den;
+    let q = two / dd;
+    if (two % dd !== 0n && two < 0n) q -= 1n;
+    return Number(q) / 100;
+  }
+  function productVat(net, rate, method) {
+    if (method !== 'half-even') {
+      const exact = vatHalfUpExact(net, rate);
+      if (exact !== null) return exact;
+    }
+    return round2(net * rate / 100, method);
+  }
   function computeLineVat(li, method) {
     const net = Number.isFinite(Number(li.net_amount)) ? Number(li.net_amount) : 0;
     const cat = typeof li.vat_category === 'string' ? li.vat_category.trim().toUpperCase() : '';
     const rate = Number.isFinite(Number(li.vat_rate_pct)) ? Number(li.vat_rate_pct) : 0;
     const effective_rate = NO_VAT_CATEGORIES.has(cat) ? 0 : rate;
-    return { net, cat, rate: effective_rate, vat: round2(net * effective_rate / 100, method) };
+    return { net, cat, rate: effective_rate, vat: productVat(net, effective_rate, method) };
   }
   const document = (pp && typeof pp.document === 'object' && pp.document) || {};
   const line_items = Array.isArray(document.line_items) ? document.line_items : [];
@@ -409,6 +437,16 @@ function compute(pp) {
     return { output_payload: { rounding: { method, granularity }, subtotal_deltas: [], tax_total_delta: null, grand_total_delta: null, tax_total_computed: null, grand_total_computed: null, consistent: false, parse_error: 'no_line_items' }, compliance_flags: ['EINVOICE_VAT_NO_LINE_ITEMS'] };
   }
 
+  const present = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v));
+  const incomplete = line_items.some((li) => {
+    const l = li || {};
+    const cat = typeof l.vat_category === 'string' ? l.vat_category.trim().toUpperCase() : '';
+    return !present(l.net_amount) || (!NO_VAT_CATEGORIES.has(cat) && !present(l.vat_rate_pct));
+  });
+  if (incomplete) {
+    return { output_payload: { rounding: { method, granularity }, subtotal_deltas: [], tax_total_delta: null, grand_total_delta: null, tax_total_computed: null, grand_total_computed: null, consistent: false, parse_error: 'line_item_amount_or_rate_missing' }, compliance_flags: ['EINVOICE_VAT_LINE_INPUT_MISSING'] };
+  }
+
   const computed = line_items.map((li) => computeLineVat(li || {}, method));
   const groups = new Map();
   for (const c of computed) { const key = c.cat + '|' + c.rate; if (!groups.has(key)) groups.set(key, { vat_category: c.cat, vat_rate_pct: c.rate, taxable_amount: 0, tax_amount_lines_sum: 0 }); const g = groups.get(key); g.taxable_amount += c.net; g.tax_amount_lines_sum += c.vat; }
@@ -416,7 +454,7 @@ function compute(pp) {
   const subtotal_deltas = []; let tax_total_computed = 0;
   for (const g of groups.values()) {
     const taxable_amount = round2(g.taxable_amount, method);
-    const tax_amount_computed = granularity === 'per-subtotal' ? round2(taxable_amount * g.vat_rate_pct / 100, method) : round2(g.tax_amount_lines_sum, method);
+    const tax_amount_computed = granularity === 'per-subtotal' ? productVat(taxable_amount, g.vat_rate_pct, method) : round2(g.tax_amount_lines_sum, method);
     tax_total_computed += tax_amount_computed;
     const asserted = asserted_subtotals.find((s) => s && String(s.vat_category).trim().toUpperCase() === g.vat_category && Number(s.vat_rate_pct) === g.vat_rate_pct);
     const taxable_amount_delta = asserted ? round2(taxable_amount - Number(asserted.taxable_amount || 0), method) : null;

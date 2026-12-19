@@ -93,18 +93,21 @@ export function compute(pp) {
     byAffiliate.set(t.affiliate_id, (byAffiliate.get(t.affiliate_id) || 0) + t.amount);
   }
 
-  const single_affiliate_limit_amount = r2(capital_base * (single_affiliate_limit_pct / 100));
+  const exact_single_limit = capital_base * (single_affiliate_limit_pct / 100);
+  const single_affiliate_limit_amount = r2(exact_single_limit);
   const single_affiliate_tests = [...byAffiliate.entries()].map(([affiliate_id, exposure]) => ({
     affiliate_id,
     exposure: r2(exposure),
     limit_amount: single_affiliate_limit_amount,
-    breach: exposure > single_affiliate_limit_amount,
+    // Reg W 223.11 "would exceed": compare the exact limit; r2 is display only.
+    breach: exposure > exact_single_limit,
   }));
   const single_affiliate_breach = single_affiliate_tests.some((r) => r.breach);
 
   const aggregate_exposure = transactions.reduce((acc, t) => acc + t.amount, 0);
-  const aggregate_limit_amount = r2(capital_base * (aggregate_affiliate_limit_pct / 100));
-  const aggregate_breach = aggregate_exposure > aggregate_limit_amount;
+  const exact_aggregate_limit = capital_base * (aggregate_affiliate_limit_pct / 100);
+  const aggregate_limit_amount = r2(exact_aggregate_limit);
+  const aggregate_breach = aggregate_exposure > exact_aggregate_limit;
   const aggregate_test = {
     exposure: r2(aggregate_exposure),
     limit_amount: aggregate_limit_amount,

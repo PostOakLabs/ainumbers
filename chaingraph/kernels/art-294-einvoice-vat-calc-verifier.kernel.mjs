@@ -28,12 +28,49 @@ function round2(n, method) {
   return Math.round(scaled) / 100;
 }
 
+// Exact decimal parse of a finite number's shortest round-trip text into
+// { m: BigInt mantissa, d: decimal digits }. Returns null for exponent forms
+// (caller falls back to the float path).
+function decParts(x) {
+  const t = String(x);
+  if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
+  const neg = t[0] === '-';
+  const [i, f = ''] = (neg ? t.slice(1) : t).split('.');
+  const m = BigInt(i + f);
+  return { m: neg ? -m : m, d: f.length };
+}
+
+// VAT = net * rate / 100, rounded to two decimals half-up (ties toward +infinity,
+// matching the declared half-up convention of Math.round), in exact integer
+// arithmetic so a binary-float product just below a tie cannot misround it.
+function vatHalfUpExact(net, rate) {
+  const a = decParts(net);
+  const b = decParts(rate);
+  if (!a || !b) return null;
+  const num = a.m * b.m;               // cents * 10^(a.d + b.d)
+  const den = 10n ** BigInt(a.d + b.d);
+  // floor((2*num + den) / (2*den)) == round-half-up(num / den)
+  const two = 2n * num + den;
+  const dd = 2n * den;
+  let q = two / dd;
+  if (two % dd !== 0n && two < 0n) q -= 1n;
+  return Number(q) / 100;
+}
+
+function productVat(net, rate, method) {
+  if (method !== 'half-even') {
+    const exact = vatHalfUpExact(net, rate);
+    if (exact !== null) return exact;
+  }
+  return round2(net * rate / 100, method);
+}
+
 function computeLineVat(li, method) {
   const net = Number.isFinite(Number(li.net_amount)) ? Number(li.net_amount) : 0;
   const cat = typeof li.vat_category === 'string' ? li.vat_category.trim().toUpperCase() : '';
   const rate = Number.isFinite(Number(li.vat_rate_pct)) ? Number(li.vat_rate_pct) : 0;
   const effective_rate = NO_VAT_CATEGORIES.has(cat) ? 0 : rate;
-  return { net, cat, rate: effective_rate, vat: round2(net * effective_rate / 100, method) };
+  return { net, cat, rate: effective_rate, vat: productVat(net, effective_rate, method) };
 }
 
 export function compute(pp) {
@@ -58,6 +95,25 @@ export function compute(pp) {
     };
   }
 
+  // Fail closed on an absent amount or rate: an absent value must not be read as 0
+  // and then reported as a consistent invoice.
+  const present = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v));
+  const incomplete = line_items.some((li) => {
+    const l = li || {};
+    const cat = typeof l.vat_category === 'string' ? l.vat_category.trim().toUpperCase() : '';
+    return !present(l.net_amount) || (!NO_VAT_CATEGORIES.has(cat) && !present(l.vat_rate_pct));
+  });
+  if (incomplete) {
+    return {
+      output_payload: {
+        rounding: { method, granularity }, subtotal_deltas: [], tax_total_delta: null,
+        grand_total_delta: null, tax_total_computed: null, grand_total_computed: null,
+        consistent: false, parse_error: 'line_item_amount_or_rate_missing',
+      },
+      compliance_flags: ['EINVOICE_VAT_LINE_INPUT_MISSING'],
+    };
+  }
+
   const computed = line_items.map((li) => computeLineVat(li || {}, method));
 
   // group by category+rate
@@ -75,7 +131,7 @@ export function compute(pp) {
   for (const g of groups.values()) {
     const taxable_amount = round2(g.taxable_amount, method);
     const tax_amount_computed = granularity === 'per-subtotal'
-      ? round2(taxable_amount * g.vat_rate_pct / 100, method)
+      ? productVat(taxable_amount, g.vat_rate_pct, method)
       : round2(g.tax_amount_lines_sum, method);
     tax_total_computed += tax_amount_computed;
 
