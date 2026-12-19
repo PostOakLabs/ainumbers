@@ -1,5 +1,5 @@
 // art-349-fedwire-structured-address-linter.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C14-1).
-// kernel_digest_at_authoring: sha256:f0de13990c82b2453c67e9013cb370b747a18cb06aeb0d1d31d7c0469ba69b29
+// kernel_digest_at_authoring: sha256:848a1eb78d1f2371349362e7593979fe8eb6b6e514765655ad0303fdaec28ba9
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -75,11 +75,9 @@ function randomPP(rng) {
 
 const TRIALS = 4000;
 
-// Fail-closed needed-field set recomputed from pp here, never read from the artifact under test
-// (SO #34 independent derivation). Presence depends on the format: network is always needed;
-// Town Name + Country for structured and hybrid; AdrLine for hybrid and unstructured; a real
-// as_of_date for a Fedwire hybrid address. Street, building, post code and subdivision are never
-// forced. The format is re-derived here from pp, not read from the artifact.
+// Fail-closed required-field set (manifest inputSchema.required, unchanged) recomputed from pp here, never
+// read from the artifact under test (SO #34 independent derivation). A Fedwire hybrid address also needs a
+// REAL as_of_date. The format is re-derived here from pp, not read from the artifact.
 const REQUIRED = ['address_lines', 'as_of_date', 'building_number', 'country', 'country_subdivision', 'network', 'post_code', 'street_name', 'town_name'];
 const filled = (v) => v != null && !(typeof v === 'string' && v.trim() === '');
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -104,18 +102,12 @@ function derivedFormat(pp) {
   if (lines.length === 0 && !ctryOk && sf === 0 && !twn) return 'EMPTY';
   return 'MIXED_INVALID';
 }
-function neededFields(pp) {
-  const fmt = derivedFormat(pp);
-  const net = ['fedwire', 'chips'].includes(str(pp.network).toLowerCase()) ? str(pp.network).toLowerCase() : 'fedwire';
-  const need = ['network'];
-  if (fmt === 'FULLY_STRUCTURED' || fmt === 'HYBRID') need.push('country', 'town_name');
-  if (fmt === 'HYBRID' || fmt === 'UNSTRUCTURED') need.push('address_lines');
-  if (fmt === 'HYBRID' && net === 'fedwire') need.push('as_of_date');
-  return need;
-}
+function neededFields() { return REQUIRED.slice(); }
 function missingFields(pp) {
-  const need = neededFields(pp);
-  return REQUIRED.filter((f) => need.includes(f) && (!filled(pp[f]) || (f === 'as_of_date' && !realDate(str(pp.as_of_date)))));
+  const hybridFedwire = derivedFormat(pp) === 'HYBRID' && ['fedwire', 'chips'].includes(str(pp.network).toLowerCase()) === false
+    ? true
+    : (derivedFormat(pp) === 'HYBRID' && str(pp.network).toLowerCase() !== 'chips');
+  return REQUIRED.filter((f) => !filled(pp[f]) || (f === 'as_of_date' && hybridFedwire && !realDate(str(pp.as_of_date))));
 }
 
 // ---------- P1: termination — violations bounded, readiness_pct in [0,100] ----------
@@ -268,7 +260,7 @@ function checkP6_blankFieldsNeverCompliant() {
   for (const vec of fixtures.vectors) {
     if (compute(vec.policy_parameters).output_payload.compliant !== true) continue;
     positives++;
-    const need = neededFields(vec.policy_parameters);
+    const need = neededFields();
     for (const f of REQUIRED) {
       for (const mode of ['delete', 'null', 'empty', 'blank']) {
         const pp = JSON.parse(JSON.stringify(vec.policy_parameters));
@@ -280,7 +272,7 @@ function checkP6_blankFieldsNeverCompliant() {
         // address_lines is the format selector: blanking it on a hybrid vector legitimately yields a
         // fully structured address, so only the other needed fields are held to the fail-closed rule.
         if (wasNeeded && f !== 'address_lines' && verdict.compliant === true) violations++;
-        if (!wasNeeded && f !== 'address_lines' && f !== 'as_of_date' && verdict.compliant !== true) violations++;
+        
         if (!wasNeeded && verdict.compliant === true) notForced++;
       }
     }

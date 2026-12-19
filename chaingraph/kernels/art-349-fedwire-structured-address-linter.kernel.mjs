@@ -17,7 +17,8 @@ export const meta = {
 // format (FRFS scope and impact assessment, 6 November 2026: "The unstructured postal address
 // option will NOT be removed as part of the November 2027 release"; no retirement date set).
 //   - Fully structured: Town Name + Country, no AdrLine; street, building, post code and
-//     subdivision are optional and never forced.
+//     subdivision never make the format invalid (the nine manifest-required fields still gate
+//     the verdict through INDETERMINATE, below).
 //   - Hybrid: Town Name + Country + up to 2 AdrLine each <=70 chars, no duplication of
 //     structured text. Fedwire only: HYBRID_NOT_YET_SUPPORTED (WARN) before 2027-11-22, none on
 //     or after. The gate needs a REAL Gregorian as_of_date; an absent or invalid date cannot
@@ -179,26 +180,23 @@ export function compute(pp) {
   // Fail-closed on missing input: a required field that is absent, null, empty or whitespace-only
   // is not evidence of compliance. With no ERROR already found the verdict is INDETERMINATE
   // (compliant: null); an already-rejected address keeps the same non-positive verdict.
-  // Presence depends on the format: street, building, post code and subdivision are never
-  // forced; Town Name + Country are what make a structured or hybrid address (classification
-  // already proves them); AdrLine is what makes a hybrid or unstructured one; network is always
-  // needed; a Fedwire hybrid address needs a real as_of_date to be placed before or on/after the
-  // release (an invalid date there cannot confirm either side, so it counts as missing).
-  const is_structured = structure_type === 'FULLY_STRUCTURED' || structure_type === 'HYBRID';
-  const is_adrline_format = structure_type === 'HYBRID' || structure_type === 'UNSTRUCTURED';
+  // Every manifest-required field must be present and non-blank (the manifest inputSchema.required
+  // list is unchanged; narrowing it by format is a schema change held for a ruling). A Fedwire
+  // hybrid address additionally needs a REAL as_of_date to be placed before or on/after the
+  // release: an invalid date there cannot confirm either side, so it counts as missing.
   const needs_date = structure_type === 'HYBRID' && hybrid_date_gated;
   const required_presence = [
-    { field: 'address_lines', needed: is_adrline_format, present: isFilled(pp.address_lines) },
-    { field: 'as_of_date', needed: needs_date, present: isFilled(pp.as_of_date) && date_known },
-    { field: 'building_number', needed: false, present: isFilled(pp.building_number) },
-    { field: 'country', needed: is_structured, present: isFilled(pp.country) },
-    { field: 'country_subdivision', needed: false, present: isFilled(pp.country_subdivision) },
-    { field: 'network', needed: true, present: isFilled(pp.network) },
-    { field: 'post_code', needed: false, present: isFilled(pp.post_code) },
-    { field: 'street_name', needed: false, present: isFilled(pp.street_name) },
-    { field: 'town_name', needed: is_structured, present: isFilled(pp.town_name) },
+    { field: 'address_lines', present: isFilled(pp.address_lines) },
+    { field: 'as_of_date', present: isFilled(pp.as_of_date) && !(needs_date && !date_known) },
+    { field: 'building_number', present: isFilled(pp.building_number) },
+    { field: 'country', present: isFilled(pp.country) },
+    { field: 'country_subdivision', present: isFilled(pp.country_subdivision) },
+    { field: 'network', present: isFilled(pp.network) },
+    { field: 'post_code', present: isFilled(pp.post_code) },
+    { field: 'street_name', present: isFilled(pp.street_name) },
+    { field: 'town_name', present: isFilled(pp.town_name) },
   ];
-  const missing_required_fields = required_presence.filter(function(e) { return e.needed && !e.present; }).map(function(e) { return e.field; });
+  const missing_required_fields = required_presence.filter(function(e) { return !e.present; }).map(function(e) { return e.field; });
   const indeterminate = missing_required_fields.length > 0 && error_count === 0;
   // Fully structured is compliant on every date; hybrid is compliant only where it is supported
   // (Fedwire: the caller's real as_of_date on/after the 22 November 2027 release; CHIPS: always).

@@ -1,10 +1,10 @@
 {
   "tool_id": "art-349-fedwire-structured-address-linter",
-  "note": "Fedwire/CHIPS ISO 20022 structured-address lint. 22 November 2027 (FRFS November 2027 Release FAQ Q1) is the Fedwire hybrid-availability gate: HYBRID_NOT_YET_SUPPORTED before it, hybrid accepted on and after; UNSTRUCTURED_ADDRESS is a WARN on every date (the release does not remove the format); a real calendar date is required, and an absent or invalid date takes the INDETERMINATE path (as_of_date in missing_required_fields) for a Fedwire hybrid address. Presence depends on the format: network always; Town Name + Country for structured and hybrid; street, building, post code and subdivision are never forced. Vectors 1-4 base cases, then one mutation per field and mode on the fully structured base, then the 21/22/23 November 2027 specimen table (unstructured, hybrid, fully structured), invalid-date and CHIPS cases, and the Town-less and Country+AdrLine classification cases. Each expectation is stated in its description and asserted against the kernel when the file is written.",
+  "note": "Fedwire/CHIPS ISO 20022 structured-address lint. 22 November 2027 (FRFS November 2027 Release FAQ Q1) is the Fedwire hybrid-availability gate: HYBRID_NOT_YET_SUPPORTED before it, hybrid accepted on and after; UNSTRUCTURED_ADDRESS is a WARN on every date (the release does not remove the format); a real calendar date is required, and an absent or invalid date takes the INDETERMINATE path (as_of_date in missing_required_fields) for a Fedwire hybrid address. All nine manifest-required fields still gate the verdict (INDETERMINATE when one is missing; narrowing that list by format is held for a ruling). Vectors 1-4 base cases, then one mutation per field and mode on the fully structured base, then the 21/22/23 November 2027 specimen table (unstructured, hybrid, fully structured), invalid-date and CHIPS cases, and the Town-less and Country+AdrLine classification cases. Each expectation is stated in its description and asserted against the kernel when the file is written.",
   "vectors": [
     {
       "name": "valid_fully_structured",
-      "description": "Fully structured Fedwire address: Town Name and Country present, every optional structured field populated, no AdrLine. Compliant on any date (as_of_date is not needed for this format).",
+      "description": "Fully structured Fedwire address: Town Name and Country present, every structured field populated, no AdrLine. Compliant on any date (a fully structured address is not date-gated).",
       "compliance_flags": [],
       "policy_parameters": {
         "network": "fedwire",
@@ -70,9 +70,9 @@
     },
     {
       "name": "unstructured_warning_not_error",
-      "description": "Fully unstructured AdrLine-only address with no structured element at all and no date. UNSTRUCTURED_ADDRESS is a WARN, error_count 0, on every date; the format is admissible so nothing is missing. compliant false (only fully structured or supported hybrid is scored compliant), flagged UNSTRUCTURED_ADDRESS_FLAGGED.",
+      "description": "Fully unstructured AdrLine-only address with no structured element at all and no date. UNSTRUCTURED_ADDRESS is a WARN, error_count 0, on every date. The date and the six structured fields are manifest-required inputs and absent, so the verdict is INDETERMINATE (compliant null), never true; narrowing that required list by format is held for a ruling.",
       "compliance_flags": [
-        "FEDWIRE_ADDRESS_NON_COMPLIANT",
+        "INPUT_MISSING_INDETERMINATE",
         "UNSTRUCTURED_ADDRESS_FLAGGED"
       ],
       "policy_parameters": {
@@ -85,7 +85,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "UNSTRUCTURED",
-        "compliant": false,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [
@@ -102,9 +102,19 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "as_of_date",
+          "building_number",
+          "country",
+          "country_subdivision",
+          "post_code",
+          "street_name",
+          "town_name"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "73ace3e4df9f628aa0ec747445dcee5224cda8d7d17e57b46c9d79301cb4347f"
+      "golden_hash": "e27166488165aa03e552bb13de93f66c15a59080ed1739709594de3fa2532c32"
     },
     {
       "name": "empty_input_finite",
@@ -138,9 +148,11 @@
       "golden_hash": "225d15b7d4ee4c410c39ae5249a94a60247462ae3d0ef9f9b1809b6dc3c605cb"
     },
     {
-      "name": "missing_address_lines_not_forced_still_compliant",
-      "description": "Fully structured base vector with address_lines deleted: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "missing_address_lines_indeterminate",
+      "description": "Fully structured base vector with address_lines deleted: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -154,7 +166,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -164,14 +176,20 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "address_lines"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "c707b6650b2ea3ef045f0b6413985e2c513d66102e1cc2c1722dbf0069cd0ae9"
+      "golden_hash": "043258251864f03fbae716d2c9e91d68ff32d905e7e2eb366e3ac76f97e2ad1a"
     },
     {
-      "name": "missing_as_of_date_not_forced_still_compliant",
-      "description": "Fully structured base vector with as_of_date deleted: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "missing_as_of_date_indeterminate",
+      "description": "Fully structured base vector with as_of_date deleted: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -185,7 +203,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -195,14 +213,20 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "as_of_date"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "e2c13091ca5236041c8d904aecdda2f7bb1fc9e4f16b976c413c8a48fb434533"
+      "golden_hash": "4bfdf5d5e6cca31f15a0a5bf446c75424a92edd329e5f75b7577f37104318ca9"
     },
     {
-      "name": "missing_building_number_not_forced_still_compliant",
-      "description": "Fully structured base vector with building_number deleted: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "missing_building_number_indeterminate",
+      "description": "Fully structured base vector with building_number deleted: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -216,7 +240,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -226,9 +250,13 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "building_number"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "4c1b48d2bcde58fd1041fab8d37e2370ed49a5b77727966abd27016a3e8a88d4"
+      "golden_hash": "4a1113949eff2d0346d0d44c38ed4bb43fd61af503a283a6ca69ebd91794a3a2"
     },
     {
       "name": "missing_country_invalid_mix",
@@ -271,9 +299,11 @@
       "golden_hash": "fdb6954933eb1a0081bf8131f2ffb47c7fa2c3cca1fbbf94423885e70a6463f4"
     },
     {
-      "name": "missing_country_subdivision_not_forced_still_compliant",
-      "description": "Fully structured base vector with country_subdivision deleted: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "missing_country_subdivision_indeterminate",
+      "description": "Fully structured base vector with country_subdivision deleted: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -287,7 +317,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -297,9 +327,13 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "country_subdivision"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "aad886744ea8c7cbd87e099aabd2bb44945a05d7dd84632a6cc985bacdf427d0"
+      "golden_hash": "1ab1d3b7995a7a3045eb74f0fcd7228a1781fcd655fde38f472aca4e1aa4a132"
     },
     {
       "name": "missing_network_indeterminate",
@@ -339,9 +373,11 @@
       "golden_hash": "780ceb5bcd94ec2e5b8608206813621b10f67de83c2a0c43c6d7efefdde19f74"
     },
     {
-      "name": "missing_post_code_not_forced_still_compliant",
-      "description": "Fully structured base vector with post_code deleted: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "missing_post_code_indeterminate",
+      "description": "Fully structured base vector with post_code deleted: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -355,7 +391,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -365,14 +401,20 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "post_code"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "fb9ef5bc51fc7371d11ec36e1b20a3f1750b4183e2432a3a4f4aad0668c8265d"
+      "golden_hash": "838d8dae82a2d5a68e24201125e33a80a5b1e13bcb8c05b2f7d1e39639db0512"
     },
     {
-      "name": "missing_street_name_not_forced_still_compliant",
-      "description": "Fully structured base vector with street_name deleted: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "missing_street_name_indeterminate",
+      "description": "Fully structured base vector with street_name deleted: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "building_number": "400",
@@ -386,7 +428,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -396,9 +438,13 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "street_name"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "a9d516eb4d343032e473e200947263baf09dc139fa82911fda29e068c7409d3e"
+      "golden_hash": "bf61cb6c636b46f1383911002f504438793190fb30ae4e8b7364a55d8ed97b94"
     },
     {
       "name": "missing_town_name_invalid_mix",
@@ -441,9 +487,11 @@
       "golden_hash": "deeaa849ffca577fbdd96784e821b8d30107eb8707bd5126b1bacf4500bd2ade"
     },
     {
-      "name": "empty_address_lines_not_forced_still_compliant",
-      "description": "Fully structured base vector with address_lines set to an empty string: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "empty_address_lines_indeterminate",
+      "description": "Fully structured base vector with address_lines set to an empty string: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -458,7 +506,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -468,14 +516,20 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "address_lines"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "2bd7b87ae333e703bd4e85c0b5530df53ec3bcb78ee401b1e0be94a551c583ff"
+      "golden_hash": "561ef34abca46446998331a12bf87affe9ddb820294afc794b7547bd2c17f6cf"
     },
     {
-      "name": "empty_as_of_date_not_forced_still_compliant",
-      "description": "Fully structured base vector with as_of_date set to an empty string: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "empty_as_of_date_indeterminate",
+      "description": "Fully structured base vector with as_of_date set to an empty string: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -490,7 +544,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -500,14 +554,20 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "as_of_date"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "d78f843215892614ad8597117ae9ff9f754832b9e062ffb37d9181992e3f3ef0"
+      "golden_hash": "817d202ad15bafa371e472c137e5f435ca7767a7e966e3114a3a67fec6380d21"
     },
     {
-      "name": "empty_building_number_not_forced_still_compliant",
-      "description": "Fully structured base vector with building_number set to an empty string: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "empty_building_number_indeterminate",
+      "description": "Fully structured base vector with building_number set to an empty string: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -522,7 +582,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -532,9 +592,13 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "building_number"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "d24da69d2cc3c0b728d29daa1345a1a676724ea13f36b7bd25a091726b0ce64d"
+      "golden_hash": "a65705ad9554bac8f24ef6fd96205c9a95a6c5585c58634d43c0fa1fa0ab15c3"
     },
     {
       "name": "empty_country_invalid_mix",
@@ -578,9 +642,11 @@
       "golden_hash": "51252e59778f0744eb5d5c5f4ae85d0efaebdef8a547b09e75607adea331592a"
     },
     {
-      "name": "empty_country_subdivision_not_forced_still_compliant",
-      "description": "Fully structured base vector with country_subdivision set to an empty string: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "empty_country_subdivision_indeterminate",
+      "description": "Fully structured base vector with country_subdivision set to an empty string: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -595,7 +661,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -605,9 +671,13 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "country_subdivision"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "2f94c98075ba2caf22c17128af022da9ff9c40e3bd4e8cb12cd38d660becf528"
+      "golden_hash": "564fbf3c6e8b8ded92e481fd988d6ea8a308dd317bd803ed7de462ae29854930"
     },
     {
       "name": "empty_network_indeterminate",
@@ -648,9 +718,11 @@
       "golden_hash": "5eecabf5ef798f7eaacab2e06302059aa650469ea1dc417c42f1ffb75aed0f84"
     },
     {
-      "name": "empty_post_code_not_forced_still_compliant",
-      "description": "Fully structured base vector with post_code set to an empty string: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "empty_post_code_indeterminate",
+      "description": "Fully structured base vector with post_code set to an empty string: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -665,7 +737,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -675,14 +747,20 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "post_code"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "e5e0cb242b1d75fbf87c62b524b6e1fd62d37a65698f5db3e1aab62a3459729d"
+      "golden_hash": "3617ac6a2ac32b8642c097584481746d697622ee8b4db36641569b7177a51d6a"
     },
     {
-      "name": "empty_street_name_not_forced_still_compliant",
-      "description": "Fully structured base vector with street_name set to an empty string: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "empty_street_name_indeterminate",
+      "description": "Fully structured base vector with street_name set to an empty string: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "",
@@ -697,7 +775,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -707,9 +785,13 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "street_name"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "b9d85780aa1837215a2943b723c3ffe7e658e2a7a04456ef4d31fbdeca23faa3"
+      "golden_hash": "0aa9c31e01655b2b3f2ad5c58c26a42afc78dd08a6980a675de43072520b39d5"
     },
     {
       "name": "empty_town_name_invalid_mix",
@@ -792,9 +874,11 @@
       "golden_hash": "09783a8eb1f40c36a3b8dc241bcc145c7f6aa8fdc139af3fc0a8e5a60a1a174c"
     },
     {
-      "name": "whitespace_as_of_date_not_forced_still_compliant",
-      "description": "Fully structured base vector with as_of_date set to a whitespace-only string: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "whitespace_as_of_date_indeterminate",
+      "description": "Fully structured base vector with as_of_date set to a whitespace-only string: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -809,7 +893,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -819,14 +903,20 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "as_of_date"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "c00073a6e95940c597e40e986dbd2b90f8a0bf2eb284e9bb49cbff618dcc0410"
+      "golden_hash": "91696cc108a97223f52b826ff5b2ac44651aab782bb2249cf26675fbb83954a5"
     },
     {
-      "name": "whitespace_building_number_not_forced_still_compliant",
-      "description": "Fully structured base vector with building_number set to a whitespace-only string: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "whitespace_building_number_indeterminate",
+      "description": "Fully structured base vector with building_number set to a whitespace-only string: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -841,7 +931,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -851,9 +941,13 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "building_number"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "311d6706ca8d47cc60dcf1710614c875727573f8c6dec48dd5d5708643137423"
+      "golden_hash": "75df1421c9fa8916f618194b2830eabdfd8841a298cc289d05ef2116d8093d3c"
     },
     {
       "name": "whitespace_country_invalid_mix",
@@ -897,9 +991,11 @@
       "golden_hash": "27ff407e40fd5cd902304566237fd0439ae18946c8b1a0d3f42a5a174463a044"
     },
     {
-      "name": "whitespace_country_subdivision_not_forced_still_compliant",
-      "description": "Fully structured base vector with country_subdivision set to a whitespace-only string: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "whitespace_country_subdivision_indeterminate",
+      "description": "Fully structured base vector with country_subdivision set to a whitespace-only string: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -914,7 +1010,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -924,9 +1020,13 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "country_subdivision"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "b55f42f67d21de5e592ab06176cf050539e069216066cabe418ad2fd4f640e01"
+      "golden_hash": "a2fb75f7b957bd015b59d21b625aea5c4509ca8a137de1a3dcd65b471edff9c8"
     },
     {
       "name": "whitespace_network_indeterminate",
@@ -967,9 +1067,11 @@
       "golden_hash": "9eed79072d507132f41520e6147e8c59de29645ebcfe3bb5064f59e509ca807b"
     },
     {
-      "name": "whitespace_post_code_not_forced_still_compliant",
-      "description": "Fully structured base vector with post_code set to a whitespace-only string: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "whitespace_post_code_indeterminate",
+      "description": "Fully structured base vector with post_code set to a whitespace-only string: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "400 South Hope Street",
@@ -984,7 +1086,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -994,14 +1096,20 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "post_code"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "4c64698029e3b774d625fabb4db574b592a2c2734f0020890c28008559ac215c"
+      "golden_hash": "2d156ba32b04426fbdcd78a604bc8a9989ace103b7928bd7dea474e23e514622"
     },
     {
-      "name": "whitespace_street_name_not_forced_still_compliant",
-      "description": "Fully structured base vector with street_name set to a whitespace-only string: this field is optional for a fully structured address (or, for as_of_date and address_lines, not needed by this format), so it is not forced and the address stays compliant.",
-      "compliance_flags": [],
+      "name": "whitespace_street_name_indeterminate",
+      "description": "Fully structured base vector with street_name set to a whitespace-only string: network is needed for every format, so the verdict is INDETERMINATE (compliant null), never true.",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "street_name": "   ",
@@ -1016,7 +1124,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -1026,9 +1134,13 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "street_name"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "bcd9e0cd976b8f716f19fa7a2ba0079d2cc4718c6c7c4a146434aa269aa0899b"
+      "golden_hash": "8db480a27c984c7f4de513fee48d3a46497766d7043986c25e9229719596cf73"
     },
     {
       "name": "whitespace_town_name_invalid_mix",
@@ -1073,9 +1185,9 @@
     },
     {
       "name": "date_21_unstructured_warn_only",
-      "description": "Unstructured, as_of_date 2027-11-21 (day before the 22 November 2027 Fedwire release): UNSTRUCTURED_ADDRESS stays a WARN, error_count 0, on this date too; the release does not remove the format. compliant false, readiness 100.",
+      "description": "Unstructured, as_of_date 2027-11-21 (day before the 22 November 2027 Fedwire release): UNSTRUCTURED_ADDRESS stays a WARN, error_count 0, on this date too; the release does not remove the format. The six structured fields are absent manifest-required inputs, so the verdict is INDETERMINATE (compliant null), readiness 100.",
       "compliance_flags": [
-        "FEDWIRE_ADDRESS_NON_COMPLIANT",
+        "INPUT_MISSING_INDETERMINATE",
         "UNSTRUCTURED_ADDRESS_FLAGGED"
       ],
       "policy_parameters": {
@@ -1089,7 +1201,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "UNSTRUCTURED",
-        "compliant": false,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [
@@ -1106,15 +1218,24 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "building_number",
+          "country",
+          "country_subdivision",
+          "post_code",
+          "street_name",
+          "town_name"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "6931bb15da4c9636f47eb83c807ddc6ae154383753ee13af19af928dab153be8"
+      "golden_hash": "6c6a396c4f6a79ff44b2c0338655480fd643d2b19731fc7d84eaa26ef550a65d"
     },
     {
       "name": "date_22_unstructured_warn_only",
-      "description": "Unstructured, as_of_date 2027-11-22 (the release day): UNSTRUCTURED_ADDRESS stays a WARN, error_count 0, on this date too; the release does not remove the format. compliant false, readiness 100.",
+      "description": "Unstructured, as_of_date 2027-11-22 (the release day): UNSTRUCTURED_ADDRESS stays a WARN, error_count 0, on this date too; the release does not remove the format. The six structured fields are absent manifest-required inputs, so the verdict is INDETERMINATE (compliant null), readiness 100.",
       "compliance_flags": [
-        "FEDWIRE_ADDRESS_NON_COMPLIANT",
+        "INPUT_MISSING_INDETERMINATE",
         "UNSTRUCTURED_ADDRESS_FLAGGED"
       ],
       "policy_parameters": {
@@ -1128,7 +1249,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "UNSTRUCTURED",
-        "compliant": false,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [
@@ -1145,15 +1266,24 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "building_number",
+          "country",
+          "country_subdivision",
+          "post_code",
+          "street_name",
+          "town_name"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "fe9b892f8440372116ad19da19274d29f837d7fd098ab7802e999c523ca62622"
+      "golden_hash": "8122b572194d769171472382f2ba86edec22d83967fb43c5dfc5d2e63ea5cb87"
     },
     {
       "name": "date_23_unstructured_warn_only",
-      "description": "Unstructured, as_of_date 2027-11-23 (day after the release): UNSTRUCTURED_ADDRESS stays a WARN, error_count 0, on this date too; the release does not remove the format. compliant false, readiness 100.",
+      "description": "Unstructured, as_of_date 2027-11-23 (day after the release): UNSTRUCTURED_ADDRESS stays a WARN, error_count 0, on this date too; the release does not remove the format. The six structured fields are absent manifest-required inputs, so the verdict is INDETERMINATE (compliant null), readiness 100.",
       "compliance_flags": [
-        "FEDWIRE_ADDRESS_NON_COMPLIANT",
+        "INPUT_MISSING_INDETERMINATE",
         "UNSTRUCTURED_ADDRESS_FLAGGED"
       ],
       "policy_parameters": {
@@ -1167,7 +1297,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "UNSTRUCTURED",
-        "compliant": false,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [
@@ -1184,9 +1314,18 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "building_number",
+          "country",
+          "country_subdivision",
+          "post_code",
+          "street_name",
+          "town_name"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "52acea86e1879e9c063b52fa48f95df1bfe441b0bf11ce8afe0e152a1d1f0a1d"
+      "golden_hash": "6752f640053eb3b61d079bcfed80dab9effcc42a6f38d6911674a998aa98d7a1"
     },
     {
       "name": "date_21_hybrid_not_yet_supported",
@@ -1594,9 +1733,9 @@
     },
     {
       "name": "date_impossible_unstructured_still_warn",
-      "description": "Unstructured with as_of_date 2027-11-31: the date plays no part in an unstructured address, so it is still only an UNSTRUCTURED_ADDRESS WARN and is never read as post-release.",
+      "description": "Unstructured with as_of_date 2027-11-31: the date plays no part in an unstructured address, so it is still only an UNSTRUCTURED_ADDRESS WARN and is never read as post-release (INDETERMINATE: the six structured fields are absent).",
       "compliance_flags": [
-        "FEDWIRE_ADDRESS_NON_COMPLIANT",
+        "INPUT_MISSING_INDETERMINATE",
         "UNSTRUCTURED_ADDRESS_FLAGGED"
       ],
       "policy_parameters": {
@@ -1610,7 +1749,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "UNSTRUCTURED",
-        "compliant": false,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [
@@ -1627,9 +1766,18 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "building_number",
+          "country",
+          "country_subdivision",
+          "post_code",
+          "street_name",
+          "town_name"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "758ce07e1bf85c21fd9eb311dd3c57415360ae0939057a1d4c5c1ac4a45c06f2"
+      "golden_hash": "a4b5b5c088c0084b741249456486b213a36441bbac88ca69ab5862cc19dbace5"
     },
     {
       "name": "date_21_chips_hybrid_not_date_gated",
@@ -1742,8 +1890,10 @@
     },
     {
       "name": "town_country_only_is_fully_structured",
-      "description": "Town Name + Country only (no street, building, post code, subdivision, no AdrLine; as_of_date 2027-11-21): fully structured, compliant true; optional components are never forced.",
-      "compliance_flags": [],
+      "description": "Town Name + Country only (no street, building, post code, subdivision, no AdrLine; as_of_date 2027-11-21): classified FULLY_STRUCTURED with no violation (not hybrid, not an error); the absent manifest-required fields keep the verdict INDETERMINATE (compliant null).",
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
       "policy_parameters": {
         "network": "fedwire",
         "town_name": "Los Angeles",
@@ -1753,7 +1903,7 @@
       "output_payload": {
         "network": "fedwire",
         "structure_type": "FULLY_STRUCTURED",
-        "compliant": true,
+        "compliant": null,
         "readiness_pct": 100,
         "error_count": 0,
         "violations": [],
@@ -1763,9 +1913,17 @@
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised address data.",
         "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
         "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS"
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "missing_required_fields": [
+          "address_lines",
+          "building_number",
+          "country_subdivision",
+          "post_code",
+          "street_name"
+        ],
+        "verdict": "INDETERMINATE"
       },
-      "golden_hash": "4241c63c5f19a9bcb80ea6b5ad20189f0a42fb4dc05e731015f9b01e8eeee9aa"
+      "golden_hash": "272b43b62284f48eb90bc560cd2e3adcd7717b0d8e580f12464ccc6453fc44a2"
     },
     {
       "name": "hybrid_duplicate_line_review_wording",

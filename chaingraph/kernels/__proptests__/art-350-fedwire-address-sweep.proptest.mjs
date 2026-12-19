@@ -180,9 +180,9 @@ function checkP4_release_date_and_asof_propagation() {
     if (unr.error_count !== 0 || unr.compliant !== false) violations++;
     // hybrid: compliant only where released; the pre-release warning needs a confirmed pre-release date
     if (reached) { if (hyb) violations++; } else if (!hyb || hyb.error_count !== 0 || hyb.compliant !== false) violations++;
-    const warned = (rr.by_rule.HYBRID_NOT_YET_SUPPORTED || 0) === 1;
+    const warned = (rr.by_rule['HYBRID_NOT_YET_SUPPORTED'] || 0) === 1;
     if (warned !== (known && !reached)) violations++;
-    if ((rr.by_rule.UNSTRUCTURED_ADDRESS || 0) !== 1) violations++;
+    if ((rr.by_rule['UNSTRUCTURED_ADDRESS'] || 0) !== 1) violations++;
     if (!compliance_flags.includes(reached ? 'FEDWIRE_SWEEP_MODERATE_RISK' : 'FEDWIRE_SWEEP_HIGH_RISK')) violations++;
   }
   // CHIPS hybrid is never gated by the Fedwire release date, with or without a date
@@ -190,7 +190,7 @@ function checkP4_release_date_and_asof_propagation() {
     const c = compute({ records: [{ network: 'chips', town_name: 'New York', country: 'US', address_lines: ['Attn Ops'] }], as_of_date: asOf });
     checked++;
     if (c.output_payload.rejection_risk_report.compliant_count !== 1) violations++;
-    if (c.output_payload.rejection_risk_report.by_rule.HYBRID_NOT_YET_SUPPORTED) violations++;
+    if (c.output_payload.rejection_risk_report.by_rule['HYBRID_NOT_YET_SUPPORTED']) violations++;
   }
   // classification: Town+Country with no AdrLine is fully structured; Country+AdrLine is not unstructured
   const cls = compute({ records: [{ network: 'fedwire', town_name: 'A', country: 'US' }, { network: 'fedwire', country: 'US', address_lines: ['x'] }, { network: 'fedwire', street_name: 'S', country: 'US' }] }).per_record.map((r) => r.structure_type);
@@ -206,10 +206,10 @@ function checkP4_release_date_and_asof_propagation() {
   const hy = { network: 'fedwire', town_name: 'T', country: 'US', address_lines: ['x'] };
   const own = compute({ records: [{ ...hy, as_of_date: '2027-11-22' }], as_of_date: '2020-01-01' }).output_payload.rejection_risk_report;
   checked++;
-  if (own.compliant_count !== 1 || own.by_rule.HYBRID_NOT_YET_SUPPORTED) violations++; // own on-release date kept over an earlier sweep date
+  if (own.compliant_count !== 1 || own.by_rule['HYBRID_NOT_YET_SUPPORTED']) violations++; // own on-release date kept over an earlier sweep date
   const own2 = compute({ records: [{ ...hy, as_of_date: '2020-01-01' }], as_of_date: '2027-11-22' }).output_payload.rejection_risk_report;
   checked++;
-  if (own2.compliant_count !== 0 || own2.by_rule.HYBRID_NOT_YET_SUPPORTED !== 1) violations++; // own earlier date kept over an on-release sweep date
+  if (own2.compliant_count !== 0 || own2.by_rule['HYBRID_NOT_YET_SUPPORTED'] !== 1) violations++; // own earlier date kept over an on-release sweep date
   // CSV header detection: with a recognised header the first data row parses (not a parse error);
   // unknown columns are dropped (mutant guard on the header/filter branch)
   const csv = 'network,street_name,town_name,country,ignored_col\nfedwire,Main St,Springfield,US,junk';
