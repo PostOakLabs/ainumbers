@@ -11,12 +11,15 @@ export const meta = {
 
 // EUDR Annex I: 7 regulated commodities + their derivatives.
 // HS code → commodity determination → operator/trader/SME role → obligations + deadline.
-// Deadlines: large/medium operators 2026-12-30; micro/SME 2027-06-30.
+// Deadlines: 2026-12-30 by default; 2027-06-30 only under the Art. 38(3) tests below.
 // SME threshold: <250 employees AND (<€50M turnover OR <€43M balance sheet).
 // Micro: <10 employees AND <€2M turnover (postal-address geo exemption).
 // Feeds supply-chain risk scorer (art-168). Zero network.
 export function compute(pp) {
-  const { hs_code = '', entity = {} } = pp;
+  const {
+    hs_code = '', entity = {},
+    entity_established_by_2024_12_31, is_natural_person, annual_balance_sheet_eur, eutr_annex_product,
+  } = pp;
 
   // EUDR Annex I commodity HS heading map (4-digit HS headings, not exhaustive — structural check)
   const COMMODITY_MAP = {
@@ -49,8 +52,27 @@ export function compute(pp) {
         ? entity.entity_type
         : 'operator');
 
+  // Deadline: Reg. (EU) 2023/1115 Art. 38(2) applies from 2026-12-30. Art. 38(3), as amended by
+  // Reg. (EU) 2025/2650, moves it to 2027-06-30 ONLY for operators that are natural persons or
+  // micro/small undertakings (Directive 2013/34/EU Art. 3(1)/3(2) first subparagraph), established
+  // as such by 2024-12-31, for products NOT covered by the Annex to Reg. (EU) No 995/2010 (EUTR).
+  // Medium and large undertakings, traders and anything unverified stay on 2026-12-30.
+  // Small limits: average employees <=50, net turnover <=EUR 10m, balance sheet total <=EUR 5m;
+  // at least two of the three must NOT exceed their limit (equality is not exceeding). The micro
+  // limits (10 / 900k / 450k) are lower on every metric, so a micro undertaking passes the small test.
+  // A missing metric is unverified and never counts as within its limit.
+  const known = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0;
+  const within = (v, limit) => known(v) && Number(v) <= limit;
+  const within_count =
+    (within(entity.employee_count, 50) ? 1 : 0) +
+    (within(entity.annual_turnover_eur, 10_000_000) ? 1 : 0) +
+    (within(annual_balance_sheet_eur, 5_000_000) ? 1 : 0);
+  const size_qualifies = is_natural_person === true || within_count >= 2;
+  const deferral_eligible = in_scope && entity_role === 'operator' && size_qualifies &&
+    entity_established_by_2024_12_31 === true && eutr_annex_product === false;
+
   // Obligations
-  const deadline = (is_micro || is_sme) ? '2027-06-30' : '2026-12-30';
+  const deadline = deferral_eligible ? '2027-06-30' : '2026-12-30';
   const due_diligence_required = in_scope && entity_role !== 'out_of_scope';
   const dds_filing_required = due_diligence_required && entity_role === 'operator';
   const geo_exemption_eligible = is_micro && entity_role === 'operator';

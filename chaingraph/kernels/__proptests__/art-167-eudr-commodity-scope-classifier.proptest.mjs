@@ -59,10 +59,14 @@ function mkPP(rng) {
       employee_count: Math.floor(randRange(rng, 0, 1000)),
       annual_turnover_eur: randRange(rng, 0, 100_000_000),
     },
+    entity_established_by_2024_12_31: pick(rng, [true, false, undefined]),
+    is_natural_person: pick(rng, [true, false, undefined]),
+    annual_balance_sheet_eur: pick(rng, [undefined, Math.floor(randRange(rng, 0, 30_000_000))]),
+    eutr_annex_product: pick(rng, [true, false, undefined]),
   };
 }
 
-// ---------- P1: fixed-tier agreement — deadline exactly one of two fixed dates, keyed by (is_micro||is_sme) ----------
+// ---------- P1: Art. 38(3) — deadline is 2027-06-30 only for an established, non-EUTR operator that is a natural person or has >=2 of 3 Art. 3(2) metrics within 50 / 10m / 5m; else 2026-12-30 ----------
 function checkP1_deadlineAgreement() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
@@ -71,10 +75,14 @@ function checkP1_deadlineAgreement() {
     checked++;
     const op = r.output_payload;
     if (!op.in_scope) { if (op.deadline !== null) violations++; continue; }
-    const expected = (op.is_micro || op.is_sme) ? '2027-06-30' : '2026-12-30';
+    const ok = (v, lim) => typeof v === 'number' && v <= lim;
+    const n = (ok(pp.entity.employee_count, 50) ? 1 : 0) + (ok(pp.entity.annual_turnover_eur, 10_000_000) ? 1 : 0) + (ok(pp.annual_balance_sheet_eur, 5_000_000) ? 1 : 0);
+    const later = op.entity_role === 'operator' && (pp.is_natural_person === true || n >= 2)
+      && pp.entity_established_by_2024_12_31 === true && pp.eutr_annex_product === false;
+    const expected = later ? '2027-06-30' : '2026-12-30';
     if (op.deadline !== expected) violations++;
   }
-  return { name: 'P1_deadline_matches_fixed_micro_sme_tier', trials: checked, violations };
+  return { name: 'P1_deadline_matches_art_38_3_tests', trials: checked, violations };
 }
 
 // ---------- P2: boundedness — is_micro/is_sme match the two fixed employee+turnover thresholds exactly ----------
