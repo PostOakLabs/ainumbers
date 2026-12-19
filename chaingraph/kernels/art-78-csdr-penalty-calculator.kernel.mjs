@@ -107,9 +107,13 @@ export function compute(pp) {
     const rate      = bps / 10000;
     const keep      = 1 - Math.min(1, Math.max(0, partial_pct));
     const daily     = rec.daily_reference_prices;
+    // A negative duration is refused through the existing CSDR_DAILY_PRICE_MISMATCH path (no new error code).
+    if (days < 0) {
+      throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: fail_days must not be negative (Delegated Reg. 2017/389 Art 3(1)); enter a positive whole number of chargeable business days'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
+    }
     if (daily !== undefined && daily !== null) {
-      if (!Array.isArray(daily) || !Number.isInteger(days) || daily.length !== days || !daily.every((p) => typeof p === 'number' && Number.isFinite(p))) {
-        throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: daily_reference_prices must be an array of finite numbers with exactly fail_days (an integer) entries, one per business day of the fail (Delegated Reg. 2017/389 Art 3(1))'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
+      if (!Array.isArray(daily) || !Number.isInteger(days) || daily.length !== days || !daily.every((p) => typeof p === 'number' && Number.isFinite(p) && p >= 0)) {
+        throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: daily_reference_prices must be an array of finite, non-negative numbers with exactly fail_days (an integer) entries, one per business day of the fail (Delegated Reg. 2017/389 Art 3(1))'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
       }
       let sum = 0;
       for (const p of daily) sum += rate * (p * keep);
@@ -163,11 +167,9 @@ export function compute(pp) {
     reference: {
       regulation:     'CSDR Reg. (EU) 909/2014 Art 7; Commission Delegated Reg. (EU) 2017/389 Annex (penalty rates applicable to settlement fails)',
       rts:            'Rates are the Annex of Delegated Reg. (EU) 2017/389, original text, https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32017R0389',
-      note:           'Annex rows 1 to 7 are fixed rates; row 8 (lack of cash) is the official overnight credit rate of the central bank issuing the settlement currency, floored at 0, supplied by the caller with a declared day-count basis. '
-                    + 'Per Art 3(1) the reference price is the aggregated market value for each business day of the fail: pass daily_reference_prices (one per business day) to apply it day by day. '
-                    + 'A corrigendum to the regulation exists (recital 10 wording; Latvian text of Annex row 8: not less than 0) but its English text was not reviewed.',
+      note:           'The 15 January 2020 corrigendum applies to Spanish recital 10 and Latvian Annex row 8. The Latvian correction aligns its wording with the existing zero floor; it does not change the English Annex rate table.',
     },
-    note: 'DECISION-SUPPORT DRAFT — not a regulatory penalty notice. Penalty calculation is based on the versioned rate table (Delegated Reg. 2017/389 Annex rows 1 to 8). Partial-settlement credit applies proportionally. Reference price may differ from notional — use the aggregated market value per business day (Art 3).',
+    note: 'Decision-support estimate, not a regulatory penalty notice. Applies the caller-selected Annex rate to the declared market-value basis and chargeable days. Check the CSD calendar, cut-off, unsettled amount and cash-rate convention.',
   };
 
   return { output_payload, compliance_flags };

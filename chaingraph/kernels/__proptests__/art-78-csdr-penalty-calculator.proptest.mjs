@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:50b4417aea3e3950d0234de0fecc41df8b6eb28bfbf160c96686368e8e8a884f
+// kernel_digest_at_authoring: sha256:b4c8ce28c9ef302b62afeff4fef99a5b71ece50e3828fb5faafa452120452a50
 //
 // FV-PROPFLOOR-SHARD-B16-1 — property-test floor for art-78-csdr-penalty-calculator.
 // Class B (bounded-numeric), FLOAT-SENSITIVE — calcPenalty() multiplies a fixed bps rate by a
@@ -186,6 +186,47 @@ function checkP6_cashAndDailyPrices() {
   return { name: 'P6_cash_row_floor_refusals_and_per_day_reference_price', trials: checked, violations };
 }
 
+// ---------- P7: Instinct 138 Key 2 quoted cases ----------
+// Kernel side: a flat reference price of EUR 70,000 over 2 days prices at 14 (not the notional's 10);
+// a negative duration or a negative / partly-parsed daily value is refused through the existing
+// CSDR_DAILY_PRICE_MISMATCH path. Page side: the strict parsers refuse "50000oops", fractional or
+// "1e2" day counts and negatives, and the page validation lines mirror the kernel refusal code.
+function checkP7_key2Cases() {
+  let violations = 0, checked = 0;
+  const flat = compute({ fail: { asset_class: 'equity', notional: 50000, reference_price: 70000, fail_days: 2 } }).output_payload;
+  checked++; if (flat.penalty_amount !== 14) violations++;
+  const eq = { asset_class: 'equity', notional: 50000, reference_price: 50000 };
+  const refused = [
+    { fail: { ...eq, fail_days: -2 } },
+    { fail: { ...eq, fail_days: -1, daily_reference_prices: [] } },
+    { fail: { ...eq, fail_days: 2, daily_reference_prices: [-50000, 50000] } },
+    { fail: { ...eq, fail_days: 2, daily_reference_prices: [50000, '50000oops'] } },
+    { open_fails: [{ ...eq, fail_days: -3 }] },
+    { open_fails: [{ ...eq, fail_days: 1, daily_reference_prices: [-1] }] },
+  ];
+  for (const pp of refused) { checked++; if (!expectCode(pp, 'CSDR_DAILY_PRICE_MISMATCH')) violations++; }
+  // page strict parsing, extracted from the page source so the page and this test cannot drift
+  const html = readFileSync(path.join(__dirname, '..', '..', 'art-78-csdr-penalty-calculator.html'), 'utf8');
+  const re = html.match(/const DECIMAL_RE = [^\n]+\n/);
+  const sn = html.match(/function strictNumber\(raw\) \{[\s\S]*?\n\}\n/);
+  const sd = html.match(/function strictDays\(raw\) \{[\s\S]*?\n\}\n/);
+  checked++;
+  if (!re || !sn || !sd) { violations++; } else {
+    const { strictNumber, strictDays } = new Function(re[0] + sn[0] + sd[0] + 'return { strictNumber, strictDays };')();
+    for (const s of ['50000oops', '1,5', 'abc', '--5', '5e', 'Infinity']) { checked++; if (!Number.isNaN(strictNumber(s))) violations++; }
+    for (const s of ['50000', ' 70000.5 ', '-3', '1e2']) { checked++; if (!Number.isFinite(strictNumber(s))) violations++; }
+    for (const s of ['2.5', '1e2', '-2', 'oops', '', '1 2']) { checked++; if (!Number.isNaN(strictDays(s))) violations++; }
+    checked++; if (strictDays('0') !== 0) violations++;   // 0 parses, then the page refuses it (< 1), never defaults it to 1
+    checked++; if (strictDays('5') !== 5) violations++;
+  }
+  for (const needle of [
+    "if (!Number.isInteger(pp.fail_days) || pp.fail_days < 1) throw new Error('CSDR_DAILY_PRICE_MISMATCH:",
+    "const bad = v => typeof v !== 'number' || !Number.isFinite(v) || v < 0;",
+    'const reference_price = pp.reference_price ?? notional;',
+  ]) { checked++; if (!html.includes(needle)) violations++; }
+  return { name: 'P7_instinct138_key2_cases_refused_or_priced', trials: checked, violations };
+}
+
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
   console.error('FIXTURE ORACLE FAILED — spec/harness not trusted. Failures:', JSON.stringify(results.fixture_oracle.failures, null, 2));
@@ -197,6 +238,7 @@ results.properties.push(checkP2_penaltyMonotonicInFailDays());
 results.properties.push(checkP3_penaltyExactFormula());
 results.properties.push(checkP5_unknownClassRefused());
 results.properties.push(checkP6_cashAndDailyPrices());
+results.properties.push(checkP7_key2Cases());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
