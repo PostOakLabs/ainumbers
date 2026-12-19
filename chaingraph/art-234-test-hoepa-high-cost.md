@@ -48,7 +48,7 @@ Tests all three HOEPA high-cost mortgage triggers per Reg Z §1026.32(a)(1): (i)
 - regulatory_basis (string, optional)
 - table_version (string, optional)
 - triggers_fired (array, optional)
-- year (integer, optional)
+- year (integer,null, optional)
 
 ## Sample
 
