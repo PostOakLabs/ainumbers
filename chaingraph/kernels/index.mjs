@@ -759,6 +759,7 @@ import * as art859    from './art-859-verify-document-span.kernel.mjs';
 import * as art86     from './art-86-tls-pki-migration-planner.kernel.mjs';
 import * as art862    from './art-862-recompute-book-mtm.kernel.mjs';
 import * as art864    from './art-864-uk-crypto-application-clock.kernel.mjs';
+import * as art865    from './art-865-stripe-payout-gl-recon.kernel.mjs';
 import * as art87     from './art-87-iso20022-pqc-readiness-checker.kernel.mjs';
 import * as art88     from './art-88-fido-pqc-conformance-checker.kernel.mjs';
 import * as art89     from './art-89-blockchain-quantum-risk-classifier.kernel.mjs';
@@ -1547,6 +1548,7 @@ export const KERNELS = {
   'art-86-tls-pki-migration-planner':                           art86,
   'art-862-recompute-book-mtm':                                 art862,
   'art-864-uk-crypto-application-clock':                        art864,
+  'art-865-stripe-payout-gl-recon':                             art865,
   'art-87-iso20022-pqc-readiness-checker':                      art87,
   'art-88-fido-pqc-conformance-checker':                        art88,
   'art-89-blockchain-quantum-risk-classifier':                  art89,
