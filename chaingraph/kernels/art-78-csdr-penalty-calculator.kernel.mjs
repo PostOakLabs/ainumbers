@@ -10,8 +10,10 @@
  * Citations:
  *   CSDR Reg. (EU) 909/2014 Art 7 — penalty mechanism.
  *   Delegated Reg. (EU) 2017/389 Annex — penalty-rate schedule (original text).
+ *   Delegated Reg. (EU) 2017/389 Art 3 — reference price = aggregated market value for each business day of the fail.
  *   Penalty rates (bp/day): liquid shares 1, illiquid shares 0.5, SME-growth non-debt 0.25,
- *     sovereign-type debt 0.10, other debt 0.20, SME-growth debt 0.15, ETFs and others 0.5.
+ *     sovereign-type debt 0.10, other debt 0.20, SME-growth debt 0.15, ETFs and others 0.5,
+ *     lack of cash = central bank overnight credit rate, floor 0.
  *   EDUCATIONAL: outputs are decision-support drafts, not regulatory penalty notices.
  */
 import { executionHash } from './_hash.mjs';
@@ -32,9 +34,12 @@ export const meta = {
 // Delegated Regulation (EU) 2017/389, original OJ text (no amending act in force
 // at the 2026-12-11 capture). Rates are in basis points per day (1 bp = 0.0001).
 // Annex row refs: 1 liquid shares, 2 illiquid shares, 3 SME-growth non-debt,
-// 4 sovereign-type debt, 5 other debt, 6 SME-growth debt, 7 all other instruments
-// (ETFs sit here per recital 10), 8 cash (central bank overnight rate, floor 0:
-// not a fixed bp rate, so no class in this table).
+// 4 sovereign-type debt (debt "issued or guaranteed by" a sovereign issuer, third-country
+// sovereign, local government authority, central bank, MDB, EFSF or ESM), 5 other debt,
+// 6 SME-growth debt, 7 all other instruments (ETFs sit here per recital 10), 8 cash
+// ("Official interest rate for overnight credit charged by the central bank issuing the
+// settlement currency with a floor of 0": not a fixed bp rate, so asset_class 'cash' takes
+// overnight_rate_pct + day_count_basis from the caller and is handled in resolveRate()).
 const PENALTY_RATES_BPS = {
   equity:            1.00,   // Annex 1 — shares with a liquid market
   illiquid:          0.50,   // Annex 2 — shares without a liquid market
@@ -78,15 +83,45 @@ export function compute(pp) {
   const rate_table_version  = rtv_in ?? RATE_TABLE_VERSION;
   const open_fails          = open_in ?? [];   // optional batch: [{ asset_class, notional, reference_price, fail_days, partial_settled_pct, penalty_type }]
 
-  const calcPenalty = (ac, price, days, partial_pct) => {
-    const rate      = rateBpsFor(ac) / 10000;
-    const adj_price = price * (1 - Math.min(1, Math.max(0, partial_pct)));
-    return +(rate * adj_price * days).toFixed(2);
+  // Daily rate in bp for a fail record. Rows 1 to 7: fixed table. Row 8 (cash): the central
+  // bank's official overnight credit rate, floored at 0, converted to a daily rate with the
+  // caller-declared day-count basis (the Annex text names no basis, so it is never assumed).
+  const resolveRate = (ac, rec) => {
+    if (ac !== 'cash') return { bps: rateBpsFor(ac), floored: false };
+    const pct = rec.overnight_rate_pct;
+    const basis = rec.day_count_basis;
+    if (typeof pct !== 'number' || !Number.isFinite(pct)) {
+      throw Object.assign(new Error('CSDR_CASH_RATE_REQUIRED: a lack-of-cash fail needs overnight_rate_pct (annual percent, official overnight credit rate of the central bank issuing the settlement currency)'), { code: 'CSDR_CASH_RATE_REQUIRED' });
+    }
+    if (basis !== 360 && basis !== 365) {
+      throw Object.assign(new Error('CSDR_CASH_DAY_COUNT_REQUIRED: a lack-of-cash fail needs day_count_basis 360 or 365 for the settlement currency'), { code: 'CSDR_CASH_DAY_COUNT_REQUIRED' });
+    }
+    return { bps: (Math.max(0, pct) * 100) / basis, floored: pct < 0 };
   };
 
-  const rate_bps      = rateBpsFor(asset_class);
+  // The reference price is the aggregated market value for EACH business day the
+  // transaction fails. daily_reference_prices (one entry per business day) is applied day by
+  // day; without it the single reference_price is the caller-declared value for every day.
+  const calcPenalty = (ac, price, days, partial_pct, rec = {}) => {
+    const { bps } = resolveRate(ac, rec);
+    const rate      = bps / 10000;
+    const keep      = 1 - Math.min(1, Math.max(0, partial_pct));
+    const daily     = rec.daily_reference_prices;
+    if (daily !== undefined && daily !== null) {
+      if (!Array.isArray(daily) || !Number.isInteger(days) || daily.length !== days || !daily.every((p) => typeof p === 'number' && Number.isFinite(p))) {
+        throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: daily_reference_prices must be an array of finite numbers with exactly fail_days (an integer) entries, one per business day of the fail (Delegated Reg. 2017/389 Art 3(1))'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
+      }
+      let sum = 0;
+      for (const p of daily) sum += rate * (p * keep);
+      return +sum.toFixed(2);
+    }
+    return +(rate * (price * keep) * days).toFixed(2);
+  };
+
+  const rr            = resolveRate(asset_class, fl);
+  const rate_bps      = rr.bps;
   const resolved_type = PENALTY_TYPES.has(penalty_type) ? penalty_type : 'sefp';
-  const penalty_amount = calcPenalty(asset_class, +reference_price, +fail_days, +partial_settled_pct);
+  const penalty_amount = calcPenalty(asset_class, +reference_price, +fail_days, +partial_settled_pct, fl);
 
   // ── Batch ──
   let batch_total_exposure = 0;
@@ -94,7 +129,7 @@ export function compute(pp) {
   for (const f of open_fails) {
     const f_price = +(f.reference_price ?? f.notional ?? 0);
     const f_type  = PENALTY_TYPES.has(f.penalty_type) ? f.penalty_type : resolved_type;
-    const p = calcPenalty(f.asset_class ?? asset_class, f_price, +(f.fail_days ?? 1), +(f.partial_settled_pct ?? 0));
+    const p = calcPenalty(f.asset_class ?? asset_class, f_price, +(f.fail_days ?? 1), +(f.partial_settled_pct ?? 0), f);
     batch_total_exposure += p;
     batch_detail.push({ ...f, penalty_type: f_type, penalty: p });
   }
@@ -104,6 +139,7 @@ export function compute(pp) {
   const compliance_flags = [];
   if (rate_table_version !== RATE_TABLE_VERSION) compliance_flags.push('RATE_TABLE_VERSION_MISMATCH');
   if (asset_class === 'illiquid')                compliance_flags.push('ILLIQUID_INSTRUMENT_TIER');
+  if (rr.floored)                                compliance_flags.push('CASH_RATE_FLOORED_AT_ZERO');
   if (+fail_days > 5)                            compliance_flags.push('LONG_DURATION_FAIL');
   if (resolved_type === 'lmfp') {
     compliance_flags.push('LMFP_RECLAIM_REVIEW');
@@ -126,10 +162,11 @@ export function compute(pp) {
     reference: {
       regulation:     'CSDR Reg. (EU) 909/2014 Art 7; Commission Delegated Reg. (EU) 2017/389 Annex (penalty rates applicable to settlement fails)',
       rts:            'Rates are the Annex of Delegated Reg. (EU) 2017/389, original text, https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32017R0389',
-      note:           'Fixed-rate rows 1 to 7 of the Annex only; the cash row (central bank overnight rate, floor 0) is not covered. '
-                    + 'A corrigendum to the regulation exists but its English text was not reviewed.',
+      note:           'Annex rows 1 to 7 are fixed rates; row 8 (lack of cash) is the official overnight credit rate of the central bank issuing the settlement currency, floored at 0, supplied by the caller with a declared day-count basis. '
+                    + 'Per Art 3(1) the reference price is the aggregated market value for each business day of the fail: pass daily_reference_prices (one per business day) to apply it day by day. '
+                    + 'A corrigendum to the regulation exists (recital 10 wording; Latvian text of Annex row 8: not less than 0) but its English text was not reviewed.',
     },
-    note: 'DECISION-SUPPORT DRAFT — not a regulatory penalty notice. Penalty calculation is based on the versioned rate table (Delegated Reg. 2017/389 Annex rows 1 to 7). Partial-settlement credit applies proportionally. Reference price may differ from notional — use transaction reference price per CSDR methodology.',
+    note: 'DECISION-SUPPORT DRAFT — not a regulatory penalty notice. Penalty calculation is based on the versioned rate table (Delegated Reg. 2017/389 Annex rows 1 to 8). Partial-settlement credit applies proportionally. Reference price may differ from notional — use the aggregated market value per business day (Art 3).',
   };
 
   return { output_payload, compliance_flags };
