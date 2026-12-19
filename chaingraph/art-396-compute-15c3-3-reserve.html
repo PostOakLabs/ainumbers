@@ -371,33 +371,67 @@ function r2(v) { return (v===null || !isFinite(v)) ? null : Math.round(v * 100) 
 function safe(v, d) { var n = Number(v); return Number.isFinite(n) ? n : d; }
 function gv(id, d) { var el = document.getElementById(id); return el ? Math.max(0, safe(el.value, d)) : d; }
 
+var CREDIT_CATEGORIES = new Set(['free_credit_balances', 'margin_credit_balances', 'customer_free_credit_balances_commodities', 'payable_from_securities_loaned_using_customer_securities', 'failed_to_receive_over_30_days', 'other_credit_balance']);
+var DEBIT_CATEGORIES = new Set(['margin_account_debit', 'securities_failed_to_deliver', 'margin_required_registered_options', 'other_allowable_debit']);
+
 function computeCredits(items) {
-  var lines = items.map(function(c) {
-    var amt = Math.max(0, safe(c.amount_musd, 0));
-    return { label: c.label, category: c.category, amount_musd: r2(amt), included_musd: r2(amt) };
+  var lines = (Array.isArray(items) ? items : []).map(function(c) {
+    var category = CREDIT_CATEGORIES.has(c && c.category) ? c.category : 'other_credit_balance';
+    var amt = Math.max(0, safe(c && c.amount_musd, 0));
+    return { label: (c && c.label) || category, category: category, amount_musd: r2(amt), included_musd: r2(amt) };
   });
   var total = lines.reduce(function(s,l){return s+l.included_musd;},0);
   return { lines: lines, total_credits_musd: r2(total) };
 }
 
 function computeDebits(items) {
-  var lines = items.map(function(d) {
-    var amt = Math.max(0, safe(d.amount_musd, 0));
-    var age = d.aging_days === null ? null : Math.round(safe(d.aging_days, 0));
+  var lines = (Array.isArray(items) ? items : []).map(function(d) {
+    var category = DEBIT_CATEGORIES.has(d && d.category) ? d.category : 'other_allowable_debit';
+    var amt = Math.max(0, safe(d && d.amount_musd, 0));
+    var days = Number(d && d.aging_days);
+    var age = Number.isFinite(days) ? Math.round(days) : null;
     var included = amt, reason = null;
-    if (d.category === 'securities_failed_to_deliver' && age !== null && age > DEBIT_AGING_EXCLUSION_DAYS) {
+    if (category === 'securities_failed_to_deliver' && age !== null && age > DEBIT_AGING_EXCLUSION_DAYS) {
       included = 0; reason = 'AGED_FTD_EXCLUDED_OVER_30_DAYS';
-    } else if (d.category === 'margin_account_debit') {
+    } else if (category === 'margin_account_debit') {
       included = amt * (1 - MARGIN_DEBIT_HAIRCUT_PCT / 100);
     }
-    return { label: d.label, category: d.category, amount_musd: r2(amt), aging_days: age, included_musd: r2(included), exclusion_reason: reason };
+    return { label: (d && d.label) || category, category: category, amount_musd: r2(amt), aging_days: age, included_musd: r2(included), exclusion_reason: reason };
   });
   var total = lines.reduce(function(s,l){return s+l.included_musd;},0);
   return { lines: lines, total_debits_musd: r2(total) };
 }
 
+function compute(pp) {
+  pp = pp || {};
+  var isPab = !!pp.pab_variant;
+  var balance = Math.max(0, safe(pp.reserve_account_balance_musd, 0));
+  var credits = computeCredits(pp.credit_items);
+  var debits = computeDebits(pp.debit_items);
+  var reserveReq = Math.max(0, credits.total_credits_musd - debits.total_debits_musd);
+  var sufficient = balance >= reserveReq;
+  var surplus = balance - reserveReq;
+
+  var flags = [];
+  if (reserveReq === 0) flags.push('NO_DEPOSIT_REQUIRED_DEBITS_EXCEED_CREDITS');
+  flags.push(sufficient ? 'RESERVE_DEPOSIT_SUFFICIENT' : 'RESERVE_DEPOSIT_DEFICIENT');
+  if (isPab) flags.push('PAB_PROPRIETARY_ACCOUNT_OF_BD_VARIANT');
+  if (debits.lines.some(function(l){return l.exclusion_reason === 'AGED_FTD_EXCLUDED_OVER_30_DAYS';})) flags.push('AGED_FTD_DEBITS_EXCLUDED');
+
+  var op = {
+    credit_items: credits.lines, debit_items: debits.lines,
+    total_credits_musd: credits.total_credits_musd, total_debits_musd: debits.total_debits_musd,
+    reserve_requirement_musd: r2(reserveReq), reserve_account_balance_musd: r2(balance),
+    surplus_shortfall_musd: r2(surplus), deposit_sufficient: sufficient, pab_variant: isPab,
+    rules_version: '15c3-3-exhibit-a-2026.1',
+    regulatory_basis: 'SEC Rule 15c3-3 Exhibit A customer reserve formula (17 CFR 240.15c3-3).',
+    note: 'Simplified computation over a representative subset of Exhibit A credit/debit line items with their prescribed aging and haircut treatments, from caller-supplied line items for one computation date (weekly computation framing). Does not audit the source of the supplied figures and is not a determination of regulatory compliance.'
+  };
+
+  return { output_payload: op, compliance_flags: flags };
+}
+
 function runCompute() {
-  var isPab = document.getElementById('pab').checked;
   var pp = {
     credit_items: [
       { label: 'Free credit balances', category: document.getElementById('c0cat').value, amount_musd: gv('c0amt', 40) },
@@ -409,31 +443,11 @@ function runCompute() {
       { label: 'Failed to deliver', category: document.getElementById('d1cat').value, amount_musd: gv('d1amt', 3), aging_days: Math.round(gv('d1age', 10)) }
     ],
     reserve_account_balance_musd: gv('bal', 35),
-    pab_variant: isPab
+    pab_variant: document.getElementById('pab').checked
   };
 
-  var credits = computeCredits(pp.credit_items);
-  var debits = computeDebits(pp.debit_items);
-  var reserveReq = Math.max(0, credits.total_credits_musd - debits.total_debits_musd);
-  var sufficient = pp.reserve_account_balance_musd >= reserveReq;
-  var surplus = pp.reserve_account_balance_musd - reserveReq;
-
-  var flags = [];
-  if (reserveReq === 0) flags.push('NO_DEPOSIT_REQUIRED_DEBITS_EXCEED_CREDITS');
-  flags.push(sufficient ? 'RESERVE_DEPOSIT_SUFFICIENT' : 'RESERVE_DEPOSIT_DEFICIENT');
-  if (isPab) flags.push('PAB_PROPRIETARY_ACCOUNT_OF_BD_VARIANT');
-  if (debits.lines.some(function(l){return l.exclusion_reason === 'AGED_FTD_EXCLUDED_OVER_30_DAYS';})) flags.push('AGED_FTD_DEBITS_EXCLUDED');
-
-  var op = {
-    credit_items: credits.lines, debit_items: debits.lines,
-    total_credits_musd: credits.total_credits_musd, total_debits_musd: debits.total_debits_musd,
-    reserve_requirement_musd: r2(reserveReq), reserve_account_balance_musd: r2(pp.reserve_account_balance_musd),
-    surplus_shortfall_musd: r2(surplus), deposit_sufficient: sufficient, pab_variant: isPab,
-    rules_version: '15c3-3-exhibit-a-2026.1',
-    regulatory_basis: 'SEC Rule 15c3-3 Exhibit A customer reserve formula (17 CFR 240.15c3-3).',
-    note: 'Simplified computation over a representative subset of Exhibit A credit/debit line items with their prescribed aging and haircut treatments, from caller-supplied line items for one computation date (weekly computation framing). Does not audit the source of the supplied figures and is not a determination of regulatory compliance.'
-  };
-
+  var { output_payload: op, compliance_flags: flags } = compute(pp);
+  var sufficient = op.deposit_sufficient;
   _lastResult = { pp: pp, output_payload: op, compliance_flags: flags };
 
   var vBox = document.getElementById('verdictBox');
@@ -451,7 +465,7 @@ function runCompute() {
     return '<span class="badge ' + (f.indexOf('DEFICIENT')>=0?'fail':'ok') + '">' + f + '</span>';
   }).join('');
 
-  document.getElementById('lineDiv').innerHTML = credits.lines.concat(debits.lines).map(function(l) {
+  document.getElementById('lineDiv').innerHTML = op.credit_items.concat(op.debit_items).map(function(l) {
     var extra = l.exclusion_reason ? ' &mdash; ' + l.exclusion_reason : '';
     return '<div class="kv"><span class="kv-k">'+l.label+extra+'</span><span class="kv-v">$'+l.included_musd+'M</span></div>';
   }).join('');
