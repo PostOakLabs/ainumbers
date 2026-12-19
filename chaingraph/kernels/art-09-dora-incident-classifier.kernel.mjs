@@ -61,10 +61,16 @@ function parseDeclared(s, key, out) {
   return t;
 }
 function isoOrNull(ms) { return ms == null ? null : new Date(ms).toISOString(); }
-function numOrNull(v, key, out) {
+// Declared numerics: a finite number, or a string whose trim is non-empty and parses fully as a
+// finite number. Booleans, arrays, objects, whitespace-only strings, negatives and (for percent
+// fields, max = 100) values above the maximum are malformed, never coerced to a declared value.
+// Absent, null and '' stay absent.
+function numOrNull(v, key, out, max) {
   if (v == null || v === '') return null;
-  const n = Number(v);
-  if (!Number.isFinite(n)) { out.push(key); return null; }
+  let n = NaN;
+  if (typeof v === 'number') n = v;
+  else if (typeof v === 'string' && v.trim() !== '') n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || (max != null && n > max)) { out.push(key); return null; }
   return n;
 }
 function boolOrNull(v, key, out) {
@@ -116,11 +122,11 @@ export function compute(pp) {
   const malformed = [];
   const gatewayRaw = boolOrNull(pp.critical_services_affected, 'critical_services_affected', malformed);
 
-  const clientsPct = numOrNull(pp.clients_affected_pct, 'clients_affected_pct', malformed);
+  const clientsPct = numOrNull(pp.clients_affected_pct, 'clients_affected_pct', malformed, 100);
   const clientsCount = numOrNull(pp.clients_affected_count, 'clients_affected_count', malformed);
-  const counterpartsPct = numOrNull(pp.financial_counterparts_affected_pct, 'financial_counterparts_affected_pct', malformed);
-  const txNumberPct = numOrNull(pp.transactions_affected_number_pct, 'transactions_affected_number_pct', malformed);
-  const txValuePct = numOrNull(pp.transactions_affected_value_pct, 'transactions_affected_value_pct', malformed);
+  const counterpartsPct = numOrNull(pp.financial_counterparts_affected_pct, 'financial_counterparts_affected_pct', malformed, 100);
+  const txNumberPct = numOrNull(pp.transactions_affected_number_pct, 'transactions_affected_number_pct', malformed, 100);
+  const txValuePct = numOrNull(pp.transactions_affected_value_pct, 'transactions_affected_value_pct', malformed, 100);
   const relevantParties = boolOrNull(pp.art_1_3_relevant_parties_affected, 'art_1_3_relevant_parties_affected', malformed);
   const reputational = boolOrNull(pp.reputational_impact, 'reputational_impact', malformed);
   const durationHours = numOrNull(pp.duration_hours, 'duration_hours', malformed);
@@ -130,7 +136,9 @@ export function compute(pp) {
   const maliciousAccess = boolOrNull(pp.malicious_access_successful, 'malicious_access_successful', malformed);
   const economicEur = numOrNull(pp.economic_impact_eur, 'economic_impact_eur', malformed);
 
-  const groupRef = typeof pp.recurring_incident_group_ref === 'string' && pp.recurring_incident_group_ref !== '' ? pp.recurring_incident_group_ref : null;
+  const groupRefRaw = pp.recurring_incident_group_ref;
+  if (groupRefRaw != null && typeof groupRefRaw !== 'string') malformed.push('recurring_incident_group_ref');
+  const groupRef = typeof groupRefRaw === 'string' && groupRefRaw !== '' ? groupRefRaw : null;
   const groupCount = numOrNull(pp.recurring_occurrences_within_6_months, 'recurring_occurrences_within_6_months', malformed);
   const groupRootCause = boolOrNull(pp.recurring_same_root_cause, 'recurring_same_root_cause', malformed);
   const groupExempt = boolOrNull(pp.recurring_exemption_applies, 'recurring_exemption_applies', malformed);
