@@ -77,9 +77,9 @@ function validateLEI(lei) {
 }
 
 const ENTITY_REQUIRED = ['entity_name', 'entity_lei'];
-// Impl. Reg. (EU) 2024/2956 Art. 3(5): an ICT third-party provider that is a legal person is identified by
-// a valid and active LEI OR the EUID (Art. 16 Dir. (EU) 2017/1132), and both where available. So the LEI is
-// not mandatory on its own: a provider needs provider_id, name, and at least one of LEI / EUID.
+// An ICT third-party provider that is a legal person is identified by a valid and active LEI or the EUID,
+// and both where available (source cited in the node metadata). So the LEI is not mandatory on its own:
+// a provider needs provider_id, name, and at least one of LEI / EUID.
 const PROVIDER_REQUIRED = ['provider_id', 'name', 'lei_or_euid'];
 const FUNCTION_REQUIRED = ['function_id', 'provider_id', 'name'];
 const CONTRACT_REQUIRED = ['contract_id', 'function_id', 'provider_id', 'contract_reference', 'start_date', 'governing_law'];
