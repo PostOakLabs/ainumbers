@@ -93,6 +93,7 @@ export const REGION_WRITER_IDS = new Set([
   'node-page-proof-links', // PROOF-LINKS block between <!--PROOF-LINKS-->..<!--/PROOF-LINKS--> on node pages; the page itself is PR-authored (PROOFLINKS-GEN-1; gen-proof-links.mjs splices strictly inside the marker pair)
   'guides-hub-nodes', // GEN:HUB-NODES swept-member block between <!--GEN:HUB-NODES:START-->..<!--GEN:HUB-NODES:END--> on guides/*-hub.html; the page's prose and chrome are PR-authored (HUB-AUTOSWEEP-GEN-1; gen-guides-hub-nodes.mjs splices strictly inside the marker pair, inserting once before the <footer> on first write). The five hubTools.* hub pages are already declared by the sentinel writer 'counts', whose classification wins (sentinel over region): prose edits stay the PR's business, sentinel lines stay refused — unchanged semantics.
   'integrator-profile', // GEN:KERNEL-IDENTITY / COMPAT-CONTRACT / LADDER blocks on chaingraph/integrator-profile.html; the page's prose and chrome are PR-authored (MAIN-ONLY-CHROME-REGION-1; gen-integrator-profile.mjs splices strictly inside each GEN:<marker>:START..END pair)
+  'tieout-digests', // WAVE0-I60-GEN-TIEOUT-1: __TIEOUT_SNAPSHOT region on tools/848-tieout-workbench.html (gen-tieout-digests.mjs splices strictly inside that marker pair); the page itself is PR-authored
 ]);
 
 // pr-autofix.yml writer-scope containment: the writers' own baseline outputs a PR may carry.
@@ -543,6 +544,7 @@ function selfTest() {
     { id: 'guides-hub-nodes', artifacts: [] },
     { id: 'zk-trust-page', artifacts: [] },
     { id: 'integrator-profile', artifacts: [] },
+    { id: 'tieout-digests', artifacts: [] },
     { id: 'tree', artifacts: ['dir/'] },
   ], (p) => p.endsWith('/'), []);
   check('toy: sentinel-only file is sentinel', toy.sentinel.has('a.html') && !toy.whole.has('a.html'));
