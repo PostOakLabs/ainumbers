@@ -1,5 +1,5 @@
 // art-455-globe-sbie-topup.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C21-1).
-// kernel_digest_at_authoring: sha256:f883e9af5be1a09cf3f90e6d98b8452905bbef712f381adef50876f7ee4a44ab
+// kernel_digest_at_authoring: sha256:36faac79b97cc8151280a7c80ba1881dde2992e9285134a4aa546b37eb66a91d
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
