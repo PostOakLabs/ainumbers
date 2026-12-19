@@ -46,7 +46,8 @@ import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildBlockForPage, insertIntoPage } from './gen-webmcp-registrations.mjs';
-import { runWrapperExecute, judgeExecute } from './check-webmcp-wrapper-execute.mjs';
+import vm from 'node:vm';
+import { runWrapperExecute, judgeExecute, makeExecuteSandbox, extractInlineScripts } from './check-webmcp-wrapper-execute.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..');
@@ -213,6 +214,38 @@ async function main() {
       );
     } finally {
       rmSync(tmp2, { recursive: true, force: true });
+    }
+  }
+
+  // 9. PR-3705-SPLIT-OPTIONAL-REFUSE-1: art-230's wrapper builds each call ONLY
+  //    from that call's arguments. Two sequential execute() calls on ONE loaded
+  //    page: a full call (action_taken 3), then calls with inputs omitted. The
+  //    second must use the default action_taken (none supplied, originated
+  //    assumed) and refuse missing rates/flags, with nothing carried over.
+  {
+    const rel = 'chaingraph/art-230-compute-hmda-rate-spread.html';
+    const { scripts, seedElements } = extractInlineScripts(readFileSync(join(REPO, rel), 'utf8'));
+    const { sandbox, registered } = makeExecuteSandbox(seedElements);
+    const context = vm.createContext(sandbox);
+    let loadErr = null;
+    for (let i = 0; i < scripts.length && !loadErr; i++) {
+      try { new vm.Script(scripts[i], { filename: `${rel}#script-${i}` }).runInContext(context); } catch (e) { loadErr = e.message; }
+    }
+    check('control 9 setup: art-230 page loads and registers its tool', !loadErr && registered.length === 1, loadErr || `registered ${registered.length}`);
+    if (!loadErr && registered.length === 1) {
+      const exec = registered[0].execute;
+      const base = { lien_type: 'first', product_type: 'closed_end', lock_date: '2026-01-15' };
+      const full = { ...base, apr_pct: 7, apor_pct: 5.5, action_taken: 3, is_assumption: false, is_purchased_covered_loan: false, is_reverse_mortgage: false, subject_to_reg_z: true };
+      const flags = { is_assumption: false, is_purchased_covered_loan: false, is_reverse_mortgage: false, subject_to_reg_z: true };
+      const first = await exec(full);
+      check('SEQ call 1 (full, action_taken 3): rate spread is NA', first && first.output_payload && first.output_payload.is_reportable === false && first.output_payload.action_taken === 3, JSON.stringify(first && first.output_payload).slice(0, 200));
+      const second = await exec(base);
+      const sp = second && second.output_payload;
+      check('SEQ call 2 (inputs omitted): refused, nothing carried over', !!sp && sp.refused === true && ['apr_pct', 'apor_pct', 'is_assumption', 'is_purchased_covered_loan', 'is_reverse_mortgage', 'subject_to_reg_z'].every((f) => (sp.missing || []).includes(f)), JSON.stringify(sp).slice(0, 300));
+      await exec(full);
+      const third = await exec({ ...base, apr_pct: 7, apor_pct: 5.5, ...flags });
+      const tp = third && third.output_payload;
+      check('SEQ call 3 (action_taken omitted after code 3): default applies, spread computed', !!tp && !tp.refused && tp.action_taken === null && tp.is_reportable === true, JSON.stringify(tp).slice(0, 300));
     }
   }
 

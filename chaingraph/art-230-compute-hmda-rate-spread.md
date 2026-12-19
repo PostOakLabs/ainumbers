@@ -8,26 +8,41 @@ Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and classif
 
 ## Inputs
 
-- apor_pct (number, optional): Percentage value
-- apr_pct (number, optional): Percentage value
+- action_taken (any, optional): type not evidenced by kernel source
+- apor_pct (any, optional): Percentage value; type not evidenced by kernel source
+- apr_pct (any, optional): Percentage value; type not evidenced by kernel source
+- is_assumption (any, optional): type not evidenced by kernel source
+- is_purchased_covered_loan (any, optional): type not evidenced by kernel source
+- is_reverse_mortgage (any, optional): type not evidenced by kernel source
 - lien_type (any, required): type not evidenced by kernel source
 - lock_date (any, required): type not evidenced by kernel source
 - product_type (any, required): type not evidenced by kernel source
+- subject_to_reg_z (any, optional): type not evidenced by kernel source
 
 ## Outputs
 
+- action_taken (integer,null, optional)
 - apor_pct (number, optional)
 - apor_source_note (string, optional)
 - apr_pct (integer, optional)
+- assumptions (array, optional)
+- error (string, optional)
 - hmda_report_code (string, optional)
+- invalid (array, optional)
+- is_assumption (boolean, optional)
+- is_purchased_covered_loan (boolean, optional)
 - is_reportable (boolean, optional)
+- is_reverse_mortgage (boolean, optional)
 - lien_type (string, optional)
 - lock_date (string, optional)
+- missing (array, optional)
 - pii_note (string, optional)
 - product_type (string, optional)
 - rate_spread_pct (number, optional)
+- reason (string, optional)
+- refused (boolean, optional)
 - regulatory_basis (string, optional)
-- reportability_threshold_pct (number, optional)
+- subject_to_reg_z (boolean, optional)
 - table_source (string, optional)
 - table_version (string, optional)
 
@@ -35,11 +50,15 @@ Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and classif
 
 ```json
 {
-  "apr_pct": 7,
-  "apor_pct": 5.5,
   "lien_type": "first",
   "product_type": "closed_end",
-  "lock_date": "2026-01-15"
+  "lock_date": "2026-01-15",
+  "apr_pct": 7,
+  "apor_pct": 5.5,
+  "is_assumption": false,
+  "is_purchased_covered_loan": false,
+  "is_reverse_mortgage": false,
+  "subject_to_reg_z": true
 }
 ```
 

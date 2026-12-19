@@ -2,7 +2,7 @@
   "tool_id": "art-230-compute-hmda-rate-spread",
   "version": "1.0.0",
   "title": "Compute HMDA Rate Spread",
-  "description": "Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and classifies against HMDA reportability thresholds: 1.5 pp (first lien), 3.5 pp (subordinate lien), 6.5 pp (HELOC). Outputs rate_spread_pct, lien classification, is_reportable flag, and HPML indicator (1.5 pp first / 3.5 pp sub, triggers escrow and appraisal requirements under TILA). Table version: FFIEC-RATE-SPREAD-METHODOLOGY-2023.",
+  "description": "Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and reports it for every covered loan subject to Regulation Z, as 12 CFR 1003.4(a)(12)(i) requires. There is no threshold: spreads below 1.5 pp and negative spreads are reported. hmda_report_code is the spread to three decimals, or NA for assumptions, purchased covered loans, reverse mortgages and loans not subject to Regulation Z. Outputs rate_spread_pct, is_reportable and hmda_report_code. Table version: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003. The four flags is_assumption, is_purchased_covered_loan, is_reverse_mortgage and subject_to_reg_z are optional in the schema but required to decide reportability: when any is absent the tool refuses and names it. A missing, blank or invalid APR or APOR is refused. Optional action_taken (1 to 8) gives NA for codes 3 to 7. Assumes a covered loan per 12 CFR 1003.3(c); the partial-exemption Exempt value is not modelled.",
   "category": "fair-lending-and-adverse-action",
   "tags": [
     "TODO_TAGS_REVIEW",
@@ -16,15 +16,23 @@
       "product_type"
     ],
     "properties": {
+      "action_taken": {
+        "description": "type not evidenced by kernel source"
+      },
       "apor_pct": {
-        "type": "number",
-        "default": 0,
-        "description": "Percentage value"
+        "description": "Percentage value; type not evidenced by kernel source"
       },
       "apr_pct": {
-        "type": "number",
-        "default": 0,
-        "description": "Percentage value"
+        "description": "Percentage value; type not evidenced by kernel source"
+      },
+      "is_assumption": {
+        "description": "type not evidenced by kernel source"
+      },
+      "is_purchased_covered_loan": {
+        "description": "type not evidenced by kernel source"
+      },
+      "is_reverse_mortgage": {
+        "description": "type not evidenced by kernel source"
       },
       "lien_type": {
         "description": "type not evidenced by kernel source"
@@ -34,12 +42,15 @@
       },
       "product_type": {
         "description": "type not evidenced by kernel source"
+      },
+      "subject_to_reg_z": {
+        "description": "type not evidenced by kernel source"
       }
     }
   },
   "mcp_tool_definition": {
     "name": "compute_hmda_rate_spread",
-    "description": "Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and classifies against HMDA reportability thresholds: 1.5 pp (first lien), 3.5 pp (subordinate lien), 6.5 pp (HELOC). Outputs rate_spread_pct, lien classification, is_reportable flag, and HPML indicator (1.5 pp first / 3.5 pp sub, triggers escrow and appraisal requirements under TILA). Table version: FFIEC-RATE-SPREAD-METHODOLOGY-2023.",
+    "description": "Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and reports it for every covered loan subject to Regulation Z, as 12 CFR 1003.4(a)(12)(i) requires. There is no threshold: spreads below 1.5 pp and negative spreads are reported. hmda_report_code is the spread to three decimals, or NA for assumptions, purchased covered loans, reverse mortgages and loans not subject to Regulation Z. Outputs rate_spread_pct, is_reportable and hmda_report_code. Table version: HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003. The four flags is_assumption, is_purchased_covered_loan, is_reverse_mortgage and subject_to_reg_z are optional in the schema but required to decide reportability: when any is absent the tool refuses and names it. A missing, blank or invalid APR or APOR is refused. Optional action_taken (1 to 8) gives NA for codes 3 to 7. Assumes a covered loan per 12 CFR 1003.3(c); the partial-exemption Exempt value is not modelled.",
     "inputSchema": {
       "type": "object",
       "required": [
@@ -48,15 +59,23 @@
         "product_type"
       ],
       "properties": {
+        "action_taken": {
+          "description": "type not evidenced by kernel source"
+        },
         "apor_pct": {
-          "type": "number",
-          "default": 0,
-          "description": "Percentage value"
+          "description": "Percentage value; type not evidenced by kernel source"
         },
         "apr_pct": {
-          "type": "number",
-          "default": 0,
-          "description": "Percentage value"
+          "description": "Percentage value; type not evidenced by kernel source"
+        },
+        "is_assumption": {
+          "description": "type not evidenced by kernel source"
+        },
+        "is_purchased_covered_loan": {
+          "description": "type not evidenced by kernel source"
+        },
+        "is_reverse_mortgage": {
+          "description": "type not evidenced by kernel source"
         },
         "lien_type": {
           "description": "type not evidenced by kernel source"
@@ -65,6 +84,9 @@
           "description": "type not evidenced by kernel source"
         },
         "product_type": {
+          "description": "type not evidenced by kernel source"
+        },
+        "subject_to_reg_z": {
           "description": "type not evidenced by kernel source"
         }
       }
@@ -86,6 +108,12 @@
   "output_schema": {
     "type": "object",
     "properties": {
+      "action_taken": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "apor_pct": {
         "type": "number"
       },
@@ -95,10 +123,34 @@
       "apr_pct": {
         "type": "integer"
       },
+      "assumptions": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "error": {
+        "type": "string"
+      },
       "hmda_report_code": {
         "type": "string"
       },
+      "invalid": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "is_assumption": {
+        "type": "boolean"
+      },
+      "is_purchased_covered_loan": {
+        "type": "boolean"
+      },
       "is_reportable": {
+        "type": "boolean"
+      },
+      "is_reverse_mortgage": {
         "type": "boolean"
       },
       "lien_type": {
@@ -106,6 +158,12 @@
       },
       "lock_date": {
         "type": "string"
+      },
+      "missing": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
       },
       "pii_note": {
         "type": "string"
@@ -116,11 +174,18 @@
       "rate_spread_pct": {
         "type": "number"
       },
+      "reason": {
+        "type": "string"
+      },
+      "refused": {
+        "type": "boolean",
+        "description": "Present and true only when the tool refuses an absent or invalid input."
+      },
       "regulatory_basis": {
         "type": "string"
       },
-      "reportability_threshold_pct": {
-        "type": "number"
+      "subject_to_reg_z": {
+        "type": "boolean"
       },
       "table_source": {
         "type": "string"
@@ -139,7 +204,11 @@
     "apor_pct": 5.5,
     "lien_type": "first",
     "product_type": "closed_end",
-    "lock_date": "2026-01-15"
+    "lock_date": "2026-01-15",
+    "is_assumption": false,
+    "is_purchased_covered_loan": false,
+    "is_reverse_mortgage": false,
+    "subject_to_reg_z": true
   },
   "output_example": {
     "rate_spread_pct": 1.5,
@@ -147,15 +216,23 @@
     "apor_pct": 5.5,
     "lien_type": "first",
     "product_type": "closed_end",
-    "reportability_threshold_pct": 1.5,
+    "is_assumption": false,
+    "is_purchased_covered_loan": false,
+    "is_reverse_mortgage": false,
+    "subject_to_reg_z": true,
+    "action_taken": null,
     "is_reportable": true,
     "hmda_report_code": "1.500",
     "lock_date": "2026-01-15",
-    "apor_source_note": "APOR must be sourced from FFIEC weekly table at ffiec.gov/ratespread for the applicable lock date and comparable transaction term.",
-    "regulatory_basis": "12 CFR §1003.4(a)(12); HMDA 12 USC §2801; FFIEC Rate Spread methodology",
-    "table_version": "HMDA-FFIEC-RATE-SPREAD-2024-12CFR1003",
-    "table_source": "12 CFR §1003.4(a)(12) (2018 HMDA Final Rule FR 2015-26607, effective Jan 2018); FFIEC Rate Spread Calculator (ffiec.gov/ratespread); first-lien threshold 1.5pp; subordinate 3.5pp; HELOC first-lien 6.5pp",
+    "assumptions": [
+      "action_taken not supplied: assumes an originated loan (HMDA action taken code 1).",
+      "Assumes a covered loan per 12 CFR 1003.3(c); the partial-exemption Exempt value is not modelled."
+    ],
+    "apor_source_note": "APOR must be sourced from FFIEC weekly table at ffiec.gov/ratespread for the date the rate is set and the comparable transaction term.",
+    "regulatory_basis": "12 CFR §1003.4(a)(12)(i); HMDA 12 USC §2801; FFIEC Rate Spread methodology",
+    "table_version": "HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003",
+    "table_source": "12 CFR §1003.4(a)(12)(i) (eCFR as of 2026-12-03); FFIEC HMDA Filing Instructions Guide 2026, entry 4(a)(12) (rate spread); FFIEC Rate Spread Calculator (ffiec.gov/ratespread)",
     "pii_note": "All inputs are processed locally in your browser. No data is transmitted."
   },
-  "example_execution_hash": "b6c17a6a44a7055c0dcc68eefd7d4e22b86663fa5657f99753de89b58f58cde1"
+  "example_execution_hash": "da58963095a65c7ae99db4e586809781ddf56b818a0df3b2b23c5e378c52fe32"
 }
