@@ -6,6 +6,21 @@ Classify a digital platform as a ViDA deemed supplier under Art. 46a (amended VA
 - Markdown twin: https://ainumbers.co/chaingraph/art-162-vida-platform-deemed-supplier-classifier.md
 - MCP tool: classify_vida_platform_deemed_supplier (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- platform (object, optional)
+
+## Outputs
+
+- deemed_supplier (boolean, optional)
+- sector (string, optional)
+- sector_eligible (boolean, optional)
+- supplier_has_valid_vat_id (boolean,null, optional)
+- intra_eu_supply (boolean, optional)
+- duration_nights (number,null, optional)
+- mandatory_from (string, optional)
+- ms_extension_option (string, optional)
+
 ## Sample
 
 ```json
