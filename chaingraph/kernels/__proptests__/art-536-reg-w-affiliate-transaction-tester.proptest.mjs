@@ -1,5 +1,5 @@
 // art-536-reg-w-affiliate-transaction-tester.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C27-1).
-// kernel_digest_at_authoring: sha256:b9b5e67dfd7351878936a202e9de5c9d9bc73f29d16b1704fe444b08d3deb649
+// kernel_digest_at_authoring: sha256:46b467d0660dc9dfd38415e9a695684fef3a675db1de3e3df4cf7a4e3aecde51
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -90,10 +90,15 @@ function reimplement(pp) {
   const byAff = new Map();
   for (const t of txns) byAff.set(t.affiliate_id, (byAff.get(t.affiliate_id) || 0) + t.amount);
   const singleLimit = r2(pp.capital_base * (pp.single_affiliate_limit_pct / 100));
-  const singleBreach = [...byAff.values()].some((exp) => exp > singleLimit);
+  // Exact-decimal breach (independent of the kernel helpers): every operand is scaled by 10^S
+  // via its decimal text, so exposure > capital * pct / 100 becomes a BigInt cross-multiplication.
+  const S = 30;
+  const sc = (x) => { const [i, f = ''] = String(x).split('.'); return BigInt(i + (f + '0'.repeat(S)).slice(0, S)); };
+  const exceeds = (expo, pct) => sc(expo) * 100n * 10n ** BigInt(S) > sc(pp.capital_base) * sc(pct);
+  const singleBreach = [...byAff.values()].some((exp) => exceeds(exp, pp.single_affiliate_limit_pct));
   const aggExposure = txns.reduce((s, t) => s + t.amount, 0);
   const aggLimit = r2(pp.capital_base * (pp.aggregate_affiliate_limit_pct / 100));
-  const aggBreach = aggExposure > aggLimit;
+  const aggBreach = exceeds(aggExposure, pp.aggregate_affiliate_limit_pct);
   const collateralShortfall = txns.filter((t) => t.transaction_type === 'credit').some((t) => {
     const pct = t.collateral_coverage_required_pct_override ?? pp.collateral_coverage_required_pct;
     const required = r2(t.amount * (pct / 100));
@@ -240,6 +245,27 @@ function checkP6_forced_categorical() {
   return { name: 'P6_forced_categorical_boundary_cases', trials: checked, violations };
 }
 
+// ---------- P7: exact-decimal equality never breaches; one cent over always does (FLAGS-ORACLE) ----------
+// Cent-exact sums that equal the limit (100.08 single, 200.16 aggregate) must NOT breach with the
+// strict comparator; one cent more must. Expected compliance_flags are asserted for each case.
+function checkP7_exact_decimal_equality() {
+  let violations = 0, checked = 0;
+  const pol = { policy_vintage: 'v', capital_base: 1000.8, single_affiliate_limit_pct: 10, aggregate_affiliate_limit_pct: 20, collateral_coverage_required_pct: 100 };
+  const t = (aff, id, amount) => ({ affiliate_id: aff, transaction_id: id, transaction_type: 'other', amount, collateral_value: null, market_terms_substantially_same: true });
+  const cases = [
+    { txns: [t('a', '1', 100.04), t('a', '2', 0.04)], flags: ['REG_W_QUANTITATIVE_LIMITS_SATISFIED'] },
+    { txns: [t('a', '1', 70), t('b', '2', 65.04), t('c', '3', 65.12)], flags: ['REG_W_QUANTITATIVE_LIMITS_SATISFIED'] },
+    { txns: [t('a', '1', 100.04), t('a', '2', 0.05)], flags: ['SINGLE_AFFILIATE_LIMIT_BREACHED'] },
+    { txns: [t('a', '1', 70), t('b', '2', 65.04), t('c', '3', 65.13)], flags: ['AGGREGATE_AFFILIATE_LIMIT_BREACHED'] },
+  ];
+  for (const c of cases) {
+    const { compliance_flags } = compute({ ...pol, transactions: c.txns });
+    checked++;
+    if (JSON.stringify(compliance_flags) !== JSON.stringify(c.flags)) violations++;
+  }
+  return { name: 'P7_exact_decimal_equality_and_one_cent_over', trials: checked, violations };
+}
+
 // ---------- run ----------
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
@@ -253,6 +279,7 @@ results.properties.push(checkP3_differential());
 results.properties.push(checkP4_permutation_invariance());
 results.properties.push(checkP5_ulp_forcing());
 results.properties.push(checkP6_forced_categorical());
+results.properties.push(checkP7_exact_decimal_equality());
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
 
