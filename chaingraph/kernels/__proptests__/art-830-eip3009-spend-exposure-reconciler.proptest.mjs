@@ -1,7 +1,7 @@
 // art-830-eip3009-spend-exposure-reconciler — property-test FLOOR. Scaffolded by scripts/new-kernel.mjs
 // (KERNEL-SCAFFOLD-1), authored under board row EIP3009-SPEND-EXPOSURE-RECONCILER-1 (K-FULL).
 // kernel_digest_at_authoring: sha256:efd4e9216f23a4af29fb30e2bac8e020fb1eda46c218b7e77a7f35f3e3b1f87d
-// spec: EIP3009-SPEND-EXPOSURE-RECONCILER-1 (board/claimed) — reconciles a caller-pasted
+// spec: EIP3009-SPEND-EXPOSURE-RECONCILER-1 row — reconciles a caller-pasted
 // authorization ledger against caller-pasted AuthorizationUsed / AuthorizationCanceled
 // event rows on a caller clock; clause digests pinned from erc-3009 snapshot 2026-11-03.
 // human_sign_off: PENDING

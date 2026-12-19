@@ -1,6 +1,6 @@
 // 844-workload-identity-claims — class-K property-test FLOOR.
 // kernel_digest_at_authoring: sha256:e4313b344850b2c7040ae269adb56f5cbdd1c8a9007d44b071c872a31bd3837d
-// spec: C:/dev/Claude/Projects/AINumbers/board/claimed/WORKLOAD-IDENTITY-CLAIMS-NODE-1.md
+// spec: WORKLOAD-IDENTITY-CLAIMS-NODE-1 row
 // human_sign_off: PENDING
 //
 // ZERO external dependencies — Node built-ins plus the in-repo _pbt-common.mjs helpers only.

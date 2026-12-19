@@ -1,6 +1,6 @@
 // art-789-stablecoin-admin-role-lint — class-K property-test FLOOR.
 // kernel_digest_at_authoring: sha256:22d832cff748eca7ef540907fb54fbdd43fde383ceecfdb64b62797b06fbb4e8
-// spec: board/queued/STABLECOIN-ADMIN-ROLE-LINT-1.md — role-label-only stablecoin admin-role linter
+// spec: STABLECOIN-ADMIN-ROLE-LINT-1 row — role-label-only stablecoin admin-role linter
 // human_sign_off: PENDING
 //
 // Properties:

@@ -1,6 +1,6 @@
 // art-779-bnpl-plan-comparator — class-K property-test FLOOR.
 // kernel_digest_at_authoring: sha256:1210161ca3752bb13065afddf23612751c2b1b0894750dd19848c6c6f23595e4
-// spec: BNPL-COMPARATOR-NODE-1 (board/queued); clause authority
+// spec: BNPL-COMPARATOR-NODE-1 row; clause authority
 //   research/clause-snapshots/bnpl-{paypal,klarna,afterpay,affirm}-2026-10/SNAPSHOT.md
 //   (row BNPL-TERMS-PRIMARY-TEXT-1, fetch 2026-10-28).
 // human_sign_off: PENDING

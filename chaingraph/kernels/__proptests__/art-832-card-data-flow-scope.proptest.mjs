@@ -1,6 +1,6 @@
 // art-832-card-data-flow-scope — class-K property-test FLOOR.
 // kernel_digest_at_authoring: sha256:7fe434424122964fce410178670ac486390412d92da1d4a10ef5fb8f60055bc4
-// spec: board/claimed/PCI-FLOWMAP-SCOPE-1.md
+// spec: PCI-FLOWMAP-SCOPE-1 row
 // human_sign_off: PENDING
 //
 // ZERO external dependencies — Node built-ins plus the in-repo _pbt-common.mjs helpers only.
