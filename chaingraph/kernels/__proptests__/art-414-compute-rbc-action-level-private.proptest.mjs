@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:f2beca9ef027189ddc810d8ad3f1f3fb2105ee53a8a4e810241c8ca132b5194a
+// kernel_digest_at_authoring: sha256:ef88eabbbef932c8ffb7ebb23ce261e828cebac3d4dea545ac6352d496e12082
 //
 // FV-PROPFLOOR-SHARD-B23-1 — property-test floor for art-414-compute-rbc-action-level-private.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (private rbc_ratio_pct = (tac/acl)*100 feeds a
@@ -14,6 +14,7 @@
 // Run: node chaingraph/kernels/__proptests__/art-414-compute-rbc-action-level-private.proptest.mjs
 
 import { compute, buildArtifact } from '../art-414-compute-rbc-action-level-private.kernel.mjs';
+import { executionHash, cgCanon } from '../_hash.mjs';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -133,10 +134,107 @@ async function checkP4_forced() {
     const op = artifact.output_payload;
     const plausible = typeof op.action_level_code === 'string' && op.action_level_code.length > 0
       && op.private_inputs === undefined || true; // action_level fields are the only public surface checked
-    const codeOk = ['MANDATORY_CONTROL', 'AUTHORIZED_CONTROL', 'REGULATORY_ACTION', 'COMPANY_ACTION', 'NO_ACTION'].includes(op.action_level_code);
+    const codeOk = ['MANDATORY_CONTROL', 'AUTHORIZED_CONTROL', 'REGULATORY_ACTION', 'COMPANY_ACTION', 'NO_ACTION'].includes(op.action_level_code)
+      && op.action_level_code === exactTierFor(/** @type {any} */ (rbc_components).total_adjusted_capital, /** @type {any} */ (rbc_components).authorized_control_level);
     rows.push({ label, input: rbc_components, action_level_code: op.action_level_code, plausible: codeOk });
   }
   return rows;
+}
+
+// Independent exact-comparison ladder (TAC*100 >= ACL*pct), non-finite coerced to 0, ACL<=0 -> ratio 0.
+function exactTierFor(tacIn, aclIn) {
+  const tac = Number.isFinite(Number(tacIn)) ? Number(tacIn) : 0;
+  const acl = Number.isFinite(Number(aclIn)) ? Number(aclIn) : 0;
+  const atLeast = (pct) => (acl > 0 ? tac * 100 >= acl * pct : 0 >= pct);
+  if (!atLeast(70)) return 'MANDATORY_CONTROL';
+  if (!atLeast(100)) return 'AUTHORIZED_CONTROL';
+  if (!atLeast(150)) return 'REGULATORY_ACTION';
+  if (!atLeast(200)) return 'COMPANY_ACTION';
+  return 'NO_ACTION';
+}
+
+// ---------- P5: exact artifact shape per tier (labels, descriptions, flags, commitment, hash) ----------
+const TIER_FACTS = {
+  MANDATORY_CONTROL: ['Mandatory Control Level', 'Regulatory takeover authority. State must take action to protect policyholders.', 30],
+  AUTHORIZED_CONTROL: ['Authorized Control Level', 'State authorized but not required to take control.', 70],
+  REGULATORY_ACTION: ['Regulatory Action Level', 'Detailed corrective action plan required; state can examine/require action.', 100],
+  COMPANY_ACTION: ['Company Action Level', 'Company must file RBC plan with comprehensive corrective strategy.', 150],
+  NO_ACTION: ['No Action Level', 'Above 200% ACL — no NAIC regulatory action required.', 250],
+};
+/** @type {any} */
+const OPTS = { now: '2026-01-01T00:00:00Z', parent_hashes: ['h1'], parent_tool_ids: ['t1'], chain_depth: 3 };
+async function checkP5_exactShape() {
+  let violations = 0, checked = 0;
+  const bad = () => { violations++; };
+  for (const [code, [lbl, desc, tac]] of Object.entries(TIER_FACTS)) {
+    const comps = { total_adjusted_capital: tac, authorized_control_level: 100 };
+    for (const insurer of ['life', 'pc', 'health', 'bogus', undefined]) {
+      const a = await buildArtifact({ rbc_components: comps, salt: SALT, insurer_type: insurer }, OPTS);
+      checked++;
+      const op = a.output_payload, pp = a.policy_parameters;
+      if (op.action_level_code !== code || op.action_level_label !== lbl || op.action_level_description !== desc) bad();
+      if (op.table_version !== 'NAIC-RBC-ACTION-LEVELS-2024' || pp.table_version !== op.table_version) bad();
+      if (typeof op.regulatory_basis !== 'string' || !op.regulatory_basis.includes('#312') || !op.regulatory_basis.includes('ocg-private-input@1')) bad();
+      if (typeof op.pii_note !== 'string' || !op.pii_note.startsWith('ZERO PII disclosed')) bad();
+      if (typeof op.not_legal_advice !== 'string' || !op.not_legal_advice.startsWith('Not legal or actuarial advice')) bad();
+      if (typeof pp.table_source !== 'string' || !pp.table_source.startsWith('NAIC RBC Instructions (2024 edition)')) bad();
+      const expectInsurer = ['life', 'pc', 'health'].includes(insurer) ? insurer : 'pc';
+      if (pp.insurer_type !== expectInsurer) bad();
+      if (JSON.stringify(Object.keys(pp)) !== JSON.stringify(['rbc_components_commitment', 'table_version', 'table_source', 'insurer_type'])) bad();
+      if (JSON.stringify(a.compliance_flags) !== JSON.stringify(code === 'NO_ACTION' ? ['RBC_NO_ACTION'] : ['RBC_ACTION_REQUIRED'])) bad();
+      if (a.tool_id !== 'art-414-compute-rbc-action-level-private' || a.tool_version !== '1.0.0' || a.chaingraph_version !== '0.4.0') bad();
+      if (a.mandate_type !== 'analytics_mandate' || a.compute_mode !== 'server' || a.generated_at !== '2026-01-01T00:00:00Z') bad();
+      if (JSON.stringify(a.chain) !== JSON.stringify({ parent_hashes: ['h1'], parent_tool_ids: ['t1'], chain_depth: 3 })) bad();
+      const saltBytes = Uint8Array.from(SALT.match(/../g) || [], (h) => parseInt(h, 16));
+      const inBytes = new TextEncoder().encode(JSON.stringify(cgCanon(comps)));
+      const joined = new Uint8Array(saltBytes.length + inBytes.length);
+      joined.set(saltBytes, 0);
+      joined.set(inBytes, saltBytes.length);
+      const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', joined));
+      const expectCommit = 'sha256:' + Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+      if (pp.rbc_components_commitment !== expectCommit) bad();
+      if (JSON.stringify(a.private_inputs) !== JSON.stringify([{ pointer: '/rbc_components_commitment', commitment: expectCommit, commitment_scheme: 'sha256-salted@1' }])) bad();
+      if (a.execution_hash !== await executionHash(pp, op)) bad();
+    }
+  }
+  // default call shape: no raw / no options
+  const d = await buildArtifact({ salt: SALT });
+  checked++;
+  if (d.output_payload.action_level_code !== 'MANDATORY_CONTROL' || d.generated_at !== null || JSON.stringify(d.chain) !== JSON.stringify({ parent_hashes: [], parent_tool_ids: [], chain_depth: 0 })) bad();
+  // non-object rbc_components is treated as empty
+  const e = await buildArtifact({ rbc_components: 'x', salt: SALT });
+  checked++;
+  if (e.output_payload.action_level_code !== 'MANDATORY_CONTROL') bad();
+  // salt validation: missing / short / non-hex salt must throw
+  for (const badSalt of [undefined, 'abcd', 'zz'.repeat(32), 'a'.repeat(63)]) {
+    checked++;
+    let threw = false;
+    try { await buildArtifact({ rbc_components: { total_adjusted_capital: 1, authorized_control_level: 1 }, salt: badSalt }); } catch (_) { threw = true; }
+    if (!threw) bad();
+  }
+  // a 128-hex-char salt (> 256 bits) is accepted; upper-case hex accepted
+  for (const okSalt of [SALT + SALT, SALT.toUpperCase()]) {
+    checked++;
+    try { await buildArtifact({ rbc_components: { total_adjusted_capital: 1, authorized_control_level: 1 }, salt: okSalt }); } catch (_) { bad(); }
+  }
+  // string-numeric coercion and the ratio ordering around ACL<=0
+  const aclNeg = await buildArtifact({ rbc_components: { total_adjusted_capital: 500, authorized_control_level: -5 }, salt: SALT });
+  checked++;
+  if (aclNeg.output_payload.action_level_code !== 'MANDATORY_CONTROL') bad();
+  const strNum = await buildArtifact({ rbc_components: { total_adjusted_capital: '150', authorized_control_level: '100' }, salt: SALT });
+  checked++;
+  if (strNum.output_payload.action_level_code !== 'COMPANY_ACTION') bad();
+  const infCap = await buildArtifact({ rbc_components: { total_adjusted_capital: Infinity, authorized_control_level: 100 }, salt: SALT });
+  checked++;
+  if (infCap.output_payload.action_level_code !== 'MANDATORY_CONTROL') bad();
+  const infAcl = await buildArtifact({ rbc_components: { total_adjusted_capital: 500, authorized_control_level: Infinity }, salt: SALT });
+  checked++;
+  if (infAcl.output_payload.action_level_code !== 'MANDATORY_CONTROL') bad();
+  // compute() decoy shape
+  const c = compute({ table_version: 'X' });
+  checked++;
+  if (c.table_version !== 'X' || c.action_level_label !== null || compute().table_version !== 'NAIC-RBC-ACTION-LEVELS-2024' || typeof c.note !== 'string' || !c.note.startsWith('Private-input node')) bad();
+  return { name: 'P5_exact_artifact_shape_per_tier', trials: checked, violations };
 }
 
 const oracleOk = await runFixtureOracle();
@@ -155,6 +253,7 @@ if (decoyCall.action_level_code !== null) {
 results.properties.push(await checkP1_tierBounded());
 results.properties.push(await checkP2_tierMatchesRatio());
 results.properties.push(await checkP3_monotonicInCapital());
+results.properties.push(await checkP5_exactShape());
 results.boundary_forced = await checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);

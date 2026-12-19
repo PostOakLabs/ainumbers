@@ -75,6 +75,10 @@
  * integer operations; 2dp display strings come from integer division plus
  * string padding, never toFixed() on a float.
  *
+ * CAP ROUNDING. Every percentage cap is floored to the whole cent (garnishment
+ * "may not exceed" the percentage). State cap rounding follows federal convention; governing state
+ * rule not verified.
+ *
  * FINITE GATE. Zero disposable earnings, an empty orders[] list, and an
  * order naming a type this kernel does not recognise each resolve to a
  * DEFINED result. No branch can emit NaN, Infinity, or an undefined state. A
@@ -197,7 +201,9 @@ function isNonEmptyString(v) { return typeof v === 'string' && v.trim().length >
 function str(v, fallback) { return isNonEmptyString(v) ? v.trim() : fallback; }
 function arr(v) { return Array.isArray(v) ? v : []; }
 function obj(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
-function pctOf(minor, pct) { return Math.round((minor * pct) / 100); }
+// Garnishment "may not exceed" the stated percentage, so a whole-cent cap rounds DOWN (floor), never to nearest.
+// State cap rounding follows federal convention; governing state rule not verified.
+function pctOf(minor, pct) { return Math.floor((minor * pct) / 100); }
 
 function capForOrder(order, disposable, floorMinorUnits, state_overlay, rejected, idx) {
   const nonNegFloor = Math.max(disposable - floorMinorUnits, 0);

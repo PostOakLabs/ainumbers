@@ -1,6 +1,6 @@
 // art-572-multi-garnishment-stacking-recompute.proptest.mjs -- FV property-test FLOOR
 // (FV-PROPFLOOR-SHARD-C29-1).
-// kernel_digest_at_authoring: sha256:8c136d165c60f037c99acb56b103c599d56337090c9d99a2e14739af14ff7a0c
+// kernel_digest_at_authoring: sha256:561b677c223f5fd818d793f249a1cd26e90a7e93502539c2a54cd518c5126780
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md Sec3, class C). NOT a proof, NOT Dafny.
@@ -88,7 +88,7 @@ function checkP1_termination_bounded() {
 // ---------- P2 (differential): re-derive statutory caps and the priority-order withholding walk ----------
 function checkP2_cap_and_withhold_differential() {
   let violations = 0, checked = 0;
-  function pctOf(minor, pct) { return Math.round((minor * pct) / 100); }
+  function pctOf(minor, pct) { return Math.floor((minor * pct) / 100); }
   for (let i = 0; i < TRIALS; i++) {
     const pp = randomPP(rand);
     const { output_payload } = compute(pp);
@@ -140,7 +140,7 @@ function checkP3_ulp_boundary_forcing() {
       const arrears = pct === 55 || pct === 65, secondFamily = pct === 50 || pct === 55;
       const pp = { employee_ref: 'E', period_label: 'P', currency: 'USD', gross_minor_units: disp, legally_required_deductions: [], federal_minimum_wage_minor_units: 0, orders: [{ order_id: 'O1', type: 'child_support', arrears_over_12wk: arrears, second_family: secondFamily, claimed_amount_minor_units: disp }] };
       const { output_payload } = compute(pp);
-      const expected = Math.round((disp * pct) / 100);
+      const expected = Math.floor((disp * pct) / 100);
       if (output_payload.orders[0].cap_minor_units !== expected) violations++;
     }
     // hea_awg (15%) and the general CCPA cap (25%, via "other") -- with the floor forced to zero,
@@ -150,7 +150,7 @@ function checkP3_ulp_boundary_forcing() {
       checked++;
       const pp = { employee_ref: 'E', period_label: 'P', currency: 'USD', gross_minor_units: disp, legally_required_deductions: [], federal_minimum_wage_minor_units: 0, orders: [{ order_id: 'O1', type: row.type, claimed_amount_minor_units: disp }] };
       const { output_payload } = compute(pp);
-      const expected = Math.round((disp * row.pct) / 100);
+      const expected = Math.floor((disp * row.pct) / 100);
       if (output_payload.orders[0].cap_minor_units !== expected) violations++;
     }
   }

@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:7055ea57a88d5781f25d26b17c7175a83fff59950e1016ffa233023c791ba74e
+// kernel_digest_at_authoring: sha256:5110fbc10c3d1e4d52869a2b59e5a54fd33ffdfaaa5fcf6c49d1950229e94bb4
 //
 // FV-PROPFLOOR-SHARD-B24-1 — property-test floor for art-447-securitization-risk-retention-check.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (retained/total exposure amounts feed a percentage
@@ -66,7 +66,10 @@ function checkP1_compliantAgreement() {
     const pp = mkPP(rand);
     const r = compute(pp).output_payload;
     checked++;
-    const meetsThreshold = r.required_retention_pct === 0 || (r.actual_retention_pct !== null && r.actual_retention_pct >= r.required_retention_pct);
+    // Oracle re-derived from the inputs: the 5 percent test uses the UNROUNDED percentage (not the 2-dp display value).
+    const totIn = Math.max(0, Number(pp.total_securitized_exposure_musd)), retIn = Math.max(0, Number(pp.retained_amount_musd));
+    const rawPct = totIn > 0 ? (retIn / totIn) * 100 : null;
+    const meetsThreshold = r.required_retention_pct === 0 || (rawPct !== null && rawPct >= r.required_retention_pct);
     const expectedCompliant = r.retention_method_valid && meetsThreshold && !r.retainer_is_sole_purpose_entity && !r.retained_interest_hedged_or_sold;
     if (r.compliant !== expectedCompliant) violations++;
     if (r.compliant !== (r.breach_reasons.length === 0)) violations++;

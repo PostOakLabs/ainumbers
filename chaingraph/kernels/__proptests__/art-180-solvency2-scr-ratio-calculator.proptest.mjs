@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:9d4a1025e0982e476cc0158b3b0d24b87328adae662f2f1449a49c356fc4ee1a
+// kernel_digest_at_authoring: sha256:9a9c4c97bc8e83a7d66495519cde234a9cc7cbd9b506b19b8732dd857ea43bd7
 //
 // ART180-SII-TIERING-LIMITS-FIX-1 — property-test floor for art-180-solvency2-scr-ratio-calculator.
 // Class B (bounded ratio calculator). float-sensitive: yes -- division into coverage ratios
@@ -114,8 +114,8 @@ function checkP3_thresholdAgreement() {
     const capital = mkCapital(rand);
     const r = compute({ capital }).output_payload;
     checked++;
-    const expScrBreached = capital.scr > 0 && r.scr_coverage_ratio < 100;
-    const expMcrBreached = capital.mcr > 0 && r.mcr_coverage_ratio < 100;
+    const expScrBreached = capital.scr > 0 && (Number(capital.eligible_own_funds) || 0) < capital.scr; // exact, unrounded
+    const expMcrBreached = capital.mcr > 0 && (Number(capital.eligible_own_funds) || 0) < capital.mcr; // exact, unrounded
     // Art. 82(1)(a): Tier 1 at least one half of the SCR (integer cross-multiplication).
     const expT1Ok = capital.scr > 0 && (capital.tier1_unrestricted + capital.tier1_restricted) * 2 >= capital.scr;
     // Art. 82(1)(b): Tier 3 strictly under 15% of the SCR.
@@ -159,7 +159,7 @@ function checkP3b_and_monotoneT3() {
 // (just under, exactly at, just over) for each of the four Art. 82 limits ----------
 const ULP_BOUNDARY_CASES = [
   [{ eligible_own_funds: 1000, scr: 1000, mcr: 1 }, 'ratio exactly 100 -- must NOT breach (100 < 100 is false)'],
-  [{ eligible_own_funds: 1000 - Number.EPSILON, scr: 1000, mcr: 1 }, '1 ULP below par -- must not spuriously flip after rounding'],
+  [{ eligible_own_funds: 1000 - Number.EPSILON, scr: 1000, mcr: 1 }, '1 ULP below par -- breaches on the exact amount (flag never uses the rounded ratio)'],
   [{ eligible_own_funds: 0, scr: 0, mcr: 0 }, 'zero scr/mcr -- guarded division, ratios must be 0 not Infinity/NaN'],
   [{ eligible_own_funds: -0, scr: 1000, mcr: 1 }, 'negative-zero own_funds -- must behave as zero, ratio 0'],
   [{ eligible_own_funds: Number.MIN_VALUE, scr: 1000, mcr: 1 }, 'denormal own_funds -- must stay finite, near-zero ratio'],

@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:a55fcead8d91066d4678479d0792b6faacc67a98b724625025533952be8d0ec3
+// kernel_digest_at_authoring: sha256:0a6d6cbcd8ddba00d521053a5dc8ef1f3d8ec699f28245b5dbaeecbd7f12d1c1
 //
 // FV-PROPFLOOR-SHARD-B9-1 — property-test floor for art-254-compute-rbc-action-level.
 // Class B (bounded-numeric), FLOAT-SENSITIVE — total_adjusted_capital/authorized_control_level raw
@@ -89,12 +89,14 @@ function checkP3_tierAgreement() {
     const pp = mkPP(rand);
     const r = compute(pp);
     checked++;
-    const ratio = Math.round((pp.total_adjusted_capital / pp.authorized_control_level) * 100 * 100) / 100;
+    const tac = pp.total_adjusted_capital, acl = pp.authorized_control_level;
+    const ratio = Math.round((tac / acl) * 100 * 100) / 100; // display value only
+    // Exact oracle: TAC against multiples of ACL by cross-multiplication, never the rounded ratio.
     const expected =
-      ratio < 70 ? 'MANDATORY_CONTROL' :
-      ratio < 100 ? 'AUTHORIZED_CONTROL' :
-      ratio < 150 ? 'REGULATORY_ACTION' :
-      ratio < 200 ? 'COMPANY_ACTION' : 'NO_ACTION';
+      tac * 100 < acl * 70 ? 'MANDATORY_CONTROL' :
+      tac * 100 < acl * 100 ? 'AUTHORIZED_CONTROL' :
+      tac * 100 < acl * 150 ? 'REGULATORY_ACTION' :
+      tac * 100 < acl * 200 ? 'COMPANY_ACTION' : 'NO_ACTION';
     if (r.action_level_code !== expected) violations++;
     if (r.rbc_ratio_pct !== ratio) violations++;
   }

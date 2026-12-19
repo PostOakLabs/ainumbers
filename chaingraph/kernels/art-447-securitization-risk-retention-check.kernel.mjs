@@ -43,7 +43,9 @@ export function compute(pp) {
 
   const totalExposureMusd = Math.max(0, safeNum(pp.total_securitized_exposure_musd, 0));
   const retainedAmountMusd = Math.max(0, safeNum(pp.retained_amount_musd, 0));
-  const actualRetentionPct = totalExposureMusd > 0 ? r2((retainedAmountMusd / totalExposureMusd) * 100) : null;
+  // Raw percentage drives the minimum-retention test (not less than 5 percent); the 2-dp value is display only.
+  const rawRetentionPct = totalExposureMusd > 0 ? (retainedAmountMusd / totalExposureMusd) * 100 : null;
+  const actualRetentionPct = rawRetentionPct === null ? null : r2(rawRetentionPct);
 
   const qrmExemptionApplied = jurisdiction === 'us' && !!pp.all_exposures_qrm_qualified;
   const requiredRetentionPct = qrmExemptionApplied ? 0 : 5;
@@ -54,7 +56,7 @@ export function compute(pp) {
   const breach_reasons = [];
   if (!methodValid) breach_reasons.push('INVALID_RETENTION_METHOD');
   if (requiredRetentionPct > 0) {
-    if (actualRetentionPct === null || actualRetentionPct < requiredRetentionPct) {
+    if (rawRetentionPct === null || rawRetentionPct < requiredRetentionPct) {
       breach_reasons.push('RETENTION_BELOW_REQUIRED_THRESHOLD');
     }
   }
