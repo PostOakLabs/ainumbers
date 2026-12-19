@@ -40,5 +40,60 @@ for (const v of fx.vectors) {
   const got = compute(v.policy_parameters).compliance_flags;
   if (JSON.stringify(got) !== JSON.stringify(v.compliance_flags)) { bad++; console.error(`FAIL fixture ${v.name}: flags ${JSON.stringify(v.compliance_flags)} kernel ${JSON.stringify(got)}`); }
 }
+
+// Exercise the page's real button handlers through to the JSON artifact. The DOM shim
+// models what a number input exposes: both malformed 'e' and blank have value '', but
+// only the former sets badInput. Numeric range/step violations keep their raw values.
+const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
+const controls = new Map();
+const stub = () => ({ style: {}, classList: { add() {} } });
+for (const [, id, value] of page.matchAll(/<input\b[^>]*\bid="([^"]+)"[^>]*\bvalue="([^"]*)"/g)) {
+  controls.set(id, { ...stub(), value });
+}
+for (const [, id, options] of page.matchAll(/<select\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)) {
+  controls.set(id, { ...stub(), value: options.match(/<option value="([^"]+)" selected>/)[1] });
+}
+const browser = vm.createContext({
+  document: {
+    getElementById(id) {
+      if (!controls.has(id)) controls.set(id, stub());
+      return controls.get(id);
+    },
+    createElement() { return { click() {} }; },
+  },
+  crypto: { subtle: { async digest() { return new ArrayBuffer(32); } } },
+  TextEncoder, URL, Blob,
+});
+vm.runInContext(script, browser);
+const computeClick = page.match(/<button onclick="([^"]+)">[^<]*Compute LCR/)[1];
+const exportClick = page.match(/<button onclick="([^"]+)">Export/)[1];
+const formCases = [
+  ['-1', '-1', { rangeUnderflow: true }, -1],
+  ['e', '', { badInput: true }, 'e'],
+  ['blank', '', {}, undefined],
+  ['2.5', '2.5', { stepMismatch: true }, 2.5],
+  ['6', '6', { rangeOverflow: true }, 6],
+  ['0', '0', {}, 0],
+  ['2', '2', {}, 2],
+];
+for (const [label, value, violations, expectedBucket] of formCases) {
+  Object.assign(controls.get('gsib'), { value, validity: { valid: !Object.keys(violations).length, ...violations } });
+  vm.runInContext(computeClick, browser);
+  vm.runInContext(exportClick, browser);
+  const artifact = JSON.parse(controls.get('artifactPre').textContent);
+  const expectedInput = { ...artifact.policy_parameters.leverage };
+  if (expectedBucket === undefined) delete expectedInput.gsib_bucket;
+  else expectedInput.gsib_bucket = expectedBucket;
+  const expected = compute({ ...artifact.policy_parameters, leverage: expectedInput });
+  const matches = JSON.stringify(artifact.compliance_flags) === JSON.stringify(expected.compliance_flags)
+    && JSON.stringify(artifact.output_payload.leverage) === JSON.stringify(expected.output_payload.leverage)
+    && artifact.output_payload.verdict === expected.output_payload.verdict
+    && JSON.stringify(artifact.output_payload.missing_required_fields) === JSON.stringify(expected.output_payload.missing_required_fields)
+    && (expectedBucket !== undefined || !Object.hasOwn(artifact.policy_parameters.leverage, 'gsib_bucket'));
+  if (!matches) {
+    bad++;
+    console.error(`FAIL form ${label}: flags ${JSON.stringify(artifact.compliance_flags)}, expected ${JSON.stringify(expected.compliance_flags)}; leverage_compliant ${artifact.output_payload.leverage.leverage_ratio_compliant}, expected ${expected.output_payload.leverage.leverage_ratio_compliant}`);
+  }
+}
 if (bad) process.exit(1);
-console.log('PASS art-364 page/kernel leverage parity (buckets 0-5, 6, -1, 2.5)');
+console.log(`PASS art-364 page/kernel leverage parity (9 direct buckets, 1 explicit buffer check, ${fx.vectors.length} fixture flag oracles, ${formCases.length} Compute/Export form cases)`);

@@ -180,7 +180,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     <div class="row3">
       <div class="q"><label class="q-label" for="cet1">CET1 capital ($M)</label><input type="number" id="cet1" value="5000" step="1" min="0"></div>
       <div class="q"><label class="q-label" for="at1">AT1 capital ($M)</label><input type="number" id="at1" value="500" step="1" min="0"></div>
-      <div class="q"><label class="q-label" for="gsib">G-SIB bucket (0&ndash;5)</label><input type="number" id="gsib" value="0" step="1" min="0" max="5"></div>
+      <div class="q"><label class="q-label" for="gsib">G-SIB bucket (0&ndash;5)</label><input type="number" id="gsib" value="0" step="1" min="0" max="5" aria-describedby="gsibHint"><small id="gsibHint">leave blank if not a G-SIB</small></div>
     </div>
     <div class="row3">
       <div class="q"><label class="q-label" for="onbs">On-balance-sheet exposure ($M)</label><input type="number" id="onbs" value="60000" step="1" min="0"></div>
@@ -451,13 +451,21 @@ function computeNsfr(nsfrInput) {
 var HLA_RATE_PCT = { 1: 1.0, 2: 1.5, 3: 2.0, 4: 2.5, 5: 3.5 };
 function computeLeverage(lv) {
   var tier1 = lv.cet1_musd+lv.at1_musd;
-  var bucketOk = typeof lv.gsib_bucket === 'number' && isFinite(lv.gsib_bucket) && Math.floor(lv.gsib_bucket) === lv.gsib_bucket && lv.gsib_bucket >= 0 && lv.gsib_bucket <= 5;
-  var bucket = bucketOk ? lv.gsib_bucket : 0;
+  var bucketOk = lv.gsib_bucket === undefined || (typeof lv.gsib_bucket === 'number' && isFinite(lv.gsib_bucket) && Math.floor(lv.gsib_bucket) === lv.gsib_bucket && lv.gsib_bucket >= 0 && lv.gsib_bucket <= 5);
+  var bucket = bucketOk && lv.gsib_bucket !== undefined ? lv.gsib_bucket : 0;
   var lrBufferPct = bucket>0 ? 0.5*HLA_RATE_PCT[bucket] : 0;
   var minLrPct = 3.0+lrBufferPct;
   var totalExp = lv.onbs_exposure_musd+lv.derivative_exposure_musd+lv.sft_exposure_musd+lv.offbs_exposure_musd+lv.other_exposure_musd;
   var lr = totalExp>0 ? (tier1/totalExp)*100 : null;
   return { tier1_capital_musd: r2(tier1), total_exposure_musd: r2(totalExp), leverage_ratio_pct: r2(lr), min_leverage_ratio_pct: r2(minLrPct), leverage_ratio_compliant: bucketOk ? (lr===null?true:lr>=minLrPct) : null, gsib_leverage_buffer_pct: r2(lrBufferPct), _bucket_invalid: !bucketOk };
+}
+
+function readGsibField() {
+  var el = document.getElementById('gsib');
+  if (!el || el.validity.badInput) return null;
+  var raw = el.value;
+  // A genuinely empty field is absent; leave numeric range/step checks to computeLeverage.
+  return raw === '' ? undefined : Number(raw);
 }
 
 function runCombined() {
@@ -494,18 +502,20 @@ function runCombined() {
       ]
     },
     leverage: {
-      cet1_musd: gv('cet1',5000), at1_musd: gv('at1',500), gsib_bucket: gv('gsib',0),
+      cet1_musd: gv('cet1',5000), at1_musd: gv('at1',500), gsib_bucket: readGsibField(),
       onbs_exposure_musd: gv('onbs',60000), derivative_exposure_musd: gv('deriv',3000), sft_exposure_musd: gv('sft',5000),
       offbs_exposure_musd: gv('offbs',2000), other_exposure_musd: gv('other',0)
     }
   };
+
+  if (pp.leverage.gsib_bucket === undefined) delete pp.leverage.gsib_bucket;
 
   var lcr = computeLcr(pp.lcr), nsfr = computeNsfr(pp.nsfr), leverage = computeLeverage(pp.leverage);
 
   var flags = [];
   var bucketInvalid = leverage._bucket_invalid === true;
   delete leverage._bucket_invalid;
-  if (bucketInvalid) flags.push('GSIB_BUCKET_INVALID_INDETERMINATE');
+  if (bucketInvalid) flags.push('GSIB_BUCKET_INVALID_INDETERMINATE', 'INPUT_MISSING_INDETERMINATE');
   if (lcr.lcr_compliant === false) flags.push('LCR_BELOW_100PCT_DEFICIENT');
   if (nsfr.nsfr_compliant === false) flags.push('NSFR_BELOW_100PCT_DEFICIENT');
   if (leverage.leverage_ratio_compliant === false) flags.push('LEVERAGE_RATIO_BELOW_MINIMUM_DEFICIENT');
@@ -533,7 +543,7 @@ function runCombined() {
     '<div class="stat"><span class="stat-val">'+(leverage.leverage_ratio_pct===null?'&mdash;':leverage.leverage_ratio_pct.toFixed(2)+'%')+'</span><span class="stat-key">Leverage (min '+leverage.min_leverage_ratio_pct.toFixed(1)+'%)</span></div>';
 
   document.getElementById('flagRow').innerHTML = flags.map(function(f) {
-    return '<span class="badge ' + (f.indexOf('DEFICIENT')>=0?'fail':'ok') + '">' + f + '</span>';
+    return '<span class="badge ' + ((f.indexOf('DEFICIENT')>=0 || f.indexOf('INDETERMINATE')>=0)?'fail':'ok') + '">' + f + '</span>';
   }).join('');
 
   document.getElementById('lcrDiv').innerHTML = [
