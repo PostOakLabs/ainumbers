@@ -47,6 +47,18 @@ function toFixed(value) {
   let neg = false;
   if (s.startsWith('-')) { neg = true; s = s.slice(1); }
   else if (s.startsWith('+')) { s = s.slice(1); }
+  // Exponent-form numbers (String(4e-7) === '4e-7') are expanded to plain digits
+  // instead of failing the digit test and silently reading as zero.
+  const expMatch = /^([0-9]*\.?[0-9]*)[eE]([+-]?[0-9]+)$/.exec(s);
+  if (expMatch && /[0-9]/.test(expMatch[1])) {
+    const [mi, mf = ''] = expMatch[1].split('.');
+    const shift = parseInt(expMatch[2], 10);
+    let digits = mi + mf;
+    let point = mi.length + shift;
+    if (point <= 0) { digits = '0'.repeat(1 - point) + digits; point = 1; }
+    else if (point > digits.length) digits = digits.padEnd(point, '0');
+    s = `${digits.slice(0, point)}.${digits.slice(point)}`;
+  }
   if (!/^[0-9]*\.?[0-9]*$/.test(s) || s === '' || s === '.') s = '0';
   let [intPart, fracPart = ''] = s.split('.');
   if (intPart === '') intPart = '0';
@@ -88,6 +100,29 @@ function roundFixedToString(value, places, mode) {
   if (places === 0) {
     result = qs;
   } else {
+    qs = qs.padStart(places + 1, '0');
+    result = `${qs.slice(0, -places)}.${qs.slice(-places)}`;
+  }
+  return (neg && q !== 0n) ? `-${result}` : result;
+}
+
+// Rounds the exact quotient a/b (both SCALE-scaled) to `places` decimals in one
+// step, so the declared mode sees the true remainder, not a value pre-cut at 10^-8.
+function divRoundToString(a, b, places, mode) {
+  const neg = (a < 0n) !== (b < 0n) && a !== 0n;
+  const num = (a < 0n ? -a : a) * 10n ** BigInt(places);
+  const den = b < 0n ? -b : b;
+  let q = num / den;
+  const twiceR = (num % den) * 2n;
+  if (mode === 'truncate') {
+    // q already truncated toward zero
+  } else if (mode === 'half_even') {
+    if (twiceR > den || (twiceR === den && q % 2n === 1n)) q += 1n;
+  } else if (twiceR >= den) q += 1n;
+  let qs = q.toString();
+  let result;
+  if (places === 0) result = qs;
+  else {
     qs = qs.padStart(places + 1, '0');
     result = `${qs.slice(0, -places)}.${qs.slice(-places)}`;
   }
@@ -212,8 +247,7 @@ export function compute(pp) {
   if (sharesOutstandingFixed <= 0n) {
     structuralError = 'shares_outstanding must be a positive number.';
   } else {
-    const navPerShareFixed = divFixed(netAssetsFixed, sharesOutstandingFixed);
-    navPerShareStr = roundFixedToString(navPerShareFixed, decimalPlaces, roundingMode);
+    navPerShareStr = divRoundToString(netAssetsFixed, sharesOutstandingFixed, decimalPlaces, roundingMode);
   }
 
   const compliance_flags = [];

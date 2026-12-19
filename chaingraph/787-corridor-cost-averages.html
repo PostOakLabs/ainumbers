@@ -143,7 +143,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <style>.generated-at{font-family:'JetBrains Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.06em;text-align:center;margin-bottom:10px}</style>
 <style>.generated-at{font-family:'JetBrains Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.06em;text-align:center;margin-bottom:10px}</style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/787-corridor-cost-averages.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:3f15eda7d86118242457565ba8092451718ef4bcb3ab37c400e78abc8a9cdf8d">
+<meta name="kernel-digest" content="sha256:3134910122bbbb5e69c2430aeb6fbb720870cafd772cfaec8fe0e68204c216ba">
 <meta name="ai-tool" content="compute_corridor_cost_averages">
 </head>
 <body>
@@ -362,7 +362,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/787-corridor-cost-averages.kernel.mjs">787-corridor-cost-averages.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:3f15eda7d86118242457565ba8092451718ef4bcb3ab37c400e78abc8a9cdf8d</li>
+  <li>Kernel digest: sha256:3134910122bbbb5e69c2430aeb6fbb720870cafd772cfaec8fe0e68204c216ba</li>
   <li>Golden fixtures: <a href="kernels/fixtures/787-corridor-cost-averages.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/787-corridor-cost-averages.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/787-corridor-cost-averages.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -372,7 +372,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/3f15eda7d86118242457565ba8092451718ef4bcb3ab37c400e78abc8a9cdf8d.json">3f15eda7d86118242457565ba8092451718ef4bcb3ab37c400e78abc8a9cdf8d</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/3134910122bbbb5e69c2430aeb6fbb720870cafd772cfaec8fe0e68204c216ba.json">3134910122bbbb5e69c2430aeb6fbb720870cafd772cfaec8fe0e68204c216ba</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=744f1bb4ccd27a49e8141e29ee40e91a55fdb6ca8a860b99f065cbe9d0982d1d">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -576,6 +576,9 @@ function computeCorridorCost(pp) {
 
   // Half-up rounding to integer basis points.
   function halfUp(x) { return Math.floor(x + 0.5); }
+  // Unrounded basis-point figures are only normalised to 1e-6 bp (kills binary-float
+  // dust at exact boundaries); rounding to whole bp happens once, for the reported figure.
+  function norm(x) { return Math.round(x * 1e6) / 1e6; }
 
   const quotes = [];
   for (let i = 0; i < rawQuotes.length; i++) {
@@ -591,16 +594,17 @@ function computeCorridorCost(pp) {
       }
       share = q.market_share_pct;
     }
-    // Integer basis-point arithmetic, exactly one rounding per quote:
-    // total_bps = (fee / send_amount) * 10000 + fx_margin_pct * 100, half-up.
-    const totalBps = halfUp((q.fee / sendAmount) * 10000 + q.fx_margin_pct * 100);
+    // Unrounded per-quote total: (fee / send_amount) * 10000 + fx_margin_pct * 100.
+    const totalBps = norm((q.fee / sendAmount) * 10000 + q.fx_margin_pct * 100);
     quotes.push({ provider_code: code, share: share, total_bps: totalBps });
   }
 
   function verdictFor(avgBps) {
     return {
-      total_cost_pct: avgBps / 100,
-      meets_sdg_3pct: avgBps <= sdgBps,
+    // avgBps is the unrounded average: reported once to whole bp, tested unrounded.
+    // SDG 10.c "less than 3 per cent" is strict.
+      total_cost_pct: halfUp(avgBps) / 100,
+      meets_sdg_3pct: avgBps < sdgBps,
       meets_g20_corridor_5pct: avgBps <= corridorBps,
       quotes_used: null, // filled by caller
     };
@@ -610,7 +614,7 @@ function computeCorridorCost(pp) {
   function meanBps(list) {
     let sum = 0;
     for (let i = 0; i < list.length; i++) sum += list[i].total_bps;
-    return halfUp(sum / list.length);
+    return norm(sum / list.length);
   }
 
   const simpleBps = meanBps(quotes);
@@ -629,7 +633,7 @@ function computeCorridorCost(pp) {
     if (Math.abs(shareSum - 100) <= SHARE_TOLERANCE) {
       let acc = 0;
       for (let i = 0; i < quotes.length; i++) acc += quotes[i].total_bps * (quotes[i].share / 100);
-      const weightedBps = halfUp(acc);
+      const weightedBps = norm(acc);
       weighted = verdictFor(weightedBps);
       weighted.quotes_used = quotes.length;
     } else {
@@ -652,7 +656,7 @@ function computeCorridorCost(pp) {
 
   // spread in percentage points between max and min of the three averages
   // (null components excluded; spread needs at least two).
-  const present = [simpleBps, weighted ? Math.round(weighted.total_cost_pct * 100) : null, lowestBps].filter(function (v) { return v !== null; });
+  const present = [halfUp(simpleBps), weighted ? Math.round(weighted.total_cost_pct * 100) : null, halfUp(lowestBps)].filter(function (v) { return v !== null; });
   let spreadPp = null;
   if (present.length >= 2) {
     let mn = present[0];

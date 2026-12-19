@@ -123,7 +123,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 </style>
 <style>.generated-at{font-family:'JetBrains Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.06em;text-align:center;margin-bottom:10px}</style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-511-recompute-fund-fees.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:02852a75e044e31ef50b68a146d4ffef30f3ed54d1299618963963301c82cf40">
+<meta name="kernel-digest" content="sha256:50e364e5d14621826ca1b55f6591d5082fb105a372f3fe33e0d0b7f1fbd203c9">
 </head>
 <body>
 <nav>
@@ -559,12 +559,15 @@ function compute(pp) {
     ];
     for (const [label, computedFixed, chargedRaw] of pairs) {
       if (chargedRaw === undefined) continue;
-      const chargedFixed = toFixed(chargedRaw);
-      const deltaFixed = computedFixed - chargedFixed;
+      // Compare at the charge's declared precision: the 8-dp recompute is rounded
+      // with the declared mode first, then both sides are compared exactly.
+      const computedStr = roundFixedToString(computedFixed, decimalPlaces, roundingMode);
+      const chargedStr = roundFixedToString(toFixed(chargedRaw), decimalPlaces, roundingMode);
+      const deltaFixed = toFixed(computedStr) - toFixed(chargedStr);
       diff.push({
         component: label,
-        computed: fixedToPlainString(computedFixed, decimalPlaces),
-        charged: fixedToPlainString(chargedFixed, decimalPlaces),
+        computed: computedStr,
+        charged: chargedStr,
         delta: fixedToPlainString(deltaFixed, decimalPlaces),
         matches: deltaFixed === 0n,
       });
@@ -615,7 +618,7 @@ function compute(pp) {
     period_days: Number.isFinite(periodDays) ? periodDays : null,
     rounding: { decimal_places: decimalPlaces, mode: roundingMode },
     judgment_required,
-    management_fee_computed: fixedToPlainString(managementFeeFixed, decimalPlaces),
+    management_fee_computed: roundFixedToString(managementFeeFixed, decimalPlaces, roundingMode),
     performance_fee: {
       hurdle_type: hurdleTypeValid ? hurdleTypeRaw : null,
       hurdle_rate: hurdleTypeValid ? roundFixedToString(hurdleRateFixed, decimalPlaces + 2, roundingMode) : null,
@@ -629,8 +632,8 @@ function compute(pp) {
       hwm_exceeded: hwmExceeded,
       gain_above_hwm: fixedToPlainString(navGainAboveHwmFixed, decimalPlaces),
       eligible_gain: fixedToPlainString(eligibleGainFixed, decimalPlaces),
-      performance_fee_crystallised: fixedToPlainString(performanceFeeCrystallisedFixed, decimalPlaces),
-      performance_fee_accrued: fixedToPlainString(performanceFeeAccruedFixed, decimalPlaces),
+      performance_fee_crystallised: roundFixedToString(performanceFeeCrystallisedFixed, decimalPlaces, roundingMode),
+      performance_fee_accrued: roundFixedToString(performanceFeeAccruedFixed, decimalPlaces, roundingMode),
       crystallisation: crystallisationMode,
     },
     recompute_only: recomputeOnly,
@@ -916,7 +919,7 @@ function exportCSV() {
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-511-recompute-fund-fees.kernel.mjs">art-511-recompute-fund-fees.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:02852a75e044e31ef50b68a146d4ffef30f3ed54d1299618963963301c82cf40</li>
+  <li>Kernel digest: sha256:50e364e5d14621826ca1b55f6591d5082fb105a372f3fe33e0d0b7f1fbd203c9</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-511-recompute-fund-fees.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-511-recompute-fund-fees.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-511-recompute-fund-fees.json">art-511-recompute-fund-fees.json</a></li>
@@ -926,7 +929,7 @@ function exportCSV() {
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/02852a75e044e31ef50b68a146d4ffef30f3ed54d1299618963963301c82cf40.json">02852a75e044e31ef50b68a146d4ffef30f3ed54d1299618963963301c82cf40</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/50e364e5d14621826ca1b55f6591d5082fb105a372f3fe33e0d0b7f1fbd203c9.json">50e364e5d14621826ca1b55f6591d5082fb105a372f3fe33e0d0b7f1fbd203c9</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=2917de1fbb28566aa62d24517b5c75ed58433410ce12d1e66637e692aa9d119b">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>

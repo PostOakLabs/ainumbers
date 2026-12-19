@@ -124,6 +124,9 @@ export function compute(pp) {
 
   // Half-up rounding to integer basis points.
   function halfUp(x) { return Math.floor(x + 0.5); }
+  // Unrounded basis-point figures are only normalised to 1e-6 bp (kills binary-float
+  // dust at exact boundaries); rounding to whole bp happens once, for the reported figure.
+  function norm(x) { return Math.round(x * 1e6) / 1e6; }
 
   const quotes = [];
   for (let i = 0; i < rawQuotes.length; i++) {
@@ -139,16 +142,17 @@ export function compute(pp) {
       }
       share = q.market_share_pct;
     }
-    // Integer basis-point arithmetic, exactly one rounding per quote:
-    // total_bps = (fee / send_amount) * 10000 + fx_margin_pct * 100, half-up.
-    const totalBps = halfUp((q.fee / sendAmount) * 10000 + q.fx_margin_pct * 100);
+    // Unrounded per-quote total: (fee / send_amount) * 10000 + fx_margin_pct * 100.
+    const totalBps = norm((q.fee / sendAmount) * 10000 + q.fx_margin_pct * 100);
     quotes.push({ provider_code: code, share: share, total_bps: totalBps });
   }
 
   function verdictFor(avgBps) {
+    // avgBps is the unrounded average: reported once to whole bp, tested unrounded.
+    // SDG 10.c "less than 3 per cent" is strict.
     return {
-      total_cost_pct: avgBps / 100,
-      meets_sdg_3pct: avgBps <= sdgBps,
+      total_cost_pct: halfUp(avgBps) / 100,
+      meets_sdg_3pct: avgBps < sdgBps,
       meets_g20_corridor_5pct: avgBps <= corridorBps,
       quotes_used: null, // filled by caller
     };
@@ -158,7 +162,7 @@ export function compute(pp) {
   function meanBps(list) {
     let sum = 0;
     for (let i = 0; i < list.length; i++) sum += list[i].total_bps;
-    return halfUp(sum / list.length);
+    return norm(sum / list.length);
   }
 
   const simpleBps = meanBps(quotes);
@@ -177,7 +181,7 @@ export function compute(pp) {
     if (Math.abs(shareSum - 100) <= SHARE_TOLERANCE) {
       let acc = 0;
       for (let i = 0; i < quotes.length; i++) acc += quotes[i].total_bps * (quotes[i].share / 100);
-      const weightedBps = halfUp(acc);
+      const weightedBps = norm(acc);
       weighted = verdictFor(weightedBps);
       weighted.quotes_used = quotes.length;
     } else {
@@ -200,7 +204,7 @@ export function compute(pp) {
 
   // spread in percentage points between max and min of the three averages
   // (null components excluded; spread needs at least two).
-  const present = [simpleBps, weighted ? Math.round(weighted.total_cost_pct * 100) : null, lowestBps].filter(function (v) { return v !== null; });
+  const present = [halfUp(simpleBps), weighted ? Math.round(weighted.total_cost_pct * 100) : null, halfUp(lowestBps)].filter(function (v) { return v !== null; });
   let spreadPp = null;
   if (present.length >= 2) {
     let mn = present[0];
