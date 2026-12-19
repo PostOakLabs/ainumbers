@@ -1,10 +1,10 @@
 {
   "tool_id": "art-350-fedwire-address-sweep",
-  "note": "Fedwire/CHIPS payment-file pre-migration sweep (FA-3). Vector 1: all-compliant inline records. Vector 2: CSV batch with mixed violations. Vector 3: empty-file finite edge case. Vectors 4-6 (sweep_date_*): the FRFS November 2027 release date 2027-11-22 (FAQ Q1) before / on the day / with a non-ISO as_of_date; each expectation is derived in its description.",
+  "note": "Fedwire/CHIPS payment-file pre-migration sweep (FA-3). Vector 1: inline records. Vector 2: CSV batch with mixed violations. Vector 3: empty-file finite edge case. Vectors 4-6 (sweep_date_*): the 22 November 2027 Fedwire release (FAQ Q1) on the day before, the day of and the day after; unstructured stays a WARN on every date and hybrid is available from the release. Further vectors: a non-date and an impossible date (never pre-release confirmed), the Town-less and Country+AdrLine classification cases, and a CHIPS hybrid record that the Fedwire date does not gate. Each expectation is stated in its description and asserted against the kernel when the file is written.",
   "vectors": [
     {
       "name": "inline_records_all_compliant",
-      "description": "Three fully-structured Fedwire/CHIPS records, all compliant -- zero risk.",
+      "description": "Three records: fully structured Fedwire, fully structured CHIPS, and a Fedwire hybrid (Town Name + Country + one AdrLine) with no as_of_date. The hybrid record cannot be placed before or on/after the 22 November 2027 release, so it is not confirmed compliant and carries no pre-release warning; the two structured records are compliant (compliant_count 2 of 3).",
       "compliance_flags": [
         "FEDWIRE_SWEEP_MODERATE_RISK"
       ],
@@ -37,15 +37,13 @@
       },
       "output_payload": {
         "fedwire_chips_deadline": "2027-11-22",
-        "fedwire_chips_deadline_status": "Fedwire accepts unstructured and fully-structured addresses until the 22 November 2027 release; hybrid becomes supported with that release and the unstructured format is removed (FRFS November 2027 Release FAQ, 2026-11-17); CHIPS undated (aligned-to-Fedwire cycle, TBC)",
+        "fedwire_chips_deadline_status": "Fedwire's 22 November 2027 release adds hybrid postal addresses for the newly covered parties and agents. Fully structured addresses remain supported. The release does not remove the fully unstructured format where permitted; FRFS has not announced a retirement date.",
         "rejection_risk_report": {
           "total_records": 3,
           "compliant_count": 2,
           "non_compliant_count": 1,
           "compliant_pct": 66.67,
-          "by_rule": {
-            "HYBRID_NOT_YET_SUPPORTED": 1
-          },
+          "by_rule": {},
           "worst_offenders": [
             {
               "index": 2,
@@ -53,28 +51,26 @@
               "structure_type": "HYBRID",
               "compliant": false,
               "error_count": 0,
-              "violation_codes": [
-                "HYBRID_NOT_YET_SUPPORTED"
-              ]
+              "violation_codes": []
             }
           ],
           "worst_offenders_truncated": false,
           "parse_errors": []
         },
         "risk_score": 33.33,
-        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into a rejection-risk report. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
+        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into an address-format screening report with a heuristic score, not a prediction of payment rejection. The legacy field fedwire_chips_deadline carries the 22 November 2027 Fedwire release date, the date hybrid addresses become available for the newly covered Fedwire parties and agents; it is not an unstructured-address retirement date and not a CHIPS date. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised payment-file data.",
-        "table_version": "FEDWIRE-CHIPS-STRUCTURED-ADDRESS-FRFS-2026-11-17-V3",
-        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1: the release will now occur on Nov. 22, 2027, and the 27 August 2026 announcement (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 address rules (aligned to Fedwire; CHIPS cycle undated, TBC)",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and announcement of 27 August 2026 (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 implementation (aligned to Fedwire address rules; CHIPS cycle undated, TBC)",
+        "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
+        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
         "file_digest": "sha256:e43fe437e1713efe693b1d2d1a54b94770de11588f04b2b0ac6d541a4c6d65d8",
-        "per_record_findings_digest": "sha256:73210bbc095a2eaccedb5a38380d50c05c8cffe6341ff192306d36c2190bddf1"
+        "per_record_findings_digest": "sha256:59cbf10721cd5d93909b5b7bc15e5791d29e6e80495b1fd445d225af7934ad69"
       },
-      "golden_hash": "755d6e7f8bd2dad1ca6dfdaf034cfaa8a8cf96c9cc87ede948a3afc2b5eee750"
+      "golden_hash": "dab419233e7bcd0a0069338a5be8879f8f4c8d6ac886762b14079c6fb316c092"
     },
     {
       "name": "csv_mixed_risk",
-      "description": "CSV payment file with one unstructured (banned) record, one silent-fail duplication, one compliant record.",
+      "description": "CSV payment file with one Country+AdrLine record (not unstructured: a structured Country is present and no Town Name, so INVALID_MIX), one record whose AdrLine repeats structured text, and one fully structured record.",
       "compliance_flags": [
         "FEDWIRE_SWEEP_HIGH_RISK"
       ],
@@ -83,18 +79,27 @@
       },
       "output_payload": {
         "fedwire_chips_deadline": "2027-11-22",
-        "fedwire_chips_deadline_status": "Fedwire accepts unstructured and fully-structured addresses until the 22 November 2027 release; hybrid becomes supported with that release and the unstructured format is removed (FRFS November 2027 Release FAQ, 2026-11-17); CHIPS undated (aligned-to-Fedwire cycle, TBC)",
+        "fedwire_chips_deadline_status": "Fedwire's 22 November 2027 release adds hybrid postal addresses for the newly covered parties and agents. Fully structured addresses remain supported. The release does not remove the fully unstructured format where permitted; FRFS has not announced a retirement date.",
         "rejection_risk_report": {
           "total_records": 3,
           "compliant_count": 1,
           "non_compliant_count": 2,
           "compliant_pct": 33.33,
           "by_rule": {
-            "HYBRID_NOT_YET_SUPPORTED": 1,
-            "SILENT_FAIL_DUPLICATION": 1,
-            "UNSTRUCTURED_ADDRESS": 1
+            "INVALID_MIX": 1,
+            "SILENT_FAIL_DUPLICATION": 1
           },
           "worst_offenders": [
+            {
+              "index": 0,
+              "network": "fedwire",
+              "structure_type": "MIXED_INVALID",
+              "compliant": false,
+              "error_count": 1,
+              "violation_codes": [
+                "INVALID_MIX"
+              ]
+            },
             {
               "index": 1,
               "network": "chips",
@@ -102,18 +107,7 @@
               "compliant": false,
               "error_count": 1,
               "violation_codes": [
-                "HYBRID_NOT_YET_SUPPORTED",
                 "SILENT_FAIL_DUPLICATION"
-              ]
-            },
-            {
-              "index": 0,
-              "network": "fedwire",
-              "structure_type": "UNSTRUCTURED",
-              "compliant": false,
-              "error_count": 0,
-              "violation_codes": [
-                "UNSTRUCTURED_ADDRESS"
               ]
             }
           ],
@@ -121,15 +115,15 @@
           "parse_errors": []
         },
         "risk_score": 66.67,
-        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into a rejection-risk report. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
+        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into an address-format screening report with a heuristic score, not a prediction of payment rejection. The legacy field fedwire_chips_deadline carries the 22 November 2027 Fedwire release date, the date hybrid addresses become available for the newly covered Fedwire parties and agents; it is not an unstructured-address retirement date and not a CHIPS date. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised payment-file data.",
-        "table_version": "FEDWIRE-CHIPS-STRUCTURED-ADDRESS-FRFS-2026-11-17-V3",
-        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1: the release will now occur on Nov. 22, 2027, and the 27 August 2026 announcement (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 address rules (aligned to Fedwire; CHIPS cycle undated, TBC)",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and announcement of 27 August 2026 (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 implementation (aligned to Fedwire address rules; CHIPS cycle undated, TBC)",
+        "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
+        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
         "file_digest": "sha256:6ead53bd2567f986e4ae626a6347201187716ed9679795b11035a832062f723b",
-        "per_record_findings_digest": "sha256:5a450141a847e0eb4d9d534d182e0ac8bfc2f3ae06e60f57df36b8292e905da6"
+        "per_record_findings_digest": "sha256:c6cdf4f8efba76b6fc9f7bc01126ab129f8db1ac15c751e0e0d71d4a45589314"
       },
-      "golden_hash": "53dc476c33625dcfbf656851a8578ea32537aa17c52277ffb542d2dccf1d91d4"
+      "golden_hash": "48121340f7be21c34646e5abfebee23fde875ea8ab48bd37ce1c060ca8f806dc"
     },
     {
       "name": "empty_file_finite",
@@ -142,7 +136,7 @@
       },
       "output_payload": {
         "fedwire_chips_deadline": "2027-11-22",
-        "fedwire_chips_deadline_status": "Fedwire accepts unstructured and fully-structured addresses until the 22 November 2027 release; hybrid becomes supported with that release and the unstructured format is removed (FRFS November 2027 Release FAQ, 2026-11-17); CHIPS undated (aligned-to-Fedwire cycle, TBC)",
+        "fedwire_chips_deadline_status": "Fedwire's 22 November 2027 release adds hybrid postal addresses for the newly covered parties and agents. Fully structured addresses remain supported. The release does not remove the fully unstructured format where permitted; FRFS has not announced a retirement date.",
         "rejection_risk_report": {
           "total_records": 0,
           "compliant_count": 0,
@@ -154,19 +148,19 @@
           "parse_errors": []
         },
         "risk_score": 0,
-        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into a rejection-risk report. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
+        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into an address-format screening report with a heuristic score, not a prediction of payment rejection. The legacy field fedwire_chips_deadline carries the 22 November 2027 Fedwire release date, the date hybrid addresses become available for the newly covered Fedwire parties and agents; it is not an unstructured-address retirement date and not a CHIPS date. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised payment-file data.",
-        "table_version": "FEDWIRE-CHIPS-STRUCTURED-ADDRESS-FRFS-2026-11-17-V3",
-        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1: the release will now occur on Nov. 22, 2027, and the 27 August 2026 announcement (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 address rules (aligned to Fedwire; CHIPS cycle undated, TBC)",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and announcement of 27 August 2026 (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 implementation (aligned to Fedwire address rules; CHIPS cycle undated, TBC)",
+        "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
+        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
         "file_digest": "sha256:27830ff05f7c69f78dd49040f4e108631b8b352f20b4e38875915916637e1f11",
         "per_record_findings_digest": "sha256:45ccacbe6b1d280500c487dffbc902799928f0a8abe91a568e6b9d70ff68f3f1"
       },
-      "golden_hash": "2651d6b8287fb53dcab858f9f5ce5c4a6c1c7f2466b96e34ba242299bbcb8a22"
+      "golden_hash": "556890d58b10aadd426077474419d6f4a6f23f70b8b2f287df83aecbaa8e91cc"
     },
     {
-      "name": "sweep_date_before_release",
-      "description": "Inline records [unstructured, hybrid, fully-structured], sweep as_of_date 2027-11-21 propagated to each record: unstructured WARN (compliant false, 0 errors), hybrid HYBRID_NOT_YET_SUPPORTED WARN (compliant false), fully-structured compliant: compliant_count 1 of 3 = 33.33%, risk_score 100-33.33 = 66.67; by_rule {HYBRID_NOT_YET_SUPPORTED 1, UNSTRUCTURED_ADDRESS 1}; worst offenders tie on 0 errors so index order 0, 1.",
+      "name": "sweep_date_21_nov_2027",
+      "description": "Records [unstructured, hybrid, fully structured], sweep as_of_date 2027-11-21 (day before the 22 November 2027 Fedwire release) propagated to each: unstructured is a WARN only (compliant false, 0 errors), hybrid carries HYBRID_NOT_YET_SUPPORTED WARN (compliant false), fully structured is compliant: compliant_count 1 of 3 = 33.33%, risk_score 66.67; by_rule {HYBRID_NOT_YET_SUPPORTED 1, UNSTRUCTURED_ADDRESS 1}.",
       "compliance_flags": [
         "FEDWIRE_SWEEP_HIGH_RISK"
       ],
@@ -199,7 +193,7 @@
       },
       "output_payload": {
         "fedwire_chips_deadline": "2027-11-22",
-        "fedwire_chips_deadline_status": "Fedwire accepts unstructured and fully-structured addresses until the 22 November 2027 release; hybrid becomes supported with that release and the unstructured format is removed (FRFS November 2027 Release FAQ, 2026-11-17); CHIPS undated (aligned-to-Fedwire cycle, TBC)",
+        "fedwire_chips_deadline_status": "Fedwire's 22 November 2027 release adds hybrid postal addresses for the newly covered parties and agents. Fully structured addresses remain supported. The release does not remove the fully unstructured format where permitted; FRFS has not announced a retirement date.",
         "rejection_risk_report": {
           "total_records": 3,
           "compliant_count": 1,
@@ -235,19 +229,19 @@
           "parse_errors": []
         },
         "risk_score": 66.67,
-        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into a rejection-risk report. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
+        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into an address-format screening report with a heuristic score, not a prediction of payment rejection. The legacy field fedwire_chips_deadline carries the 22 November 2027 Fedwire release date, the date hybrid addresses become available for the newly covered Fedwire parties and agents; it is not an unstructured-address retirement date and not a CHIPS date. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised payment-file data.",
-        "table_version": "FEDWIRE-CHIPS-STRUCTURED-ADDRESS-FRFS-2026-11-17-V3",
-        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1: the release will now occur on Nov. 22, 2027, and the 27 August 2026 announcement (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 address rules (aligned to Fedwire; CHIPS cycle undated, TBC)",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and announcement of 27 August 2026 (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 implementation (aligned to Fedwire address rules; CHIPS cycle undated, TBC)",
+        "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
+        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
         "file_digest": "sha256:46ac1c52aa4faa0c433c2e2897983aa9e47c6386d5249d99609b8f1fa815078c",
         "per_record_findings_digest": "sha256:53ae876b1744ac7c4ba1571a7740988f3bb2433b4b8899ea8f10b1efedf1e0af"
       },
-      "golden_hash": "127a1cb23f4a45eb6b6414d446d35509ef20188950da533f1ba4e570d68960dd"
+      "golden_hash": "976f4ccffd3f3226f842bf13173ffda5f8ac671a6388bf799118274201212d2b"
     },
     {
-      "name": "sweep_date_on_release",
-      "description": "Same records, sweep as_of_date 2027-11-22: unstructured is ERROR (1 error, compliant false), hybrid is supported (no warning, compliant true), fully-structured compliant: compliant_count 2 of 3 = 66.67%, risk_score 33.33; by_rule {UNSTRUCTURED_ADDRESS 1}; worst offender index 0 with 1 error.",
+      "name": "sweep_date_22_nov_2027",
+      "description": "Same records, sweep as_of_date 2027-11-22 (the release day): unstructured stays a WARN only (compliant false, 0 errors; the release does not remove the format), hybrid is available (no warning, compliant), fully structured is compliant: compliant_count 2 of 3 = 66.67%, risk_score 33.33; by_rule {UNSTRUCTURED_ADDRESS 1}.",
       "compliance_flags": [
         "FEDWIRE_SWEEP_MODERATE_RISK"
       ],
@@ -280,7 +274,7 @@
       },
       "output_payload": {
         "fedwire_chips_deadline": "2027-11-22",
-        "fedwire_chips_deadline_status": "Fedwire accepts unstructured and fully-structured addresses until the 22 November 2027 release; hybrid becomes supported with that release and the unstructured format is removed (FRFS November 2027 Release FAQ, 2026-11-17); CHIPS undated (aligned-to-Fedwire cycle, TBC)",
+        "fedwire_chips_deadline_status": "Fedwire's 22 November 2027 release adds hybrid postal addresses for the newly covered parties and agents. Fully structured addresses remain supported. The release does not remove the fully unstructured format where permitted; FRFS has not announced a retirement date.",
         "rejection_risk_report": {
           "total_records": 3,
           "compliant_count": 2,
@@ -295,7 +289,7 @@
               "network": "fedwire",
               "structure_type": "UNSTRUCTURED",
               "compliant": false,
-              "error_count": 1,
+              "error_count": 0,
               "violation_codes": [
                 "UNSTRUCTURED_ADDRESS"
               ]
@@ -305,19 +299,89 @@
           "parse_errors": []
         },
         "risk_score": 33.33,
-        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into a rejection-risk report. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
+        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into an address-format screening report with a heuristic score, not a prediction of payment rejection. The legacy field fedwire_chips_deadline carries the 22 November 2027 Fedwire release date, the date hybrid addresses become available for the newly covered Fedwire parties and agents; it is not an unstructured-address retirement date and not a CHIPS date. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised payment-file data.",
-        "table_version": "FEDWIRE-CHIPS-STRUCTURED-ADDRESS-FRFS-2026-11-17-V3",
-        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1: the release will now occur on Nov. 22, 2027, and the 27 August 2026 announcement (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 address rules (aligned to Fedwire; CHIPS cycle undated, TBC)",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and announcement of 27 August 2026 (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 implementation (aligned to Fedwire address rules; CHIPS cycle undated, TBC)",
+        "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
+        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
         "file_digest": "sha256:46ac1c52aa4faa0c433c2e2897983aa9e47c6386d5249d99609b8f1fa815078c",
-        "per_record_findings_digest": "sha256:0d399dfe67d56e853560ba1178cdb21521002d74afbdbdc12b9e3a8835674661"
+        "per_record_findings_digest": "sha256:f68de0995be5cd2d39b9092123078e849289734bedf6e1b245410e093db3bdd3"
       },
-      "golden_hash": "a7b450370c969c62f933946f4760844cdb20984d0c4c94a9a310c7dd2c8a7e94"
+      "golden_hash": "6582091a9092ff865dce95f1ef49156eba963a8c738fd165ec653230471a549b"
     },
     {
-      "name": "sweep_date_non_iso_never_enforces",
-      "description": "Same records, sweep as_of_date \"N/A\" (not YYYY-MM-DD): enforcement stays off, identical to the day-before result: compliant_count 1, 33.33%, risk_score 66.67.",
+      "name": "sweep_date_23_nov_2027",
+      "description": "Same records, sweep as_of_date 2027-11-23 (day after the release): unstructured stays a WARN only (compliant false, 0 errors; the release does not remove the format), hybrid is available (no warning, compliant), fully structured is compliant: compliant_count 2 of 3 = 66.67%, risk_score 33.33; by_rule {UNSTRUCTURED_ADDRESS 1}.",
+      "compliance_flags": [
+        "FEDWIRE_SWEEP_MODERATE_RISK"
+      ],
+      "policy_parameters": {
+        "records": [
+          {
+            "network": "fedwire",
+            "address_lines": [
+              "123 Main Street",
+              "Anytown USA 12345"
+            ]
+          },
+          {
+            "network": "fedwire",
+            "town_name": "Springfield",
+            "country": "US",
+            "address_lines": [
+              "Attn: Wire Ops"
+            ]
+          },
+          {
+            "network": "fedwire",
+            "street_name": "Oak Avenue",
+            "post_code": "90001",
+            "town_name": "Los Angeles",
+            "country": "US"
+          }
+        ],
+        "as_of_date": "2027-11-23"
+      },
+      "output_payload": {
+        "fedwire_chips_deadline": "2027-11-22",
+        "fedwire_chips_deadline_status": "Fedwire's 22 November 2027 release adds hybrid postal addresses for the newly covered parties and agents. Fully structured addresses remain supported. The release does not remove the fully unstructured format where permitted; FRFS has not announced a retirement date.",
+        "rejection_risk_report": {
+          "total_records": 3,
+          "compliant_count": 2,
+          "non_compliant_count": 1,
+          "compliant_pct": 66.67,
+          "by_rule": {
+            "UNSTRUCTURED_ADDRESS": 1
+          },
+          "worst_offenders": [
+            {
+              "index": 0,
+              "network": "fedwire",
+              "structure_type": "UNSTRUCTURED",
+              "compliant": false,
+              "error_count": 0,
+              "violation_codes": [
+                "UNSTRUCTURED_ADDRESS"
+              ]
+            }
+          ],
+          "worst_offenders_truncated": false,
+          "parse_errors": []
+        },
+        "risk_score": 33.33,
+        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into an address-format screening report with a heuristic score, not a prediction of payment rejection. The legacy field fedwire_chips_deadline carries the 22 November 2027 Fedwire release date, the date hybrid addresses become available for the newly covered Fedwire parties and agents; it is not an unstructured-address retirement date and not a CHIPS date. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
+        "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised payment-file data.",
+        "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
+        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "file_digest": "sha256:46ac1c52aa4faa0c433c2e2897983aa9e47c6386d5249d99609b8f1fa815078c",
+        "per_record_findings_digest": "sha256:f68de0995be5cd2d39b9092123078e849289734bedf6e1b245410e093db3bdd3"
+      },
+      "golden_hash": "401bce871966fb9e4d2965363c278f6e74a1c89b333d50719455065352dd25df"
+    },
+    {
+      "name": "sweep_date_non_date_hybrid_unconfirmed",
+      "description": "Same records, sweep as_of_date \"N/A\" (not a date): the date confirms neither side of the release, so the hybrid record gets no pre-release warning and is not confirmed compliant (compliant false); unstructured is a WARN only: compliant_count 1 of 3 = 33.33%, risk_score 66.67; by_rule {UNSTRUCTURED_ADDRESS 1}.",
       "compliance_flags": [
         "FEDWIRE_SWEEP_HIGH_RISK"
       ],
@@ -350,14 +414,13 @@
       },
       "output_payload": {
         "fedwire_chips_deadline": "2027-11-22",
-        "fedwire_chips_deadline_status": "Fedwire accepts unstructured and fully-structured addresses until the 22 November 2027 release; hybrid becomes supported with that release and the unstructured format is removed (FRFS November 2027 Release FAQ, 2026-11-17); CHIPS undated (aligned-to-Fedwire cycle, TBC)",
+        "fedwire_chips_deadline_status": "Fedwire's 22 November 2027 release adds hybrid postal addresses for the newly covered parties and agents. Fully structured addresses remain supported. The release does not remove the fully unstructured format where permitted; FRFS has not announced a retirement date.",
         "rejection_risk_report": {
           "total_records": 3,
           "compliant_count": 1,
           "non_compliant_count": 2,
           "compliant_pct": 33.33,
           "by_rule": {
-            "HYBRID_NOT_YET_SUPPORTED": 1,
             "UNSTRUCTURED_ADDRESS": 1
           },
           "worst_offenders": [
@@ -377,8 +440,159 @@
               "structure_type": "HYBRID",
               "compliant": false,
               "error_count": 0,
+              "violation_codes": []
+            }
+          ],
+          "worst_offenders_truncated": false,
+          "parse_errors": []
+        },
+        "risk_score": 66.67,
+        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into an address-format screening report with a heuristic score, not a prediction of payment rejection. The legacy field fedwire_chips_deadline carries the 22 November 2027 Fedwire release date, the date hybrid addresses become available for the newly covered Fedwire parties and agents; it is not an unstructured-address retirement date and not a CHIPS date. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
+        "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised payment-file data.",
+        "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
+        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "file_digest": "sha256:46ac1c52aa4faa0c433c2e2897983aa9e47c6386d5249d99609b8f1fa815078c",
+        "per_record_findings_digest": "sha256:fb0ff62e2fade8484ef09c8f800cd35397dd86598e43365129fe5faf70ab2a4c"
+      },
+      "golden_hash": "756945d1c47f3467871774e1e64de15903c8d9577d9f5387cdf2b615d324585b"
+    },
+    {
+      "name": "sweep_date_impossible_hybrid_unconfirmed",
+      "description": "Same records, sweep as_of_date 2027-11-31 (no such calendar day): treated like a non-date, never as pre-release confirmed: hybrid unconfirmed and not compliant, no HYBRID_NOT_YET_SUPPORTED; compliant_count 1 of 3.",
+      "compliance_flags": [
+        "FEDWIRE_SWEEP_HIGH_RISK"
+      ],
+      "policy_parameters": {
+        "records": [
+          {
+            "network": "fedwire",
+            "address_lines": [
+              "123 Main Street",
+              "Anytown USA 12345"
+            ]
+          },
+          {
+            "network": "fedwire",
+            "town_name": "Springfield",
+            "country": "US",
+            "address_lines": [
+              "Attn: Wire Ops"
+            ]
+          },
+          {
+            "network": "fedwire",
+            "street_name": "Oak Avenue",
+            "post_code": "90001",
+            "town_name": "Los Angeles",
+            "country": "US"
+          }
+        ],
+        "as_of_date": "2027-11-31"
+      },
+      "output_payload": {
+        "fedwire_chips_deadline": "2027-11-22",
+        "fedwire_chips_deadline_status": "Fedwire's 22 November 2027 release adds hybrid postal addresses for the newly covered parties and agents. Fully structured addresses remain supported. The release does not remove the fully unstructured format where permitted; FRFS has not announced a retirement date.",
+        "rejection_risk_report": {
+          "total_records": 3,
+          "compliant_count": 1,
+          "non_compliant_count": 2,
+          "compliant_pct": 33.33,
+          "by_rule": {
+            "UNSTRUCTURED_ADDRESS": 1
+          },
+          "worst_offenders": [
+            {
+              "index": 0,
+              "network": "fedwire",
+              "structure_type": "UNSTRUCTURED",
+              "compliant": false,
+              "error_count": 0,
               "violation_codes": [
-                "HYBRID_NOT_YET_SUPPORTED"
+                "UNSTRUCTURED_ADDRESS"
+              ]
+            },
+            {
+              "index": 1,
+              "network": "fedwire",
+              "structure_type": "HYBRID",
+              "compliant": false,
+              "error_count": 0,
+              "violation_codes": []
+            }
+          ],
+          "worst_offenders_truncated": false,
+          "parse_errors": []
+        },
+        "risk_score": 66.67,
+        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into an address-format screening report with a heuristic score, not a prediction of payment rejection. The legacy field fedwire_chips_deadline carries the 22 November 2027 Fedwire release date, the date hybrid addresses become available for the newly covered Fedwire parties and agents; it is not an unstructured-address retirement date and not a CHIPS date. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
+        "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised payment-file data.",
+        "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
+        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "file_digest": "sha256:46ac1c52aa4faa0c433c2e2897983aa9e47c6386d5249d99609b8f1fa815078c",
+        "per_record_findings_digest": "sha256:fb0ff62e2fade8484ef09c8f800cd35397dd86598e43365129fe5faf70ab2a4c"
+      },
+      "golden_hash": "7e7258e91d6aeb16633b673a331a2081fcb27a4e244aa261a3f7686ace6e0645"
+    },
+    {
+      "name": "sweep_town_less_and_country_adrline",
+      "description": "Two classification cases on 2027-11-22: Street + Country with no Town Name (INVALID_MIX ERROR, not fully structured) and Country + AdrLine with no Town Name (INVALID_MIX ERROR, not unstructured), plus Town Name + Country only (fully structured, compliant): compliant_count 1 of 3, by_rule {INVALID_MIX 2}.",
+      "compliance_flags": [
+        "FEDWIRE_SWEEP_HIGH_RISK"
+      ],
+      "policy_parameters": {
+        "records": [
+          {
+            "network": "fedwire",
+            "street_name": "Oak Avenue",
+            "country": "US"
+          },
+          {
+            "network": "fedwire",
+            "country": "US",
+            "address_lines": [
+              "123 Main Street"
+            ]
+          },
+          {
+            "network": "fedwire",
+            "town_name": "Springfield",
+            "country": "US"
+          }
+        ],
+        "as_of_date": "2027-11-22"
+      },
+      "output_payload": {
+        "fedwire_chips_deadline": "2027-11-22",
+        "fedwire_chips_deadline_status": "Fedwire's 22 November 2027 release adds hybrid postal addresses for the newly covered parties and agents. Fully structured addresses remain supported. The release does not remove the fully unstructured format where permitted; FRFS has not announced a retirement date.",
+        "rejection_risk_report": {
+          "total_records": 3,
+          "compliant_count": 1,
+          "non_compliant_count": 2,
+          "compliant_pct": 33.33,
+          "by_rule": {
+            "INVALID_MIX": 2
+          },
+          "worst_offenders": [
+            {
+              "index": 0,
+              "network": "fedwire",
+              "structure_type": "MIXED_INVALID",
+              "compliant": false,
+              "error_count": 1,
+              "violation_codes": [
+                "INVALID_MIX"
+              ]
+            },
+            {
+              "index": 1,
+              "network": "fedwire",
+              "structure_type": "MIXED_INVALID",
+              "compliant": false,
+              "error_count": 1,
+              "violation_codes": [
+                "INVALID_MIX"
               ]
             }
           ],
@@ -386,15 +600,58 @@
           "parse_errors": []
         },
         "risk_score": 66.67,
-        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into a rejection-risk report. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
+        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into an address-format screening report with a heuristic score, not a prediction of payment rejection. The legacy field fedwire_chips_deadline carries the 22 November 2027 Fedwire release date, the date hybrid addresses become available for the newly covered Fedwire parties and agents; it is not an unstructured-address retirement date and not a CHIPS date. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
         "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised payment-file data.",
-        "table_version": "FEDWIRE-CHIPS-STRUCTURED-ADDRESS-FRFS-2026-11-17-V3",
-        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1: the release will now occur on Nov. 22, 2027, and the 27 August 2026 announcement (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 address rules (aligned to Fedwire; CHIPS cycle undated, TBC)",
-        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and announcement of 27 August 2026 (Fedwire Funds Service release rescheduled; unstructured and fully-structured addresses accepted until the release, hybrid from it); The Clearing House CHIPS ISO 20022 implementation (aligned to Fedwire address rules; CHIPS cycle undated, TBC)",
-        "file_digest": "sha256:46ac1c52aa4faa0c433c2e2897983aa9e47c6386d5249d99609b8f1fa815078c",
-        "per_record_findings_digest": "sha256:53ae876b1744ac7c4ba1571a7740988f3bb2433b4b8899ea8f10b1efedf1e0af"
+        "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
+        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "file_digest": "sha256:8c8063c525279fcf45ed50f391d7e6a0be2f7ba6cf1090a5dc7a1953c56ae1f3",
+        "per_record_findings_digest": "sha256:f57b7cf3bc1a4381e0957eae8e11e72535c859a5f9efbc76fe19bda20808d519"
       },
-      "golden_hash": "f7446191488beaa869c6a20ba7b6f42f6c19f3593f50825cf973930c2a9d7797"
+      "golden_hash": "d954f9eaf69217572e87b6e75c0d9b416887a275e66bde38df618d60b28ff091"
+    },
+    {
+      "name": "sweep_chips_hybrid_not_date_gated",
+      "description": "CHIPS hybrid record with sweep as_of_date 2027-11-21: the Fedwire release date is not a CHIPS date, so no HYBRID_NOT_YET_SUPPORTED and the record is compliant: all compliant, risk_score 0; the status string carries the CHIPS note.",
+      "compliance_flags": [
+        "FEDWIRE_SWEEP_ALL_COMPLIANT"
+      ],
+      "policy_parameters": {
+        "records": [
+          {
+            "network": "chips",
+            "town_name": "New York",
+            "country": "US",
+            "address_lines": [
+              "Attn: Wire Operations"
+            ]
+          }
+        ],
+        "as_of_date": "2027-11-21"
+      },
+      "output_payload": {
+        "fedwire_chips_deadline": "2027-11-22",
+        "fedwire_chips_deadline_status": "CHIPS introduced hybrid postal addresses in its 2025 message usage guidelines for applicable parties and agents. The revised industry cycle retains fully unstructured addresses temporarily where permitted. Do not use Fedwire's 22 November 2027 release date as a CHIPS postal-address deadline. Check the applicable CHIPS message usage guideline.",
+        "rejection_risk_report": {
+          "total_records": 1,
+          "compliant_count": 1,
+          "non_compliant_count": 0,
+          "compliant_pct": 100,
+          "by_rule": {},
+          "worst_offenders": [],
+          "worst_offenders_truncated": false,
+          "parse_errors": []
+        },
+        "risk_score": 0,
+        "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into an address-format screening report with a heuristic score, not a prediction of payment rejection. The legacy field fedwire_chips_deadline carries the 22 November 2027 Fedwire release date, the date hybrid addresses become available for the newly covered Fedwire parties and agents; it is not an unstructured-address retirement date and not a CHIPS date. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
+        "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised payment-file data.",
+        "table_version": "CHIPS-MUG-2025",
+        "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
+        "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
+        "file_digest": "sha256:9ef0d18ccd4e27cbbf65cde6d9950174e7f33eed23c3753ad6014092ae043cb7",
+        "per_record_findings_digest": "sha256:17cf10a6054697f95eaebbe4841e80038e3ba3843c49a90da3c24c21fdfd4ae3"
+      },
+      "golden_hash": "f8ca90fad4e285d2a1c10d12823ad2048b746c240dc10c6000992d527c93fd8d"
     }
   ]
 }

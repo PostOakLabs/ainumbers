@@ -66,15 +66,54 @@ function randomPP(rng) {
     country: rng() < 0.7 ? pick(rng, ['US', 'GB', 'us', 'ZZZ', '1', '']) : randStr(rng, Math.floor(rng() * 5)),
     country_subdivision: rng() < 0.3 ? randStr(rng, 5) : '',
     address_lines: lines,
+    as_of_date: pick(rng, ['', '2027-11-21', '2027-11-22', '2027-11-23', '2027-11-31', '2027-02-29', '2028-02-29', 'N/A']),
   };
 }
 
 const TRIALS = 4000;
 
-// Fail-closed required-field set (manifest inputSchema.required) recomputed from pp here, never
-// read from the artifact under test (SO #34 independent derivation).
+// Fail-closed needed-field set recomputed from pp here, never read from the artifact under test
+// (SO #34 independent derivation). Presence depends on the format: network is always needed;
+// Town Name + Country for structured and hybrid; AdrLine for hybrid and unstructured; a real
+// as_of_date for a Fedwire hybrid address. Street, building, post code and subdivision are never
+// forced. The format is re-derived here from pp, not read from the artifact.
 const REQUIRED = ['address_lines', 'as_of_date', 'building_number', 'country', 'country_subdivision', 'network', 'post_code', 'street_name', 'town_name'];
 const filled = (v) => v != null && !(typeof v === 'string' && v.trim() === '');
+const str = (v) => (typeof v === 'string' ? v.trim() : '');
+const arr = (v) => (Array.isArray(v) ? v : (v && typeof v === 'string' ? [v] : []));
+function realDate(s) {
+  const m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(s);
+  if (!m) return false;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  if (mo < 1 || mo > 12 || d < 1) return false;
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  return d <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+}
+function derivedFormat(pp) {
+  const lines = arr(pp.address_lines);
+  const twn = str(pp.town_name).length > 0;
+  const ctry = str(pp.country).toUpperCase();
+  const ctryOk = /^[A-Z]{2}$/.test(ctry);
+  const sf = ['street_name', 'building_number', 'post_code', 'country_subdivision'].filter((f) => str(pp[f]).length > 0).length;
+  if (lines.length === 0 && twn && ctryOk) return 'FULLY_STRUCTURED';
+  if (lines.length > 0 && twn && ctryOk && lines.length <= 2) return 'HYBRID';
+  if (lines.length > 0 && sf === 0 && !twn && ctry.length === 0) return 'UNSTRUCTURED';
+  if (lines.length === 0 && !ctryOk && sf === 0 && !twn) return 'EMPTY';
+  return 'MIXED_INVALID';
+}
+function neededFields(pp) {
+  const fmt = derivedFormat(pp);
+  const net = ['fedwire', 'chips'].includes(str(pp.network).toLowerCase()) ? str(pp.network).toLowerCase() : 'fedwire';
+  const need = ['network'];
+  if (fmt === 'FULLY_STRUCTURED' || fmt === 'HYBRID') need.push('country', 'town_name');
+  if (fmt === 'HYBRID' || fmt === 'UNSTRUCTURED') need.push('address_lines');
+  if (fmt === 'HYBRID' && net === 'fedwire') need.push('as_of_date');
+  return need;
+}
+function missingFields(pp) {
+  const need = neededFields(pp);
+  return REQUIRED.filter((f) => need.includes(f) && (!filled(pp[f]) || (f === 'as_of_date' && !realDate(str(pp.as_of_date)))));
+}
 
 // ---------- P1: termination — violations bounded, readiness_pct in [0,100] ----------
 function checkP1_termination() {
@@ -100,12 +139,15 @@ function checkP2_error_count_differential() {
     checked++;
     const expectedErrors = output_payload.violations.filter((v) => v.severity === 'ERROR').length;
     if (output_payload.error_count !== expectedErrors) violations++;
-    // Map §4 formula: fully-structured is the only default-compliant state; hybrid joins only
-    // under a caller-asserted as_of_date on/after a PUBLISHED enforcement date — that branch is
-    // inert while the kernel's enforcement constant is null, and randomPP never asserts one.
-    const missing = REQUIRED.filter((f) => !filled(pp[f]));
+    // Map §4 formula: fully structured is compliant on every date; hybrid joins only where it is
+    // supported (Fedwire: a real as_of_date on/after 2027-11-22; CHIPS: always). The format is
+    // re-derived from pp and compared with the kernel's, never trusted from the artifact.
+    if (derivedFormat(pp) !== output_payload.structure_type) violations++;
+    const missing = missingFields(pp);
     const expectedIndeterminate = missing.length > 0 && expectedErrors === 0;
-    const expectedCompliant = expectedIndeterminate ? null : (expectedErrors === 0 && output_payload.structure_type === 'FULLY_STRUCTURED');
+    const netChips = String(pp.network || '').trim().toLowerCase() === 'chips';
+    const hybridOk = netChips || (realDate(str(pp.as_of_date)) && str(pp.as_of_date) >= RELEASE_DAY);
+    const expectedCompliant = expectedIndeterminate ? null : (expectedErrors === 0 && (output_payload.structure_type === 'FULLY_STRUCTURED' || (output_payload.structure_type === 'HYBRID' && hybridOk)));
     if (output_payload.compliant !== expectedCompliant) violations++;
     if (expectedIndeterminate !== (output_payload.verdict === 'INDETERMINATE')) violations++;
     if (expectedIndeterminate) {
@@ -175,41 +217,55 @@ function checkP3_categorical_boundary_forcing() {
 // under test: enforcement is in force only for a valid YYYY-MM-DD on/after 2027-11-22; every
 // non-date string (which would sort after it as plain text) must leave the WARN default.
 const RELEASE_DAY = '2027-11-22';
-const ISO_DAY = /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 function checkP4_release_date_boundary() {
   let violations = 0, checked = 0;
-  const asOfs = ['', '2026-11-16', '2027-11-21', '2027-11-22', '2027-11-30', '2028-01-01', 'not-a-date', 'N/A', '2027-13-45', 'zzz', '2027-11-2'];
+  const asOfs = ['', '2026-11-16', '2027-11-21', '2027-11-22', '2027-11-23', '2027-11-30', '2027-11-31', '2027-02-29', '2028-02-29', '2028-01-01', 'not-a-date', 'N/A', '2027-13-45', 'zzz', '2027-11-2'];
   for (let i = 0; i < TRIALS; i++) {
     const pp = randomPP(rand);
     pp.as_of_date = pick(rand, asOfs);
-    const inForce = ISO_DAY.test(pp.as_of_date) && pp.as_of_date >= RELEASE_DAY;
+    const dateKnown = realDate(pp.as_of_date);
+    const reached = dateKnown && pp.as_of_date >= RELEASE_DAY;
     const { output_payload, compliance_flags } = compute(pp);
     checked++;
+    // The legacy field keeps carrying the release date; the status string always travels.
     if (output_payload.fedwire_chips_deadline !== RELEASE_DAY) violations++;
     if (typeof output_payload.fedwire_chips_deadline_status !== 'string' || output_payload.fedwire_chips_deadline_status.length === 0) violations++;
+    // Unstructured is a WARN on EVERY date, never an error; the flag mirrors the violation.
     const unr = output_payload.violations.find((v) => v.code === 'UNSTRUCTURED_ADDRESS');
-    if (unr && unr.severity !== (inForce ? 'ERROR' : 'WARN')) violations++;
+    if (unr && unr.severity !== 'WARN') violations++;
+    if (output_payload.violations.some((v) => v.severity === 'ERROR' && v.code === 'UNSTRUCTURED_ADDRESS')) violations++;
     if (output_payload.violations.some((v) => v.code === 'UNSTRUCTURED_ADDRESS') !== compliance_flags.includes('UNSTRUCTURED_ADDRESS_FLAGGED')) violations++;
+    if (output_payload.structure_type === 'UNSTRUCTURED' && !unr) violations++;
+    // Country + AdrLine, or any structured element beside AdrLine without Town+Country, is never unstructured.
+    if (output_payload.structure_type === 'UNSTRUCTURED' && (str(pp.country) !== '' || str(pp.town_name) !== '')) violations++;
     if (output_payload.structure_type === 'HYBRID') {
+      const gated = String(pp.network || '').trim().toLowerCase() !== 'chips';
       const warned = output_payload.violations.some((v) => v.code === 'HYBRID_NOT_YET_SUPPORTED');
-      if (warned === inForce) violations++; // warning present iff the release has not happened
-      const missing = REQUIRED.filter((f) => !filled(pp[f]));
+      // the pre-release warning needs a CONFIRMED pre-release real date on Fedwire; nothing else
+      if (warned !== (gated && dateKnown && !reached)) violations++;
       const expectedErrors = output_payload.violations.filter((v) => v.severity === 'ERROR').length;
-      if (!inForce && output_payload.compliant === true) violations++;
-      if (inForce && expectedErrors === 0 && missing.length === 0 && output_payload.compliant !== true) violations++;
+      // an invalid or absent date is never read as pre-release confirmed nor as released
+      if (gated && !dateKnown && expectedErrors === 0 && output_payload.compliant !== null) violations++;
+      if (gated && !dateKnown && expectedErrors === 0 && !(output_payload.missing_required_fields || []).includes('as_of_date')) violations++;
+      if (gated && dateKnown && !reached && output_payload.compliant === true) violations++;
+      if ((!gated || reached) && expectedErrors === 0 && missingFields(pp).length === 0 && output_payload.compliant !== true) violations++;
     }
   }
-  return { name: 'P4_release_date_2027_11_22_boundary', trials: checked, violations };
+  return { name: 'P4_release_date_2027_11_22_hybrid_gate', trials: checked, violations };
 }
 
-// ---------- P6: fail-closed — every positive fixture vector with one required field deleted, nulled, "" or "   " never stays compliant ----------
+// ---------- P6: fail-closed — every positive fixture vector with one NEEDED field (for its format) deleted, nulled, "" or "   " never stays compliant ----------
+// Fields the format does not need (street, building, post code, subdivision; as_of_date for a
+// non-hybrid address) are not forced: removing them must NOT flip a compliant address, and the
+// derived needed-set decides which side each mutation is on.
 function checkP6_blankFieldsNeverCompliant() {
   const fixturesPath = path.join(__dirname, '..', 'fixtures', 'art-349-fedwire-structured-address-linter.fixtures.json');
   const fixtures = JSON.parse(readFileSync(fixturesPath, 'utf8'));
-  let violations = 0, checked = 0, positives = 0;
+  let violations = 0, checked = 0, positives = 0, notForced = 0;
   for (const vec of fixtures.vectors) {
     if (compute(vec.policy_parameters).output_payload.compliant !== true) continue;
     positives++;
+    const need = neededFields(vec.policy_parameters);
     for (const f of REQUIRED) {
       for (const mode of ['delete', 'null', 'empty', 'blank']) {
         const pp = JSON.parse(JSON.stringify(vec.policy_parameters));
@@ -217,12 +273,17 @@ function checkP6_blankFieldsNeverCompliant() {
         else pp[f] = mode === 'null' ? null : mode === 'empty' ? '' : '   ';
         checked++;
         const verdict = compute(pp).output_payload;
-        if (verdict.compliant === true) violations++;
+        const wasNeeded = need.includes(f);
+        // address_lines is the format selector: blanking it on a hybrid vector legitimately yields a
+        // fully structured address, so only the other needed fields are held to the fail-closed rule.
+        if (wasNeeded && f !== 'address_lines' && verdict.compliant === true) violations++;
+        if (!wasNeeded && f !== 'address_lines' && f !== 'as_of_date' && verdict.compliant !== true) violations++;
+        if (!wasNeeded && verdict.compliant === true) notForced++;
       }
     }
   }
   if (positives === 0) violations++;
-  return { name: 'P6_blank_required_field_never_positive', trials: checked, positives, violations };
+  return { name: 'P6_needed_field_blank_never_positive', trials: checked, positives, not_forced_stays_compliant: notForced, violations };
 }
 
 // ---------- P5: buildArtifact_never_throws — one fixture per unhashable class ----------
