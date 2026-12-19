@@ -6,6 +6,18 @@ Crosswalk agent identity posture (alg, directory published, card present, signat
 - Markdown twin: https://ainumbers.co/chaingraph/art-133-agent-payment-rail-trust-crosswalk.md
 - MCP tool: crosswalk_agent_payment_rail_trust (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- alg (string, required)
+- directory_published (boolean, required)
+- card_present (boolean, required)
+- signature_verified (boolean, required)
+
+## Outputs
+
+- rails (object, optional)
+- all_rails_accepted (boolean, optional)
+
 ## Sample
 
 ```json

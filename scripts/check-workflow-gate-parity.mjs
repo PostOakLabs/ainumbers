@@ -417,6 +417,14 @@ const SELF_TEST =
   "check-gate-selftest-pairing.mjs. Preflight-only is a deliberate CI-minutes trade, not an oversight.";
 
 const PREFLIGHT_ONLY = new Map([
+  // ── WAVE0-I57-PREFLIGHT-12TESTS-1 (2026-12-18) ─────────────────────────────
+  // COORD-1219-I57-PARITY-6: four further preflight-only test controls of the 12 wired by WAVE0-I57.
+  ["compare-obligation-spans.selftest.mjs", SELF_TEST],
+  ["gen-estate-map.privacy-stance.test.mjs", SELF_TEST],
+  ["check-count-prose.test.mjs", SELF_TEST],
+  ["counts-hub-phrase.test.mjs", SELF_TEST],
+  ["gen-infra-registry.test.mjs", SELF_TEST],
+  ["check-slow-gates.test.mjs", SELF_TEST],
   // ── FLAGS-ORACLE-GATE-1 (2026-12-18) ───────────────────────────────────────
   ["check-flags-oracle.mjs",
     "FLAGS-ORACLE-1 compliance_flags oracle ratchet gate. TIM-GUARD1-PREFLIGHT-ONLY-1218: " +
@@ -771,6 +779,17 @@ const PREFLIGHT_ONLY = new Map([
     "trust-signals digest — a raw invocation anywhere PR-reachable would duplicate that writer. " +
     "Reads only tracked repo files — no network, no CI-only input. The write half is a " +
     "builder/main-side regen command, never a workflow step by name."],
+  ["gen-tieout-digests.mjs",
+    "Tie-out kernel-digest snapshot freshness --check (WAVE0-I60-GEN-TIEOUT-1): re-derives the " +
+    "KERNEL_DIGEST_LIST_STAMP and KERNEL_DIGEST_HEXES regions of " +
+    "chaingraph/kernel-digests-snapshot.mjs and tools/848-tieout-workbench.html from " +
+    "registry/kernel and byte-compares. Hard in preflight; its CI route is scripts-verify.yml " +
+    "full preflight (the workflow runs `node scripts/preflight.mjs`), so a named workflow step " +
+    "would only duplicate the same suite. It is the COVERED gate of derived-artifacts.mjs id " +
+    "'tieout-digests' (advisory on a PR, blocking on main), and the single writer is " +
+    "derived-artifacts-regen.yml, which regenerates it post-merge. Reads only tracked repo " +
+    "files plus local git. The write half is a builder/main-side regen command, never a " +
+    "workflow step by name."],
   ["gen-replay-house-line.mjs",
     "Replay house line freshness --check (REPLAY-HOUSE-SIGN-1): replays the fixture corpus and " +
     "byte-compares data/replay-house-line.json. Hard in preflight; its CI route is " +
