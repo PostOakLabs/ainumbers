@@ -27,9 +27,9 @@ const ASSET_CLASSES = [
 ];
 
 // ── Output floor factor x (transitional schedule) ─────────────────────────────
-// CRR3 Art 92(3): "TREA = max{U-TREA; x ∙ S-TREA}", "x = 72,5 %" (Regulation (EU) 2024/1623).
-// CRR3 Art 465(1): institutions may apply x = 50 % (1 Jan-31 Dec 2025), 55 % (2026), 60 % (2027),
-//   65 % (2028), 70 % (2029); 72,5 % thereafter under Art 92(3).
+// CRR3 floor rule: "TREA = max{U-TREA; x ∙ S-TREA}", "x = 72,5 %" (Regulation (EU) 2024/1623).
+// CRR3 transitional rule: institutions may apply x = 50 % (1 Jan-31 Dec 2025), 55 % (2026), 60 % (2027),
+//   65 % (2028), 70 % (2029); 72,5 % thereafter under the floor rule.
 //   https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32024R1623
 // BCBS RBC90.1 (in force 2023-01-01 text): 50 % (1 Jan 2023), 55 % (2024), 60 % (2025),
 //   65 % (2026), 70 % (2027), 72.5 % (1 Jan 2028).
@@ -37,12 +37,12 @@ const ASSET_CLASSES = [
 // RBC20.11: the floor base is the standardised approaches, applied to total RWA.
 //   https://www.bis.org/committees/bcbs/basel-framework/standard/rbc/20/inforce/2023-01-01/published/2020-11-26
 // UK PRA (PS1/26 Appendix 1, CRR rule instrument effective 1 Jan 2027), Required Level of Own Funds (CRR) Part:
-//   Art 92(2A): "TREA = max {U-TREA; x · S-TREA + OF-ADJ}", "x = 72.5%" (PDF p 13);
-//   Art 92(5): x may be 60% (1 Jan-31 Dec 2027), 65% (2028), 70% (2029) (PDF p 15); 72.5% from 1 Jan 2030.
+//   floor rule: "TREA = max {U-TREA; x · S-TREA + OF-ADJ}", "x = 72.5%" (PDF p 13);
+//   transitional rule: x may be 60% (1 Jan-31 Dec 2027), 65% (2028), 70% (2029) (PDF p 15); 72.5% from 1 Jan 2030.
 //   Before 1 Jan 2027 the PRA floor does not apply: no schedule row, x omitted (fail-closed).
 //   https://www.bankofengland.co.uk/-/media/boe/files/prudential-regulation/policy-statement/2026/january/ps126app1.pdf
 //   The OF-ADJ term (IRB T2, IRB CET1, GCRA, SA T2 adjustment) is not modelled.
-// Not encoded: the optional CRR3 Art 465(2) / RBC90.2 transitional cap. Callers must declare x via output_floor_factor.
+// Not encoded: the optional CRR3 / RBC90.2 transitional cap on the floor uplift. Callers must declare x via output_floor_factor.
 const OUTPUT_FLOOR_SCHEDULES = {
   eu_crr3: [
     [2025, 0.50, 'CRR3 Art 465(1)(a)'],
@@ -117,7 +117,7 @@ export function compute(pp) {
 
   // Per-class calculation
   let current_rwa_bn  = 0;
-  let basel31_rwa_bn  = 0;   // U-TREA: un-floored total (Art 92(3))
+  let basel31_rwa_bn  = 0;   // U-TREA: un-floored total
   let standardised_rwa_bn = 0; // S-TREA: standardised total (RBC20.11 floor base)
   const asset_class_summary = [];
 
@@ -129,7 +129,7 @@ export function compute(pp) {
     const current_rwa  = ead_class * rw;
     const basel31_rwa_sa = ead_class * ac.basel31_sa_rw;
     const basel31_irb    = approach === 'irb' ? ead_class * ac.irb_rw : basel31_rwa_sa;
-    // Per-class figures are un-floored; the floor applies once, to the total (Art 92(3)).
+    // Per-class figures are un-floored; the floor applies once, to the total.
     const basel31_final  = basel31_irb;
 
     current_rwa_bn  += current_rwa;
