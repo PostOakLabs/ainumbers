@@ -2,7 +2,7 @@
   "tool_id": "art-466-dora-roi-builder",
   "version": "1.0.0",
   "title": "DORA Register of Information (RoI) Builder & Cross-Validator",
-  "description": "Constructs and cross-validates the core Register of Information (RoI) template relationships required under DORA (EU 2022/2554) Art. 28/30: entity + ICT third-party providers + functions + contractual arrangements. Validates ISO 17442 LEI format + mod-97 check-digit on the entity and every provider, referential integrity (every function's provider_id, every contract's function_id and provider_id, and function-to-contract provider consistency), and mandatory-field completeness per record type, emitting a form-shaped JSON dataset plus a validation report with per-record findings and compliance_flags. Distinct from the RoI's official xBRL-CSV submission format, which this kernel does NOT emit (a later WU handles ESA-format conversion). Distinct from art-467-dora-incident-classifier (this validates the standing RoI dataset; that classifies a single ICT incident's reporting obligations). Criticality of functions/providers is a caller-declared flag, not judged here.",
+  "description": "Constructs and cross-validates the core Register of Information (RoI) template relationships required under DORA (EU 2022/2554) Art. 28/30: entity + ICT third-party providers + functions + contractual arrangements. Validates ISO 17442 LEI format + mod-97 check-digit on the entity and every provider (a provider is identified by a valid LEI or a verified BRIS EUID, and both where available, per Implementing Regulation (EU) 2024/2956 Art. 3(5); LEI format is checked separately from registration status, which this kernel does not look up), referential integrity (every function's provider_id, every contract's function_id and provider_id, and function-to-contract provider consistency), and mandatory-field completeness per record type, emitting a form-shaped JSON dataset plus a validation report with per-record findings and compliance_flags. Distinct from the RoI's official xBRL-CSV submission format, which this kernel does NOT emit (a later WU handles ESA-format conversion). Distinct from art-467-dora-incident-classifier (this validates the standing RoI dataset; that classifies a single ICT incident's reporting obligations). Criticality of functions/providers is a caller-declared flag, not judged here.",
   "category": "dora-readiness-diagnostic",
   "tags": [
     "TODO_TAGS_REVIEW",
@@ -33,7 +33,7 @@
   },
   "mcp_tool_definition": {
     "name": "build_dora_roi_register",
-    "description": "Constructs and cross-validates the core Register of Information (RoI) template relationships required under DORA (EU 2022/2554) Art. 28/30: entity + ICT third-party providers + functions + contractual arrangements. Validates ISO 17442 LEI format + mod-97 check-digit on the entity and every provider, referential integrity (every function's provider_id, every contract's function_id and provider_id, and function-to-contract provider consistency), and mandatory-field completeness per record type, emitting a form-shaped JSON dataset plus a validation report with per-record findings and compliance_flags. Distinct from the RoI's official xBRL-CSV submission format, which this kernel does NOT emit (a later WU handles ESA-format conversion). Distinct from art-467-dora-incident-classifier (this validates the standing RoI dataset; that classifies a single ICT incident's reporting obligations). Criticality of functions/providers is a caller-declared flag, not judged here.",
+    "description": "Constructs and cross-validates the core Register of Information (RoI) template relationships required under DORA (EU 2022/2554) Art. 28/30: entity + ICT third-party providers + functions + contractual arrangements. Validates ISO 17442 LEI format + mod-97 check-digit on the entity and every provider (a provider is identified by a valid LEI or a verified BRIS EUID, and both where available, per Implementing Regulation (EU) 2024/2956 Art. 3(5); LEI format is checked separately from registration status, which this kernel does not look up), referential integrity (every function's provider_id, every contract's function_id and provider_id, and function-to-contract provider consistency), and mandatory-field completeness per record type, emitting a form-shaped JSON dataset plus a validation report with per-record findings and compliance_flags. Distinct from the RoI's official xBRL-CSV submission format, which this kernel does NOT emit (a later WU handles ESA-format conversion). Distinct from art-467-dora-incident-classifier (this validates the standing RoI dataset; that classifies a single ICT incident's reporting obligations). Criticality of functions/providers is a caller-declared flag, not judged here.",
     "inputSchema": {
       "type": "object",
       "required": [
@@ -148,6 +148,12 @@
             "country": {
               "type": "string"
             },
+            "euid": {
+              "type": "string"
+            },
+            "euid_verified": {
+              "type": "boolean"
+            },
             "lei": {
               "type": "string"
             },
@@ -198,6 +204,17 @@
               "checks": {
                 "type": "object",
                 "properties": {
+                  "euid_verification": {
+                    "type": "object",
+                    "properties": {
+                      "fail": {
+                        "type": "integer"
+                      },
+                      "pass": {
+                        "type": "integer"
+                      }
+                    }
+                  },
                   "lei_validity": {
                     "type": "object",
                     "properties": {
@@ -308,6 +325,8 @@
         "provider_id": "prov-1",
         "name": "CloudCo Ireland Ltd",
         "lei": "529900T8BM49AURSDO55",
+        "euid": null,
+        "euid_verified": null,
         "country": "IE",
         "service_type": "cloud_iaas"
       }
@@ -349,6 +368,10 @@
           },
           "mandatory_fields": {
             "pass": 4,
+            "fail": 0
+          },
+          "euid_verification": {
+            "pass": 0,
             "fail": 0
           }
         },
@@ -430,7 +453,7 @@
       "table_version": "DORA-ROI-TEMPLATES-STRUCTURAL-2027",
       "table_source": "DORA (EU) 2022/2554 Art. 28/30 (Register of Information); Commission Implementing Regulation (EU) 2024/2956 (OJ L, 2024/2956, 2.12.2024) on standard templates for the register of information, as corrected by OJ L, 2025/90725, 19.9.2025 (in force, no amending act on EUR-Lex as of 2026-11-25); ISO 17442 (2020) + ISO 7064 (2003) Mod 97-10 for LEI check-digit validation."
     },
-    "note": "Form-shaped internal representation of the DORA Register of Information core template relationships (entity / ICT third-party providers / functions / contractual arrangements), OIM-report-model-shaped. This kernel does NOT emit xBRL-CSV (the RoI's official submission format); it validates LEI format, referential integrity across templates, and mandatory-field completeness only. Criticality designation of functions/providers is a caller-supplied input, not computed here, and is not an approval or sign-off record."
+    "note": "Form-shaped internal representation of the DORA Register of Information core template relationships (entity / ICT third-party providers / functions / contractual arrangements), OIM-report-model-shaped. This kernel does NOT emit xBRL-CSV (the RoI's official submission format); it validates LEI format (structure and check digit only, not registration status), a caller-declared BRIS EUID verification, referential integrity across templates, and mandatory-field completeness only. Criticality designation of functions/providers is a caller-supplied input, not computed here, and is not an approval or sign-off record."
   },
-  "example_execution_hash": "4723071c590b20ea685e82c12b5d6d072e6627d58800795efa7898ede3354714"
+  "example_execution_hash": "ca7c9f66ecfb97fe6c01265ebc689b2506e3bd7e014c0e54576351a9b5e55c4c"
 }

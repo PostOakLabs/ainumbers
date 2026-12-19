@@ -166,6 +166,22 @@ function checkP4_categorical_boundaries() {
   const whitespace = compute({ entity: { entity_name: '   ', entity_lei: VALID_LEI }, providers: [], functions: [], contracts: [] });
   checked++;
   if (!whitespace.compliance_flags.includes('MANDATORY_FIELD_MISSING')) violations++;
+  // EUID-only provider (no LEI) passes when the caller declares the EUID verified; no LEI_INVALID (Art. 3(5): LEI or EUID)
+  const euidOnly = compute({
+    entity: { entity_name: 'E', entity_lei: VALID_LEI },
+    providers: [{ provider_id: 'p1', name: 'P1', euid: 'IE.CRO.123456', euid_verified: true }],
+    functions: [], contracts: [],
+  });
+  checked++;
+  if (euidOnly.compliance_flags.length !== 0 || euidOnly.output_payload.validation_report.summary.overall_pass !== true) violations++;
+  // the same EUID without the verification declaration fails only the EUID check
+  const euidUnverified = compute({
+    entity: { entity_name: 'E', entity_lei: VALID_LEI },
+    providers: [{ provider_id: 'p1', name: 'P1', euid: 'IE.CRO.123456' }],
+    functions: [], contracts: [],
+  });
+  checked++;
+  if (euidUnverified.compliance_flags.join(',') !== 'EUID_UNVERIFIED') violations++;
   return { name: 'P4_categorical_boundary_cases', trials: checked, violations };
 }
 
