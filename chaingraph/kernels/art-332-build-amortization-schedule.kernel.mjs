@@ -295,7 +295,7 @@ export function compute(pp) {
   const total_principal = r2(rows.reduce((s, r) => s + r.principal_cents, 0) / 100);
 
   const advances = [{ amount: loan_amount, periods_from_consummation: 0 }];
-  const payments = rows.map((r) => ({ amount: fromCents(r.payment_cents), periods_from_consummation: r2(odd_frac + r.period_index) }));
+  const payments = rows.map((r) => ({ amount: fromCents(r.payment_cents), periods_from_consummation: odd_frac + r.period_index })); // exact: App J (b)(5)(ii) allows no rounding of the odd-days fraction
 
   if (Math.abs(fromCents(ending_balance_cents)) > 0.01) compliance_flags.push('SCHEDULE_DID_NOT_FULLY_AMORTIZE');
   if (rows.length !== num_payments) compliance_flags.push('SCHEDULE_LENGTH_MISMATCH');
