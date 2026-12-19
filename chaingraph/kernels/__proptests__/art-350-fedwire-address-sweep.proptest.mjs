@@ -1,5 +1,5 @@
 // art-350-fedwire-address-sweep.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C14-1).
-// kernel_digest_at_authoring: sha256:34fdd2929514bbdd6909b2e3081fd36bb397743591dd3afb1e578a711ba4c450
+// kernel_digest_at_authoring: sha256:32c9c63bacf04cc3f38867dfa4829d5eaf7575aec99bfd4581d4fa2c6a0da03d
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.

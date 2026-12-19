@@ -1,5 +1,5 @@
 // art-349-fedwire-structured-address-linter.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C14-1).
-// kernel_digest_at_authoring: sha256:02b5d92ec334f3264724b40cc72f9a2cbe69b4e46d3b404578d60b4c71acc878
+// kernel_digest_at_authoring: sha256:f0de13990c82b2453c67e9013cb370b747a18cb06aeb0d1d31d7c0469ba69b29
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -10,10 +10,13 @@
 // re-derivation of error_count/compliant from violations[], forced categorical boundary
 // cases at the four structural thresholds (MAX_ADR_LINE_LEN=70 chars, MAX_ADR_LINES=2,
 // ISO-3166-1 alpha-2 country-code length=2, the silent-fail-duplication length>=3 threshold),
-// and a date floor (CBPR-KERNEL-DATE-CONSUMER-MAP-1 §4, FRFS FAQ Q1 release day 2027-11-22):
-// fedwire_chips_deadline is that day, the status string always travels, UNSTRUCTURED_ADDRESS is
-// WARN before it and ERROR from a valid YYYY-MM-DD as_of_date on/after it (non-date strings never
-// arm it), hybrid carries the not-yet-supported note only before it, and the
+// and a date floor (FRFS FAQ Q1 Fedwire release day 2027-11-22, a hybrid-availability gate):
+// fedwire_chips_deadline is that day, the status string always travels, UNSTRUCTURED_ADDRESS is a
+// WARN on EVERY date (never an error), Fedwire hybrid carries the not-yet-supported note only on a
+// confirmed real pre-release date, an absent or invalid date (2027-11-31, N/A) takes the
+// INDETERMINATE path (as_of_date missing) and is never read as pre-release or released, CHIPS
+// hybrid is never date-gated, the format is re-derived independently from the inputs
+// (Town+Country with no AdrLine = fully structured; Country+AdrLine is not unstructured), and the
 // UNSTRUCTURED_ADDRESS_FLAGGED flag mirrors the rule.
 // Zero external dependencies — pure Node built-ins only (mulberry32 PRNG, hand-rolled).
 //
