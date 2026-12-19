@@ -1504,15 +1504,44 @@ function mappingLine(prop, type, optional, entry, spec) {
   // <input>.value is always a string). Skip it instead — a null member means "not
   // supplied" exactly like absent, the same caller-side contract the worker row
   // settled (MR-R4-NULL-NORMALIZE-WORKER-1, worker PR #383). A property declaring
-  // x_null_distinct keeps the old behaviour: null is a meaningful third state
-  // there and IS written (measured 2026-09-20: 0 properties declare it —
-  // forward-compatibility, wired not deferred). The human form path is NOT
-  // affected: it never produces null in the first place (<input>.value is a
-  // string; blank is ""), and "" vs absent is a different divergence class,
-  // deliberately out of fence here.
-  if (!optional) return expr;
-  if (spec && spec.x_null_distinct) return `if (params.${prop} !== undefined) ${expr}`;
-  return `if (params.${prop} !== undefined && params.${prop} !== null) ${expr}`;
+  // WEBMCP-EXECUTE-OPTIONAL-RESET-2: skipping alone made an omitted/null
+  // optional mean "the previous call's value" (the control keeps whatever the
+  // last execute wrote). The else arm now restores the control to its INITIAL
+  // state (defaultValue / defaultChecked / defaultSelected) — the fresh-page
+  // value, which the page's own form assembly already maps to absent-key or the
+  // kernel default. Never blank-cleared to "": that breaks a select whose
+  // default option is non-empty (art-12 message_type_override "auto") and
+  // changes first-call behaviour on preset controls (art-732 stated_cushion 0).
+  // A caller who supplies every property writes exactly as before.
+  //
+  // x_null_distinct (the declarer owns null as a third state): a JSON-shaped
+  // control (via json, array, object) has a faithful written form of null — the
+  // JSON text "null" — so null IS written through there; omitted (undefined)
+  // restores. Any other control has no representation for null (String(null)
+  // is the 4-character text "null", matching no option / failing a number
+  // parse), so null restores the initial state there.
+  //
+  // A REQUIRED property with no declared type passes presence-only validation,
+  // so a null reaches the write: it restores the initial state too instead of
+  // writing "null" into e.g. a select with no such option.
+  const reset = resetLine(id, via === 'checked' || (!via && type === 'boolean'));
+  if (!optional) {
+    if (!type) return `if (params.${prop} === null) ${reset} else ${expr}`;
+    return expr;
+  }
+  const jsonShaped = via === 'json' || type === 'array' || type === 'object';
+  if (spec && spec.x_null_distinct && jsonShaped) return `if (params.${prop} !== undefined) ${expr} else ${reset}`;
+  return `if (params.${prop} !== undefined && params.${prop} !== null) ${expr} else ${reset}`;
+}
+
+/** Restore one control to its initial state (never to ""). */
+function resetLine(id, isChecked) {
+  const el = `document.getElementById('${jsStr(id)}')`;
+  if (isChecked) return `${el}.checked = ${el}.defaultChecked;`;
+  // select: the option with defaultSelected (a select has no defaultValue);
+  // every other value control: its defaultValue. A checkbox reached without an
+  // explicit via is covered by the typed boolean arm via the same helper line.
+  return `{ const __e = ${el}; if (__e.options) { for (const __o of __e.options) __o.selected = __o.defaultSelected; } else __e.value = __e.defaultValue; }`;
 }
 
 /**
