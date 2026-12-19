@@ -157,6 +157,7 @@ export function compute(pp) {
     penalty_type:     resolved_type,
     batch_total_exposure: +batch_total_exposure.toFixed(2),
     batch_detail:     batch_detail.length > 0 ? batch_detail : null,
+    batch_items:      batch_detail.length > 0 ? batch_detail : null,   // additive typed array form of the per-item batch result
     rate_table_version: RATE_TABLE_VERSION,
     warnings:         [...compliance_flags],   // output mirror of the conditional compliance flags (flag-mirror doctrine)
     reference: {
