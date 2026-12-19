@@ -6,6 +6,20 @@ Confirm the EU Commission Code of Practice multi-layer requirement: both C2PA si
 - Markdown twin: https://ainumbers.co/chaingraph/art-127-dual-layer-disclosure-verifier.md
 - MCP tool: verify_dual_layer_disclosure (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- c2pa_metadata_present (boolean, required)
+- watermark_present (boolean, required)
+- watermark_method (string, optional)
+
+## Outputs
+
+- dual_layer_ok (boolean, optional)
+- layers_present (array, optional)
+- missing_layer (string,null, optional)
+- watermark_method (string,null, optional)
+- method_recognized (boolean, optional)
+
 ## Sample
 
 ```json
