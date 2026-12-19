@@ -1086,7 +1086,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "EUDI Wallet Credential-Acceptance Readiness Checker",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-13-eudi-wallet-credential-readiness-checker.html",
-    "description": "eIDAS 2.0 verifiable-credential acceptance readiness against EUDI Wallet ARF v1.4 profiles. PID/QEAA/EAA attribute mapping, relying-party ob",
+    "description": "Educational EUDI Wallet readiness screening for synthetic PID, QEAA and EAA inputs against ARF v1.4 reference indicators. Flags selected inp",
     "consumes": [],
     "feeds": [
       "art-04-agent-identity-attestation-checker",
