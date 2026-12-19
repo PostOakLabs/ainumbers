@@ -77,7 +77,7 @@ const formCases = [
   ['2', '2', {}, 2],
 ];
 for (const [label, value, violations, expectedBucket] of formCases) {
-  Object.assign(controls.get('gsib'), { value, validity: { valid: !Object.keys(violations).length, ...violations } });
+  Object.assign(controls.get('gsib'), { value, validity: { valid: !Object.keys(violations).length, .../** @type {object} */ (violations) } });
   vm.runInContext(computeClick, browser);
   vm.runInContext(exportClick, browser);
   const artifact = JSON.parse(controls.get('artifactPre').textContent);
