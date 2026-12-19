@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:40d480ee243c1129a894f873de670a195ee2a65e7057d3c68c734f66227fb2da
+// kernel_digest_at_authoring: sha256:e6b23a06b9e9cc4aa6659961b84beb89ad9bef7a94e58566ec5ec9a56d74def9
 //
 // FV-PROPFLOOR-SHARD-B4-1 — property-test floor for art-167-eudr-commodity-scope-classifier.
 // Class B (bounded categorical), float:no exception per the WU row — HS-code lookup table
