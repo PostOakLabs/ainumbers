@@ -77,7 +77,10 @@ function validateLEI(lei) {
 }
 
 const ENTITY_REQUIRED = ['entity_name', 'entity_lei'];
-const PROVIDER_REQUIRED = ['provider_id', 'name', 'lei'];
+// An ICT third-party provider that is a legal person is identified by a valid and active LEI or the EUID,
+// and both where available (source cited in the node metadata). So the LEI is not mandatory on its own:
+// a provider needs provider_id, name, and at least one of LEI / EUID.
+const PROVIDER_REQUIRED = ['provider_id', 'name', 'lei_or_euid'];
 const FUNCTION_REQUIRED = ['function_id', 'provider_id', 'name'];
 const CONTRACT_REQUIRED = ['contract_id', 'function_id', 'provider_id', 'contract_reference', 'start_date', 'governing_law'];
 
@@ -105,6 +108,7 @@ export function compute(pp) {
     lei_validity: { pass: 0, fail: 0 },
     referential_integrity: { pass: 0, fail: 0 },
     mandatory_fields: { pass: 0, fail: 0 },
+    euid_verification: { pass: 0, fail: 0 },
   };
 
   function record(record_type, record_id, check, status, message) {
@@ -142,20 +146,37 @@ export function compute(pp) {
     const service_type = safeStr(p.service_type) || null;
     providerIds.add(provider_id);
 
-    const mand = checkMandatory({ provider_id, name, lei }, PROVIDER_REQUIRED);
+    // Optional EUID input (BRIS identifier, separate from the LEI; never Mod-97 checked) and a caller-asserted
+    // verification flag. This kernel is offline: it records the caller's verification, it does not look it up.
+    const euid = safeStr(p.euid);
+    const euid_verified = p.euid_verified === true;
+
+    const mand = checkMandatory({ provider_id, name, lei_or_euid: lei || euid }, PROVIDER_REQUIRED);
     record('provider', provider_id, 'mandatory_fields', mand.complete ? 'pass' : 'fail',
       mand.complete ? 'Provider mandatory fields present.' : `Provider ${provider_id} missing: ${mand.missing.join(', ')}.`);
     if (!mand.complete) compliance_flags.push('MANDATORY_FIELD_MISSING');
 
+    // LEI format check (structure + check digit only; not registration status). Skipped when the provider is
+    // identified by EUID alone: an absent LEI is not a malformed LEI.
     const leiResult = validateLEI(lei);
     if (leiResult.valid === true) {
       record('provider', provider_id, 'lei_validity', 'pass', `Provider ${provider_id} LEI passes ISO 17442 format + mod-97 check.`);
-    } else {
+    } else if (leiResult.valid === false || euid === '') {
       record('provider', provider_id, 'lei_validity', 'fail', `Provider ${provider_id} LEI invalid: ${leiResult.error || 'not provided'}.`);
       compliance_flags.push('LEI_INVALID');
     }
 
-    return { provider_id, name, lei: lei || null, country, service_type };
+    // EUID check, independent of the LEI check.
+    if (euid !== '') {
+      if (euid_verified) {
+        record('provider', provider_id, 'euid_verification', 'pass', `Provider ${provider_id} EUID declared as verified against BRIS by the caller.`);
+      } else {
+        record('provider', provider_id, 'euid_verification', 'fail', `Provider ${provider_id} EUID present but not declared as verified against BRIS.`);
+        compliance_flags.push('EUID_UNVERIFIED');
+      }
+    }
+
+    return { provider_id, name, lei: lei || null, euid: euid || null, euid_verified: euid !== '' ? euid_verified : null, country, service_type };
   });
 
   // --- Functions ---
@@ -235,6 +256,7 @@ export function compute(pp) {
       lei_validity: { ...counters.lei_validity },
       referential_integrity: { ...counters.referential_integrity },
       mandatory_fields: { ...counters.mandatory_fields },
+      euid_verification: { ...counters.euid_verification },
     },
     overall_pass: findings.every((f) => f.status === 'pass'),
   };
@@ -258,7 +280,7 @@ export function compute(pp) {
     functions,
     contracts,
     validation_report,
-    note: 'Form-shaped internal representation of the DORA Register of Information core template relationships (entity / ICT third-party providers / functions / contractual arrangements), OIM-report-model-shaped. This kernel does NOT emit xBRL-CSV (the RoI\'s official submission format); it validates LEI format, referential integrity across templates, and mandatory-field completeness only. Criticality designation of functions/providers is a caller-supplied input, not computed here, and is not an approval or sign-off record.',
+    note: 'Form-shaped internal representation of the DORA Register of Information core template relationships (entity / ICT third-party providers / functions / contractual arrangements), OIM-report-model-shaped. This kernel does NOT emit xBRL-CSV (the RoI\'s official submission format); it validates LEI format (structure and check digit only, not registration status), a caller-declared BRIS EUID verification, referential integrity across templates, and mandatory-field completeness only. Criticality designation of functions/providers is a caller-supplied input, not computed here, and is not an approval or sign-off record.',
   };
 
   return { output_payload, compliance_flags: flags };
