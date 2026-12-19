@@ -1,3 +1,4 @@
+// @ts-nocheck
 // parity-art-07-page.test.mjs
 // Page vs kernel parity for art-07 (Basel 3.1 reporting delta). The page core between the
 // PARITY-CORE markers is evaluated here without a DOM and checked against:
