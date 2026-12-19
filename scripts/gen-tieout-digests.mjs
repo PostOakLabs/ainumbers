@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /**
  * scripts/gen-tieout-digests.mjs — tracked generator for the two vendored
- * kernel-digest snapshots (the Instinct #59 root cause: until now no tracked
- * generator owned either copy, so every kernel re-prove silently re-staled
- * them).
+ * kernel-digest snapshots (until now no tracked generator owned either copy,
+ * so every kernel re-prove silently re-staled them).
  *
  * Targets (updated identically from the same source of truth):
  *

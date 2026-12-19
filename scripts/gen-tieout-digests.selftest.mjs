@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * scripts/gen-tieout-digests.selftest.mjs — focused selftest for
- * scripts/gen-tieout-digests.mjs (Instinct #60).
+ * scripts/gen-tieout-digests.mjs.
  *
  * Works entirely in a temp directory against tiny fixtures (minEntries floor
  * relaxed), so the tracked tree is never touched. Proves:
