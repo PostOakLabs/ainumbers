@@ -103,16 +103,18 @@ export function compute(pp) {
   const missing = [];
   const invalid = [];
 
-  // Plain reads (pp is defaulted to {} above): these inputs are optional in the schema; absence is refused below, not defaulted.
+  // Destructured reads (no defaults): these inputs are optional in the schema; absence is refused below, not defaulted.
+  const { is_assumption: r_assumption, is_purchased_covered_loan: r_purchased, is_reverse_mortgage: r_reverse,
+    subject_to_reg_z: r_reg_z, apr_pct: r_apr, apor_pct: r_apor, action_taken: r_action } = pp;
   /** @type {Record<string, any>} */
   const raw = {
-    is_assumption: pp.is_assumption,
-    is_purchased_covered_loan: pp.is_purchased_covered_loan,
-    is_reverse_mortgage: pp.is_reverse_mortgage,
-    subject_to_reg_z: pp.subject_to_reg_z,
-    apr_pct: pp.apr_pct,
-    apor_pct: pp.apor_pct,
-    action_taken: pp.action_taken,
+    is_assumption: r_assumption,
+    is_purchased_covered_loan: r_purchased,
+    is_reverse_mortgage: r_reverse,
+    subject_to_reg_z: r_reg_z,
+    apr_pct: r_apr,
+    apor_pct: r_apor,
+    action_taken: r_action,
   };
 
   // The four reportability flags: optional in the schema, refused when absent or malformed.
