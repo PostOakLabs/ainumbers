@@ -6,6 +6,21 @@ Validate a decoded C2PA 2.x manifest: claim well-formedness, hard-binding hash a
 - Markdown twin: https://ainumbers.co/chaingraph/art-123-c2pa-manifest-validator.md
 - MCP tool: validate_c2pa_manifest (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- claim_generator (string, required)
+- claim (object, required)
+- assertions (array, required)
+- signature (object, optional)
+
+## Outputs
+
+- manifest_valid (boolean, optional)
+- has_hard_binding (boolean, optional)
+- has_actions (boolean, optional)
+- assertion_count (integer, optional)
+- missing_elements (array, optional)
+
 ## Sample
 
 ```json

@@ -6,6 +6,22 @@ Audit key freshness and rotation posture: key age vs max-age policy, presence of
 - Markdown twin: https://ainumbers.co/chaingraph/art-132-agent-key-rotation-auditor.md
 - MCP tool: audit_agent_key_rotation (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- key_created_unix (number, required)
+- now_unix (number, required)
+- max_key_age_s (number, optional)
+- next_key_present (boolean, optional)
+- algorithm (string, optional)
+
+## Outputs
+
+- key_age_s (number, optional)
+- rotation_due (boolean, optional)
+- next_key_staged (boolean, optional)
+- alg_ok (boolean, optional)
+- verdict (string, optional)
+
 ## Sample
 
 ```json
