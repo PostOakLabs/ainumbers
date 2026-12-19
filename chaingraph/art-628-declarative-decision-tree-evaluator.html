@@ -378,7 +378,7 @@ function validateTree(tree){
   for(const id of nodeIds){
     const node=nodes[id];
     if(!node||typeof node!=='object')return{ok:false,error_code:'TREE_INVALID_NODE',message:`node "${id}" is not an object`};
-    if(!validCitation(node.citation))return{ok:false,error_code:'TREE_UNCITED_NODE',message:`node "${id}" carries no valid citation — REJECTED BY THE LOADER`};
+    if(!validCitation(node.citation))return{ok:false,error_code:'TREE_UNCITED_NODE',message:`node "${id}" carries no valid citation {clause, source, source_digest, snapshot_location} — REJECTED BY THE LOADER (internal criteria are cited, not leaves only)`};
     if(node.kind==='leaf'){
       if(typeof node.verdict!=='string'||node.verdict.length===0)return{ok:false,error_code:'TREE_INVALID_LEAF',message:`leaf "${id}" missing a non-empty string verdict`};
     }else if(node.kind==='criterion'){
@@ -405,7 +405,7 @@ function validateTree(tree){
     if(node.kind==='criterion'){
       for(const branchKey of['true','false']){
         const nextId=node.branches[branchKey];
-        if(frame.path.has(nextId))return{ok:false,error_code:'TREE_CYCLE_DETECTED',message:`cycle detected: "${frame.id}" --${branchKey}--> "${nextId}"`};
+        if(frame.path.has(nextId))return{ok:false,error_code:'TREE_CYCLE_DETECTED',message:`cycle detected: "${frame.id}" --${branchKey}--> "${nextId}" revisits an ancestor on this path`};
         const nextPath=new Set(frame.path);nextPath.add(nextId);
         stack.push({id:nextId,depth:frame.depth+1,path:nextPath});
       }
