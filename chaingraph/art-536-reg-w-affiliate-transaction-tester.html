@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>Reg W Affiliate Transaction Tester &middot; ART-536 &middot; OpenChainGraph &middot; AINumbers.co</title>
-<meta name="description" content="Test caller-declared covered transactions with an affiliate against Regulation W's 10% single-affiliate / 20% aggregate-affiliate capital limits and collateral-coverage requirement.">
+<meta name="description" content="Tests caller-supplied aggregate covered exposure against the Regulation W capital limits: 10% of capital stock and surplus for a single affiliate under 12 CFR 223.11, except a financial subsidiary of the member bank, and 20% across all affiliates under 12 CFR 223.12, including financial subsidiaries. The tool does not identify financial subsidiaries, value transactions or determine coverage. Do not use its single-affiliate result to decide the limit for a financial subsidiary. The tool sums exposure and compares it with the unrounded threshold using strict greater-than after converting the inputs to JavaScript numbers. That conversion can lose decimal precision before the comparison. The displayed amounts are rounded to cents. Independently verify boundary results from the original decimal values. It also tests a collateral-coverage percentage requirement on covered credit transactions.">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-536-reg-w-affiliate-transaction-tester.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-536-reg-w-affiliate-transaction-tester.md">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
@@ -150,7 +150,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <div class="wrap">
   <div class="eyebrow">OpenChainGraph Suite &middot; ART-536 &middot; Affiliate Transaction Limits</div>
   <h1>Reg W Affiliate Transaction Tester</h1>
-  <p class="sub">Tests caller-supplied aggregate covered exposure against the Regulation W capital limits: 10% of capital stock and surplus for a single affiliate under 12 CFR 223.11, except a financial subsidiary of the member bank, and 20% across all affiliates under 12 CFR 223.12, including financial subsidiaries. The tool does not identify financial subsidiaries, value transactions or determine coverage. Do not use its single-affiliate result to decide the limit for a financial subsidiary. Each test sums the applicable exposure and compares it with the unrounded threshold using strict greater-than. The displayed amounts are rounded to cents. It also tests a collateral-coverage percentage requirement on covered credit transactions. Capital base and every percentage are declared inputs, cited with a policy vintage, never hardcoded. The qualitative &quot;on terms substantially the same&quot; test is a declared flag this tool records, never a judgment it makes.</p>
+  <p class="sub">Tests caller-supplied aggregate covered exposure against the Regulation W capital limits: 10% of capital stock and surplus for a single affiliate under 12 CFR 223.11, except a financial subsidiary of the member bank, and 20% across all affiliates under 12 CFR 223.12, including financial subsidiaries. The tool does not identify financial subsidiaries, value transactions or determine coverage. Do not use its single-affiliate result to decide the limit for a financial subsidiary. The tool sums exposure and compares it with the unrounded threshold using strict greater-than after converting the inputs to JavaScript numbers. That conversion can lose decimal precision before the comparison. The displayed amounts are rounded to cents. Independently verify boundary results from the original decimal values. It also tests a collateral-coverage percentage requirement on covered credit transactions. Capital base and every percentage are declared inputs, cited with a policy vintage, never hardcoded. The qualitative &quot;on terms substantially the same&quot; test is a declared flag this tool records, never a judgment it makes.</p>
   <div style="margin-bottom:6px">
     <span class="flag info">12 CFR 223.11/223.12</span>
     <span class="flag info">12 CFR 223.14</span>
@@ -356,13 +356,13 @@ var MANIFEST = {
   version: '1.0.0',
   mcp_name: 'test_reg_w_affiliate_transactions',
   title: 'Reg W Affiliate Transaction Tester',
-  description: 'Test declared covered transactions with an affiliate against the Regulation W 10% single-affiliate / 20% aggregate-affiliate capital limits and a collateral-coverage percentage requirement.',
+  description: 'Tests caller-supplied aggregate covered exposure against the Regulation W capital limits: 10% of capital stock and surplus for a single affiliate under 12 CFR 223.11, except a financial subsidiary of the member bank, and 20% across all affiliates under 12 CFR 223.12, including financial subsidiaries. The tool does not identify financial subsidiaries, value transactions or determine coverage. Do not use its single-affiliate result to decide the limit for a financial subsidiary. The tool sums exposure and compares it with the unrounded threshold using strict greater-than after converting the inputs to JavaScript numbers. That conversion can lose decimal precision before the comparison. The displayed amounts are rounded to cents. Independently verify boundary results from the original decimal values. It also tests a collateral-coverage percentage requirement on covered credit transactions.',
   spec_version: '0.8.0',
   chaingraph_version: '0.4.0',
   regulation: '12 CFR 223 (Regulation W)',
   mcp_tool_definition: {
     name: 'test_reg_w_affiliate_transactions',
-    description: 'Test declared covered affiliate transactions against Reg W single-affiliate/aggregate capital limits and collateral-coverage requirement, reporting a SS27.4 gate decision.',
+    description: 'Tests caller-supplied aggregate covered exposure against the Regulation W capital limits: 10% of capital stock and surplus for a single affiliate under 12 CFR 223.11, except a financial subsidiary of the member bank, and 20% across all affiliates under 12 CFR 223.12, including financial subsidiaries. The tool does not identify financial subsidiaries, value transactions or determine coverage. Do not use its single-affiliate result to decide the limit for a financial subsidiary. The tool sums exposure and compares it with the unrounded threshold using strict greater-than after converting the inputs to JavaScript numbers. That conversion can lose decimal precision before the comparison. The displayed amounts are rounded to cents. Independently verify boundary results from the original decimal values. Reports a SS27.4 gate decision.',
     inputSchema: {
       type: 'object',
       required: ['policy_vintage', 'capital_base', 'single_affiliate_limit_pct', 'aggregate_affiliate_limit_pct', 'collateral_coverage_required_pct', 'transactions'],
@@ -414,6 +414,17 @@ function decGt(a, b) {
 function decLimit(capital, pct) {
   var c = dec(capital), p = dec(pct);
   return { n: c.n * p.n, e: c.e + p.e + 2 };
+}
+
+// Format an exact decimal {n,e} (value = n / 10^e) to cents, ties away from zero; trailing ".00" dropped.
+function fmtCents(d) {
+  var neg = d.n < BigInt(0), a = neg ? -d.n : d.n, c;
+  if (d.e > 2) { var div = BigInt(10) ** BigInt(d.e - 2); c = a / div; if ((a % div) * BigInt(2) >= div) c += BigInt(1); }
+  else { c = a * BigInt(10) ** BigInt(2 - d.e); }
+  var str = c.toString(); while (str.length < 3) str = '0' + str;
+  var out = str.slice(0, -2) + '.' + str.slice(-2);
+  if (out.slice(-3) === '.00') out = out.slice(0, -3);
+  return (neg && c > BigInt(0) ? '-' : '') + out;
 }
 
 function addTxnRow(affiliate_id, transaction_id, transaction_type, amount, collateral_value, market_terms) {
@@ -500,8 +511,16 @@ function runRegWCheck() {
   if (!op.single_affiliate_tests || op.single_affiliate_tests.length === 0) {
     affBody.innerHTML = '<tr><td colspan="4">' + (op.reason || 'no affiliates evaluated') + '</td></tr>';
   } else {
+    // Display only: amounts are formatted to cents (half-up) from the exact decimal operands, not from the
+    // floating-point values in the payload. Flags and exported values are unchanged.
+    var exactExp = {};
+    transactions.forEach(function(t) {
+      exactExp[t.affiliate_id] = decAdd(exactExp[t.affiliate_id] || { n: BigInt(0), e: 0 }, dec(t.amount));
+    });
+    var exactLim = decLimit(capital_base, single_affiliate_limit_pct);
     affBody.innerHTML = op.single_affiliate_tests.map(function(r) {
-      return '<tr><td>' + r.affiliate_id + '</td><td>' + r.exposure + '</td><td>' + r.limit_amount + '</td><td>' + (r.breach ? 'YES' : 'no') + '</td></tr>';
+      var ex = exactExp[r.affiliate_id];
+      return '<tr><td>' + r.affiliate_id + '</td><td>' + (ex ? fmtCents(ex) : r.exposure) + '</td><td>' + fmtCents(exactLim) + '</td><td>' + (r.breach ? 'YES' : 'no') + '</td></tr>';
     }).join('');
   }
 
@@ -691,7 +710,7 @@ const mc = document.modelContext;
 if (mc) {
   Promise.resolve(mc.registerTool({
     name: 'test_reg_w_affiliate_transactions',
-    description: 'Tests caller-supplied aggregate covered exposure against the Regulation W capital limits: 10% of capital stock and surplus for a single affiliate under 12 CFR 223.11, except a financial subsidiary of the member bank, and 20% across all affiliates under 12 CFR 223.12, including financial subsidiaries. The tool does not identify financial subsidiaries, value transactions or determine coverage. Do not use its single-affiliate result to decide the limit for a financial subsidiary. Each test sums the applicable exposure and compares it with the unrounded threshold using strict greater-than. The displayed amounts are rounded to cents. It also tests a collateral-coverage percentage requirement on covered credit transactions. Capital base, both limit percentages, and the collateral-coverage percentage all arrive as caller-declared policy_parameters, cited with a required policy_vintage -- never hardcoded, since 12 CFR 223 figures version on their own schedule. A market-terms flag (the qualitative 12 CFR 223.51 \'on terms substantially the same\' test) is a caller-declared boolean the node records for the artifact only; it is never a judgment this node makes. Either quantitative limit breached escalates; a collateral shortfall with no capital breach routes to review_required; both limits satisfied and full collateral coverage auto-passes. No policy_parameters or no declared transactions yields a did-not-run execution state rather than a guessed decision. Two further parts of Regulation W sit outside the input space and are not evaluated. First, the exemption inventory: covered-transaction status is caller-declared, and the subpart E exemptions of 12 CFR 223.41 and 223.42, the collateral-requirement exemptions of 223.14(f), and the exclusions of 223.16(c) have no inputs, so a transaction within any of them is still tested against the quantitative limits; the 223.15 prohibition on purchasing a low-quality asset from an affiliate is not evaluated either. Second, the collateral ladder: 223.14(b)(1)(i)-(iv) sets 100, 110, 120, or 130 percent according to collateral class (obligations of the United States or its agencies; obligations of a state or political subdivision; other debt instruments; and stock, leases, or other real or personal property), and collateral class is not an input, so the fact that selects the rung reaches this node already resolved into the caller\'s collateral-coverage percentage.',
+    description: 'Tests caller-supplied aggregate covered exposure against the Regulation W capital limits: 10% of capital stock and surplus for a single affiliate under 12 CFR 223.11, except a financial subsidiary of the member bank, and 20% across all affiliates under 12 CFR 223.12, including financial subsidiaries. The tool does not identify financial subsidiaries, value transactions or determine coverage. Do not use its single-affiliate result to decide the limit for a financial subsidiary. The tool sums exposure and compares it with the unrounded threshold using strict greater-than after converting the inputs to JavaScript numbers. That conversion can lose decimal precision before the comparison. The displayed amounts are rounded to cents. Independently verify boundary results from the original decimal values. It also tests a collateral-coverage percentage requirement on covered credit transactions. Capital base, both limit percentages, and the collateral-coverage percentage all arrive as caller-declared policy_parameters, cited with a required policy_vintage -- never hardcoded, since 12 CFR 223 figures version on their own schedule. A market-terms flag (the qualitative 12 CFR 223.51 \'on terms substantially the same\' test) is a caller-declared boolean the node records for the artifact only; it is never a judgment this node makes. Either quantitative limit breached escalates; a collateral shortfall with no capital breach routes to review_required; both limits satisfied and full collateral coverage auto-passes. No policy_parameters or no declared transactions yields a did-not-run execution state rather than a guessed decision. Two further parts of Regulation W sit outside the input space and are not evaluated. First, the exemption inventory: covered-transaction status is caller-declared, and the subpart E exemptions of 12 CFR 223.41 and 223.42, the collateral-requirement exemptions of 223.14(f), and the exclusions of 223.16(c) have no inputs, so a transaction within any of them is still tested against the quantitative limits; the 223.15 prohibition on purchasing a low-quality asset from an affiliate is not evaluated either. Second, the collateral ladder: 223.14(b)(1)(i)-(iv) sets 100, 110, 120, or 130 percent according to collateral class (obligations of the United States or its agencies; obligations of a state or political subdivision; other debt instruments; and stock, leases, or other real or personal property), and collateral class is not an input, so the fact that selects the rung reaches this node already resolved into the caller\'s collateral-coverage percentage.',
     title: 'Reg W Affiliate Transaction Tester',
     inputSchema: {
       "type": "object",
