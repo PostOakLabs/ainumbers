@@ -6,6 +6,38 @@ Classifies the properties a caller declares for one Ethereum layer-2 against the
 - Markdown twin: https://ainumbers.co/chaingraph/817-eth-l2-stage-classifier.md
 - MCP tool: classify_l2_stage_criteria (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- self_identifies_as_rollup (boolean,null, optional)
+- state_roots_posted_on_l1 (boolean,null, optional)
+- da_on_l1 (boolean,null, optional)
+- reconstruction_software_available (boolean,null, optional)
+- has_proper_proof_system (boolean,null, optional)
+- proof_system_type (string,null, optional)
+- fraud_proof_external_actors (integer,null, optional)
+- fraud_proof_permissionless (boolean,null, optional)
+- security_council_present (boolean,null, optional)
+- council_min_share_to_compromise_pct (number,null, optional)
+- non_council_upgrades_possible (boolean,null, optional)
+- non_council_upgrade_exit_window_days (number,null, optional)
+- unwanted_upgrade_exit_window_days (number,null, optional)
+- council_restricted_to_onchain_detected_errors (boolean,null, optional)
+
+## Outputs
+
+- criteria (array, optional)
+- declared_level (string, optional)
+- edge_cases_not_evaluated (array, optional)
+- failed_criteria (array, optional)
+- first_unresolved_stage (null,number, optional)
+- highest_confirmed_stage (number,null, optional)
+- indeterminate_criteria (array, optional)
+- issues (array, required)
+- live_stage_asserted (boolean, optional)
+- refusal_code (string, optional)
+- refused (boolean, required)
+- stage_tallies (array, optional)
+
 ## Sample
 
 ```json

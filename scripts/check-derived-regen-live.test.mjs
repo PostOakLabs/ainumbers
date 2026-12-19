@@ -858,6 +858,25 @@ test('SCRATCH setup GREEN - withScratchWorktree hands fn a checked-out tree and 
   assert(lines.some((l) => l.startsWith('host state: free RAM')), `the host-state line must print before setup, got ${JSON.stringify(lines)}`);
 });
 
+test('SCRATCH LEAK (TEMP-DIR-LEAK-CLEANUP-1) - no scratch dir after a thrown fn; exit listeners are unregistered', () => {
+  const repo = makeRepo();
+  writeFileSync(join(repo, 'a.txt'), 'a\n');
+  commit(repo, 'init');
+  const baseExit = process.listeners('exit').length;
+  const baseInt = process.listeners('SIGINT').length;
+  let seenDir = null;
+  let err = null;
+  try {
+    withScratchWorktree((dir) => { seenDir = dir; throw new Error('regen boom'); }, { repo, log: () => {} });
+  } catch (e) { err = e; }
+  assert(err && err.message === 'regen boom', 'the fn error must propagate unchanged');
+  assert(seenDir && !existsSync(seenDir), `the scratch dir must be gone after a throw, ${seenDir} survived`);
+  assert(process.listeners('exit').length === baseExit && process.listeners('SIGINT').length === baseInt, 'cleanup listeners must be unregistered');
+  let okDir = null;
+  withScratchWorktree((dir) => { okDir = dir; }, { repo, log: () => {} });
+  assert(okDir && !existsSync(okDir), 'the scratch dir must be gone after a normal run');
+});
+
 test('SCRATCH setup RED - a hung `worktree add` FAILS within its bound as a host-state error, fn never runs', () => {
   const repo = makeRepo();
   writeFileSync(join(repo, 'a.txt'), 'a\n');

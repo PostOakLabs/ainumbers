@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:d4e0e283b6e1384fcd684e12c55e68e57ce1522b619bdab563f28f5e79ab4838
+// kernel_digest_at_authoring: sha256:0ae082e560350812fa75e59e19c6327ed8f394c28f1d78d567563efdf8459edc
 //
 // FV-PROPFLOOR-SHARD-B16-1 — property-test floor for art-70-cbam-default-value-resolver.
 // Class B (bounded-numeric), FLOAT-SENSITIVE — base*(1+markup) drives a single toFixed(4)

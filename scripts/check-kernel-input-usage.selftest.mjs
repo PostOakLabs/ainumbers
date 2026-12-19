@@ -81,6 +81,28 @@ try {
   check('shape 4 read ({ <key> } = pp)', clean.read.has('channel'));
   check('clean kernel has zero unused-bound reads', clean.unusedBound.length === 0, JSON.stringify(clean.unusedBound));
 
+  // ---------------------------------------------------------------- layer 1a: every binding of a key counts
+  // KERNEL-INPUT-USAGE-SCANNER-FP-1. Inline sources through the SHIPPED classifyKernel(). The art-839
+  // shape: a same-line echo local (`const t = ...; return t ...`) is the earliest binding, a later
+  // `const tol = ...` is the genuinely used one.
+  console.log('layer 1a — every binding of a key is considered; same-line recurrence after the declaration counts');
+  const bindSrc = (body) => `export function compute(pp) {\n${body}\n}\n`;
+  const ub = (body, declared) => JSON.stringify(classifyKernel(bindSrc(body), declared).unusedBound);
+  check('(a) GREEN: early same-line echo binding + later used binding (art-839 shape) is not flagged',
+    ub("  const shell = {\n    k: (() => { const t = toInt(pp.k); return t === null ? null : Number(t); })(),\n  };\n  const tol = toInt(pp.k);\n  return tol > 1n ? shell : null;", ['k']) === '[]');
+  check('(a) GREEN: same-line recurrence alone (`const t = f(pp.k); return t;`) counts as used',
+    ub('  const t = f(pp.k); return t;', ['k']) === '[]');
+  check('(a) GREEN: early dead binding + later used binding is not flagged',
+    ub('  const a = f(pp.k);\n  const b = f(pp.k);\n  return b;', ['k']) === '[]');
+  check('(b) RED: a genuinely unused const read is still flagged',
+    ub('  const notice = pp.k;\n  return 1;', ['k']) === '["k"]');
+  check('(c) RED: art-224 dead-read shape (single binding, never recurs) is still flagged',
+    ub('  const notice_text = String(pp.k || "");\n  return { ok: true };', ['k']) === '["k"]');
+  check('(b) RED: every binding dead (two bindings, neither recurs) is still flagged',
+    ub('  const a = pp.k;\n  const b = pp.k;\n  return 1;', ['k']) === '["k"]');
+  check('(b) RED: the key name after `pp.` on the declaration line is not a recurrence (`const k = pp.k;`)',
+    ub('  const k = pp.k;\n  return 1;', ['k']) === '["k"]');
+
   // ---------------------------------------------------------------- layer 1b: section 25 private profile
   // KERNEL-INPUT-USAGE-PRIVATE-PROFILE-1. Inline sources through the SHIPPED classifyKernel().
   console.log('layer 1b — section 25 private-profile kernels count buildArtifact witness reads');
@@ -256,6 +278,79 @@ try {
   check('(U6) GREEN: real division after `)` still leaves code visible: `(a) / pp.k1`, `f(x) / pp.k1 / 2`',
     nr('export function compute(pp) { return (a) / pp.k1; }\n', ['k1']) === '[]'
     && nr('export function compute(pp) { return f(x) / pp.k1 / 2; }\n', ['k1']) === '[]');
+
+  // ---------------------------------------------------------------- layer 1f: same-kernel helper reads
+  // KERNEL-INPUT-USAGE-SCANNER-OWNGET-1: `H(pp, 'key', ...)` reads `key` when H is defined in the SAME kernel
+  // and H's own body reads its 2nd parameter from its 1st (static proof). Fixtures mirror the helper families on
+  // main/PR branches: ownGet (art-859 body), readAmount / readEnum / optionalBool (art-856 bodies, hasOwn const arrow).
+  console.log('layer 1f — same-kernel helper reads: H(pp, literal) with a body-read proof (red-proofs)');
+  const OWNGET_DEF = ['function ownGet(obj, key) {', '  if (obj === null || typeof obj !== \'object\') return undefined;', '  return Object.hasOwn(obj, key) ? obj[key] : undefined;', '}'].join('\n');
+  const A856_DEFS = [
+    'const hasOwn = (o, k) => Object.hasOwn(o, k);',
+    'function readAmount(holder, key, errors, path, opts) {',
+    '  if (!hasOwn(holder, key) || holder[key] === null) { return null; }',
+    '  const v = holder[key]; return v;',
+    '}',
+    'function readEnum(holder, key, allowed, errors, path, opts) {',
+    '  if (!hasOwn(holder, key) || holder[key] === null) { return null; }',
+    '  const v = holder[key]; return allowed.includes(v) ? v : null;',
+    '}',
+    'function optionalBool(holder, key, errors, path) {',
+    '  if (!hasOwn(holder, key) || holder[key] === null) return null;',
+    '  return holder[key];',
+    '}',
+  ].join('\n');
+  const withBody = (defs, body) => `${defs}\nexport function compute(pp) {\n${body}\n}\n`;
+  // positives
+  check("(H+) GREEN: local ownGet + ownGet(pp, 'a') marks a as read (single quotes)",
+    nr(withBody(OWNGET_DEF, "  const a = ownGet(pp, 'a'); return a;"), ['a']) === '[]');
+  check('(H+) GREEN: double-quoted key',
+    nr(withBody(OWNGET_DEF, '  return ownGet(pp, "a");'), ['a']) === '[]');
+  check('(H+) GREEN: spacing, newline and a comment between the tokens',
+    nr(withBody(OWNGET_DEF, "  return ownGet (  /* c */ pp ,\n    // c2\n    'a'\n  );"), ['a']) === '[]');
+  check('(H+) GREEN: policy_parameters spelling as the first argument',
+    nr(OWNGET_DEF + "\nexport function compute(policy_parameters) { return ownGet(policy_parameters, 'a'); }\n", ['a']) === '[]');
+  check('(H+) GREEN: art-856 families readAmount / readEnum / optionalBool (hasOwn const arrow + bracket read)',
+    nr(withBody(A856_DEFS, "  return [readAmount(pp, 'n', errors, 'pp', {}), readEnum(pp, 'e', ['x'], errors, 'pp', {}), optionalBool(pp, 'b', errors, 'pp')];"), ['n', 'e', 'b']) === '[]');
+  check('(H+) GREEN: const arrow helper (expression body) and function-expression helper, bracket / `in` / hasOwnProperty bodies',
+    nr(withBody('const g1 = (o, k) => o[k];\nconst g2 = function (o, k) { return k in o; };\nconst g3 = (o, k) => { return o.hasOwnProperty(k); };\nconst g4 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);',
+      "  return [g1(pp, 'a'), g2(pp, 'b'), g3(pp, 'c'), g4(pp, 'd')];"), ['a', 'b', 'c', 'd']) === '[]');
+  check('(H+) GREEN: a helper that delegates to another same-kernel proven helper counts (wrap -> ownGet)',
+    nr(withBody(OWNGET_DEF + '\nfunction wrap(p, name) { return ownGet(p, name); }', "  return wrap(pp, 'a');"), ['a']) === '[]');
+  check('(H+) a helper read adds no READ-NOT-USED (inline read)',
+    classifyKernel(withBody(OWNGET_DEF, "  const a = ownGet(pp, 'a'); return 1;"), ['a']).unusedBound.length === 0);
+  // negatives: all must stay flagged
+  check("(H-) RED: computed key `ownGet(pp, k)` reads nothing",
+    nr(withBody(OWNGET_DEF, '  const k = x(); return ownGet(pp, k);'), ['a']) === '["a"]');
+  check('(H-) RED: template-literal key reads nothing',
+    nr(withBody(OWNGET_DEF, '  return ownGet(pp, `a`);'), ['a']) === '["a"]');
+  check("(H-) RED: a different first argument (`ownGet(other, 'a')`, `ownGet(pp.sub, 'a')`) reads nothing",
+    nr(withBody(OWNGET_DEF, "  return ownGet(other, 'a');"), ['a']) === '["a"]'
+    && nr(withBody(OWNGET_DEF, "  return ownGet(ppx, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: imported helper with no local definition reads nothing",
+    nr("import { ownGet } from './_input.mjs';\nexport function compute(pp) { return ownGet(pp, 'a'); }\n", ['a']) === '["a"]');
+  check("(H-) RED: undefined helper reads nothing",
+    nr("export function compute(pp) { return mystery(pp, 'a'); }\n", ['a']) === '["a"]');
+  check("(H-) RED: helper that ignores its key (logs it) reads nothing",
+    nr(withBody('function peek(obj, key) { log(key); return obj; }', "  return peek(pp, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: helper reading a DIFFERENT key (`obj.fixed`, `obj['x']`) is not a body read of its 2nd param",
+    nr(withBody("function peek(obj, key) { return [obj.fixed, obj['x'], key]; }", "  return peek(pp, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: helper reading its 1st parameter from the key position (`key[obj]`) reads nothing",
+    nr(withBody('function peek(obj, key) { return key[obj]; }', "  return peek(pp, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: helper whose body only WRITES `obj[key] = 1` reads nothing",
+    nr(withBody('function put(obj, key) { obj[key] = 1; return 0; }', "  return put(pp, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: helper delegating to an unproven helper reads nothing",
+    nr(withBody('function dead(o, k) { return o; }\nfunction wrap(p, n) { return dead(p, n); }', "  return wrap(pp, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: the key is the FIRST argument (`ownGet('a', pp)`) reads nothing",
+    nr(withBody(OWNGET_DEF, "  return ownGet('a', pp);"), ['a']) === '["a"]');
+  check("(H-) RED: a call inside a line comment, block comment or string reads nothing",
+    nr(withBody(OWNGET_DEF, "  // ownGet(pp, 'a')\n  /* ownGet(pp, 'a') */\n  const s = \"ownGet(pp, 'a')\"; return s;"), ['a']) === '["a"]');
+  check("(H-) RED: a method call `x.ownGet(pp, 'a')` is not the local helper",
+    nr(withBody(OWNGET_DEF, "  return x.ownGet(pp, 'a');"), ['a']) === '["a"]');
+  check("(H-) RED: a helper defined only inside a comment or string is not a definition",
+    nr("// function ownGet(obj, key) { return obj[key]; }\nexport function compute(pp) { return ownGet(pp, 'a'); }\n", ['a']) === '["a"]');
+  check("(H-) a helper read of an undeclared key does add READ-NOT-DECLARED (read, like pp.<key>)",
+    JSON.stringify(classifyKernel(withBody(OWNGET_DEF, "  return ownGet(pp, 'zzz');"), ['a']).notDeclared) === '["zzz"]');
 
   // ---------------------------------------------------------------- layer 2: ratchet mechanics
   console.log('layer 2— ratchet mechanics (accept, shield, fail-new, prune, json, missing-baseline)');

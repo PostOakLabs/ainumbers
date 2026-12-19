@@ -4,7 +4,7 @@
 // nested under pp.answers.qN (not flat pp.qN) — per research/FV-A-SIBLINGS-1-REPORT.md
 // §3, this is a rewritten postcondition, not a 4-param template swap.
 //
-// kernel_digest_at_authoring: sha256:2fc2a970c1e7b9f554cbc414c18f307b5b950e11931a9861c342ced9253b8f71
+// kernel_digest_at_authoring: sha256:60afff10bf20db3f84bbb918b826cc33dbd081201ecbd6ae81b1e02689a813fc
 // human_sign_off: PENDING — manifest-style signing per FV-PBT-FLOOR-BUILD-SPEC.md §4 (revised);
 // this shard does not sign (see manifest at research/FV-PROPFLOOR-SHARD-A-TERNARY-1-MANIFEST.md).
 

@@ -1832,6 +1832,9 @@ const GATES = [
   // (assemble-chaingraph.mjs --refusal-status, run last by the regen workflow).
   ['chaingraph.json shard freshness (CGSHARD-1)', 'node scripts/assemble-chaingraph.mjs --check'],
   ['Assembly classifier verdict proof (ASSEMBLE-CHAIN-CLASSIFY-1)', 'node scripts/assemble-chaingraph.selftest.mjs'],
+  ['Structural carrier gate controls (RED+GREEN, MQ-STRUCTURAL-CHAIN-REFUSAL-GATE-1)', 'node scripts/check-structural-carrier.selftest.mjs'],
+  // Advisory locally and on pull_request (a PR cannot carry the monolith); merge_group runs it --mode block in scripts-verify.yml.
+  ['Structural carrier gate (advisory; merge_group HARD in CI)', 'node scripts/check-structural-carrier.mjs --mode advisory'],
   ['Node/chain shard registration (NODE-REGISTRATION-GAP-1, node case blocking)', 'node scripts/check-shard-assembly.mjs'],
   ['Branch-aware shard-registration proof (SHARD-GATE-PRE-ASSEMBLE-1)', 'node scripts/check-shard-assembly.test.mjs'],
   ['Unassembled-shard diff fixture proof (CHAINORDER-GATE-1)', 'node scripts/lib-shard-order.test.mjs'],
@@ -2025,6 +2028,7 @@ const GATES = [
   // ADVISORY_ON_PR categorisation downgrades it on a PR (the tree is written on
   // main after merge, SO #35) and keeps it blocking on main.
   ['Agent Skills export freshness (AGENT-SKILLS-EXPORT-1)', 'node scripts/gen-agent-skills.mjs --check'],
+  ['Agent Skills discovery index selftest (RED mutations + GREEN control)', 'node scripts/gen-agent-skills.mjs --selftest'],
   // CHANGELOG-1 (CONTRACT Amendment A12): the public changelog is generated
   // from LOCAL git history + the committed seed, fail-closed forward, with an
   // in-generator internal-language leak gate (check-copy-hallmarks scans .html
@@ -2070,6 +2074,8 @@ const GATES = [
   // (and every pair of a kernel absent from it) exits 1. Label says "Kernel" so --affected picks it for kernel diffs.
   ['Kernel missing-input fail-closed enforce (stage 2, blocking, shrink-only baseline)', 'node scripts/check-kernel-missing-input-failclosed.mjs --enforce scripts/kernel-missing-input-failclosed.baseline.json'],
   ['Kernel missing-input fail-closed controls (RED+GREEN planted kernels)', 'node scripts/check-kernel-missing-input-failclosed.selftest.mjs'],
+  // OC-FAILOPEN-WU1: material-diff sweep, REPORT ONLY. Always exits 0, no baseline, never blocks.
+  ['Kernel missing-input material-diff sweep (advisory, report only, always exits 0, no baseline)', 'node scripts/check-kernel-missing-input-failclosed.mjs --material'],
   // HEADROOM-LIB-1: distance to the nearest verdict change found on a declared grid. ADVISORY by construction:
   // the runner prints the base-point report, gates H1/H2/H3/H5/H6 and their planted controls, and always exits 0.
   ['Kernel headroom search (advisory, always exits 0)', 'node chaingraph/kernels/__headroom__/run-headroom.mjs --advisory'],
@@ -2333,6 +2339,7 @@ const GATES = [
   // prAbsentOk) and it stays blocking on main. This GATES row is also what the generator
   // coverage meta-gate (SSOT-GATES-1 §G2.5) requires: a --check generator must be wired here.
   ['Published kernel-digest list freshness (single-writer main regen, VERIFYBINDING-DIGEST-DEFAULT-1)', 'node scripts/gen-kernel-digests.mjs --check'],
+  ['Tie-out kernel-digest snapshots freshness (single-writer main regen, WAVE0-I60-GEN-TIEOUT-1)', 'node scripts/gen-tieout-digests.mjs --check'],
   ['Replay house line freshness (single-writer main regen, REPLAY-HOUSE-SIGN-1)', 'node scripts/gen-replay-house-line.mjs --check'],
   ['Replay house line controls (REPLAY-HOUSE-SIGN-1)', 'node scripts/replay-house-line.selftest.mjs'],
   ['Replay witness roll freshness (single-writer main regen, REPLAY-COLLECT-1)', 'node scripts/collect-replay-witnesses.mjs --check'],
@@ -2403,6 +2410,7 @@ const GATES = [
   // advisory gate. Schema/linkset validation of the files themselves rides the
   // existing 'SSOT schema-validate' gate above (blocking, both contexts).
   ['Well-known catalog freshness (AI-CATALOG-1)', 'node scripts/gen-wellknown-catalogs.mjs --check'],
+  ['Well-known catalog refuses a broken skills index (RED + GREEN)', 'node scripts/gen-wellknown-skills-index.test.mjs'],
   // A2A-CARD-SIGN-1 (AGENT-REACH-BUILD-SPEC §3.8): the committed A2A Signed Agent
   // Card verifies with WebCrypto against the published /.well-known/jwks.json.
   // BLOCKING in both contexts (unlike the generator freshness gates above): the
@@ -2599,6 +2607,8 @@ const GATES = [
   // `_`-prefix filename convention, and reproduces the near-miss the convention shape could not
   // catch before trusting the mutation gate below to build a complete sandbox.
   ['Mutation tier sandbox dependency self-test (SANDBOX-FILELIST-SWEEP-2)', 'node scripts/run-mutation-tier.test.mjs'],
+  // MUTATION-SHARD-BINPACK-1: the full-estate scan's bin-packed shard assignment fits 330 min.
+  ['Mutation tier shard bin-pack self-test (MUTATION-SHARD-BINPACK-1)', 'node scripts/run-mutation-tier-shards.test.mjs'],
   // MUTATION-TIERED-ROLLOUT-1: PR-incremental mutation gate, generalized from FV-STRYKER-PILOT-1
   // (board/done/FV-STRYKER-PILOT-1.md). Scoped to TOUCHED_KERNEL_IDS — the SAME touched-kernel-id
   // set the per-kernel `Kernel preflight (${id})` gates above already use — so a push touching
@@ -2864,6 +2874,8 @@ const GATES = [
   ['No copyright-year splash (INDEX-SIMPLIFY-1)', 'node scripts/check-no-copyright-year.mjs'],
   ['CSP consistency (FOOTER-1)',   'node scripts/check-csp-consistency.mjs'],
   ['Internal-lang leak (INTERNAL-LANG-LEAK-1)', 'node scripts/check-internal-lang-leak.mjs'],
+  ['No new internal research/ paths (PUBLIC-RESEARCH-PATH-GUARD-1)', 'node scripts/check-no-internal-research-paths.mjs'],
+  ['No new internal research/ paths self-test (RED+GREEN)', 'node scripts/check-no-internal-research-paths.selftest.mjs'],
   ['Verify-path no-egress (AV-NOEGRESS-1)', 'node scripts/check-verify-no-egress.mjs'],
   ['Site static egress scan (EGRESS-SITE-1)', 'node scripts/check-site-egress.mjs'],
   ['Ledger hermetic',              'node scripts/check-ledger-hermetic.mjs'],
@@ -2896,6 +2908,9 @@ const GATES = [
   // label only when a gate actually exercises signature verification.
   ['art-424 checkpoint root/origin tamper (signature legs NOT exercised) (AV-REJECT-FIX-1)', 'node scripts/witness-checkpoint-424-tamper.test.mjs'],
   ['Generator coverage (meta-gate)', 'node scripts/check-generator-coverage.mjs'],
+  // FLAGS-ORACLE-1: enforce the declared compliance-flag oracle ratchet.
+  ['Compliance flags oracle ratchet (FLAGS-ORACLE-1)', 'node scripts/check-flags-oracle.mjs --baseline scripts/flags-oracle-baseline.json'],
+  ['Compliance flags oracle selftest (FLAGS-ORACLE-GATE-1)', 'node scripts/check-flags-oracle.selftest.mjs'],
   // PREFLIGHT-QUICK-1: setup-hooks.mjs grew a `--check` wiring verifier, and the
   // generator-coverage meta-gate above demands every --check-capable script be
   // called from preflight — so the hook wiring itself is now a gate. Verifies
@@ -3110,6 +3125,19 @@ const GATES = [
   // sidecar being regenerated (`node scripts/gen-output-schema.mjs`). Hard because a stale sidecar is
   // a stale witness domain the L2-G checker would silently trust.
   ['Output-contract sidecars in sync with fixtures (CHAIN-FV-L2-G-RESCOPE-3)', 'node scripts/gen-output-schema.mjs --check --quiet'],
+  // Standalone fixture checks; keep these out of QUICK_GATES.
+  ['WebMCP optional-null handling', 'node --test scripts/gen-webmcp-registrations.null-normalize.test.mjs'],
+  ['WebMCP manifest-backed inputs', 'node --test scripts/gen-webmcp-registrations.manifest-fallback.test.mjs'],
+  ['Receipt bundle generation fixtures', 'node --test scripts/gen-receipt-bundles.test.mjs'],
+  ['Receipt bundle subject inventory', 'node --test scripts/receipt-bundle-attest-subjects.test.mjs'],
+  ['Infrastructure registry inclusion', 'node scripts/gen-infra-registry.test.mjs'],
+  ['Hub category resolution', 'node --test scripts/_hub-categories.selftest.mjs'],
+  ['Chain page markdown twins', 'node --test scripts/gen-page-md-twins.test.mjs'],
+  ['Obligation span comparison', 'node scripts/compare-obligation-spans.selftest.mjs'],
+  ['Estate map privacy wording', 'node scripts/gen-estate-map.privacy-stance.test.mjs'],
+  ['Count prose detection', 'node scripts/check-count-prose.test.mjs'],
+  ['Hub card count phrases', 'node scripts/counts-hub-phrase.test.mjs'],
+  ['Preflight slow-gate thresholds', 'node scripts/check-slow-gates.test.mjs'],
 ];
 
 // QUEUE-SELFTEST-OWN-JOB-1: apply PREFLIGHT_DERIVED_SELFTEST_LEG to the one

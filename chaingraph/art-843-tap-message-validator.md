@@ -6,6 +6,26 @@ Checks that a pasted Transaction Authorization Protocol message, or a short thre
 - Markdown twin: https://ainumbers.co/chaingraph/art-843-tap-message-validator.md
 - MCP tool: validate_tap_message (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- messages (array, optional)
+
+## Outputs
+
+- compliance_determination (boolean, optional)
+- counterparty_contacted (boolean, optional)
+- covered_types (array, optional)
+- detail (string, optional)
+- identifiers_resolved (boolean, optional)
+- message_count (number, optional)
+- messages (array, optional)
+- reason (string, optional)
+- signatures_verified (boolean, optional)
+- status (string, required)
+- taips_commit (string, optional)
+- thread (object, optional)
+- warnings (array, required)
+
 ## Sample
 
 ```json

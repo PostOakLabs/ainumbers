@@ -37,7 +37,7 @@ const OVERRIDE_ELIGIBLE_DESIGNATIONS = new Set([
   '2.C', '3.A', '3.B', '3.C', '4.A', '4.B', '4.C', '5.A', '5.B', '5.C', '6',
 ]);
 
-const NAIC_CLO_RBC_FACTOR_VINTAGE = '2026-12-IRE, adopted 2026-06-23, YE2026 filing';
+const NAIC_CLO_RBC_FACTOR_VINTAGE = '2026-12-IRE-MOD; Working Group adopted 2026-06-23, Task Force 2026-06-30, Financial Condition (E) Committee 2026-07-08, Executive Committee and Plenary 2026-08-14; YE2026 filing';
 
 function safeNum(v, def) { const n = Number(v); return Number.isFinite(n) ? n : def; }
 

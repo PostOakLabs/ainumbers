@@ -6,6 +6,42 @@ Recomputes one validator's reward, penalty and slashing accounting for one epoch
 - Markdown twin: https://ainumbers.co/chaingraph/813-eth-staking-accounting.md
 - MCP tool: recompute_eth_epoch_accounting (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- participation (object, required)
+- sync (object, required)
+- slashing (object, required)
+- in_inactivity_leak (boolean, required)
+- effective_balance_gwei (integer,string, required)
+- total_active_balance_gwei (integer,string, required)
+- inactivity_score (integer,string, required)
+- withdrawal_credential_prefix (integer,string, required)
+- unslashed_participating_balance_gwei (array, required)
+- inclusion_attestations (array,null, optional)
+
+## Outputs
+
+- base_reward_gwei (string, optional)
+- base_reward_per_increment_gwei (string, optional)
+- correlated_penalty_epoch (null,string, optional)
+- correlated_penalty_gwei (string,null, optional)
+- flag_penalties_gwei (array, optional)
+- flag_rewards_gwei (array, optional)
+- inactivity_penalty_gwei (string,null, optional)
+- inactivity_score_after (string, optional)
+- initial_slashing_penalty_gwei (string, optional)
+- issues (array, required)
+- net_epoch_delta_gwei (string, optional)
+- pending_pin (array, optional)
+- proposer_inclusion_reward_gwei (string, optional)
+- proposer_slashing_reward_gwei (string, optional)
+- refusal_code (string, optional)
+- refused (boolean, required)
+- sync_participant_delta_gwei (string, optional)
+- sync_participant_reward_per_slot_gwei (string, optional)
+- sync_proposer_share_gwei (string, optional)
+- whistleblower_reward_gwei (string, optional)
+
 ## Sample
 
 ```json

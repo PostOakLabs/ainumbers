@@ -21,6 +21,16 @@ const PARAMS = {
     fpl_mainland_annual_default: 15650, // 2025 FPL single filer, used by calendar-year 2026 plans (HHS)
     source: 'IRS Rev. Proc. 2025-25 (2026 affordability pct); 2025 HHS FPL guideline (calendar-year 2026 FPL safe harbor)',
   },
+  '2027': {
+    // Rev. Proc. 2026-26 sec. 3.02 (https://www.irs.gov/pub/irs-drop/rp-26-26.pdf): "For plan years
+    // beginning in calendar year 2027, the Required Contribution Percentage ... is 10.22%."
+    affordability_pct: 0.1022,
+    // 2026 HHS poverty guideline, 1 person, 48 contiguous states and DC: $15,960
+    // (91 FR 1797, FR Doc. 2026-00755, https://www.govinfo.gov/content/pkg/FR-2026-01-15/pdf/2026-00755.pdf),
+    // used by calendar-year 2027 plans for the FPL safe harbor.
+    fpl_mainland_annual_default: 15960,
+    source: 'IRS Rev. Proc. 2026-26 (2027 affordability pct); 2026 HHS FPL guideline, 91 FR 1797 (calendar-year 2027 FPL safe harbor)',
+  },
 };
 
 function num(v) {

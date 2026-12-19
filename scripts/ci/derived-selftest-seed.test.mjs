@@ -144,5 +144,56 @@ for (const script of DYNAMIC_GATE_SCRIPTS) {
   });
 }
 
+// (D3/D4) trust-signal fixtures read by readFileSync and the harness that invokes the selftest.
+const D3_D4_INPUTS = [
+  'scripts/kernel-determinism-allowlist.json',
+  'scripts/register-rekor.fixtures.json',
+  'scripts/citation-drift-baseline.json',
+  'ocg-conformance/vectors/manifest.json',
+  'scripts/run-gate.mjs',
+  'scripts/ci/run-gate.mjs',
+  'scripts/preflight.mjs',
+  '.github/workflows/scripts-verify.yml',
+];
+for (const input of D3_D4_INPUTS) {
+  await test(`(D3/D4) ${input} is in inputPaths() and an edit changes the hash`, async () => {
+    const { inputPaths } = await import('./derived-selftest-seed.mjs');
+    const root = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+    const paths = await inputPaths(root);
+    assert(paths.includes(input), `${input} must be a hashed input`);
+    const ls = paths.map((p, i) => `100644 blob ${String(i % 10).repeat(40)}\t${p}`).join('\n');
+    const mutated = ls.split('\n').map((l) => (l.endsWith(`\t${input}`) ? l.replace(/blob \d+/, `blob ${'e'.repeat(40)}`) : l)).join('\n');
+    assert(mutated !== ls, 'mutation applied');
+    assert(hashInputs(paths, ls) !== hashInputs(paths, mutated), `edit of ${input} must change the hash`);
+  });
+}
+
+// (D5) a re-run: the job with the greatest run_attempt decides, whatever order the API returns.
+function ghWithJobs(jobs) {
+  return (args) => {
+    const p = args[1];
+    if (p.includes('/pulls/')) return HEAD;
+    if (p.includes('/workflows/')) return JSON.stringify({ workflow_runs: [{ id: 111, created_at: '2026-12-05T01:00:00Z' }] });
+    if (p.includes('/jobs')) return JSON.stringify({ jobs });
+    throw new Error(`unrouted ${args.join(' ')}`);
+  };
+}
+await test('(D5) green attempt 1 + red attempt 2 -> full run (either order)', () => {
+  const g = { name: JOB_NAME, conclusion: 'success', run_attempt: 1 };
+  const r2 = { name: JOB_NAME, conclusion: 'failure', run_attempt: 2 };
+  for (const jobs of [[g, r2], [r2, g]]) {
+    const r = run({ gh: ghWithJobs(jobs) });
+    assert(!r.seeded && r.reason === 'pr-verdict-failure', JSON.stringify(r));
+  }
+});
+await test('(D5) red attempt 1 + green attempt 2 -> seeded (latest attempt wins)', () => {
+  const r1 = { name: JOB_NAME, conclusion: 'failure', run_attempt: 1 };
+  const g = { name: JOB_NAME, conclusion: 'success', run_attempt: 2 };
+  for (const jobs of [[r1, g], [g, r1]]) {
+    const r = run({ gh: ghWithJobs(jobs) });
+    assert(r.seeded === true, JSON.stringify(r));
+  }
+});
+
 console.log(`derived-selftest-seed: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

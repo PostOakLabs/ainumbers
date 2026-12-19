@@ -239,8 +239,6 @@ const NOT_A_GATE = new Map([
   ["automerge-label.yml",
     "pull_request: [labeled] automation that PERFORMS the merge (SO #37's label path); " +
     "it is not a required status check and blocks nothing."],
-  ["auto-arm.yml",
-    "arms labelled PRs; no merge gate."],
   ["deploy-docs.yml",
     "push main only — deploys the docs subdomain post-merge."],
   ["deploy-drift-check.yml",
@@ -419,6 +417,21 @@ const SELF_TEST =
   "check-gate-selftest-pairing.mjs. Preflight-only is a deliberate CI-minutes trade, not an oversight.";
 
 const PREFLIGHT_ONLY = new Map([
+  // ── WAVE0-I57-PREFLIGHT-12TESTS-1 (2026-12-18) ─────────────────────────────
+  // COORD-1219-I57-PARITY-6: four further preflight-only test controls of the 12 wired by WAVE0-I57.
+  ["compare-obligation-spans.selftest.mjs", SELF_TEST],
+  ["gen-estate-map.privacy-stance.test.mjs", SELF_TEST],
+  ["check-count-prose.test.mjs", SELF_TEST],
+  ["counts-hub-phrase.test.mjs", SELF_TEST],
+  ["gen-infra-registry.test.mjs", SELF_TEST],
+  ["check-slow-gates.test.mjs", SELF_TEST],
+  // ── FLAGS-ORACLE-GATE-1 (2026-12-18) ───────────────────────────────────────
+  ["check-flags-oracle.mjs",
+    "FLAGS-ORACLE-1 compliance_flags oracle ratchet gate. TIM-GUARD1-PREFLIGHT-ONLY-1218: " +
+    "preflight-only by Tim's grant; blocking-workflow wiring is a later row."],
+  ["check-flags-oracle.selftest.mjs", SELF_TEST],
+  // ── AGENT-SKILLS-DISCOVERY-INDEX-1 cure (2026-12-17) ───────────────────────
+  ["gen-wellknown-skills-index.test.mjs", SELF_TEST],
   // ── MQ-DERIVED-SELFTEST-VERDICT-SEED-1 (2026-12-05) ────────────────────────
   ["derived-selftest-seed.test.mjs", SELF_TEST],
   // ── ORA-INDEX-CONTACTPOINT-GEN-1 (2026-12-04) ──────────────────────────────
@@ -766,6 +779,17 @@ const PREFLIGHT_ONLY = new Map([
     "trust-signals digest — a raw invocation anywhere PR-reachable would duplicate that writer. " +
     "Reads only tracked repo files — no network, no CI-only input. The write half is a " +
     "builder/main-side regen command, never a workflow step by name."],
+  ["gen-tieout-digests.mjs",
+    "Tie-out kernel-digest snapshot freshness --check (WAVE0-I60-GEN-TIEOUT-1): re-derives the " +
+    "KERNEL_DIGEST_LIST_STAMP and KERNEL_DIGEST_HEXES regions of " +
+    "chaingraph/kernel-digests-snapshot.mjs and tools/848-tieout-workbench.html from " +
+    "registry/kernel and byte-compares. Hard in preflight; its CI route is scripts-verify.yml " +
+    "full preflight (the workflow runs `node scripts/preflight.mjs`), so a named workflow step " +
+    "would only duplicate the same suite. It is the COVERED gate of derived-artifacts.mjs id " +
+    "'tieout-digests' (advisory on a PR, blocking on main), and the single writer is " +
+    "derived-artifacts-regen.yml, which regenerates it post-merge. Reads only tracked repo " +
+    "files plus local git. The write half is a builder/main-side regen command, never a " +
+    "workflow step by name."],
   ["gen-replay-house-line.mjs",
     "Replay house line freshness --check (REPLAY-HOUSE-SIGN-1): replays the fixture corpus and " +
     "byte-compares data/replay-house-line.json. Hard in preflight; its CI route is " +
@@ -1354,6 +1378,7 @@ const PREFLIGHT_ONLY = new Map([
   ["checklist-selftest.test.mjs", SELF_TEST],
   ["mutation-tier-split.test.mjs", SELF_TEST],
   ["run-mutation-tier.test.mjs", SELF_TEST],
+  ["run-mutation-tier-shards.test.mjs", SELF_TEST],
   ["art-27-agentic-readiness-diagnostic.exhaustive.mjs", SELF_TEST],
   ["ratchet-baseline.test.mjs", SELF_TEST],
   ["denominator-sentinel.test.mjs", SELF_TEST],
@@ -1513,6 +1538,8 @@ const PREFLIGHT_ONLY = new Map([
   ["inject-fv-pilot-badges.mjs", VIA_PREFLIGHT],
   ["check-fv-pilot-badge.mjs", VIA_PREFLIGHT],
   ["check-no-copyright-year.mjs", VIA_PREFLIGHT],
+  ["check-no-internal-research-paths.mjs", VIA_PREFLIGHT],
+  ["check-no-internal-research-paths.selftest.mjs", VIA_PREFLIGHT],
   ["check-ledger-hermetic.mjs", VIA_PREFLIGHT],
   ["check-playground-hermetic.mjs", VIA_PREFLIGHT],
   ["check-generator-coverage.mjs", VIA_PREFLIGHT],
@@ -1748,6 +1775,16 @@ const DISTINCT_LEGS = new Map([
       "different jobs, the same pairing as the nav-reachability content gate and its --baseline-check, " +
       "not argument drift.",
   }],
+  ["node scripts/gen-agent-skills.mjs --selftest", {
+    sibling: "node scripts/gen-agent-skills.mjs --check",
+    decided: "2026-12-10 (AGENT-SKILLS-DISCOVERY-INDEX-1)",
+    why:
+      "The --selftest leg is in-memory RED mutations plus GREEN controls over validateSkill, the " +
+      "illegal-id HALT rail and validateIndex (tampered digest, wrong url, missing entry, orphan " +
+      "entry); a content PR cannot redden it, so it is the SELF_TEST shape, preflight-only by " +
+      "design. The --check sibling is the COVERED id 'agent-skills' freshness gate, advisory on a " +
+      "PR and blocking on main. Separate legs of one script with different jobs, not argument drift.",
+  }],
   ["node scripts/gen-hub-scenes.mjs --selftest", {
     sibling: "node scripts/gen-hub-scenes.mjs --check",
     decided: "2026-10-07 (HUBSCENE-BUILD-1)",
@@ -1948,7 +1985,7 @@ const DECLARED_SOFTENERS = new Map([
   // ordering-comment lines added inside the receipt block above; same pin-move.
   // CHANGELOG-DEPLOY-INCLUDE-1 (2026-10-31) moved it :1024 → :1026 — two
   // --include lines added to the dry-run rsync above; same pin-move.
-  ["deploy-to-dreamhost.yml:continue-on-error:1027",
+  ["deploy-to-dreamhost.yml:continue-on-error:1029",
    "attest step is advisory-first by design; promotion criterion on the step"],
   // SIGSTORE-BUNDLE-V03-EXPORT-4 (2026-10-24): the receipt-bundle index
   // attest step (continue-on-error at :829) is advisory-first for the SAME
@@ -2465,7 +2502,6 @@ export function reversePresence(input, opts = {}) {
 // ⛔ AN ENTRY IS A DECLARATION, NOT A FIX; it changes no gate's wiring.
 const MAIN_WRITER = "Main-side single writer or post-merge regen step: it writes or republishes derived artifacts after the merge, so there is no PR-side verdict to mirror. Its freshness verdict reaches the queue through derived-artifacts.mjs --verify under DERIVED_ROOT.";
 const PUSH_ONLY = new Map([
-  ["auto-arm.mjs", "Arming automation, not a gate: it labels PRs and blocks nothing."],
   ["gen-openapi.mjs", "deploy-docs.yml's WRITE step (no --check), post-merge docs deploy. Its --check leg is in preflight and deploy-to-dreamhost.yml."],
   ["check-deploy-superseded.mjs", "Classifier for the deploy `supersede` job; always exits 0 (see CI_ONLY)."],
   ["run-proptests.mjs", "deploy-to-dreamhost.yml runs the --base/--head scoped form; preflight's 'Property-testing floor' gate runs the same script in merge_group (full scan, shard suffix), so the lint is not push-only."],

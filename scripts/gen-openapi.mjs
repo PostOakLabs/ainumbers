@@ -166,7 +166,7 @@ const openapi = {
       '',
       '## Architecture',
       '',
-      'All tools run **entirely client-side** (browser JavaScript). Zero PII. Zero server calls after page load. Deterministic, reproducible outputs. Licensed CC BY 4.0.',
+      'All tools run **entirely client-side** (browser JavaScript). Zero PII. Zero server calls after page load, apart from the font request on page load. Deterministic, reproducible outputs. Licensed CC BY 4.0.',
       '',
       'OpenChainGraph v0.4 compute-binding nodes additionally run **server-side on the MCP Worker** and emit verifiable artifacts with `execution_hash` (WebCrypto SHA-256 over RFC 8785 canonical JSON).',
     ].join('\n'),

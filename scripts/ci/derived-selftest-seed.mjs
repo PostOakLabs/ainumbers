@@ -49,6 +49,17 @@ const EXTRA_INPUTS = [
   'scripts/check-chain-edge-contracts.mjs',
   'scripts/check-chain-l2-contracts.mjs',
   'scripts/check-kernel-determinism.mjs',
+  // D3: fixture JSONs gen-trust-signals.mjs reads by readFileSync (collectSignals, ~L246-254); each
+  // signal function throws on a shape-broken file, so an edit can flip the regen verdict.
+  'scripts/kernel-determinism-allowlist.json',
+  'scripts/register-rekor.fixtures.json',
+  'scripts/citation-drift-baseline.json',
+  'ocg-conformance/vectors/manifest.json',
+  // D4: the harness that defines what the selftest runs and how; a change must force a full run.
+  'scripts/run-gate.mjs',
+  'scripts/ci/run-gate.mjs',
+  'scripts/preflight.mjs',
+  '.github/workflows/scripts-verify.yml',
 ];
 // PR-3565-CURE-1 (data files): the generators read inputs beyond their import closure. Traced from
 // the closure's own read calls (readFileSync/readdirSync/existsSync), e.g.
@@ -156,7 +167,8 @@ export function decideSeed({ ours, gh, repo, queueRef, download, required, log =
     const run = runs[0]; // newest completed run only: an older green never outvotes a newer red
     if (!run) return { seeded: false, reason: 'no-pr-run' };
     const jobs = JSON.parse(gh(['api', `repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`])).jobs || [];
-    const job = jobs.find((j) => j.name === JOB_NAME);
+    // D5: a re-run adds a job per attempt; the greatest run_attempt is the verdict, never the first match.
+    const job = jobs.filter((j) => j.name === JOB_NAME).sort((a, b) => (Number(b.run_attempt) || 0) - (Number(a.run_attempt) || 0))[0];
     if (!job || job.conclusion !== 'success') return { seeded: false, reason: `pr-verdict-${job ? job.conclusion : 'missing'}`, runId: run.id };
     const dir = mkdtempSync(path.join(os.tmpdir(), 'derived-seed-'));
     download(run.id, dir);

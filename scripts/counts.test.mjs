@@ -22,7 +22,7 @@ import {
   countHubTools, countHubNodes, countHubChains,
   countChainGuideNodes, countChainGuideChains,
   claimedToolNumeral, deriveHubCounts, hubReportLines, repoRoot,
-  enrolledLiveKernels,
+  enrolledLiveKernels, countCatalogEntries,
 } from './counts.mjs'
 import { resolve, join } from 'path'
 
@@ -307,6 +307,26 @@ try {
   check('verify-counts enrols a not-yet-in-order live kernel like the regen', got.length, regenCount)
   check('enrolled set names the new kernel', got.map(k => k.tool_id), ['a', 'b', 'new-live'])
   check('already-enrolled tree unchanged', enrolledLiveKernels(monolith, { orderNodes, onDiskIds: ['a', 'b'], readShard, hasKernel }).length, 2)
+}
+
+// CATALOG-DESC-COUNT-ALIGN-1: catalog.entries excludes a manifest whose node shard is
+// deprecated (what regen_catalog.py skips); live, draft, no-shard and DELETE rules hold.
+{
+  const root = mkdtempSync(join(tmpdir(), 'counts-catalog-'))
+  try {
+    mkdirSync(resolve(root, 'manifests'), { recursive: true })
+    mkdirSync(resolve(root, 'chaingraph', 'graph', 'nodes'), { recursive: true })
+    const man = (slug, extra = {}) => writeFixture(resolve(root, 'manifests', `${slug}.manifest.json`), JSON.stringify({ tool_id: slug, ...extra }))
+    const shard = (id, status) => writeFixture(resolve(root, 'chaingraph', 'graph', 'nodes', `${id}.json`), JSON.stringify({ tool_id: id, status }))
+    man('live-node'); shard('live-node', 'live')
+    man('dep-node'); shard('dep-node', 'deprecated')
+    man('planned-node'); shard('planned-node', 'planned')
+    man('no-shard-tool')
+    man('x DELETE ME')
+    check('catalog.entries excludes the deprecated node', countCatalogEntries(root), 3)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 }
 
 console.log(`counts.test.mjs PASS —${passed} assertion group(s), ${slugs.length} hubs measured by the directory loop`)

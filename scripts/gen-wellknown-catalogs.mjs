@@ -43,6 +43,7 @@ const REPO = resolve(HERE, '..');
 
 const SITE = 'https://ainumbers.co';
 const OUT_AI = resolve(REPO, '.well-known', 'ai-catalog.json');
+const OUT_ARD = resolve(REPO, '.well-known', 'ard.json'); // primary ARD path; ai-catalog.json = legacy copy, same bytes
 const OUT_API = resolve(REPO, '.well-known', 'api-catalog');
 const OUT_JWKS = resolve(REPO, '.well-known', 'jwks.json');
 
@@ -114,6 +115,34 @@ if (webmcpExists)
     description: 'WebMCP page registrations (model context for browser agents).',
   });
 
+// skills/index.json is emitted by gen-agent-skills.mjs (ordered before this
+// generator); link it only when present so a partial checkout never gets a dead URL.
+// A present-but-broken index is refused here (fail-closed) instead of being linked.
+const SKILLS_INDEX_PATH = resolve(REPO, 'skills', 'index.json');
+function skillsIndexProblems(text) {
+  let idx;
+  try { idx = JSON.parse(text); } catch (e) { return [`not valid JSON (${e.message})`]; }
+  if (!idx || !Array.isArray(idx.skills) || idx.skills.length < 1) return ['skills[] is missing or empty'];
+  const errs = [];
+  for (const s of idx.skills) {
+    if (!s || typeof s.name !== 'string' || !s.name) { errs.push('an entry has no name'); continue; }
+    if (s.url !== `${SITE}/skills/${s.name}/SKILL.md`) errs.push(`"${s.name}" url is not ${SITE}/skills/${s.name}/SKILL.md`);
+    if (typeof s.digest !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(s.digest)) errs.push(`"${s.name}" digest is not sha256:<64 hex>`);
+  }
+  return errs;
+}
+if (existsSync(SKILLS_INDEX_PATH)) {
+  const bad = skillsIndexProblems(readFileSync(SKILLS_INDEX_PATH, 'utf8'));
+  if (bad.length) fail(`skills/index.json is present but invalid, refusing to link it: ${bad.join('; ')}`);
+}
+if (existsSync(SKILLS_INDEX_PATH))
+  entries.push({
+    identifier: 'urn:air:ainumbers.co:skills:catalog',
+    type: 'application/agent-skills+json',
+    url: `${SITE}/skills/index.json`,
+    description: 'Discovery index of AINumbers Agent Skills (SKILL.md folders exported from mcp/showcase-prompts.json).',
+  });
+
 const aiCatalog = {
   specVersion: '1.0',
   host: {
@@ -147,6 +176,27 @@ const apiCatalog = {
     },
   ],
 };
+
+// ORA-STATIC-FIXES-1: every entry carries displayName plus representativeQueries.
+// The vendored schema sets additionalProperties:false on entries, so the queries
+// ride in the schema-legal `extensions` object.
+const ENTRY_META = {
+  'urn:air:ainumbers.co:mcp:apps': ['AINumbers MCP Apps server', ['run a payments calculator over MCP', 'find a deterministic fintech tool by name']],
+  'urn:air:ainumbers.co:mcp:fintech-suite': ['AINumbers fintech suite MCP server', ['recompute a hash-anchored workflow artifact', 'find the chain for a regulatory check']],
+  'urn:air:ainumbers.co:agent:openchain-graph-suite': ['OpenChainGraph suite agent card', ['which agent skills verify an execution hash', 'discover OpenChainGraph agent capabilities']],
+  'urn:air:ainumbers.co:api:openapi': ['AINumbers OpenAPI description', ['list every operation the AINumbers tools expose', 'OpenAPI index of the fintech MCP tools']],
+  'urn:air:ainumbers.co:doc:llms-txt': ['AINumbers llms.txt', ['what does ainumbers.co offer to agents', 'overview of AINumbers tools and MCP endpoints']],
+  'urn:air:ainumbers.co:doc:llms-full-txt': ['AINumbers llms-full.txt', ['full per-node list of AINumbers chains and tools', 'every OpenChainGraph node with its mandate deadline']],
+  'urn:air:ainumbers.co:mcp:anchor': ['AINumbers Anchor MCP server', ['timestamp a SHA-256 hash with a public authority', 'verify an RFC 3161 anchor binding offline']],
+  'urn:air:ainumbers.co:skills:catalog': ['AINumbers Agent Skills index', ['discover AINumbers Agent Skills', 'find a SKILL.md workflow for financial or compliance checks']],
+  'urn:air:ainumbers.co:agent:webmcp': ['AINumbers WebMCP registrations', ['which AINumbers pages register WebMCP tools', 'browser agent tools on ainumbers.co']],
+};
+for (const e of entries) {
+  const m = ENTRY_META[e.identifier];
+  if (!m) fail('no ENTRY_META for ' + e.identifier);
+  e.displayName = m[0];
+  e.extensions = { representativeQueries: m[1] };
+}
 
 const aiText = JSON.stringify(aiCatalog, null, 2) + '\n';
 const apiText = JSON.stringify(apiCatalog, null, 2) + '\n';
@@ -201,6 +251,7 @@ if (process.argv.includes('--check')) {
   let red = false;
   for (const [path, want, label] of [
     [OUT_AI, aiText, '.well-known/ai-catalog.json'],
+    [OUT_ARD, aiText, '.well-known/ard.json'],
     [OUT_API, apiText, '.well-known/api-catalog'],
     [OUT_JWKS, jwksText, '.well-known/jwks.json'],
   ]) {
@@ -220,6 +271,8 @@ if (process.argv.includes('--check')) {
 }
 
 writeFileSync(OUT_AI, aiText);
+writeFileSync(OUT_ARD, aiText);
+console.log(`wrote ${OUT_ARD}`);
 console.log(`wrote ${resolve(REPO, '.well-known', 'ai-catalog.json')} (${aiCatalog.entries.length} entries)`);
 writeFileSync(OUT_API, apiText);
 console.log(`wrote ${OUT_API}`);

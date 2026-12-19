@@ -30,6 +30,10 @@
 // assignment targets are writes, U5 write detection skips any whitespace, U6 a `/` after the `)` of an
 // `if|while|for|with` head opens a regex literal.
 //
+// KERNEL-INPUT-USAGE-SCANNER-OWNGET-1 (2026-12-06) added a fifth read shape: `H(pp, 'key', ...)` where H is a
+// same-kernel helper whose own body reads its 2nd parameter from its 1st (ownGet, readAmount, readEnum,
+// optionalBool families); rules and limits at helperReads() below.
+//
 // Findings, three codes:
 //   DECLARED-NOT-READ      key in manifest input_schema.properties, never read in any shape
 //   READ-NOT-USED          the art-224 shape: read into a const local that never recurs
@@ -171,7 +175,8 @@ export function maskSource(src) {
 
 // Reads of one kernel, keyed by input key:
 //   { bound: localName | null, declLine: <0-based line of the binding>, inline: bool }
-// The FIRST (lowest-line) const binding wins; a later plain read sets `inline`.
+// `bound`/`declLine` name the FIRST (lowest-line) const binding; `bindings` lists EVERY const binding
+// ({ local, declLine }); a plain read sets `inline`.
 function readKeysOf(rawSrc) {
   const { clean, masked } = maskSource(rawSrc);
   const lines = rawSrc.split(/\r?\n/);          // identifier-recurrence (localUsedAfter) keeps the raw text
@@ -181,9 +186,13 @@ function readKeysOf(rawSrc) {
   const reads = new Map();
   const mark = (key, local, line) => {
     if (!KEYRE.test(key)) return;
-    const e = reads.get(key) || { bound: null, declLine: -1, inline: false };
-    if (local !== null && (e.bound === null || line < e.declLine)) { e.bound = local; e.declLine = line; }
-    else if (local === null) e.inline = true;
+    const e = reads.get(key) || { bound: null, declLine: -1, inline: false, bindings: [] };
+    if (local !== null) {
+      // KERNEL-INPUT-USAGE-SCANNER-FP-1: every const binding of the key is kept (the key is used when ANY
+      // binding's local is used); `bound`/`declLine` still name the earliest one.
+      e.bindings.push({ local, declLine: line });
+      if (e.bound === null || line < e.declLine) { e.bound = local; e.declLine = line; }
+    } else e.inline = true;
     reads.set(key, e);
   };
   mlines.forEach((l, i) => {
@@ -210,8 +219,9 @@ function readKeysOf(rawSrc) {
   for (let i = 0; i < rawSrc.length; i++) if (rawSrc[i] === '\n') starts.push(i + 1);
   const lineOf = (off) => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= off) lo = mid; else hi = mid - 1; } return lo; };
   for (const r of destructureReads(src, lineOf)) mark(r.key, null, r.line);
+  for (const r of helperReads(src, lineOf)) mark(r.key, null, r.line); // KERNEL-INPUT-USAGE-SCANNER-OWNGET-1: H(pp,'key') same-kernel helper reads
   const computed = new Set(computedReadKeys(src, lineOf).map((r) => r.key));
-  return { lines, reads, computed };
+  return { lines, mlines, reads, computed };
 }
 
 // ---- KERNEL-INPUT-USAGE-SCANNER-DEFAULTS-COMPUTED-1 (2026-12-05): two read shapes the line regexes
@@ -479,10 +489,113 @@ function computedReadKeys(S, lineOf) {
   return out;
 }
 
+// ---- KERNEL-INPUT-USAGE-SCANNER-OWNGET-1 (2026-12-06): one more read shape, same-kernel helper reads.
+// `H(pp, 'key', ...)` (or `policy_parameters`, single or double quotes) reads `key` when ALL hold:
+//   - H is defined in THIS kernel (function declaration, or const/let/var bound to an arrow or function
+//     expression); an imported, undefined, method-called (`x.H(..)`) or comment/string-only H gets nothing;
+//   - the first argument is exactly pp / policy_parameters and the second is a plain string literal
+//     (computed keys, template literals and any other first argument count nothing);
+//   - H's own body provably reads its 2nd parameter from its 1st (static, per helper): `p1[p2]` (not as a
+//     write target), `p1?.[p2]`, `Object.hasOwn(p1, p2)`, `p1.hasOwnProperty(p2)`, `hasOwnProperty.call(p1, p2)`,
+//     `p2 in p1`, or a call `H2(p1, p2, ...)` to ANOTHER same-kernel helper already proven (fixpoint; a name
+//     defined twice counts only when every definition proves). A helper that only logs or validates its
+//     arguments is never credited. Reads are inline (like a destructure): they clear DECLARED-NOT-READ and can
+//     add a READ-NOT-DECLARED for an undeclared key, never a READ-NOT-USED. Known limit: the proof does not
+//     track reassignment of p1/p2 inside H.
+const escId = (s) => s.replace(/\$/g, '\\$');
+const paramNames = (text) => splitTopLevel(text).map((p) => { const t = p.trim().replace(/\s*=[\s\S]*$/, ''); return KEYRE.test(t) ? t : null; });
+function helperDefs(masked) { // Map name -> [{ p1, p2, body }] over the masked text (comments/strings never define)
+  const defs = new Map();
+  const add = (name, params, body) => {
+    const ps = paramNames(params);
+    const d = { p1: ps[0] || null, p2: ps[1] || null, body };
+    defs.set(name, [...(defs.get(name) || []), d]);
+  };
+  let m;
+  const fnRe = new RegExp(`(?<![\\w$.])function\\s+(${ID})\\s*\\(`, 'g');
+  while ((m = fnRe.exec(masked))) {
+    const open = m.index + m[0].length - 1, close = matchingClose(masked, open);
+    if (close < 0) continue;
+    const b = skipWs(masked, close + 1);
+    if (masked[b] !== '{') continue;
+    const e = matchingClose(masked, b);
+    if (e >= 0) add(m[1], masked.slice(open + 1, close), masked.slice(b, e + 1));
+  }
+  const varRe = new RegExp(`(?<![\\w$.])(?:const|let|var)\\s+(${ID})\\s*=\\s*(?:async\\s*)?(function(?![\\w$])\\s*(?:${ID})?\\s*)?\\(`, 'g');
+  while ((m = varRe.exec(masked))) {
+    const open = m.index + m[0].length - 1, close = matchingClose(masked, open);
+    if (close < 0) continue;
+    let b = skipWs(masked, close + 1);
+    if (!m[2]) { // arrow: `=>` then a block or an expression
+      if (masked.slice(b, b + 2) !== '=>') continue;
+      b = skipWs(masked, b + 2);
+      const e = masked[b] === '{' ? matchingClose(masked, b) + 1 : statementEnd(masked, b);
+      if (e > b) add(m[1], masked.slice(open + 1, close), masked.slice(b, e));
+    } else if (masked[b] === '{') {
+      const e = matchingClose(masked, b);
+      if (e >= 0) add(m[1], masked.slice(open + 1, close), masked.slice(b, e + 1));
+    }
+  }
+  return defs;
+}
+function provenHelpers(defs) { // names every definition of which reads its 2nd parameter from its 1st
+  const proven = new Set();
+  const reads = (d, delegates) => {
+    if (!d.p1 || !d.p2 || d.p1 === d.p2) return false;
+    const a = escId(d.p1), b = escId(d.p2);
+    const pats = [
+      `(?<![\\w$.])${a}\\s*(?:\\?\\.)?\\[\\s*${b}\\s*\\](?!\\s*=(?![=>]))`,
+      `(?<![\\w$.])Object\\s*\\.\\s*hasOwn\\s*\\(\\s*${a}\\s*,\\s*${b}\\s*[,)]`,
+      `(?<![\\w$.])${a}\\s*\\.\\s*hasOwnProperty\\s*\\(\\s*${b}\\s*[,)]`,
+      `(?<![\\w$])hasOwnProperty\\s*\\.\\s*call\\s*\\(\\s*${a}\\s*,\\s*${b}\\s*[,)]`,
+      `(?<![\\w$.])${b}\\s+in\\s+${a}(?![\\w$])`,
+      ...delegates.map((n) => `(?<![\\w$.])${escId(n)}\\s*\\(\\s*${a}\\s*,\\s*${b}\\s*[,)]`),
+    ];
+    return pats.some((p) => new RegExp(p).test(d.body));
+  };
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [name, list] of defs) {
+      if (proven.has(name)) continue;
+      const delegates = [...proven].filter((n) => n !== name);
+      if (list.every((d) => reads(d, delegates))) { proven.add(name); changed = true; }
+    }
+  }
+  return proven;
+}
+// Returns [{ key, line }] for every `H(pp, 'key'...)` call of a proven same-kernel helper H.
+function helperReads({ clean, masked }, lineOf) {
+  const out = [];
+  const proven = provenHelpers(helperDefs(masked));
+  for (const name of proven) {
+    const re = new RegExp(`((?<![\\w$.])${escId(name)}\\s*\\(\\s*${PPOBJ}\\s*,\\s*)(['"])(\\u0001+)\\2\\s*[,)]`, 'g');
+    let m;
+    while ((m = re.exec(masked))) {
+      const at = m.index + m[1].length + 1; // the literal's first character; the key text lives in the comment-free source
+      out.push({ key: clean.slice(at, at + m[3].length), line: lineOf(m.index) });
+    }
+  }
+  return out;
+}
+
 function localUsedAfter(lines, declLine, local) {
   const re = new RegExp(`\\b${local}\\b`);
   for (let j = declLine + 1; j < lines.length; j++) if (re.test(lines[j])) return true;
   return false;
+}
+
+// KERNEL-INPUT-USAGE-SCANNER-FP-1: the local also counts as used when it recurs on its OWN declaration
+// line after the declaration itself (`const t = f(pp.k); return t ...`). Property positions (`pp.k`,
+// `o.t`) are not uses of the local, and the scan is on the masked line (no comments / strings).
+function localRecursOnDeclLine(mline, local) {
+  const re = new RegExp(`(?<![.\\w$])${local.replace(/\$/g, '\\$')}(?![\\w$])`, 'g');
+  return (mline.match(re) || []).length >= 2;
+}
+
+// A key's read is USED when ANY of its const bindings has its local recur (later line, or same line
+// after the declaration).
+function bindingUsed(lines, mlines, b) {
+  return localUsedAfter(lines, b.declLine, b.local) || localRecursOnDeclLine(mlines[b.declLine] || '', b.local);
 }
 
 // KERNEL-INPUT-USAGE-PRIVATE-PROFILE-1 (2026-12-03). A kernel that declares a section 25
@@ -541,11 +654,11 @@ function witnessReadKeys(src) {
 // Pure kernel half of the scan (exported for the self-test): given one kernel's source and its
 // manifest's declared input keys, return { read: Set, unusedBound: Set, neverRead: Set, notDeclared: Set }.
 export function classifyKernel(src, declared) {
-  const { lines, reads, computed } = readKeysOf(src);
+  const { lines, mlines, reads, computed } = readKeysOf(src);
   const neverRead = [], unusedBound = [], notDeclared = [];
   for (const [key, e] of reads) {
     if (!declared.includes(key)) { notDeclared.push(key); continue; }
-    if (e.bound !== null && !localUsedAfter(lines, e.declLine, e.bound)) unusedBound.push(key);
+    if (e.bindings.length > 0 && !e.bindings.some((b) => bindingUsed(lines, mlines, b))) unusedBound.push(key);
   }
   const witness = isPrivateProfileKernel(src) ? witnessReadKeys(src) : new Set();
   for (const d of declared) if (!reads.has(d) && !witness.has(d) && !computed.has(d)) neverRead.push(d);

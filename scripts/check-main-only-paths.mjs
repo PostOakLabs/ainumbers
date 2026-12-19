@@ -11,7 +11,7 @@
 //
 // SSOT: scripts/derived-artifacts.mjs COVERED (the regen's declared write set, the same list the
 // regen workflow stages "by explicit pathspec" via `derived-artifacts.mjs --paths`). Nothing here
-// restates a path list. The script only CLASSIFIES the COVERED entries:
+// enumerates the full write set. The script only CLASSIFIES the COVERED entries:
 //
 //   whole-file  an exact file path declared by an entry that rewrites the whole file. Any change
 //               in the PR diff (add, modify, delete) is refused.
@@ -21,8 +21,9 @@
 //               the PR's business; a changed line carrying a sentinel (`<!--COUNT:`, `data-count=`,
 //               a numeric `id="…count…"` span) is refused, because main's regen owns that region.
 //   region      a file declared ONLY by entries that rewrite one generated block inside a page the
-//               PR authors (REGION_WRITER_IDS). Never refused: node, chain and hub pages are
-//               PR-authored, and pr-autofix.yml writes the ask-agent / a11y blocks per PR.
+//               PR authors (REGION_WRITER_IDS, narrowed by REGION_WRITER_PATHS). Never refused:
+//               node, chain and hub pages are PR-authored, and pr-autofix.yml writes the
+//               ask-agent / a11y blocks per PR.
 //   tree        a declared directory prefix (tools, chaingraph, skills, source, manifests/ …).
 //               Not refused wholesale: those trees hold PR-authored or per-node files beside the
 //               generated ones. TREE_AGGREGATES names the regen-owned rollups inside four of them
@@ -80,7 +81,7 @@ const FIXTURES = resolve(HERE, 'check-main-only-paths.fixtures.json');
 // span-precise); the page's prose and chrome CSS are PR-authored and no regen ever refreshes them.
 export const SENTINEL_WRITER_IDS = new Set(['counts', 'stats', 'zk-trust-page']);
 
-// Entries that rewrite one generated block inside a PR-authored page. Each id must exist in COVERED.
+// Writers with region outputs inside PR-authored pages. Each id must exist in COVERED.
 export const REGION_WRITER_IDS = new Set([
   'chain-ask-agent',    // ask-agent block on chaingraph/chains/*.html (pr-autofix writes node-page blocks per PR)
   'hub-scenes',         // scene region on chaingraph/guide-*.html hub pages
@@ -93,6 +94,13 @@ export const REGION_WRITER_IDS = new Set([
   'node-page-proof-links', // PROOF-LINKS block between <!--PROOF-LINKS-->..<!--/PROOF-LINKS--> on node pages; the page itself is PR-authored (PROOFLINKS-GEN-1; gen-proof-links.mjs splices strictly inside the marker pair)
   'guides-hub-nodes', // GEN:HUB-NODES swept-member block between <!--GEN:HUB-NODES:START-->..<!--GEN:HUB-NODES:END--> on guides/*-hub.html; the page's prose and chrome are PR-authored (HUB-AUTOSWEEP-GEN-1; gen-guides-hub-nodes.mjs splices strictly inside the marker pair, inserting once before the <footer> on first write). The five hubTools.* hub pages are already declared by the sentinel writer 'counts', whose classification wins (sentinel over region): prose edits stay the PR's business, sentinel lines stay refused — unchanged semantics.
   'integrator-profile', // GEN:KERNEL-IDENTITY / COMPAT-CONTRACT / LADDER blocks on chaingraph/integrator-profile.html; the page's prose and chrome are PR-authored (MAIN-ONLY-CHROME-REGION-1; gen-integrator-profile.mjs splices strictly inside each GEN:<marker>:START..END pair)
+  'tieout-digests', // WAVE0-I60-GEN-TIEOUT-1: __TIEOUT_SNAPSHOT region on tools/848-tieout-workbench.html (gen-tieout-digests.mjs splices strictly inside that marker pair); the page itself is PR-authored
+]);
+
+// Mixed writers: restrict the region classification to these exact artifact paths. All other
+// outputs of the same writer retain normal whole-file classification.
+const REGION_WRITER_PATHS = new Map([
+  ['tieout-digests', new Set(['tools/848-tieout-workbench.html'])],
 ]);
 
 // pr-autofix.yml writer-scope containment: the writers' own baseline outputs a PR may carry.
@@ -188,7 +196,43 @@ export const TREE_AGGREGATES = [
 export const CARD_HOSTS = new Set(['tools.html', 'index.html']);
 export const TOOL_PAGE_RE = /^tools\/\d+-[^/]+\.html$/;
 
-const lineSplit = (t) => t.replace(/\r\n?/g, '\n').split('\n');
+// PRIVCLAIM-TILE-HUNK-ALLOW-1 (Tim ruling TIM-PRIVCLAIM-GENERATOR-SSOT-1206): docs/index.html and
+// sitemap.html are whole-file main-only, but their zero-server-calls prose and "Server Calls" stat-tile
+// label have no generator source, so the privacy qualifier (font request on page load) can only be
+// hand-edited there. A PR may modify these two files only by applying the exact rewrites below.
+// Verified on content, not hunks: revert each rewrite in the head file (qualified text back to the
+// base text) and the result must equal the base file byte for byte, with at least one rewrite
+// applied. Any other change (counts, dates, regen-owned blocks, other sentences) stays refused.
+export const QUALIFIER_HOSTS = {
+  'docs/index.html': [
+    { from: '<span class="lbl">Server Calls</span>', to: '<span class="lbl">Server Calls After Load</span>' },
+  ],
+  'sitemap.html': [
+    { from: 'zero server calls. Use the search', to: 'zero server calls apart from the font request on page load. Use the search' },
+    { from: '<div class="hero-stat-l">Server Calls</div>', to: '<div class="hero-stat-l">Server Calls After Load</div>' },
+  ],
+};
+
+/** Pure verdict for one qualifier host. Returns { ok: true, applied } or { ok: false, why }. */
+export function qualifierOnlyVerdict(path, before, after) {
+  const rules = QUALIFIER_HOSTS[path];
+  if (!rules) return { ok: false, why: `${path} is not a qualifier host` };
+  let head = after.replace(/\r\n?/g, '\n');
+  const base = before.replace(/\r\n?/g, '\n');
+  let applied = 0;
+  for (const r of rules) {
+    if (head.includes(r.to)) { applied++; head = head.split(r.to).join(r.from); }
+  }
+  if (!applied) return { ok: false, why: 'none of the allowed qualifier rewrites is present' };
+  if (head === base) return { ok: true, applied };
+  const a = base.split('\n'), b = head.split('\n');
+  let p = 0;
+  while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  const line = (p < b.length ? b[p] : `(removed) ${a[p]}`).trim().slice(0, 120);
+  return { ok: false, why: `changed line outside the allowed qualifier rewrites: ${line}` };
+}
+
+const lineSplit = (t) =>t.replace(/\r\n?/g, '\n').split('\n');
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -346,7 +390,8 @@ export function classify(covered = COVERED, dirOf = isDir, treeAggregates = TREE
   for (const [p, by] of owners) {
     if (PER_PR_DERIVABLES.has(p)) continue;
     const ids = [...by];
-    if (ids.some((id) => !SENTINEL_WRITER_IDS.has(id) && !REGION_WRITER_IDS.has(id))) whole.add(p);
+    const isRegionWriter = (id) => REGION_WRITER_IDS.has(id) && (REGION_WRITER_PATHS.get(id)?.has(p) ?? true);
+    if (ids.some((id) => !SENTINEL_WRITER_IDS.has(id) && !isRegionWriter(id))) whole.add(p);
     // A sentinel writer's non-HTML target (e.g. .well-known/mcp/server-card.json) has no authored
     // prose around the counts: the whole file is the generator's.
     else if (ids.some((id) => SENTINEL_WRITER_IDS.has(id))) (p.endsWith('.html') ? sentinel : whole).add(p);
@@ -387,6 +432,11 @@ export function refusals(changes, sets) {
     if (CARD_HOSTS.has(ch.path) && sets.whole.has(ch.path) && ch.status === 'M' && pages.length && ch.before != null && ch.after != null) {
       const v = cardOnlyVerdict(ch.before, ch.after, pages);
       if (!v.ok) out.push({ path: ch.path, why: `card-only allowance (TOOL-CARD-HUNK-ALLOW-1) not met: ${v.why}`, hint: `keep only the inserted card element(s) for ${pages.join(', ')}; restore every other line (counts, cat-n, other cards) from origin/main, which main's regen owns` });
+      continue;
+    }
+    if (Object.hasOwn(QUALIFIER_HOSTS, ch.path) && sets.whole.has(ch.path) && ch.status === 'M' && ch.before != null && ch.after != null) {
+      const v = qualifierOnlyVerdict(ch.path, ch.before, ch.after);
+      if (!v.ok) out.push({ path: ch.path, why: `qualifier-only allowance (PRIVCLAIM-TILE-HUNK-ALLOW-1) not met: ${v.why}`, hint: 'keep only the zero-server-calls qualifier rewrites; restore every other line from origin/main, which main\'s regen owns' });
       continue;
     }
     if (sets.whole.has(ch.path)) out.push({ path: ch.path, why: `whole-file derived artifact (${ch.status})` });
@@ -445,6 +495,13 @@ export function collectChanges(baseRef, headRef, sets) {
       c.before = before.out; c.after = after.out;
     }
   }
+  for (const c of changes) {
+    if (!Object.hasOwn(QUALIFIER_HOSTS, c.path) || c.status !== 'M') continue;
+    const before = git(['show', `${mb.out}:${c.path}`]);
+    const after = git(['show', `${headRef}:${c.path}`]);
+    if (!before.ok || !after.ok) return { error: `git show ${c.path} failed: ${before.err || after.err}` };
+    c.before = before.out; c.after = after.out;
+  }
   // Quarantine carrier: load both blob texts (merge-base and head) so its `when` can verify the
   // diff is add-only and carries a modified shard per added node. A missing blob fails the gate.
   for (const c of changes) {
@@ -480,6 +537,13 @@ function selfTest() {
   for (const p of fx.mustBeWhole) check(`whole-file: ${p}`, sets.whole.has(p));
   for (const p of fx.mustBeSentinel) check(`sentinel: ${p}`, sets.sentinel.has(p));
   check('region: chaingraph/integrator-profile.html (MAIN-ONLY-CHROME-REGION-1)', sets.region.has('chaingraph/integrator-profile.html') && !sets.whole.has('chaingraph/integrator-profile.html'));
+  const tieoutModule = 'chaingraph/kernel-digests-snapshot.mjs';
+  const tieoutWorkbench = 'tools/848-tieout-workbench.html';
+  check('tie-out snapshot module is whole-file only', sets.whole.has(tieoutModule) && !sets.region.has(tieoutModule) && !sets.sentinel.has(tieoutModule));
+  check('tie-out workbench stays region-only', sets.region.has(tieoutWorkbench) && !sets.whole.has(tieoutWorkbench) && !sets.sentinel.has(tieoutWorkbench));
+  for (const status of ['M', 'D']) {
+    check(`tie-out snapshot module ${status} is refused`, refusals([{ path: tieoutModule, status }], sets).length === 1);
+  }
   for (const p of PER_PR_DERIVABLES) check(`per-PR derivable never refused: ${p}`, !sets.whole.has(p) && !sets.sentinel.has(p));
   let threw = false;
   try { classify([{ id: 'only', artifacts: ['x.json'] }], () => false); } catch { threw = true; }
@@ -495,6 +559,7 @@ function selfTest() {
     { id: 'guides-hub-nodes', artifacts: [] },
     { id: 'zk-trust-page', artifacts: [] },
     { id: 'integrator-profile', artifacts: [] },
+    { id: 'tieout-digests', artifacts: [] },
     { id: 'tree', artifacts: ['dir/'] },
   ], (p) => p.endsWith('/'), []);
   check('toy: sentinel-only file is sentinel', toy.sentinel.has('a.html') && !toy.whole.has('a.html'));
@@ -511,6 +576,27 @@ function selfTest() {
   check('card verdict refuses an inline card sharing its line', !vInline.ok, vInline.why);
   const vRel = cardOnlyVerdict(fx.texts.toolsBase, fx.texts.toolsCard900.replace('href="tools/900', 'href="../tools/900'), P);
   check('card verdict accepts a ../tools/ href', vRel.ok, vRel.why);
+
+  // PRIVCLAIM-TILE-HUNK-ALLOW-1: qualifier-only allowance on docs/index.html and sitemap.html.
+  for (const p of Object.keys(QUALIFIER_HOSTS)) check(`qualifier host is whole-file (allowance narrows a real refusal): ${p}`, sets.whole.has(p));
+  const qSmBase = '<p class="hero-sub"><!--COUNT:tools.browser-->604<!--/COUNT--> tools: zero install, zero PII, zero server calls. Use the search to go.</p>\n<div><div class="hero-stat-n">0</div><div class="hero-stat-l">Server Calls</div></div>\n<span data-count="x">10</span>\n';
+  const qSmOk = qSmBase.replace('zero server calls. Use', 'zero server calls apart from the font request on page load. Use').replace('hero-stat-l">Server Calls<', 'hero-stat-l">Server Calls After Load<');
+  const qSmCount = qSmOk.replace('>10<', '>11<');
+  const qSmOther = qSmOk.replace('zero PII', 'zero PII, zero risk');
+  const qSmNone = qSmBase.replace('>10<', '>11<');
+  const qRun = (after) => refusals([{ path: 'sitemap.html', status: 'M', before: qSmBase, after }], sets).map((r) => r.path);
+  check('qualifier: allowed prose + tile edit passes', qRun(qSmOk).length === 0, JSON.stringify(qRun(qSmOk)));
+  check('qualifier: same edit plus a count change is refused', qRun(qSmCount).length === 1);
+  check('qualifier: an edit to a different sentence is refused', qRun(qSmOther).length === 1);
+  check('qualifier: a count change with no qualifier edit is refused', qRun(qSmNone).length === 1);
+  const qDocBase = '<div class="hero-fact"><span class="val">0</span><span class="lbl">Server Calls</span></div>\n<b>9</b>\n';
+  const qDocOk = qDocBase.replace('>Server Calls<', '>Server Calls After Load<');
+  check('qualifier: docs/index.html tile edit passes', refusals([{ path: 'docs/index.html', status: 'M', before: qDocBase, after: qDocOk }], sets).length === 0);
+  check('qualifier: docs/index.html tile edit plus count change is refused', refusals([{ path: 'docs/index.html', status: 'M', before: qDocBase, after: qDocOk.replace('9', '8') }], sets).length === 1);
+  check('qualifier: no texts attached stays refused (fail closed)', refusals([{ path: 'docs/index.html', status: 'M' }], sets).length === 1);
+  check('qualifier: other whole-file pages get no allowance', refusals([{ path: 'llms.txt', status: 'M', before: qDocBase, after: qDocOk }], sets).length === 1);
+  const vQ = qualifierOnlyVerdict('sitemap.html', qSmBase, qSmCount);
+  check('qualifier verdict names the first differing line', !vQ.ok && /data-count/.test(vQ.why), vQ.why);
 
   check('quarantine carrier path is whole-file main-only', sets.whole.has(QUARANTINE_PATH));
   const qBase = JSON.stringify({ v: 1, nodes: [{ tool_id: 'art-100-old', cause: 'c1' }, { tool_id: 'art-200-old', cause: 'c2' }] });
