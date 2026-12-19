@@ -2,6 +2,8 @@
 
 12-question scored diagnostic: graded A–F across policy & mandates, protocol formalisation, financial-crime controls, and MCP runtime operations. Single-node ChainGraph (chain_depth: 0). Promoted from guides/agentic-readiness-diagnostic.html.
 
+A grade is issued only when all twelve questions carry a valid answer (yes, partial or no). If any answer is missing, null or invalid, the verdict is INDETERMINATE: no grade, no score, and `missing_answers` lists the unanswered question ids.
+
 - Page: https://ainumbers.co/chaingraph/art-27-agentic-readiness-diagnostic.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-27-agentic-readiness-diagnostic.md
 - MCP tool: run_agentic_readiness_diagnostic (endpoint https://mcp.ainumbers.co/mcp)
