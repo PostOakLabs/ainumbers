@@ -5889,12 +5889,40 @@ function _toNonNegInt(v) {
 function _uint256Word(bi) { var hex = bi.toString(16); if (hex.length % 2) hex = '0' + hex; return _pad32Left(hexToBytes_(hex)); }
 function _addressWord(addrHex) { return _pad32Left(hexToBytes_(_stripHexPrefix(addrHex))); }
 
+function _parseSignatureFields(pp) {
+  const reasons = [];
+  let rHex = null, sHex = null, embeddedV = null;
+
+  if (typeof pp.signature === 'string' && pp.signature.trim() !== '') {
+    const sig = _stripHexPrefix(pp.signature.trim());
+    if (!/^[0-9a-fA-F]+$/.test(sig)) {
+      reasons.push('signature must be a hex string');
+    } else if (sig.length === 128) {
+      rHex = sig.slice(0, 64);
+      sHex = sig.slice(64, 128);
+    } else if (sig.length === 130) {
+      rHex = sig.slice(0, 64);
+      sHex = sig.slice(64, 128);
+      embeddedV = parseInt(sig.slice(128, 130), 16);
+    } else {
+      reasons.push('signature must be 64 bytes (r||s) or 65 bytes (r||s||v) hex, got ' + (sig.length / 2) + ' bytes');
+    }
+  } else {
+    rHex = _normalize32ByteHex(pp.r);
+    sHex = _normalize32ByteHex(pp.s);
+    if (!rHex) reasons.push('r is required and must be a 32-byte hex value when signature is not supplied');
+    if (!sHex) reasons.push('s is required and must be a 32-byte hex value when signature is not supplied');
+  }
+
+  return { rHex, sHex, embeddedV, reasons };
+}
+
 function _normalizeRecoveryId(pp, embeddedV) {
   var yParity = _toNonNegInt(pp.yParity);
   if (yParity === 0 || yParity === 1) return { recoveryId: yParity, source: 'yParity', reasons: [] };
-  var v = pp.v !== undefined && pp.v !== '' ? _toNonNegInt(pp.v) : embeddedV;
-  var source = (pp.v !== undefined && pp.v !== '') ? 'v' : (embeddedV !== null && embeddedV !== undefined ? 'embedded_in_signature' : null);
-  if (v === null || v === undefined) return { recoveryId: null, source: null, reasons: ['recovery id required: supply yParity or v'] };
+  var v = pp.v !== undefined ? _toNonNegInt(pp.v) : embeddedV;
+  var source = (pp.v !== undefined) ? 'v' : (embeddedV !== null && embeddedV !== undefined ? 'embedded_in_signature' : null);
+  if (v === null || v === undefined) return { recoveryId: null, source: null, reasons: ['recovery id required: supply yParity, v, or a 65-byte signature with an embedded v byte'] };
   if (v === 0 || v === 1) return { recoveryId: v, source: source + ':raw_bit', reasons: [] };
   if (v === 27 || v === 28) return { recoveryId: v - 27, source: source + ':v27_28', reasons: [] };
   if (v >= 35) {
@@ -5933,14 +5961,12 @@ function compute(pp) {
   if (nonce === null) reasons.push('nonce is required and must be a non-negative uint256 (ERC-2612 nonce is a counter, not bytes32)');
   if (deadline === null) reasons.push('deadline is required and must be a non-negative uint256 (unix timestamp)');
 
-  var rHex = _normalize32ByteHex(pp.r);
-  var sHex = _normalize32ByteHex(pp.s);
-  if (!rHex) reasons.push('r is required and must be a 32-byte hex value');
-  if (!sHex) reasons.push('s is required and must be a 32-byte hex value');
+  var sigFields = _parseSignatureFields(pp);
+  reasons = reasons.concat(sigFields.reasons);
 
   var recovery = { recoveryId: null, source: null, reasons: [] };
-  if (rHex && sHex) {
-    recovery = _normalizeRecoveryId(pp, null);
+  if (sigFields.rHex && sigFields.sHex) {
+    recovery = _normalizeRecoveryId(pp, sigFields.embeddedV);
     reasons = reasons.concat(recovery.reasons);
   }
 
@@ -5980,8 +6006,8 @@ function compute(pp) {
   var recoveredSigner = null;
   var recoveryReasons = [];
   try {
-    var rBytes = hexToBytes_(rHex);
-    var sBytes = hexToBytes_(sHex);
+    var rBytes = hexToBytes_(sigFields.rHex);
+    var sBytes = hexToBytes_(sigFields.sHex);
     var sig = secp256k1.Signature.fromBytes(concatBytes_(rBytes, sBytes), 'compact').addRecoveryBit(recovery.recoveryId);
     var Q = sig.recoverPublicKey(digestBytes);
     var pubUncompressed = Q.toBytes(false);

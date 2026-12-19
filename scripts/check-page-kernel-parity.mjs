@@ -111,7 +111,11 @@ async function kernelWorker(kpath) {
       catch (e) { out.push({ name: v.name, err: String(e && e.message || e).slice(0, 160) }); }
     }
   }
-  process.stdout.write(MARK + JSON.stringify({ loadError, out }) + '\n');
+  // Pipe stdout is asynchronous: exiting before the write drains drops the tail of a
+  // large result, and the parent then cannot parse the marked line. Flush before exit.
+  await new Promise((resolveWrite, rejectWrite) => {
+    process.stdout.write(MARK + JSON.stringify({ loadError, out }) + '\n', (e) => (e ? rejectWrite(e) : resolveWrite()));
+  });
   process.exit(0);
 }
 
@@ -219,7 +223,30 @@ const BLOCK_HEADS = new Set(['function', 'class', 'if', 'for', 'while', 'try', '
 const OPEN = '([{';
 const CLOSE = ')]}';
 
-/** Split source into top-level statements: { start, end, names:Set, ids:Set }. Best effort. */
+// Direct table writes used by top-level initialization. Keep this narrow: a read,
+// scalar rebinding, or arbitrary call is not evidence that a table is populated.
+function tableWrites(tokens, start, end) {
+  const writes = new Set();
+  for (let i = start; i <= end; i++) {
+    const base = tokens[i];
+    if (base.t !== 'id' || tokens[i - 1]?.s === '.') continue;
+    const member = tokens[i + 1];
+    if (member?.s === '.' && ['push', 'set'].includes(tokens[i + 2]?.s) && tokens[i + 3]?.s === '(') {
+      writes.add(base.s);
+    } else if (member?.s === '[') {
+      let j = i + 2, depth = 1;
+      for (; j <= end && depth; j++) {
+        if (tokens[j].t !== 'p') continue;
+        if (tokens[j].s === '[') depth++;
+        if (tokens[j].s === ']') depth--;
+      }
+      if (!depth && j <= end && tokens[j].s === '=' && tokens[j + 1]?.s !== '=') writes.add(base.s);
+    }
+  }
+  return writes;
+}
+
+/** Split source into top-level statements: { start, end, names:Set, ids:Set, writes:Set }. Best effort. */
 export function splitStatements(src) {
   const T = tokenize(src);
   const stmts = [];
@@ -278,7 +305,9 @@ export function splitStatements(src) {
         else if (t.t === 'id' && expectName && d >= 0 && !['const', 'let', 'var'].includes(t.s)) { names.add(t.s); if (d === 0) expectName = false; }
       }
     }
-    stmts.push({ start: T[startIdx].a, end: T[end].b, names, ids });
+    const writes = head.s === 'for' || (!names.size && head.t === 'id' && ['.', '['].includes(T[startIdx + 1]?.s))
+      ? tableWrites(T, startIdx, end) : new Set();
+    stmts.push({ start: T[startIdx].a, end: T[end].b, names, ids, writes });
     i = end + 1;
   }
   return stmts;
@@ -287,19 +316,30 @@ export function splitStatements(src) {
 const HASHISH = /hash|digest|keccak|sha\d|crc|checksum/i;
 const isComputeName = (n) => /^compute[\w$]*$/i.test(n) && !HASHISH.test(n);
 
-/** Closure source for a top-level function `name`: its statement plus every top-level declaration it reaches. */
+/** Closure source for a top-level function `name`: declarations and direct table initializers it reaches. */
 export function closureSource(src, name) {
   const stmts = splitStatements(src);
   const declBy = new Map();
   stmts.forEach((s, idx) => { for (const nm of s.names) if (!declBy.has(nm)) declBy.set(nm, idx); });
   if (!declBy.has(name)) return null;
+  const initBy = new Map();
+  stmts.forEach((s, idx) => {
+    for (const nm of s.writes) {
+      if (!declBy.has(nm) || declBy.get(nm) >= idx) continue;
+      if (!initBy.has(nm)) initBy.set(nm, []);
+      initBy.get(nm).push(idx);
+    }
+  });
   const need = new Set();
   const queue = [declBy.get(name)];
   while (queue.length) {
     const idx = queue.pop();
     if (need.has(idx)) continue;
     need.add(idx);
-    for (const id of stmts[idx].ids) if (declBy.has(id) && !need.has(declBy.get(id))) queue.push(declBy.get(id));
+    for (const id of stmts[idx].ids) {
+      if (declBy.has(id) && !need.has(declBy.get(id))) queue.push(declBy.get(id));
+      for (const init of initBy.get(id) ?? []) if (!need.has(init)) queue.push(init);
+    }
   }
   return [...need].sort((a, b) => a - b).map((i) => src.slice(stmts[i].start, stmts[i].end)).join('\n');
 }
@@ -314,10 +354,11 @@ function topLevelComputeNames(src) {
 // ---------------------------------------------------------------- page side: vm context
 
 /** A universal no-op DOM stub: every property read, call and construction yields the stub itself. */
-function makeStub() {
+function makeStub(overrides) {
   const target = function () {};
   const p = new Proxy(target, {
     get(_t, k) {
+      if (overrides && Object.prototype.hasOwnProperty.call(overrides, k)) return overrides[k];
       if (k === Symbol.toPrimitive) return () => '';
       if (k === 'then') return undefined;
       if (k === 'length') return 0;
@@ -331,11 +372,22 @@ function makeStub() {
   return p;
 }
 
-function makeContext() {
+/** Raw text of a page's <script id="manifest"> JSON block, when the page declares one. */
+export function extractManifestText(html) {
+  const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  let m;
+  while ((m = re.exec(html))) if (/\bid\s*=\s*["']?manifest["'?\s]/i.test(m[1] || '')) return m[2];
+  return null;
+}
+
+function makeContext(manifestText) {
   const stub = makeStub();
+  // Pages declare their kernel manifest in a JSON <script id="manifest"> block and read it
+  // back with getElementById('manifest').textContent; seed that one element from the HTML.
+  const document = makeStub({ getElementById: (id) => (id === 'manifest' && manifestText != null ? makeStub({ textContent: manifestText }) : stub) });
   const noop = () => 0;
   const sandbox = {
-    window: stub, document: stub, navigator: stub, location: stub, localStorage: stub, sessionStorage: stub,
+    window: stub, document, navigator: stub, location: stub, localStorage: stub, sessionStorage: stub,
     history: stub, screen: stub, Event: stub, CustomEvent: stub, HTMLElement: stub, Node: stub, Blob: stub, FileReader: stub,
     MutationObserver: stub, IntersectionObserver: stub, ResizeObserver: stub, matchMedia: stub, getComputedStyle: stub, CSS: stub, Image: stub, DOMParser: stub, requestIdleCallback: () => 0,
     atob, btoa, TextEncoder, TextDecoder, URL, URLSearchParams, structuredClone, crypto: webcrypto,
@@ -347,12 +399,16 @@ function makeContext() {
 }
 
 /** Run one vector through ctx.__fn twice. Returns { out, out2, err } where out is a JSON string or undefined. */
-function callPage(ctx, pp) {
-  const runOnce = () => {
+async function callPage(ctx, pp) {
+  const runOnce = async () => {
     ctx.__vin = JSON.stringify(pp || {});
-    return vm.runInContext('(function(){ var r = __fn(JSON.parse(__vin)); if (r && typeof r.then === "function") return "__PROMISE__"; return r === undefined ? undefined : JSON.stringify(r); })()', ctx, { timeout: PAGE_TIMEOUT_MS });
+    // Await a thenable result: an async compute() resolves through the context's
+    // microtask queue. The vm timeout bounds only synchronous work, so race the await
+    // against a real timer to keep the same bound for never-settling promises.
+    const running = vm.runInContext('(async function(){ var r = __fn(JSON.parse(__vin)); if (r && typeof r.then === "function") r = await r; return r === undefined ? undefined : JSON.stringify(r); })()', ctx, { timeout: PAGE_TIMEOUT_MS });
+    return await Promise.race([running, new Promise((_, rejectTimeout) => setTimeout(() => rejectTimeout(new Error(`page compute timed out after ${PAGE_TIMEOUT_MS}ms`)), PAGE_TIMEOUT_MS))]);
   };
-  try { return { out: runOnce(), out2: runOnce() }; } catch (e) {
+  try { return { out: await runOnce(), out2: await runOnce() }; } catch (e) {
     const msg = String(e && e.message || e).slice(0, 160);
     return { err: msg, timeout: /timed out/i.test(msg) };
   }
@@ -371,8 +427,8 @@ function kernelShaped(outStr, refKeys) {
  * Evaluate one shape (list of code strings run in order) over every vector.
  * Returns { ok:false, why } or { ok:true, fn, runs:[{out,out2,err}], threw:boolean }.
  */
-function evalShape(codes, candidates, vectors, refKeys) {
-  const ctx = makeContext();
+async function evalShape(codes, candidates, vectors, refKeys, manifestText) {
+  const ctx = makeContext(manifestText);
   try { codes.forEach((c, i) => vm.runInContext(c, ctx, { timeout: PAGE_TIMEOUT_MS, filename: `page-script-${i}.js` })); }
   catch (e) { return { ok: false, why: `page throws on load: ${String(e && e.message || e).slice(0, 100)}` }; }
   const names = [...candidates];
@@ -391,7 +447,7 @@ function evalShape(codes, candidates, vectors, refKeys) {
     let shaped = false;
     let allThrew = true;
     for (const v of vectors.slice(0, 3)) {
-      const r = callPage(ctx, v.policy_parameters);
+      const r = await callPage(ctx, v.policy_parameters);
       if (r.timeout) return { ok: false, why: 'page compute timed out' };
       if (r.err) continue;
       allThrew = false;
@@ -402,7 +458,7 @@ function evalShape(codes, candidates, vectors, refKeys) {
     if (!shaped && !(allThrew && name === 'compute')) continue;
     const runs = [];
     for (const v of vectors) {
-      const r = callPage(ctx, v.policy_parameters);
+      const r = await callPage(ctx, v.policy_parameters);
       if (r.timeout) return { ok: false, why: 'page compute timed out' };
       runs.push(r);
     }
@@ -424,7 +480,7 @@ const cstrOrNull = (s) => { if (s === undefined) return 'undefined'; try { const
  * Pure over its arguments so the selftest can drive it. `kernelRes` is the worker result
  * ({ loadError, out:[{name,a,b,err}] }), `vectors` the fixture vectors.
  */
-export function analyzePage({ id, html, vectors, kernelRes }) {
+export async function analyzePage({ id, html, vectors, kernelRes }) {
   const res = { id, state: null, vectors_run: 0, mismatches: [], flags_only: [], note: '', shape: null, kernel_errors: 0, kernel_nondeterministic: 0, kernel_fixture_drift: 0 };
   if (kernelRes.loadError) { res.state = 'LOAD-ERROR'; res.note = kernelRes.loadError; return res; }
   const scripts = extractScripts(html);
@@ -436,12 +492,13 @@ export function analyzePage({ id, html, vectors, kernelRes }) {
   const joined = scripts.join('\n');
   const candidates = topLevelComputeNames(joined);
 
-  const whole = evalShape(scripts, candidates, vectors, refKeys);
+  const manifestText = extractManifestText(html);
+  const whole = await evalShape(scripts, candidates, vectors, refKeys, manifestText);
   let closure = { ok: false, why: 'not attempted' };
   const csrcName = candidates.includes('compute') ? 'compute' : candidates[0];
   let csrc = null;
   try { if (csrcName) csrc = closureSource(joined, csrcName); } catch { csrc = null; }
-  if (csrc) closure = evalShape([csrc], [csrcName], vectors, refKeys);
+  if (csrc) closure = await evalShape([csrc], [csrcName], vectors, refKeys, manifestText);
   else if (!whole.ok) closure = { ok: false, why: 'no top-level compute to extract' };
 
   let use;
@@ -541,7 +598,7 @@ async function main() {
       const job = queue[next++];
       const kernelRes = await runKernel(job.kpath, job.vectors);
       let r;
-      try { r = analyzePage({ id: job.id, html: readFileSync(job.ppath, 'utf8'), vectors: job.vectors, kernelRes }); }
+      try { r = await analyzePage({ id: job.id, html: readFileSync(job.ppath, 'utf8'), vectors: job.vectors, kernelRes }); }
       catch (e) { r = { id: job.id, state: 'UNEXTRACTABLE', vectors_run: 0, mismatches: [], flags_only: [], note: `harness error: ${String(e && e.message || e).slice(0, 100)}` }; }
       results.push(r);
     }
