@@ -58,7 +58,7 @@ const OUTPUT_FLOOR_SCHEDULES = {
     [2025, 0.60, 'BCBS RBC90.1'],
     [2026, 0.65, 'BCBS RBC90.1'],
     [2027, 0.70, 'BCBS RBC90.1'],
-    [2028, 0.725, 'BCBS RBC90.1'],
+    [2028, 0.725, 'BCBS RBC90.1; RBC20.4(2)'],
   ],
   uk_pra: [
     [2027, 0.60, 'PRA PS1/26 Art 92(5)(a)'],
