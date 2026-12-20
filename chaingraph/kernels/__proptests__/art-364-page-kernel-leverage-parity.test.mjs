@@ -70,15 +70,32 @@ const exportClick = page.match(/<button onclick="([^"]+)">Export/)[1];
 const formCases = [
   ['-1', '-1', { rangeUnderflow: true }, null],
   ['e', '', { badInput: true }, null],
-  ['blank', '', {}, undefined],
+  ['unknown', 'unknown', {}, null],
   ['2.5', '2.5', { stepMismatch: true }, null],
   ['6', '6', { rangeOverflow: true }, null],
   ['2.0000000000000001', '2.0000000000000001', {}, null],
   ['1e-324', '1e-324', {}, null],
   ['02', '02', {}, null],
   ['0', '0', {}, 0],
+  ['1', '1', {}, 1],
   ['2', '2', {}, 2],
+  ['3', '3', {}, 3],
+  ['4', '4', {}, 4],
+  ['5', '5', {}, 5],
 ];
+// Fresh page, bucket control never touched: the selector starts on "Unknown / not selected",
+// so Compute/Export must be INDETERMINATE (never a green non-G-SIB pass with bucket 0).
+{
+  const g = controls.get('gsib');
+  if (g.value !== 'unknown') { bad++; console.error('FAIL untouched selector default must be unknown, got ' + g.value); }
+  vm.runInContext(computeClick, browser);
+  vm.runInContext(exportClick, browser);
+  const a = JSON.parse(controls.get('artifactPre').textContent);
+  const ok = a.output_payload.verdict === 'INDETERMINATE' && a.policy_parameters.leverage.gsib_bucket === null
+    && a.compliance_flags.includes('GSIB_BUCKET_INVALID_INDETERMINATE') && !a.compliance_flags.includes('ALL_THREE_RATIOS_COMPLIANT')
+    && controls.get('verdictBox').textContent === 'INDETERMINATE: select 0 for a known non-G-SIB or select an applicable Basel G-SIB bucket (1–5).';
+  if (!ok) { bad++; console.error('FAIL untouched fresh page: ' + JSON.stringify(a.compliance_flags) + ' verdict ' + a.output_payload.verdict); }
+}
 for (const [label, value, violations, expectedBucket] of formCases) {
   Object.assign(controls.get('gsib'), { value, validity: { valid: !Object.keys(violations).length, .../** @type {object} */ (violations) } });
   vm.runInContext(computeClick, browser);

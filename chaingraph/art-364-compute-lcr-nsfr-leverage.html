@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>LCR / NSFR / Leverage Ratio Calculator &middot; ART-364 &middot; OpenChainGraph &middot; AINumbers.co</title>
-<meta name="description" content="Basel III Liquidity Coverage Ratio, Net Stable Funding Ratio, and Leverage Ratio point calculator, provable ChainGraph node.">
+<meta name="description" content="Basel III LCR, NSFR and leverage ratio point calculator. Includes the LEV40 Basel G-SIB threshold; does not calculate distribution restrictions or local requirements.">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-364-compute-lcr-nsfr-leverage.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-364-compute-lcr-nsfr-leverage.md">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
@@ -181,7 +181,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     <div class="row3">
       <div class="q"><label class="q-label" for="cet1">CET1 capital ($M)</label><input type="number" id="cet1" value="5000" step="1" min="0"></div>
       <div class="q"><label class="q-label" for="at1">AT1 capital ($M)</label><input type="number" id="at1" value="500" step="1" min="0"></div>
-      <div class="q"><label class="q-label" for="gsib">G-SIB bucket (0&ndash;5)</label><input type="number" id="gsib" value="0" step="1" min="0" max="5" aria-describedby="gsibHint"><small id="gsibHint">Select the applicable Basel G-SIB bucket (1&ndash;5). Select 0 only for a known non-G-SIB; leave blank only for the same non-G-SIB scenario. An unknown or invalid bucket is not evidence of a zero buffer.</small></div>
+      <div class="q"><label class="q-label" for="gsib">G-SIB bucket (0&ndash;5)</label><select id="gsib" aria-describedby="gsibHint"><option value="unknown" selected>Unknown / not selected</option><option value="0">0 &ndash; Known non-G-SIB</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select><small id="gsibHint">Select the applicable Basel G-SIB bucket (1&ndash;5). Select 0 only for a known non-G-SIB. Select Unknown if you do not know the bucket; the combined threshold will not be determined.</small></div>
     </div>
     <div class="row3">
       <div class="q"><label class="q-label" for="onbs">On-balance-sheet exposure ($M)</label><input type="number" id="onbs" value="60000" step="1" min="0"></div>
@@ -257,7 +257,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     <button type="button" aria-label="Copy the ask-your-agent paragraph" onclick="(function(b){var t=document.getElementById('ask-agent-copy').textContent;function d(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);}if(navigator.clipboard&amp;&amp;navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(d,function(){});}else{var r=document.createRange();r.selectNodeContents(document.getElementById('ask-agent-copy'));var s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();d();}})(this)" style="margin-left:auto;background:none;border:1px solid var(--border-2);border-radius:6px;color:var(--body);font-family:'JetBrains Mono',monospace;font-size:.62rem;padding:.3rem .8rem;cursor:pointer">Copy</button>
   </div>
   <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
-  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `compute_lcr_nsfr_leverage`. Task: Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalised in Basel III: Finalising post-crisis reforms, BCBS d424, Dec 2017) point-in-time calculator from caller-supplied HQLA positions, outflow/inflow categories, ASF/RSF items, and capital/exposure figures.
+  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `compute_lcr_nsfr_leverage`. Task: Basel III point-in-time calculator for LCR (BCBS 238), NSFR (BCBS 295) and the leverage ratio (LEV20). It uses caller-supplied eligible Tier 1 capital and leverage exposure. Under LEV40.1–40.2 and RBC40.4 Table 1, the Basel G-SIB leverage buffer is 50% of the applicable risk-based HLA rate: 0.50%, 0.75%, 1.00%, 1.25% or 1.75% for buckets 1–5. For a known non-G-SIB, use 0 or omit the bucket. The kernel returns INDETERMINATE for a supplied bucket that is not an integer number from 0 to 5. Results compare modeled thresholds only; they do not determine regulatory compliance, distribution restrictions under LEV40.3–40.5, or US, UK or EU requirements. Single-scenario calculation, not the Monte Carlo liquidity stress simulation.
 Call it with arguments: {"policy_parameters":{"lcr":{"hqla_positions":[{"level":"l1","market_value_musd":5000},{"level":"l2a","market_value_musd":2000},{"level":"l2b","category":"corporate_debt","market_value_musd":500}],"outflows":[{"label":"Retail stable deposits","balance_musd":8000,"rate_pct":5},{"label":"Retail less-stable deposits","balance_musd":3000,"rate_pct":10},{"label":"Wholesale deposits - financial institution","balance_musd":500,"rate_pct":100},{"label":"Committed credit facilities - non-financial corporates","balance_musd":2000,"rate_pct":10}],"inflows":[{"label":"Retail customer inflows","balance_musd":1000,"rate_pct":50},{"label":"Non-financial corporate inflows","balance_musd":800,"rate_pct":50}]},"nsfr":{"asf_items":[{"label":"Tier 1 + Tier 2 regulatory capital","amount_musd":8000,"factor_pct":100},{"label":"Retail stable deposits &lt;1yr","amount_musd":5000,"factor_pct":95},{"label":"Retail less-stable &lt;1yr","amount_musd":2000,"factor_pct":90},{"label":"Funding from financial institutions &lt;6m","amount_musd":3000,"factor_pct":0}],"rsf_items":[{"label":"Unencumbered Level 1 HQLA","amount_musd":5000,"factor_pct":5},{"label":"Loans to retail/SME &lt;1yr","amount_musd":4000,"factor_pct":50},{"label":"Loans to non-financial corporate &gt;=1yr, RW &lt;=35%","amount_musd":3000,"factor_pct":65},{"label":"All other assets residual","amount_musd":2000,"factor_pct":100}]},"leverage":{"cet1_musd":5000,"at1_musd":500,"gsib_bucket":0,"onbs_exposure_musd":60000,"derivative_exposure_musd":3000,"sft_exposure_musd":5000,"offbs_exposure_musd":2000,"other_exposure_musd":0}}}
 Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string.
 Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
@@ -372,7 +372,7 @@ var MANIFEST = {
   version: '1.0.0',
   mcp_name: 'compute_lcr_nsfr_leverage',
   title: 'LCR / NSFR / Leverage Ratio Calculator',
-  description: 'Basel III LCR (BCBS 238), NSFR (BCBS 295), and Leverage Ratio (BCBS 270, finalised in BCBS d424, Dec 2017, leverage ratio paras 4, 7 and 9) deterministic point calculation.',
+  description: 'Basel III point-in-time calculator for LCR (BCBS 238), NSFR (BCBS 295) and the leverage ratio (LEV20). It uses caller-supplied eligible Tier 1 capital and leverage exposure. Under LEV40.1–40.2 and RBC40.4 Table 1, the Basel G-SIB leverage buffer is 50% of the applicable risk-based HLA rate: 0.50%, 0.75%, 1.00%, 1.25% or 1.75% for buckets 1–5. For a known non-G-SIB, use 0 or omit the bucket. The kernel returns INDETERMINATE for a supplied bucket that is not an integer number from 0 to 5. Results compare modeled thresholds only; they do not determine regulatory compliance, distribution restrictions under LEV40.3–40.5, or US, UK or EU requirements. Single-scenario calculation, not the Monte Carlo liquidity stress simulation.',
   spec_version: '0.8.0',
   chaingraph_version: '0.4.0',
   regulation: 'Basel III LCR (BCBS 238); NSFR (BCBS 295); Leverage Ratio (BCBS 270, finalised in Basel III: Finalising post-crisis reforms, BCBS d424, Dec 2017)',
@@ -464,12 +464,11 @@ function computeLeverage(lv) {
 
 function readGsibField() {
   var el = document.getElementById('gsib');
-  if (!el || (el.validity && el.validity.badInput)) return null;
+  if (!el) return null;
   var raw = el.value;
-  // A genuinely empty field is absent (non-G-SIB convention). Otherwise the RAW text must be a
-  // canonical single digit 0-5 BEFORE any Number() coercion: '2.0000000000000001' and '1e-324'
-  // would coerce to 2 and 0, so anything else is sent as null (invalid, INDETERMINATE).
-  if (raw === '') return undefined;
+  // The selector starts on "Unknown / not selected", which is sent as null (the existing
+  // INDETERMINATE path), never as a zero buffer. Only a canonical single digit 0-5 becomes a
+  // number, checked on the RAW text before any Number() coercion.
   return /^[0-5]$/.test(raw) ? Number(raw) : null;
 }
 
@@ -545,7 +544,7 @@ function runCombined() {
   var vColor = allOk ? 'var(--green)' : 'var(--red)';
   var vBox = document.getElementById('verdictBox');
   vBox.style.color = vColor; vBox.style.background = 'rgba(20,184,166,.08)'; vBox.style.border = '1px solid ' + vColor;
-  vBox.textContent = (allOk ? 'ALL THREE MODELED RATIO THRESHOLDS MET' : (bucketInvalid ? 'INDETERMINATE: G-SIB BUCKET MUST BE AN INTEGER 0 TO 5' : (exposureUndefined ? 'INDETERMINATE: a positive leverage exposure measure is required to test the leverage ratio.' : 'ONE OR MORE MODELED RATIO THRESHOLDS NOT MET')));
+  vBox.textContent = (allOk ? 'ALL THREE MODELED RATIO THRESHOLDS MET' : (bucketInvalid ? 'INDETERMINATE: select 0 for a known non-G-SIB or select an applicable Basel G-SIB bucket (1–5).' :(exposureUndefined ? 'INDETERMINATE: a positive leverage exposure measure is required to test the leverage ratio.' : 'ONE OR MORE MODELED RATIO THRESHOLDS NOT MET')));
 
   document.getElementById('statRow').innerHTML =
     '<div class="stat"><span class="stat-val">'+(lcr.lcr_pct===null?'&mdash;':lcr.lcr_pct.toFixed(1)+'%')+'</span><span class="stat-key">LCR (min 100%)</span></div>'+
@@ -553,8 +552,9 @@ function runCombined() {
     '<div class="stat"><span class="stat-val">'+(leverage.leverage_ratio_pct===null?'&mdash;':leverage.leverage_ratio_pct.toFixed(2)+'%')+'</span><span class="stat-key">Leverage ('+(bucketInvalid?'threshold not determined':'Basel 3% minimum + G-SIB buffer '+leverage.min_leverage_ratio_pct.toFixed(2)+'%')+')</span></div>';
 
   document.getElementById('flagRow').innerHTML = flags.map(function(f) {
-    return '<span class="badge ' + ((f.indexOf('DEFICIENT')>=0 || f.indexOf('INDETERMINATE')>=0)?'fail':'ok') + '">' + f + '</span>';
-  }).join('');
+    var shown = f === 'ALL_THREE_RATIOS_COMPLIANT' ? 'All three modeled ratio thresholds met' : (f === 'LEVERAGE_RATIO_BELOW_MINIMUM_DEFICIENT' ? 'Leverage ratio below the modeled threshold' : f);
+    return '<span class="badge ' + ((f.indexOf('DEFICIENT')>=0 || f.indexOf('INDETERMINATE')>=0)?'fail':'ok') + '">' + shown + '</span>';
+  }).join('') + '<p class="sub">Legacy flags report modeled thresholds only. LEVERAGE_RATIO_BELOW_MINIMUM_DEFICIENT compares the ratio with the Basel minimum plus the modeled G-SIB buffer, not the 3% minimum alone.</p>';
 
   document.getElementById('lcrDiv').innerHTML = [
     ['HQLA total (after haircut + caps)', '$'+lcr.hqla_total_musd+'M'], ['Gross outflows', '$'+lcr.gross_outflows_musd+'M'],
