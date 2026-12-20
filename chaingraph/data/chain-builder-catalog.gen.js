@@ -604,7 +604,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "Basel 3.1 Reporting Delta Calculator",
     "mandate_type": "capital_assessment",
     "url": "https://ainumbers.co/chaingraph/art-07-basel31-reporting-delta-calculator.html",
-    "description": "Per-asset-class RWA delta (current vs Basel 3.1), output-floor binding analysis (72.5%), CET1 before/after, capital shortfall vs 12.5% total",
+    "description": "Simulates RWA changes across six synthetic credit asset classes and reports CET1 before and after. The kernel tests a single floor on the mo",
     "consumes": [],
     "feeds": [
       "sim-03-basel-rwa-scenario-modeler",
@@ -1086,7 +1086,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "EUDI Wallet Credential-Acceptance Readiness Checker",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-13-eudi-wallet-credential-readiness-checker.html",
-    "description": "eIDAS 2.0 verifiable-credential acceptance readiness against EUDI Wallet ARF v1.4 profiles. PID/QEAA/EAA attribute mapping, relying-party ob",
+    "description": "Educational EUDI Wallet readiness screening for synthetic PID, QEAA and EAA inputs against ARF v1.4 reference indicators. Flags selected inp",
     "consumes": [],
     "feeds": [
       "art-04-agent-identity-attestation-checker",
@@ -4097,7 +4097,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "LCR / NSFR / Leverage Ratio Calculator",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-364-compute-lcr-nsfr-leverage.html",
-    "description": "Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalised in Basel III: Fi",
+    "description": "Basel III point-in-time calculator for LCR (BCBS 238), NSFR (BCBS 295) and the leverage ratio (LEV20). It uses caller-supplied eligible Tier",
     "consumes": [],
     "feeds": [],
     "status": "live"
