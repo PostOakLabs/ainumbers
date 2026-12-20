@@ -103,20 +103,9 @@ jobs:
       contents: read
       issues: write
     steps:
-      # MINTS A CREDENTIAL. Scoped to this one repo, contents:write only, and
-      # it expires with the job. Same App + same action pin as
-      # sync-chaingraph-spec.yml; the App must have this repo in its
-      # installation's repository list (it does — added 2026-08-16).
-      - name: Mint push token
-        id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          client-id: ${{ secrets.SYNC_APP_CLIENT_ID }}
-          private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-
+      # (The "Mint push token" step moved to just before "Commit and push",
+      # after the merge-queue wait: an App installation token lives 1 hour and
+      # the wait can take up to 90 minutes.)
       - name: Checkout main
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -677,6 +666,59 @@ jobs:
       # The third clause is the self-test containment: a deliberately corrupted
       # tree must never reach main, not even when the corruption is small enough
       # to pass the mass-delete refusal above.
+      # ── DEFER THE PUSH WHILE A MERGE QUEUE IS ACTIVE ──────────────────────
+      # A bot push moves main, so GitHub rebuilds every queued merge group on
+      # the new base and restarts its CI (12 pushes, 7 groups reset, ~175 min of
+      # head-of-queue delay on 2026-12-19). Queue gates do not need the bot
+      # commit (merge-group CI assembles the derived tree ephemerally), so wait
+      # here, before the push, until no gh-readonly-queue branch exists.
+      # Bounded: after 90 minutes push anyway. Needs no token scope: ls-remote
+      # on the public repo. The concurrency group above is unchanged, so later
+      # runs coalesce behind this waiting one.
+      - name: Wait while a merge queue is active (max 90 min)
+        if: steps.stage.outputs.changed == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run == true) && !(github.event_name == 'workflow_dispatch' && inputs.self_test != 'off')
+        # Cap 90 min + 5 min slack. The job keeps its default 360-minute limit.
+        timeout-minutes: 95
+        run: |
+          set -uo pipefail
+          CAP_SECONDS=5400
+          INTERVAL_SECONDS=60
+          START="$(date +%s)"
+          while true; do
+            if REFS="$(git ls-remote origin 'refs/heads/gh-readonly-queue/main/*' 2>&1)"; then
+              COUNT="$(printf '%s' "$REFS" | grep -c 'refs/heads/gh-readonly-queue/main/' || true)"
+            else
+              echo "ls-remote failed, treating as unknown and retrying: $REFS"
+              COUNT=-1
+            fi
+            ELAPSED=$(( $(date +%s) - START ))
+            echo "queue-wait poll: queue_refs=${COUNT} elapsed=${ELAPSED}s"
+            if [ "$COUNT" -eq 0 ]; then
+              echo "no merge-queue group active; proceeding to push."
+              break
+            fi
+            if [ "$ELAPSED" -ge "$CAP_SECONDS" ]; then
+              echo "::warning title=Queue wait cap hit::merge queue still active (or unreadable) after ${ELAPSED}s; pushing anyway (cap ${CAP_SECONDS}s)."
+              break
+            fi
+            sleep "$INTERVAL_SECONDS"
+          done
+
+      # MINTS A CREDENTIAL. Scoped to this one repo, contents:write only, and
+      # it expires with the job (and after 1 hour regardless, which is why it
+      # is minted AFTER the queue wait above). Same App + same action pin as
+      # sync-chaingraph-spec.yml; the App must have this repo in its
+      # installation's repository list (it does — added 2026-08-16).
+      - name: Mint push token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ secrets.SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
       - name: Commit and push
         if: steps.stage.outputs.changed == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run == true) && !(github.event_name == 'workflow_dispatch' && inputs.self_test != 'off')
         env:
