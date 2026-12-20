@@ -8175,7 +8175,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "CSDR Cash-Penalty Calculator",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-78-csdr-penalty-calculator.html",
-    "description": "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate from the Annex of Commission Delegated Re",
+    "description": "Decision-support estimate for CSDR settlement fails. Applies a caller-selected rate from the Annex to Delegated Regulation (EU) 2017/389 to ",
     "consumes": [
       "art-77-t1-settlement-readiness-diagnostic"
     ],
