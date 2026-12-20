@@ -604,7 +604,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "Basel 3.1 Reporting Delta Calculator",
     "mandate_type": "capital_assessment",
     "url": "https://ainumbers.co/chaingraph/art-07-basel31-reporting-delta-calculator.html",
-    "description": "Per-asset-class RWA delta (current vs Basel 3.1), output-floor binding analysis (72.5%), CET1 before/after, capital shortfall vs 12.5% total",
+    "description": "Simulates RWA changes across six synthetic credit asset classes and reports CET1 before and after. The kernel tests a single floor on the mo",
     "consumes": [],
     "feeds": [
       "sim-03-basel-rwa-scenario-modeler",
