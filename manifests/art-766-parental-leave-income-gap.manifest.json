@@ -2,7 +2,7 @@
   "tool_id": "art-766-parental-leave-income-gap",
   "version": "1.0.0",
   "title": "Parental Leave Income Gap",
-  "description": "Port of ApexLogics Apex #131 (AL-138) Parental Leave Income Gap Planner into the AINumbers chaingraph shape. From an annual base salary, an effective tax rate, monthly household and baby expenses, partner monthly take-home, current savings, an employer paid/partial leave structure, a state PFL/SDI program (2025-vintage rate and weekly cap), a PFL duration and a total leave duration, the node computes the week-by-week leave schedule (employer pay by phase, haircut state benefit, partner pass-through, 1.05x-of-net no-windfall cap, net per week), the total income gap (sum of negative weekly nets), average monthly leave income, monthly shortfall, savings needed, and post-return recovery months (finite ceil of gap over surplus, or the 999 display sentinel when surplus is non-positive, distinguished by recovery_finite). Verdict bands at covered and half-covered. Out-of-domain inputs are refused by throw with a named REFUSED_BAD_* reason (the Apex page silently substituted falsy defaults; the seven declared divergences are pinned by fixtures BF-T1..T7). State rates/caps are the Apex 2025 schedule kept verbatim for fixture parity; the official 2026 schedules differ on every state row (payload DIFFERS D1-D6, CITES G1-G6) and the L351 half-rate benefit haircut is UNGROUNDED (CITES U2); every output carries the vintage and grounding flags. Port provenance: Apex page https://apexlogics.org/tools/131-parental-leave-income-gap/ fetched 2026-10-13 (sha256 ddd140c288a9219c6873ad1c54fe724d271e81dfa4216014b1da4cc5a0ec3001), tasking APEXPORT-131 (GRADES PASS-PENDING-XV 2026-10-18, Builder-verifies-at-land 35/35 vectors), landed by APEX-PORT-131-LAND-1 on 2026-10-20.",
+  "description": "Port of ApexLogics Apex #131 (AL-138) Parental Leave Income Gap Planner into the AINumbers chaingraph shape. From an annual base salary, an effective tax rate, monthly household and baby expenses, partner monthly take-home, current savings, an employer paid/partial leave structure, a state PFL/SDI program (published benefit formula and weekly cap), a PFL duration and a total leave duration, the node computes the week-by-week leave schedule (employer pay by phase, haircut state benefit, partner pass-through, 1.05x-of-net no-windfall cap, net per week), the total income gap (sum of negative weekly nets), average monthly leave income, monthly shortfall, savings needed, and post-return recovery months (finite ceil of gap over surplus, or the 999 display sentinel when surplus is non-positive, distinguished by recovery_finite). Verdict bands at covered and half-covered. Out-of-domain inputs are refused by throw with a named REFUSED_BAD_* reason (the Apex page silently substituted falsy defaults; the seven declared divergences are pinned by fixtures BF-T1..T7). State benefits follow each state's published formula and the weekly caps in force on 2026-01-01 (corrected from an earlier 2025-vintage table that was incorrect for 2025 in 5 of 6 states) and the L351 half-rate benefit haircut is UNGROUNDED (CITES U2); every output carries the vintage and grounding flags. Port provenance: Apex page https://apexlogics.org/tools/131-parental-leave-income-gap/ fetched 2026-10-13 (sha256 ddd140c288a9219c6873ad1c54fe724d271e81dfa4216014b1da4cc5a0ec3001), tasking APEXPORT-131 (GRADES PASS-PENDING-XV 2026-10-18, Builder-verifies-at-land 35/35 vectors), landed by APEX-PORT-131-LAND-1 on 2026-10-20.",
   "category": "chaingraph",
   "tags": [
     "parental-leave",
@@ -80,7 +80,7 @@
       },
       "state_program": {
         "type": "string",
-        "description": "State PFL/SDI program selector; rates/caps use the Apex 2025 schedule (kernel STATE_PFL_RATES_2025 / STATE_CAPS_WEEKLY_2025).",
+        "description": "State PFL/SDI program selector; benefits use each state's published formula and the weekly caps in force on 2026-01-01 (kernel stateBenefitBeforeCap / STATE_CAPS_WEEKLY_2026).",
         "enum": [
           "none",
           "ca",
@@ -120,7 +120,7 @@
   },
   "mcp_tool_definition": {
     "name": "parental_leave_income_gap",
-    "description": "Week-by-week parental-leave income schedule stacking employer paid/partial leave, state PFL/SDI and partner income against household expenses: total income gap, average monthly income during leave, monthly shortfall, savings needed to cover the gap, and post-return recovery months. State rates/caps are the Apex 2025 schedule. Refuses out-of-domain inputs by name rather than silently substituting defaults.",
+    "description": "Week-by-week parental-leave income schedule stacking employer paid/partial leave, state PFL/SDI and partner income against household expenses: total income gap, average monthly income during leave, monthly shortfall, savings needed to cover the gap, and post-return recovery months. State benefits use each state's published formula and the weekly caps in force on 2026-01-01 (corrected from an earlier 2025-vintage table). Refuses out-of-domain inputs by name rather than silently substituting defaults.",
     "inputSchema": {
       "type": "object",
       "required": [
@@ -189,7 +189,7 @@
         },
         "state_program": {
           "type": "string",
-          "description": "State PFL/SDI program selector; rates/caps use the Apex 2025 schedule (kernel STATE_PFL_RATES_2025 / STATE_CAPS_WEEKLY_2025).",
+          "description": "State PFL/SDI program selector; benefits use each state's published formula and the weekly caps in force on 2026-01-01 (kernel stateBenefitBeforeCap / STATE_CAPS_WEEKLY_2026).",
           "enum": [
             "none",
             "ca",
@@ -299,7 +299,7 @@
       },
       "state_pfl_rate": {
         "type": "number",
-        "description": "Applied PFL wage-replacement rate (custom rate or the 2025-vintage state row, Apex L349)."
+        "description": "Effective PFL wage-replacement rate before the cap (custom rate, or the state formula benefit divided by weekly gross, Apex L349)."
       },
       "state_pfl_weekly": {
         "type": "number",
@@ -332,7 +332,7 @@
     }
   },
   "source": "chaingraph/kernels/art-766-parental-leave-income-gap.kernel.mjs",
-  "input_schema_provenance": "Each property is exactly the policy_parameters member the kernel reads; there is no other input surface, and every property is required: the kernel refuses any missing or out-of-domain input by throw (DIFFERS D10; the Apex page substituted falsy defaults). Minima and maxima mirror the Apex page control attributes, Apex L122-L193. State rates/caps are the Apex 2025-vintage schedule (payload DIFFERS D1-D6).",
+  "input_schema_provenance": "Each property is exactly the policy_parameters member the kernel reads; there is no other input surface, and every property is required: the kernel refuses any missing or out-of-domain input by throw (DIFFERS D10; the Apex page substituted falsy defaults). Minima and maxima mirror the Apex page control attributes, Apex L122-L193. State benefits use each state's published formula and the weekly caps in force on 2026-01-01.",
   "author": "PostOakLabs",
   "license": "CC-BY-4.0",
   "input_example": {
@@ -549,10 +549,10 @@
     ],
     "warn_count": 0,
     "compliance_flags": [
-      "ART766_2025_VINTAGE",
+      "ART766_PFL_SCHEDULE_2026_01_01",
       "ART766_PFL_PARTIALLY_TAXABLE_ASSUMPTION",
       "ART766_WINDFALL_CAP"
     ]
   },
-  "example_execution_hash": "d9a84612fc50b5fbae9a01801084bb6e0fe35816bfdf2e0e495a5b175e0b64e7"
+  "example_execution_hash": "f7146bad1222829b51f7d206362904b5d1711a97b4188effb31e62c535d47862"
 }

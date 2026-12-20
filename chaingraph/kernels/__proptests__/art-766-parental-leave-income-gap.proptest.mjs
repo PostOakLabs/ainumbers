@@ -2,7 +2,7 @@
 // (FV-PBT-FLOOR-BUILD-SPEC.md). Authored against the APEXPORT-131 porting payload
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV
 // 2026-10-18, Builder-verifies-at-land 35/35).
-// kernel_digest_at_authoring: sha256:3bd313964df3132d90e18f864f0b031d2f357b800ce7f0354d80004216c28679
+// kernel_digest_at_authoring: sha256:b461a1aef9f9e4a513abc4f970714163930db0ade7b2ccb79529c9fb921c3b5f
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
@@ -236,17 +236,29 @@ function checkP5RecoveryVerdict() {
 function checkP6CapDiagnostics() {
   let checked = 0, violations = 0;
   const rng = mulberry32(76606);
-  const RATES = { none: 0, ca: 0.65, ny: 0.67, nj: 0.85, wa: 0.75, co: 0.90, or: 0.60 };
-  const CAPS = { none: 99999, ca: 1620, ny: 1177, nj: 1055, wa: 1574, co: 1292, or: 1470 };
+  // Independent restatement of the 2026-01-01 formulas and caps (captured text), not read from the kernel.
+  const CAPS = { none: 99999, ca: 1765, ny: 1228.53, nj: 1119, wa: 1647, co: 1381.45, or: 1636.56 };
+  const sliding = (g, half, hi) => (g <= half ? 0.9 * g : 0.9 * half + hi * (g - half));
+  const BEN = {
+    none: () => 0,
+    ca: (g, s) => (s / 4 <= 16279.90 ? 0.9 * g : s / 4 <= 20931.30 ? 1127 : 0.7 * g),
+    ny: (g) => 0.67 * g,
+    nj: (g) => 0.85 * g,
+    wa: (g) => sliding(g, 915, 0.5),
+    co: (g) => sliding(g, 1534.94 / 2, 0.5),
+    or: (g) => { const h = 0.65 * 1363.80; return g <= h ? g : h + 0.5 * (g - h); },
+  };
   for (let i = 0; i < 40; i++) {
-    const sp = pick(rng, Object.keys(RATES));
+    const sp = pick(rng, Object.keys(BEN));
     const salary = 10000 + Math.floor(rng() * 450000);
     const pp = basePP({ state_program: sp, base_salary: salary, employer_paid_weeks: 4, employer_partial_weeks: 0, state_pfl_weeks: 6 });
     const { output_payload: out } = compute(pp);
     const gross = salary / 52;
-    const rate = sp === 'none' ? 0 : RATES[sp];
-    checked += 2;
-    if (out.state_cap_binds !== (gross * rate >= CAPS[sp])) { violations++; console.log(`P6 violation: state_cap_binds restatement mismatch (${sp})`); }
+    const benefit = BEN[sp](gross, salary);
+    checked += 3;
+    if (out.state_cap_binds !== (benefit >= CAPS[sp])) { violations++; console.log(`P6 violation: state_cap_binds restatement mismatch (${sp})`); }
+    // basePP tax_rate_pct is 22: state benefit = min(formula, cap) * (1 - 0.22 * 0.5)
+    if (sp !== 'none' && Math.abs(out.state_pfl_weekly - Math.min(benefit, CAPS[sp]) * (1 - 0.22 * 0.5)) > 1e-6) { violations++; console.log(`P6 violation: state_pfl_weekly restatement mismatch (${sp})`); }
     for (const r of out.rows) {
       checked++;
       if (r.windfall_capped !== (r.emp_pay + r.state_pfl > out.weekly_net * 1.05)) { violations++; console.log(`P6 violation: windfall_capped restatement mismatch week ${r.week}`); }
