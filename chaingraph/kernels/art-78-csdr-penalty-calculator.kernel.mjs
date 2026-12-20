@@ -1,10 +1,8 @@
 /**
  * art-78-csdr-penalty-calculator.kernel.mjs
  * Wave 17 — CSDR Cash-Penalty Calculator (W-A flagship).
- * Computes the CSDR cash penalty for a settlement fail: select the asset-class
- * daily rate (Delegated Reg. 2017/389 Annex), apply fail duration and reference
- * price/notional, credit partial settlement, and project forward penalty exposure
- * over an open-fails set.
+ * Estimates one settlement fail and sums estimates for optional caller-supplied open fails
+ * over their supplied durations. This is not a forecast or a CSD penalty notice.
  * Pure decision kernel — no DOM, no window, no Date.now().
  *
  * Citations:
@@ -107,13 +105,22 @@ export function compute(pp) {
     const rate      = bps / 10000;
     const keep      = 1 - Math.min(1, Math.max(0, partial_pct));
     const daily     = rec.daily_reference_prices;
-    // A negative duration is refused through the existing CSDR_DAILY_PRICE_MISMATCH path (no new error code).
-    if (days < 0) {
-      throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: fail_days must not be negative (Delegated Reg. 2017/389 Art 3(1)); enter a positive whole number of chargeable business days'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
+    // The same duration and price validators run on the main record and on every open-fail
+    // record, before branching. Existing code only (no new error code).
+    if (!Number.isSafeInteger(days) || days < 1) {
+      throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: Enter a positive whole number of chargeable business days.'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
+    }
+    if (daily === undefined || daily === null) {
+      if (!Number.isFinite(price) || price < 0) {
+        throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: Enter a finite, non-negative market value.'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
+      }
     }
     if (daily !== undefined && daily !== null) {
-      if (!Array.isArray(daily) || !Number.isInteger(days) || daily.length !== days || !daily.every((p) => typeof p === 'number' && Number.isFinite(p) && p >= 0)) {
+      if (!Array.isArray(daily) || daily.length !== days || !daily.every((p) => typeof p === 'number' && Number.isFinite(p) && p >= 0)) {
         throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: daily_reference_prices must be an array of finite, non-negative numbers with exactly fail_days (an integer) entries, one per business day of the fail (Delegated Reg. 2017/389 Art 3(1))'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
+      }
+      if (Number.isFinite(partial_pct) && partial_pct !== 0) {
+        throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: Daily values already represent the unsettled amount. Clear the constant settled fraction when supplying daily values.'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
       }
       let sum = 0;
       for (const p of daily) sum += rate * (p * keep);
@@ -155,7 +162,11 @@ export function compute(pp) {
     asset_class,
     fail_days:        +fail_days,
     partial_settled_pct: +partial_settled_pct,
-    partial_credit:   +(notional * partial_settled_pct).toFixed(2),
+    // Reference value removed by the constant settled fraction: explicit flat base x effective
+    // fraction; unset when daily values are supplied (no flat base to reduce).
+    partial_credit:   (fl.daily_reference_prices !== undefined && fl.daily_reference_prices !== null)
+      ? undefined
+      : +(+reference_price * Math.min(1, Math.max(0, +partial_settled_pct))).toFixed(2),
     notional:         +notional,
     reference_price:  +reference_price,
     penalty_type:     resolved_type,

@@ -187,18 +187,19 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
         <div class="muted" style="font-size:.7rem;margin-top:4px">For lack of cash, use the official overnight credit rate charged by the central bank issuing the settlement currency on each chargeable business day, floored at zero. Use the applicable annual-to-daily convention (NBB/T2S uses 360); a single rate is a constant-rate estimate only. No currency or rate is verified by this tool.</div></div>
       <div class="q"><label><span class="dim">Cash</span>Day-count basis (lack of cash only)</label>
         <select id="day_count_basis"><option value="">Select</option><option value="360">360</option><option value="365">365 (use only if supported by your applicable settlement convention; not NBB/T2S)</option></select></div>
-      <div class="q"><label><span class="dim">Art 7</span>Unsettled Article 7 aggregate market value for each chargeable business day, in order, in the settlement currency. Enter one value per day. Do not subtract partial settlement again.</label>
-        <input type="text" id="daily_reference_prices" value="" placeholder="e.g. 50000, 51200, 49800"></div>
-      <div class="q"><label><span class="dim">EUR</span>Article 7 aggregate market value in the settlement currency (not face value or trade notional)</label>
-        <input type="text" inputmode="decimal" id="notional_eur" value="50000" placeholder="e.g. 50000">
-        <div class="muted" style="font-size:.7rem;margin-top:4px">Art. 7 requires the relevant EU closing price (most liquid market under (a), highest-turnover venue under (b)), or the CSD's approved methodology under (c). The tool does not source or verify these values.</div></div>
-      <div class="q"><label><span class="dim">Ref</span>Reference price (optional; the kernel's reference_price input)</label>
-        <input type="text" inputmode="decimal" id="reference_price" value="" placeholder="blank = the value above is used">
-        <div class="muted" style="font-size:.7rem;margin-top:4px">When set, the penalty is priced on this value for every day, as the kernel does. When blank, the value above is used as the fallback.</div></div>
+      <div class="q"><label><span class="dim">Art 7</span>Unsettled Article 7 aggregate market value for each chargeable business day, in order, in the settlement currency.</label>
+        <input type="text" id="daily_reference_prices" value="" placeholder="e.g. 50000, 51200, 49800">
+        <div class="muted" style="font-size:.7rem;margin-top:4px">Enter one value per day. Daily values already represent the unsettled amount: leave the settled fraction at 0.</div></div>
+      <div class="q"><label><span class="dim">Flat</span>Flat Article 7 aggregate market value per chargeable business day (settlement currency; not face value or trade notional). Use only if the same value applies on every modeled day.</label>
+        <input type="text" inputmode="decimal" id="reference_price" value="" placeholder="e.g. 50000">
+        <div class="muted" style="font-size:.7rem;margin-top:4px">Use the closing price on the most relevant EU market in terms of liquidity under Article 7(a), the closing price on the highest-turnover EU venue under Article 7(b), or the CSD's competent-authority-approved methodology under Article 7(c), as applicable. Supply the aggregate market value, not a unit quote. The calculator does not source or verify it.</div></div>
+      <div class="q"><label><span class="dim">Notional</span>Trade notional (optional, informational only; never used as a penalty base).</label>
+        <input type="text" inputmode="decimal" id="notional_eur" value="" placeholder="optional">
+        <div class="muted" style="font-size:.7rem;margin-top:4px">If no flat or daily value is entered, this page still falls back to this figure as before; enter a flat or daily Article 7 value instead. Named presets fill both.</div></div>
       <div class="q"><label><span class="dim">Days</span>Chargeable CSD business days (whole number, minimum 1). Use the relevant settlement calendar and cut-off. Include the intended settlement date if the instruction fails at that cut-off; stop once it settles or is bilaterally cancelled. For late entry or matching, apply Article 16(3) of Delegated Regulation (EU) 2018/1229.</label>
         <input type="text" inputmode="numeric" id="fail_days" value="1" placeholder="e.g. 5">
         <div class="muted" style="font-size:.7rem;margin-top:4px">The calculator does not count eligible days.</div></div>
-      <div class="q"><label><span class="dim">Partial</span>Partial settled (0–1, e.g. 0.5 for 50% partial)</label>
+      <div class="q"><label><span class="dim">Partial</span>Already-settled fraction (flat gross value only; use only if it was the same on every modeled day)</label>
         <input type="number" id="partial_settled_pct" value="0" min="0" max="1" step="0.01" placeholder="0–1, e.g. 0.5">
         <div class="muted" style="font-size:.7rem;margin-top:4px">Partial settlement changes the outstanding quantity from the applicable cut-off. For daily values, enter the market value of the still-unsettled quantity on each day; do not apply a second percentage. A single settlement percentage is only an estimate if the same fraction was already settled on every modeled day. This page applies one constant settled fraction to every day, and the class is the one selected above; per-day partial amounts and an explicit class per record are not yet supported.</div></div>
     </div>
@@ -303,8 +304,9 @@ function strictNumber(raw) {
   return Number.isFinite(n) ? n : NaN;
 }
 function strictDays(raw) {
-  const s = String(raw).trim();
-  return /^\d+$/.test(s) ? Number(s) : NaN;
+  // Whole token must parse; an exact integer expression such as 1e2 is 100, never 1.
+  const n = strictNumber(raw);
+  return Number.isSafeInteger(n) ? n : NaN;
 }
 function getpp() {
   const rd = id => document.getElementById(id).value;
@@ -326,13 +328,13 @@ function setField(id, val) { const el = document.getElementById(id); if (el) el.
 
 function loadPreset(p) {
   if (p === 'A') {
-    setField('asset_class', 'equity'); setField('notional_eur', '50000');
+    setField('asset_class', 'equity'); setField('notional_eur', '50000'); setField('reference_price', '50000');
     setField('fail_days', '5'); setField('partial_settled_pct', '0');
   } else if (p === 'B') {
-    setField('asset_class', 'ssa_bond'); setField('notional_eur', '500000');
+    setField('asset_class', 'ssa_bond'); setField('notional_eur', '500000'); setField('reference_price', '500000');
     setField('fail_days', '3'); setField('partial_settled_pct', '0');
   } else if (p === 'C') {
-    setField('asset_class', 'illiquid'); setField('notional_eur', '200000');
+    setField('asset_class', 'illiquid'); setField('notional_eur', '200000'); setField('reference_price', '200000');
     setField('fail_days', '10'); setField('partial_settled_pct', '0.5');
   }
 }
@@ -348,6 +350,7 @@ const MANIFEST = JSON.parse(document.getElementById('manifest').textContent);
 function toggleMfst() { const b = document.getElementById('mfstBody'); const show = b.style.display === 'block'; b.style.display = show ? 'none' : 'block'; if (!show) document.getElementById('mfstCode').textContent = JSON.stringify(MANIFEST, null, 2); }
 
 function fmtEur(v) {
+  // The page declares no currency: values are shown as EUR estimates only.
   return 'EUR ' + v.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
@@ -359,6 +362,9 @@ async function run() {
     await runCore();
   } catch (e) {
     document.getElementById('results').classList.remove('show');
+    // Invalidate the previous result: the hidden JSON and hash must not outlive a refusal.
+    document.getElementById('artifact').textContent = '';
+    document.getElementById('hash').textContent = '';
     eb.textContent = String(e && e.message ? e.message : e);
   }
 }
@@ -370,6 +376,8 @@ async function runCore() {
   if (!Number.isInteger(pp.fail_days) || pp.fail_days < 1) throw new Error('CSDR_DAILY_PRICE_MISMATCH: Enter a positive whole number of chargeable business days.');
   if (bad(pp.notional_eur) || (pp.reference_price !== null && bad(pp.reference_price))) throw new Error('CSDR_DAILY_PRICE_MISMATCH: Enter a finite, non-negative market value.');
   if (pp.daily_reference_prices !== null && (pp.daily_reference_prices.length !== pp.fail_days || pp.daily_reference_prices.some(bad))) throw new Error('CSDR_DAILY_PRICE_MISMATCH: Enter exactly one finite, non-negative market value for each chargeable business day.');
+
+  if (pp.daily_reference_prices !== null && pp.partial_settled_pct !== 0) throw new Error('CSDR_DAILY_PRICE_MISMATCH: Daily values already represent the unsettled amount. Clear the constant settled fraction when supplying daily values.');
 
   const ac = pp.asset_class ?? 'equity';
   let rate_bps, cashFloored = false;
@@ -409,7 +417,9 @@ async function runCore() {
   const output_payload = {
     penalty_amount, daily_rate_bps: rate_bps,
     asset_class: ac, fail_days: days,
-    partial_settled_pct: partial, partial_credit: +(notional * partial).toFixed(2),
+    partial_settled_pct: partial,
+    // Flat base x effective fraction; omitted when daily values are supplied (no flat base to reduce).
+    partial_credit: daily ? undefined : +(reference_price * partial).toFixed(2),
     notional: notional, reference_price: reference_price, adj_notional_eur: +adj_notional.toFixed(2),
     rate_table_version: RATE_TABLE_VERSION,
     reference: {
@@ -445,17 +455,19 @@ async function runCore() {
   penaltyEl.textContent = fmtEur(penalty_amount);
   penaltyEl.style.color = isPenaltyHigh ? '#EF4444' : isPenaltyMed ? '#F59E0B' : '#22C55E';
   document.getElementById('penaltySub').textContent =
-    `${AC_LABELS[ac] || ac} · ${rate_bps} bp/day · ${days} day${days !== 1 ? 's' : ''} · Rate table: ${RATE_TABLE_VERSION}`;
+    `${AC_LABELS[ac] || ac} · ${rate_bps} bp/day · ${days} day${days !== 1 ? 's' : ''} · Rate table: ${RATE_TABLE_VERSION} · EUR estimates only`;
 
   // Calc grid
   document.getElementById('calcGrid').innerHTML = `
     <div class="calc-cell"><div class="cc-label">Rate</div><div class="cc-val">${rate_bps} bp/day</div></div>
-    <div class="calc-cell"><div class="cc-label">Market value basis</div><div class="cc-val">${fmtEur(reference_price)}</div></div>
-    <div class="calc-cell"><div class="cc-label">Chargeable days</div><div class="cc-val">${days}</div></div>
-    <div class="calc-cell"><div class="cc-label">Reference value removed by the assumed constant settled fraction (not penalty savings)</div><div class="cc-val">${partial > 0 ? fmtEur(reference_price * partial) : '—'}</div></div>
-    <div class="calc-cell"><div class="cc-label">Value after settled fraction</div><div class="cc-val">${fmtEur(adj_notional)}</div></div>
     ${daily
-      ? `<div class="calc-cell"><div class="cc-label">Daily penalties</div><div class="cc-val">${daily.map(p => fmtEur(+(rate * p * (1 - partial)).toFixed(2))).join(', ')}</div></div>`
+      ? `<div class="calc-cell"><div class="cc-label">Unsettled market value by chargeable business day</div><div class="cc-val">${daily.map(p => fmtEur(p)).join('; ')}</div></div>`
+      : `<div class="calc-cell"><div class="cc-label">Market value basis</div><div class="cc-val">${fmtEur(reference_price)}</div></div>`}
+    <div class="calc-cell"><div class="cc-label">Chargeable days</div><div class="cc-val">${days}</div></div>
+    ${daily ? '' : `<div class="calc-cell"><div class="cc-label">Reference value removed by the assumed constant settled fraction (not penalty savings)</div><div class="cc-val">${partial > 0 ? fmtEur(reference_price * partial) : '—'}</div></div>
+    <div class="calc-cell"><div class="cc-label">Value after settled fraction</div><div class="cc-val">${fmtEur(adj_notional)}</div></div>`}
+    ${daily
+      ? `<div class="calc-cell"><div class="cc-label">Daily contributions (rounded for display; total calculated before rounding)</div><div class="cc-val">${daily.map(p => fmtEur(+(rate * p).toFixed(2))).join(', ')}</div></div>`
       : `<div class="calc-cell"><div class="cc-label">Daily penalty</div><div class="cc-val">${fmtEur(+(rate * adj_notional).toFixed(2))}</div></div>`}
   `;
 
@@ -497,7 +509,7 @@ async function runCore() {
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-78-csdr-penalty-calculator.kernel.mjs">art-78-csdr-penalty-calculator.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:b4c8ce28c9ef302b62afeff4fef99a5b71ece50e3828fb5faafa452120452a50</li>
+  <li>Kernel digest: sha256:2d1834a50247f06c10997811d9b1814fc87643d609f65083252b903750a4d8cb</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-78-csdr-penalty-calculator.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-78-csdr-penalty-calculator.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-78-csdr-penalty-calculator.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -507,7 +519,7 @@ async function runCore() {
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/b4c8ce28c9ef302b62afeff4fef99a5b71ece50e3828fb5faafa452120452a50.json">b4c8ce28c9ef302b62afeff4fef99a5b71ece50e3828fb5faafa452120452a50</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/2d1834a50247f06c10997811d9b1814fc87643d609f65083252b903750a4d8cb.json">2d1834a50247f06c10997811d9b1814fc87643d609f65083252b903750a4d8cb</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=9ab3cb43ccee7ea124e50a8dbbe4641c21a669905900298879b79f0b8ab1d74e">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>

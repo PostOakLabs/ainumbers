@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:b4c8ce28c9ef302b62afeff4fef99a5b71ece50e3828fb5faafa452120452a50
+// kernel_digest_at_authoring: sha256:2d1834a50247f06c10997811d9b1814fc87643d609f65083252b903750a4d8cb
 //
 // FV-PROPFLOOR-SHARD-B16-1 — property-test floor for art-78-csdr-penalty-calculator.
 // Class B (bounded-numeric), FLOAT-SENSITIVE — calcPenalty() multiplies a fixed bps rate by a
@@ -57,7 +57,7 @@ function mkFail(rng) {
     asset_class,
     notional: reference_price,
     reference_price,
-    fail_days: randRange(rng, 0, 60),
+    fail_days: 1 + Math.floor(rng() * 60),   // a positive whole number of chargeable business days
     partial_settled_pct: randRange(rng, 0, 1),
     penalty_type: rng() < 0.5 ? 'sefp' : 'lmfp',
   };
@@ -80,8 +80,8 @@ function checkP2_penaltyMonotonicInFailDays() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
     const base = mkFail(rand);
-    const lo = randRange(rand, 0, 60);
-    const hi = lo + randRange(rand, 0, 60);
+    const lo = 1 + Math.floor(rand() * 60);
+    const hi = lo + Math.floor(rand() * 60);
     checked++;
     const rLo = compute({ fail: { ...base, fail_days: lo } });
     const rHi = compute({ fail: { ...base, fail_days: hi } });
@@ -111,7 +111,7 @@ const ULP_BOUNDARY_CASES = [
   [{ fail: { asset_class: 'equity', reference_price: 100000, fail_days: 5, partial_settled_pct: 1.0000000000000002 } }, 'partial_settled_pct 1 ULP above 1 — Math.min(1,...) clamp must still cap it at exactly 1, penalty_amount exactly 0, no negative adj_price'],
   [{ fail: { asset_class: 'equity', reference_price: 100000, fail_days: 5, partial_settled_pct: -0 } }, 'partial_settled_pct negative zero — Math.max(0,...) must resolve to 0, no NaN, penalty computed at full price'],
   [{ fail: { asset_class: 'equity', reference_price: 100000, fail_days: 5, partial_settled_pct: -0.0001 } }, 'partial_settled_pct just below zero — Math.max(0,...) clamp must floor it at exactly 0, never a negative adj_price multiplier'],
-  [{ fail: { asset_class: 'equity', reference_price: 100000, fail_days: 0, partial_settled_pct: 0 } }, 'fail_days exactly zero — penalty_amount must be exactly 0 regardless of price'],
+  [{ fail: { asset_class: 'equity', reference_price: 100000, fail_days: 1, partial_settled_pct: 0 } }, 'fail_days at the minimum (1) — penalty_amount must be exactly rate x price (zero days is refused, see P8)'],
   [{ fail: { asset_class: 'equity', reference_price: 0, fail_days: 5, partial_settled_pct: 0 } }, 'reference_price exactly zero — penalty_amount must be exactly 0'],
   [{ fail: { asset_class: 'equity', reference_price: -0, fail_days: 5, partial_settled_pct: 0 } }, 'reference_price negative zero — penalty_amount must be exactly 0, no NaN'],
   [{ fail: { asset_class: 'equity', reference_price: Number.MIN_VALUE, fail_days: 5, partial_settled_pct: 0 } }, 'reference_price at smallest positive denormal — penalty_amount must remain finite, non-NaN (rounds to 0.00 at 2dp)'],
@@ -169,7 +169,7 @@ function checkP6_cashAndDailyPrices() {
   }
   // per-day sum equals the day-by-day rate x price, and a flat array equals the scalar form
   for (let i = 0; i < 2000; i++) {
-    const f = mkFail(rand);
+    const f = { ...mkFail(rand), partial_settled_pct: 0 };   // daily values are already the unsettled amount
     const n = 1 + Math.floor(rand() * 8);
     const prices = Array.from({ length: n }, () => randRange(rand, 0, 1000000));
     const o = compute({ fail: { ...f, fail_days: n, daily_reference_prices: prices } }).output_payload;
@@ -215,7 +215,9 @@ function checkP7_key2Cases() {
     const { strictNumber, strictDays } = new Function(re[0] + sn[0] + sd[0] + 'return { strictNumber, strictDays };')();
     for (const s of ['50000oops', '1,5', 'abc', '--5', '5e', 'Infinity']) { checked++; if (!Number.isNaN(strictNumber(s))) violations++; }
     for (const s of ['50000', ' 70000.5 ', '-3', '1e2']) { checked++; if (!Number.isFinite(strictNumber(s))) violations++; }
-    for (const s of ['2.5', '1e2', '-2', 'oops', '', '1 2']) { checked++; if (!Number.isNaN(strictDays(s))) violations++; }
+    for (const s of ['2.5', 'oops', '', '1 2', '9007199254740993']) { checked++; if (!Number.isNaN(strictDays(s))) violations++; }
+    checked++; if (strictDays('-2') >= 1) violations++;   // parses, then the page refuses it (< 1)
+    checked++; if (strictDays('1e2') !== 100) violations++;   // an exact integer expression is 100, never 1
     checked++; if (strictDays('0') !== 0) violations++;   // 0 parses, then the page refuses it (< 1), never defaults it to 1
     checked++; if (strictDays('5') !== 5) violations++;
   }
@@ -225,6 +227,41 @@ function checkP7_key2Cases() {
     'const reference_price = pp.reference_price ?? notional;',
   ]) { checked++; if (!html.includes(needle)) violations++; }
   return { name: 'P7_instinct138_key2_cases_refused_or_priced', trials: checked, violations };
+}
+
+// ---------- P8: Instinct 142 key 2b: validator parity, daily + scalar partial, partial_credit value ----------
+function messageOf(pp) { try { compute(pp); return null; } catch (e) { return e.code + '|' + e.message; } }
+function checkP8_key2bCases() {
+  let violations = 0, checked = 0;
+  const DAYS_MSG = 'CSDR_DAILY_PRICE_MISMATCH|CSDR_DAILY_PRICE_MISMATCH: Enter a positive whole number of chargeable business days.';
+  const MONEY_MSG = 'CSDR_DAILY_PRICE_MISMATCH|CSDR_DAILY_PRICE_MISMATCH: Enter a finite, non-negative market value.';
+  const DOUBLE_MSG = 'CSDR_DAILY_PRICE_MISMATCH|CSDR_DAILY_PRICE_MISMATCH: Daily values already represent the unsettled amount. Clear the constant settled fraction when supplying daily values.';
+  const eq = { asset_class: 'equity', reference_price: 50000, fail_days: 2 };
+  const cases = [
+    [{ fail: { ...eq, reference_price: '50000oops' } }, MONEY_MSG],
+    [{ fail: { ...eq, reference_price: -50000 } }, MONEY_MSG],
+    [{ fail: { ...eq, fail_days: 2.5 } }, DAYS_MSG],
+    [{ fail: { ...eq, fail_days: 0 } }, DAYS_MSG],
+    [{ fail: { ...eq, fail_days: 9007199254740993 } }, DAYS_MSG],
+    // the same validators run on every open-fail record, not only the main record
+    [{ open_fails: [{ ...eq, reference_price: '50000oops' }] }, MONEY_MSG],
+    [{ open_fails: [{ ...eq, reference_price: -1 }] }, MONEY_MSG],
+    [{ open_fails: [{ ...eq, fail_days: 2.5 }] }, DAYS_MSG],
+    [{ open_fails: [{ ...eq, fail_days: 0 }] }, DAYS_MSG],
+    // double credit: daily residuals plus a nonzero scalar partial
+    [{ fail: { asset_class: 'equity', fail_days: 2, daily_reference_prices: [50000, 25000], partial_settled_pct: 0.5 } }, DOUBLE_MSG],
+    [{ open_fails: [{ asset_class: 'equity', fail_days: 2, daily_reference_prices: [50000, 25000], partial_settled_pct: 0.5 }] }, DOUBLE_MSG],
+  ];
+  for (const [pp, msg] of cases) { checked++; if (messageOf(pp) !== msg) violations++; }
+  // 1e2 stays 100 days; the daily-array double-credit pair prices EUR 7.50 with zero partial
+  checked++; if (compute({ fail: { ...eq, fail_days: 1e2 } }).output_payload.fail_days !== 100) violations++;
+  checked++; if (compute({ fail: { asset_class: 'equity', fail_days: 2, daily_reference_prices: [50000, 25000] } }).output_payload.penalty_amount !== 7.5) violations++;
+  // partial_credit: explicit flat base x fraction; unset with daily values
+  const pc = compute({ fail: { asset_class: 'equity', notional: 50000, reference_price: 70000, fail_days: 2, partial_settled_pct: 0.5 } }).output_payload;
+  checked++; if (pc.partial_credit !== 35000) violations++;
+  const pd = compute({ fail: { asset_class: 'equity', fail_days: 2, daily_reference_prices: [50000, 25000] } }).output_payload;
+  checked++; if ('partial_credit' in JSON.parse(JSON.stringify(pd))) violations++;
+  return { name: 'P8_instinct142_key2b_parity_double_credit_partial_credit', trials: checked, violations };
 }
 
 const oracleOk = runFixtureOracle();
@@ -239,6 +276,7 @@ results.properties.push(checkP3_penaltyExactFormula());
 results.properties.push(checkP5_unknownClassRefused());
 results.properties.push(checkP6_cashAndDailyPrices());
 results.properties.push(checkP7_key2Cases());
+results.properties.push(checkP8_key2bCases());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
