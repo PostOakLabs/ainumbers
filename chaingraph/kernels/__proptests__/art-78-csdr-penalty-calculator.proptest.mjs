@@ -33,6 +33,12 @@ function runFixtureOracle() {
   return failures.length === 0;
 }
 
+// The page lives outside the kernel sandbox the mutation tier copies; absent page = page checks skipped there
+// (they still run in the normal proptest leg, where the page exists).
+function readPage() {
+  try { return readFileSync(path.join(__dirname, '..', '..', 'art-78-csdr-penalty-calculator.html'), 'utf8'); } catch (e) { return null; }
+}
+
 function mulberry32(seed) {
   return function () {
     seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
@@ -206,7 +212,8 @@ function checkP7_key2Cases() {
   ];
   for (const pp of refused) { checked++; if (!expectCode(pp, 'CSDR_DAILY_PRICE_MISMATCH')) violations++; }
   // page strict parsing, extracted from the page source so the page and this test cannot drift
-  const html = readFileSync(path.join(__dirname, '..', '..', 'art-78-csdr-penalty-calculator.html'), 'utf8');
+  const html = readPage();
+  if (html === null) return { name: 'P7_instinct138_key2_cases_refused_or_priced', trials: checked, violations };   // mutation sandbox copies no page
   const re = html.match(/const DECIMAL_RE = [^\n]+\n/);
   const sn = html.match(/function strictNumber\(raw\) \{[\s\S]*?\n\}\n/);
   const sd = html.match(/function strictDays\(raw\) \{[\s\S]*?\n\}\n/);
@@ -306,7 +313,8 @@ function checkP9_key2cCases() {
   const flat = amt({ asset_class: 'equity', notional: 50000, reference_price: 70000, fail_days: 2, partial_settled_pct: 0.5 });
   checked++; if (flat.partial_credit !== 35000 || flat.penalty_amount !== 7) violations++;
   // page parity: the page strictDays decides every days string the way the kernel does
-  const html = readFileSync(path.join(__dirname, '..', '..', 'art-78-csdr-penalty-calculator.html'), 'utf8');
+  const html = readPage();
+  if (html === null) return { name: 'P9_instinct146_key2c_edge_validation_parity', trials: checked, violations };   // mutation sandbox copies no page
   const re = html.match(/const DECIMAL_RE = [^\n]+\n/);
   const sn = html.match(/function strictNumber\(raw\) \{[\s\S]*?\n\}\n/);
   const sd = html.match(/function strictDays\(raw\) \{[\s\S]*?\n\}\n/);
