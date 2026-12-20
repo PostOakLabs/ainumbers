@@ -32,12 +32,30 @@ function runFixtureOracle() {
   const fixturesPath = path.join(__dirname, '..', 'fixtures', 'art-455-globe-sbie-topup.fixtures.json');
   const fixtures = JSON.parse(readFileSync(fixturesPath, 'utf8'));
   const failures = [];
+  // Expected compliance_flags per vector (fixture field wins; the first three vectors carry
+  // no fixture field, so their flag sets are pinned here so flag-push mutants are killed).
+  const flagPins = {
+    partial_qdmtt_offset_topup_due: ['SBIE_TOPUP_DUE', 'SBIE_COMPUTED'],
+    qdmtt_exact_offset_no_warning: ['SBIE_TOPUP_FULLY_OFFSET_BY_QDMTT', 'SBIE_COMPUTED'],
+    qdmtt_over_collection_flag: ['SBIE_QDMTT_OVER_COLLECTION', 'SBIE_TOPUP_FULLY_OFFSET_BY_QDMTT', 'SBIE_COMPUTED'],
+  };
   for (const vec of fixtures.vectors) {
-    const { output_payload } = compute(vec.policy_parameters);
+    const { output_payload, compliance_flags } = compute(vec.policy_parameters);
     const a = JSON.stringify(output_payload);
     const b = JSON.stringify(vec.output_payload);
     if (a !== b) failures.push({ name: vec.name, expected: vec.output_payload, got: output_payload });
+    const wantFlags = vec.compliance_flags ?? flagPins[vec.name];
+    if (wantFlags && JSON.stringify(compliance_flags) !== JSON.stringify(wantFlags)) {
+      failures.push({ name: vec.name, expected_flags: wantFlags, got_flags: compliance_flags });
+    }
   }
+  // SBIE fully offsets income: flag fires, no top-up.
+  const off = compute({ payroll_costs: 1000, tangible_asset_carrying_value: 1000, target_year: 2025, policy_rate_table: [{ year: 2025, payroll_rate: 0.1, tangible_asset_rate: 0.1 }], globe_income: 100, top_up_tax_percentage: 0.15, qdmtt_paid: 0 });
+  if (JSON.stringify(off.compliance_flags) !== JSON.stringify(['SBIE_FULLY_OFFSETS_INCOME', 'SBIE_COMPUTED'])) failures.push({ name: 'sbie_fully_offsets_flags', got_flags: off.compliance_flags });
+  if (off.output_payload.excess_profit !== 0 || off.output_payload.jurisdictional_top_up !== 0) failures.push({ name: 'sbie_fully_offsets_payload', got: off.output_payload });
+  // Refusal never carries computed figures.
+  const ref = compute({ payroll_costs: 1, tangible_asset_carrying_value: 1, target_year: 1999, policy_rate_table: [], globe_income: 5, top_up_tax_percentage: 0.1, qdmtt_paid: 0 });
+  if (ref.output_payload.refused !== true || ref.output_payload.sbie !== null || ref.output_payload.top_up_tax !== null || ref.output_payload.jurisdictional_top_up !== null || ref.output_payload.rate_row_found !== false) failures.push({ name: 'refusal_shape', got: ref.output_payload });
   results.fixture_oracle = { total: fixtures.vectors.length, failures };
   return failures.length === 0;
 }
