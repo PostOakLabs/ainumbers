@@ -233,7 +233,7 @@
     },
     {
       "name": "zero_input_edge",
-      "description": "No HQLA/outflow/inflow/ASF/RSF/capital/exposure positions supplied at all. Finite gate: all three ratios resolve to null (not Infinity/NaN) rather than an unbounded pass, and are treated as vacuously compliant (no denominator to breach).",
+      "description": "No HQLA/outflow/inflow/ASF/RSF/capital/exposure positions supplied at all. Finite gate: all three ratios resolve to null (not Infinity/NaN). LCR and NSFR are vacuously compliant (no denominator to breach); the leverage ratio has no positive exposure measure, so its verdict is null and the result is INDETERMINATE (INPUT_MISSING_INDETERMINATE).",
       "policy_parameters": {
         "lcr": {
           "hqla_positions": [],
@@ -278,16 +278,20 @@
           "total_exposure_musd": 0,
           "leverage_ratio_pct": null,
           "min_leverage_ratio_pct": 3,
-          "leverage_ratio_compliant": true,
+          "leverage_ratio_compliant": null,
           "gsib_leverage_buffer_pct": 0
         },
         "regulatory_basis": "Basel III Liquidity Coverage Ratio (BCBS 238); Net Stable Funding Ratio (BCBS 295); Leverage Ratio (BCBS 270, finalised in Basel III: Finalising post-crisis reforms, BCBS d424, Dec 2017).",
-        "note": "Deterministic point calculation from caller-supplied positions and regulatory factors for a single reporting date. For a stochastic multi-scenario liquidity stress distribution, use sim-01-lcr-nsfr-liquidity-stress-test."
+        "note": "Deterministic point calculation from caller-supplied positions and regulatory factors for a single reporting date. For a stochastic multi-scenario liquidity stress distribution, use sim-01-lcr-nsfr-liquidity-stress-test.",
+        "verdict": "INDETERMINATE",
+        "missing_required_fields": [
+          "leverage.total_exposure_musd"
+        ]
       },
       "compliance_flags": [
-        "ALL_THREE_RATIOS_COMPLIANT"
+        "INPUT_MISSING_INDETERMINATE"
       ],
-      "golden_hash": "607444dc1234d9cfdeb3f432d2d25a6b3ada43a8f19e00875306b63e685b4877"
+      "golden_hash": "d3ba7da43705c62106d8cac42921d4d40a3b17a19c2de9ca4e87404844821e5c"
     },
     {
       "name": "l2b_15pct_cap_counterexample",
@@ -1354,6 +1358,430 @@
         "INPUT_MISSING_INDETERMINATE"
       ],
       "golden_hash": "1c594b0c42121d71192666ce31f758702908a8817c0c1b34900c2d97d906f797"
+    },
+    {
+      "name": "gsib_bucket_2_ratio_3_7499_fails",
+      "description": "Bucket 2 threshold is 3.75% (3% + 0.75% buffer). Tier 1 374.99 over exposure 10000 is 3.7499%: the unrounded ratio is below the threshold, so the leverage verdict is false even though the ratio displays as 3.75%.",
+      "policy_parameters": {
+        "lcr": {
+          "hqla_positions": [
+            {
+              "level": "l1",
+              "market_value_musd": 100
+            }
+          ],
+          "outflows": [
+            {
+              "label": "Wholesale outflow",
+              "balance_musd": 50,
+              "rate_pct": 100
+            }
+          ],
+          "inflows": []
+        },
+        "nsfr": {
+          "asf_items": [
+            {
+              "label": "Regulatory capital",
+              "amount_musd": 100,
+              "factor_pct": 100
+            }
+          ],
+          "rsf_items": [
+            {
+              "label": "All other assets residual",
+              "amount_musd": 50,
+              "factor_pct": 100
+            }
+          ]
+        },
+        "leverage": {
+          "cet1_musd": 374.99,
+          "at1_musd": 0,
+          "gsib_bucket": 2,
+          "onbs_exposure_musd": 10000,
+          "derivative_exposure_musd": 0,
+          "sft_exposure_musd": 0,
+          "offbs_exposure_musd": 0,
+          "other_exposure_musd": 0
+        }
+      },
+      "output_payload": {
+        "lcr": {
+          "hqla_total_musd": 100,
+          "gross_outflows_musd": 50,
+          "gross_inflows_musd": 0,
+          "inflow_cap_musd": 37.5,
+          "net_inflows_musd": 0,
+          "net_cash_outflows_musd": 50,
+          "lcr_pct": 200,
+          "lcr_compliant": true,
+          "lcr_surplus_shortfall_musd": 50
+        },
+        "nsfr": {
+          "total_asf_musd": 100,
+          "total_rsf_musd": 50,
+          "nsfr_pct": 200,
+          "nsfr_compliant": true
+        },
+        "leverage": {
+          "tier1_capital_musd": 374.99,
+          "total_exposure_musd": 10000,
+          "leverage_ratio_pct": 3.75,
+          "min_leverage_ratio_pct": 3.75,
+          "leverage_ratio_compliant": false,
+          "gsib_leverage_buffer_pct": 0.75
+        },
+        "regulatory_basis": "Basel III Liquidity Coverage Ratio (BCBS 238); Net Stable Funding Ratio (BCBS 295); Leverage Ratio (BCBS 270, finalised in Basel III: Finalising post-crisis reforms, BCBS d424, Dec 2017).",
+        "note": "Deterministic point calculation from caller-supplied positions and regulatory factors for a single reporting date. For a stochastic multi-scenario liquidity stress distribution, use sim-01-lcr-nsfr-liquidity-stress-test."
+      },
+      "compliance_flags": [
+        "LEVERAGE_RATIO_BELOW_MINIMUM_DEFICIENT"
+      ],
+      "golden_hash": "1ccfd37d666b2cb0d95e3c0f05d726dbb00a084fa6f88c9e40ecf7dac8d2cf2a"
+    },
+    {
+      "name": "gsib_bucket_raw_fraction_string_indeterminate",
+      "description": "A raw string bucket such as \"2.0000000000000001\" is not an integer number 0..5: INDETERMINATE, never coerced to 2.",
+      "policy_parameters": {
+        "lcr": {
+          "hqla_positions": [
+            {
+              "level": "l1",
+              "market_value_musd": 100
+            }
+          ],
+          "outflows": [
+            {
+              "label": "Wholesale outflow",
+              "balance_musd": 50,
+              "rate_pct": 100
+            }
+          ],
+          "inflows": []
+        },
+        "nsfr": {
+          "asf_items": [
+            {
+              "label": "Regulatory capital",
+              "amount_musd": 100,
+              "factor_pct": 100
+            }
+          ],
+          "rsf_items": [
+            {
+              "label": "All other assets residual",
+              "amount_musd": 50,
+              "factor_pct": 100
+            }
+          ]
+        },
+        "leverage": {
+          "cet1_musd": 1000,
+          "at1_musd": 0,
+          "gsib_bucket": "2.0000000000000001",
+          "onbs_exposure_musd": 10000,
+          "derivative_exposure_musd": 0,
+          "sft_exposure_musd": 0,
+          "offbs_exposure_musd": 0,
+          "other_exposure_musd": 0
+        }
+      },
+      "output_payload": {
+        "lcr": {
+          "hqla_total_musd": 100,
+          "gross_outflows_musd": 50,
+          "gross_inflows_musd": 0,
+          "inflow_cap_musd": 37.5,
+          "net_inflows_musd": 0,
+          "net_cash_outflows_musd": 50,
+          "lcr_pct": 200,
+          "lcr_compliant": true,
+          "lcr_surplus_shortfall_musd": 50
+        },
+        "nsfr": {
+          "total_asf_musd": 100,
+          "total_rsf_musd": 50,
+          "nsfr_pct": 200,
+          "nsfr_compliant": true
+        },
+        "leverage": {
+          "tier1_capital_musd": 1000,
+          "total_exposure_musd": 10000,
+          "leverage_ratio_pct": 10,
+          "min_leverage_ratio_pct": 3,
+          "leverage_ratio_compliant": null,
+          "gsib_leverage_buffer_pct": 0
+        },
+        "regulatory_basis": "Basel III Liquidity Coverage Ratio (BCBS 238); Net Stable Funding Ratio (BCBS 295); Leverage Ratio (BCBS 270, finalised in Basel III: Finalising post-crisis reforms, BCBS d424, Dec 2017).",
+        "note": "Deterministic point calculation from caller-supplied positions and regulatory factors for a single reporting date. For a stochastic multi-scenario liquidity stress distribution, use sim-01-lcr-nsfr-liquidity-stress-test.",
+        "verdict": "INDETERMINATE",
+        "missing_required_fields": [
+          "leverage.gsib_bucket"
+        ]
+      },
+      "compliance_flags": [
+        "GSIB_BUCKET_INVALID_INDETERMINATE",
+        "INPUT_MISSING_INDETERMINATE"
+      ],
+      "golden_hash": "5fa545eaa093f3c3a548145b157dac0d8caf4d94db4afeed60ece70892c77c52"
+    },
+    {
+      "name": "gsib_bucket_raw_tiny_string_indeterminate",
+      "description": "A raw string bucket such as \"1e-324\" is not an integer number 0..5: INDETERMINATE, never coerced to 0 (zero buffer).",
+      "policy_parameters": {
+        "lcr": {
+          "hqla_positions": [
+            {
+              "level": "l1",
+              "market_value_musd": 100
+            }
+          ],
+          "outflows": [
+            {
+              "label": "Wholesale outflow",
+              "balance_musd": 50,
+              "rate_pct": 100
+            }
+          ],
+          "inflows": []
+        },
+        "nsfr": {
+          "asf_items": [
+            {
+              "label": "Regulatory capital",
+              "amount_musd": 100,
+              "factor_pct": 100
+            }
+          ],
+          "rsf_items": [
+            {
+              "label": "All other assets residual",
+              "amount_musd": 50,
+              "factor_pct": 100
+            }
+          ]
+        },
+        "leverage": {
+          "cet1_musd": 1000,
+          "at1_musd": 0,
+          "gsib_bucket": "1e-324",
+          "onbs_exposure_musd": 10000,
+          "derivative_exposure_musd": 0,
+          "sft_exposure_musd": 0,
+          "offbs_exposure_musd": 0,
+          "other_exposure_musd": 0
+        }
+      },
+      "output_payload": {
+        "lcr": {
+          "hqla_total_musd": 100,
+          "gross_outflows_musd": 50,
+          "gross_inflows_musd": 0,
+          "inflow_cap_musd": 37.5,
+          "net_inflows_musd": 0,
+          "net_cash_outflows_musd": 50,
+          "lcr_pct": 200,
+          "lcr_compliant": true,
+          "lcr_surplus_shortfall_musd": 50
+        },
+        "nsfr": {
+          "total_asf_musd": 100,
+          "total_rsf_musd": 50,
+          "nsfr_pct": 200,
+          "nsfr_compliant": true
+        },
+        "leverage": {
+          "tier1_capital_musd": 1000,
+          "total_exposure_musd": 10000,
+          "leverage_ratio_pct": 10,
+          "min_leverage_ratio_pct": 3,
+          "leverage_ratio_compliant": null,
+          "gsib_leverage_buffer_pct": 0
+        },
+        "regulatory_basis": "Basel III Liquidity Coverage Ratio (BCBS 238); Net Stable Funding Ratio (BCBS 295); Leverage Ratio (BCBS 270, finalised in Basel III: Finalising post-crisis reforms, BCBS d424, Dec 2017).",
+        "note": "Deterministic point calculation from caller-supplied positions and regulatory factors for a single reporting date. For a stochastic multi-scenario liquidity stress distribution, use sim-01-lcr-nsfr-liquidity-stress-test.",
+        "verdict": "INDETERMINATE",
+        "missing_required_fields": [
+          "leverage.gsib_bucket"
+        ]
+      },
+      "compliance_flags": [
+        "GSIB_BUCKET_INVALID_INDETERMINATE",
+        "INPUT_MISSING_INDETERMINATE"
+      ],
+      "golden_hash": "b9b8ce46d2935329a24657d6e06f7d6049de22691f8f934e714e243ce35460ff"
+    },
+    {
+      "name": "gsib_bucket_null_indeterminate",
+      "description": "An explicit null bucket (unknown institution) is invalid: INDETERMINATE, never a zero buffer.",
+      "policy_parameters": {
+        "lcr": {
+          "hqla_positions": [
+            {
+              "level": "l1",
+              "market_value_musd": 100
+            }
+          ],
+          "outflows": [
+            {
+              "label": "Wholesale outflow",
+              "balance_musd": 50,
+              "rate_pct": 100
+            }
+          ],
+          "inflows": []
+        },
+        "nsfr": {
+          "asf_items": [
+            {
+              "label": "Regulatory capital",
+              "amount_musd": 100,
+              "factor_pct": 100
+            }
+          ],
+          "rsf_items": [
+            {
+              "label": "All other assets residual",
+              "amount_musd": 50,
+              "factor_pct": 100
+            }
+          ]
+        },
+        "leverage": {
+          "cet1_musd": 1000,
+          "at1_musd": 0,
+          "gsib_bucket": null,
+          "onbs_exposure_musd": 10000,
+          "derivative_exposure_musd": 0,
+          "sft_exposure_musd": 0,
+          "offbs_exposure_musd": 0,
+          "other_exposure_musd": 0
+        }
+      },
+      "output_payload": {
+        "lcr": {
+          "hqla_total_musd": 100,
+          "gross_outflows_musd": 50,
+          "gross_inflows_musd": 0,
+          "inflow_cap_musd": 37.5,
+          "net_inflows_musd": 0,
+          "net_cash_outflows_musd": 50,
+          "lcr_pct": 200,
+          "lcr_compliant": true,
+          "lcr_surplus_shortfall_musd": 50
+        },
+        "nsfr": {
+          "total_asf_musd": 100,
+          "total_rsf_musd": 50,
+          "nsfr_pct": 200,
+          "nsfr_compliant": true
+        },
+        "leverage": {
+          "tier1_capital_musd": 1000,
+          "total_exposure_musd": 10000,
+          "leverage_ratio_pct": 10,
+          "min_leverage_ratio_pct": 3,
+          "leverage_ratio_compliant": null,
+          "gsib_leverage_buffer_pct": 0
+        },
+        "regulatory_basis": "Basel III Liquidity Coverage Ratio (BCBS 238); Net Stable Funding Ratio (BCBS 295); Leverage Ratio (BCBS 270, finalised in Basel III: Finalising post-crisis reforms, BCBS d424, Dec 2017).",
+        "note": "Deterministic point calculation from caller-supplied positions and regulatory factors for a single reporting date. For a stochastic multi-scenario liquidity stress distribution, use sim-01-lcr-nsfr-liquidity-stress-test.",
+        "verdict": "INDETERMINATE",
+        "missing_required_fields": [
+          "leverage.gsib_bucket"
+        ]
+      },
+      "compliance_flags": [
+        "GSIB_BUCKET_INVALID_INDETERMINATE",
+        "INPUT_MISSING_INDETERMINATE"
+      ],
+      "golden_hash": "30657454971f8c938bcd264b87b5770a8606724e0e5993e644488ab337d7f693"
+    },
+    {
+      "name": "zero_leverage_exposure_bucket_2_indeterminate",
+      "description": "Zero leverage exposure measure with bucket 2 and Tier 1 395: the ratio is undefined (null), so the verdict is INDETERMINATE through INPUT_MISSING_INDETERMINATE, never a compliant pass.",
+      "policy_parameters": {
+        "lcr": {
+          "hqla_positions": [
+            {
+              "level": "l1",
+              "market_value_musd": 100
+            }
+          ],
+          "outflows": [
+            {
+              "label": "Wholesale outflow",
+              "balance_musd": 50,
+              "rate_pct": 100
+            }
+          ],
+          "inflows": []
+        },
+        "nsfr": {
+          "asf_items": [
+            {
+              "label": "Regulatory capital",
+              "amount_musd": 100,
+              "factor_pct": 100
+            }
+          ],
+          "rsf_items": [
+            {
+              "label": "All other assets residual",
+              "amount_musd": 50,
+              "factor_pct": 100
+            }
+          ]
+        },
+        "leverage": {
+          "cet1_musd": 395,
+          "at1_musd": 0,
+          "gsib_bucket": 2,
+          "onbs_exposure_musd": 0,
+          "derivative_exposure_musd": 0,
+          "sft_exposure_musd": 0,
+          "offbs_exposure_musd": 0,
+          "other_exposure_musd": 0
+        }
+      },
+      "output_payload": {
+        "lcr": {
+          "hqla_total_musd": 100,
+          "gross_outflows_musd": 50,
+          "gross_inflows_musd": 0,
+          "inflow_cap_musd": 37.5,
+          "net_inflows_musd": 0,
+          "net_cash_outflows_musd": 50,
+          "lcr_pct": 200,
+          "lcr_compliant": true,
+          "lcr_surplus_shortfall_musd": 50
+        },
+        "nsfr": {
+          "total_asf_musd": 100,
+          "total_rsf_musd": 50,
+          "nsfr_pct": 200,
+          "nsfr_compliant": true
+        },
+        "leverage": {
+          "tier1_capital_musd": 395,
+          "total_exposure_musd": 0,
+          "leverage_ratio_pct": null,
+          "min_leverage_ratio_pct": 3.75,
+          "leverage_ratio_compliant": null,
+          "gsib_leverage_buffer_pct": 0.75
+        },
+        "regulatory_basis": "Basel III Liquidity Coverage Ratio (BCBS 238); Net Stable Funding Ratio (BCBS 295); Leverage Ratio (BCBS 270, finalised in Basel III: Finalising post-crisis reforms, BCBS d424, Dec 2017).",
+        "note": "Deterministic point calculation from caller-supplied positions and regulatory factors for a single reporting date. For a stochastic multi-scenario liquidity stress distribution, use sim-01-lcr-nsfr-liquidity-stress-test.",
+        "verdict": "INDETERMINATE",
+        "missing_required_fields": [
+          "leverage.total_exposure_musd"
+        ]
+      },
+      "compliance_flags": [
+        "INPUT_MISSING_INDETERMINATE"
+      ],
+      "golden_hash": "dbf8c1de63fd673de92468e8ad500a2f62eab182f4b91ffd93bc95d99650d5f2"
     }
   ]
 }

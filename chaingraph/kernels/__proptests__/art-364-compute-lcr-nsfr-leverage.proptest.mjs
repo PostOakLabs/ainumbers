@@ -1,5 +1,5 @@
 // art-364-compute-lcr-nsfr-leverage.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C16-1).
-// kernel_digest_at_authoring: sha256:edc3d40aed8a33e968f4ffeb64cbf01c0a316d902abb1326faf6c9edbf87e0bf
+// kernel_digest_at_authoring: sha256:35151f42ed0d68fdf1a479810d25e8d6e12efa5810814bd92282c3f1bdd14414
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -107,7 +107,8 @@ function checkP2_compliance_and_null_boundedness() {
     checked++;
     if (o.lcr.lcr_pct === null && o.lcr.lcr_compliant !== true) violations++;
     if (o.nsfr.nsfr_pct === null && o.nsfr.nsfr_compliant !== true) violations++;
-    if (o.leverage.leverage_ratio_pct === null && o.leverage.leverage_ratio_compliant !== true) violations++;
+    // Undefined leverage ratio (zero exposure) is never a pass: null verdict + INDETERMINATE.
+    if (o.leverage.leverage_ratio_pct === null && (o.leverage.leverage_ratio_compliant !== null || o.verdict !== 'INDETERMINATE')) violations++;
     for (const v of [o.lcr.lcr_pct, o.nsfr.nsfr_pct, o.leverage.leverage_ratio_pct]) {
       if (v !== null && !Number.isFinite(v)) violations++;
     }
@@ -167,7 +168,7 @@ function checkP4_ulp_forcing() {
     if (zeroRsf.nsfr.nsfr_pct !== null || zeroRsf.nsfr.nsfr_compliant !== true) violations++;
     const zeroExp = compute({ leverage: { cet1_musd: 500, at1_musd: 0 } }).output_payload;
     checked++;
-    if (zeroExp.leverage.leverage_ratio_pct !== null || zeroExp.leverage.leverage_ratio_compliant !== true) violations++;
+    if (zeroExp.leverage.leverage_ratio_pct !== null || zeroExp.leverage.leverage_ratio_compliant !== null) violations++;
   }
   // HQLA haircut tier boundary — l2b cap edge (max_total_from_l1 * 0.15)
   {

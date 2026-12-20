@@ -133,10 +133,11 @@ function computeNsfr(nsfrInput) {
   };
 }
 
-// G-SIB higher-loss-absorbency (HLA) requirement by bucket, % of RWA (RBC40.4 Table 1;
-// bucket 5 is empty today but defined, RBC40.5). The leverage ratio buffer is 50% of the
-// bucket's HLA requirement (BCBS d424 leverage para 9; Basel Framework LEV40). Bucket 0 =
-// not a G-SIB, buffer 0.
+// G-SIB higher-loss-absorbency (HLA) requirement by bucket, % of RWA (RBC40.4 Table 1).
+// Bucket 5 is defined at 3.5% of RWA; consult the applicable FSB list for occupancy and
+// effective dates. RBC40.5 provides for adding another bucket if bucket 5 becomes populated.
+// The leverage ratio buffer is 50% of the bucket's HLA requirement (BCBS d424 leverage
+// para 9; Basel Framework LEV40). Bucket 0 = not a G-SIB, buffer 0.
 const HLA_RATE_PCT = { 1: 1.0, 2: 1.5, 3: 2.0, 4: 2.5, 5: 3.5 };
 
 // Fail-closed bucket read: absent (undefined) means non-G-SIB (0); anything else must be an
@@ -170,7 +171,8 @@ function computeLeverage(levInput) {
     total_exposure_musd: r2(totalExp),
     leverage_ratio_pct: r2(lr),
     min_leverage_ratio_pct: r2(minLrPct),
-    leverage_ratio_compliant: lr === null ? true : lr >= minLrPct,
+    // Undefined ratio (no positive exposure measure) is not a pass: null, routed to INDETERMINATE in compute().
+    leverage_ratio_compliant: lr === null ? null : lr >= minLrPct,
     gsib_leverage_buffer_pct: r2(lrBufferPct),
     _gsib_bucket_invalid: !bucketRead.ok,
   };
@@ -201,6 +203,10 @@ export function compute(pp) {
     leverage.leverage_ratio_compliant = null;
     if (missing_required_fields.indexOf('leverage.gsib_bucket') === -1) missing_required_fields.push('leverage.gsib_bucket');
     compliance_flags.push('GSIB_BUCKET_INVALID_INDETERMINATE');
+  }
+  if (leverage.leverage_ratio_pct === null && missing_required_fields.indexOf('leverage') === -1) {
+    // Zero leverage exposure: the ratio is undefined, so no verdict (existing INDETERMINATE path).
+    missing_required_fields.push('leverage.total_exposure_musd');
   }
   if (missing_required_fields.length > 0) {
     // A missing section reports no compliance verdict (null), not the vacuous true.

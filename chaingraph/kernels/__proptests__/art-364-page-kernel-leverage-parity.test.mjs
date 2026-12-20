@@ -68,11 +68,14 @@ vm.runInContext(script, browser);
 const computeClick = page.match(/<button onclick="([^"]+)">[^<]*Compute LCR/)[1];
 const exportClick = page.match(/<button onclick="([^"]+)">Export/)[1];
 const formCases = [
-  ['-1', '-1', { rangeUnderflow: true }, -1],
-  ['e', '', { badInput: true }, 'e'],
+  ['-1', '-1', { rangeUnderflow: true }, null],
+  ['e', '', { badInput: true }, null],
   ['blank', '', {}, undefined],
-  ['2.5', '2.5', { stepMismatch: true }, 2.5],
-  ['6', '6', { rangeOverflow: true }, 6],
+  ['2.5', '2.5', { stepMismatch: true }, null],
+  ['6', '6', { rangeOverflow: true }, null],
+  ['2.0000000000000001', '2.0000000000000001', {}, null],
+  ['1e-324', '1e-324', {}, null],
+  ['02', '02', {}, null],
   ['0', '0', {}, 0],
   ['2', '2', {}, 2],
 ];
@@ -89,11 +92,38 @@ for (const [label, value, violations, expectedBucket] of formCases) {
     && JSON.stringify(artifact.output_payload.leverage) === JSON.stringify(expected.output_payload.leverage)
     && artifact.output_payload.verdict === expected.output_payload.verdict
     && JSON.stringify(artifact.output_payload.missing_required_fields) === JSON.stringify(expected.output_payload.missing_required_fields)
-    && (expectedBucket !== undefined || !Object.hasOwn(artifact.policy_parameters.leverage, 'gsib_bucket'));
+    && (expectedBucket !== undefined || !Object.hasOwn(artifact.policy_parameters.leverage, 'gsib_bucket'))
+    && (expectedBucket === undefined || artifact.policy_parameters.leverage.gsib_bucket === expectedBucket)
+    && (expectedBucket !== null || artifact.output_payload.verdict === 'INDETERMINATE');
   if (!matches) {
     bad++;
     console.error(`FAIL form ${label}: flags ${JSON.stringify(artifact.compliance_flags)}, expected ${JSON.stringify(expected.compliance_flags)}; leverage_compliant ${artifact.output_payload.leverage.leverage_ratio_compliant}, expected ${expected.output_payload.leverage.leverage_ratio_compliant}`);
   }
 }
+// Zero leverage exposure must not earn a compliant verdict: INDETERMINATE through the existing
+// INPUT_MISSING_INDETERMINATE path, in the kernel and in the page's Compute/Export.
+const EXPO = ['onbs', 'deriv', 'sft', 'offbs', 'other'];
+const savedExpo = EXPO.map((id) => controls.get(id).value);
+for (const id of EXPO) controls.get(id).value = '0';
+Object.assign(controls.get('gsib'), { value: '2', validity: { valid: true } });
+vm.runInContext(computeClick, browser);
+vm.runInContext(exportClick, browser);
+{
+  const a = JSON.parse(controls.get('artifactPre').textContent);
+  const k = compute(a.policy_parameters);
+  const ok = a.output_payload.verdict === 'INDETERMINATE' && a.output_payload.leverage.leverage_ratio_compliant === null
+    && a.compliance_flags.includes('INPUT_MISSING_INDETERMINATE') && !a.compliance_flags.includes('ALL_THREE_RATIOS_COMPLIANT')
+    && JSON.stringify(a.compliance_flags) === JSON.stringify(k.compliance_flags)
+    && JSON.stringify(a.output_payload.missing_required_fields) === JSON.stringify(k.output_payload.missing_required_fields)
+    && k.output_payload.verdict === 'INDETERMINATE' && k.output_payload.leverage.leverage_ratio_compliant === null;
+  if (!ok) { bad++; console.error('FAIL zero exposure: page ' + JSON.stringify(a.compliance_flags) + ' kernel ' + JSON.stringify(k.compliance_flags)); }
+}
+EXPO.forEach((id, i) => { controls.get(id).value = savedExpo[i]; });
+// Threshold boundary: 3.7499% at bucket 2 (threshold 3.75) fails on the unrounded ratio; 3.75% passes.
+for (const [t1, want] of [[374.99, false], [375, true]]) {
+  const lev = { ...BASE, cet1_musd: t1, gsib_bucket: 2 };
+  const kk = compute({ lcr: { hqla_positions: sec.hqla_positions, outflows: sec.outflows, inflows: sec.inflows }, nsfr: { asf_items: sec.asf_items, rsf_items: sec.rsf_items }, leverage: lev });
+  if (kk.output_payload.leverage.leverage_ratio_compliant !== want || ctx.computeLeverage(lev).leverage_ratio_compliant !== want) { bad++; console.error('FAIL threshold boundary tier1 ' + t1); }
+}
 if (bad) process.exit(1);
-console.log(`PASS art-364 page/kernel leverage parity (9 direct buckets, 1 explicit buffer check, ${fx.vectors.length} fixture flag oracles, ${formCases.length} Compute/Export form cases)`);
+console.log(`PASS art-364 page/kernel leverage parity (9 direct buckets, 1 explicit buffer check, ${fx.vectors.length} fixture flag oracles, ${formCases.length} Compute/Export form cases, zero exposure, threshold boundary)`);
