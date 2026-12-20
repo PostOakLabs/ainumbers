@@ -870,7 +870,9 @@ async function computeBaselDelta() {
   const policyParams = {
     execution_backend: 'js',
     input_parameters: {portfolio_preset: preset, total_exposure_bn: totalExposureBn, tier1_capital_pct: tier1CapPct * 100, irb_coverage_pct: irbCovPct * 100, irb_density_pct: irbDensity * 100,
-      output_floor_factor: floorFactor, output_floor_jurisdiction: floorJurisdiction, reporting_year: reportingYear}
+      ...(floorFactor === null ? {} : {output_floor_factor: floorFactor}),
+      ...(floorJurisdiction === null ? {} : {output_floor_jurisdiction: floorJurisdiction}),
+      ...(reportingYear === null ? {} : {reporting_year: reportingYear})}
   };
   const complianceFlags = [core.floorFlag];
   const outputPayload = {
@@ -942,7 +944,7 @@ function renderResults(r) {
   const cet1Color = r.cet1Basel31 >= 12 ? 'green' : r.cet1Basel31 >= 8 ? 'warn' : 'red';
   sc.innerHTML = `
     <div class="score-cell highlight"><div class="val">£${r.totalCurrentRWA.toFixed(1)}bn</div><div class="lbl">Current RWA</div></div>
-    <div class="score-cell highlight"><div class="val ${r.floorBinds?'red':'green'}">£${r.totalBasel31SA_RWA.toFixed(1)}bn</div><div class="lbl">Basel 3.1 RWA</div></div>
+    <div class="score-cell highlight"><div class="val ${r.floorBinds?'red':'green'}">£${r.totalBasel31SA_RWA.toFixed(3)}bn</div><div class="lbl">Final modeled RWA</div></div>
     <div class="score-cell"><div class="val ${r.rwaUpliftBn>0?'red':'green'}">${r.rwaUpliftBn>=0?'+':'-'}£${Math.abs(r.rwaUpliftBn).toFixed(1)}bn</div><div class="lbl">RWA Delta</div><div class="sub">${r.rwaUpliftPct>=0?'+':'-'}${Math.abs(r.rwaUpliftPct).toFixed(1)}%</div></div>
     <div class="score-cell"><div class="val">${r.cet1Current.toFixed(1)}%</div><div class="lbl">CET1 Current</div></div>
     <div class="score-cell"><div class="val ${cet1Color}">${r.cet1Basel31.toFixed(1)}%</div><div class="lbl">CET1 Basel 3.1</div></div>
@@ -1042,8 +1044,7 @@ function exportMarkdown() {
     `## Key Results`,
     `| Metric | Current | Basel 3.1 | Delta |`,
     `|---|---|---|---|`,
-    `| Total RWA | £${r.totalCurrentRWA.toFixed(1)}bn | £${r.totalBasel31SA_RWA.toFixed(1)}bn | ${r.rwaUpliftBn>=0?'+':'-'}£${Math.abs(r.rwaUpliftBn).toFixed(1)}bn (${r.rwaUpliftPct>=0?'+':''}${r.rwaUpliftPct.toFixed(1)}%) |`,
-    `| Final modeled RWA | — | £${r.totalBasel31SA_RWA.toFixed(3)}bn | — |`,
+    `| Final modeled RWA | £${r.totalCurrentRWA.toFixed(1)}bn | £${r.totalBasel31SA_RWA.toFixed(3)}bn | ${r.rwaUpliftBn>=0?'+':'-'}£${Math.abs(r.rwaUpliftBn).toFixed(1)}bn (${r.rwaUpliftPct>=0?'+':''}${r.rwaUpliftPct.toFixed(1)}%) |`,
     `| CET1 ratio | ${r.cet1Current.toFixed(1)}% | ${r.cet1Basel31.toFixed(1)}% | ${(r.cet1Basel31-r.cet1Current).toFixed(1)}pp |`,
     `| Modeled aggregate output floor | — | ${r.floorBinds?'binding':(r.floorFactor===null&&r.irbCovPct>0?'not applied: no valid factor':'not binding')} (U £${r.unfloored.toFixed(3)}bn, S £${r.standardised.toFixed(3)}bn, factor ${r.floorFactor===null?'none':r.floorFactor+' '+r.floorSource}) | — |`,
     `| Illustrative capital on increased RWA (8%) | — | £${r.capitalShortfall.toFixed(3)}bn | — |`,

@@ -52,11 +52,12 @@ async function run(over) {
 }
 
 const cases = [
-  ['blank', {}, (r) => r.input.output_floor_factor === null && r.input.output_floor_jurisdiction === null && r.input.reporting_year === null && r.calc.floorFactor === null && r.calc.floorBinds === false],
+  ['blank', {}, (r) => !('output_floor_factor' in r.input) && !('output_floor_jurisdiction' in r.input) && !('reporting_year' in r.input) && r.calc.floorFactor === null && r.calc.floorBinds === false],
   ['valid override .725', { floorFactor: '0.725' }, (r) => r.input.output_floor_factor === 0.725 && r.calc.floorBinds === true],
   ['pre-start year (uk_pra 2026)', { floorJurisdiction: 'uk_pra', reportingYear: '2026' }, (r) => r.input.reporting_year === 2026 && r.calc.floorFactor === null && r.calc.floorBinds === false],
   ['0% IRB (override .725)', { irbCoverage: '0', floorFactor: '0.725' }, (r) => r.input.irb_coverage_pct === 0 && r.calc.floorBinds === false && Math.abs(r.calc.totalBasel31SA_RWA - 21.95) < 0.0005],
-  ['fractional year 2027.5 (uk_pra)', { floorJurisdiction: 'uk_pra', reportingYear: '2027.5' }, (r) => r.input.reporting_year === null && r.calc.floorFactor === null],
+  ['fractional year 2027.5 (uk_pra)', { floorJurisdiction: 'uk_pra', reportingYear: '2027.5' }, (r) => !('reporting_year' in r.input) && r.calc.floorFactor === null],
+  ['invalid factor 1.25 (uk_pra 2027)', { floorFactor: '1.25', floorJurisdiction: 'uk_pra', reportingYear: '2027' }, (r) => !('output_floor_factor' in r.input) && r.input.output_floor_jurisdiction === 'uk_pra' && r.input.reporting_year === 2027 && r.calc.floorFactor === 0.6],
   ['exponent-form year 2.030e3 (eu_crr3)', { floorJurisdiction: 'eu_crr3', reportingYear: '2.030e3' }, (r) => r.input.reporting_year === 2030 && r.calc.floorFactor === 0.725 && r.calc.floorBinds === true],
 ];
 for (const [name, over, ok] of cases) {
