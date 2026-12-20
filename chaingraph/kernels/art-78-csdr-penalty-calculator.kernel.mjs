@@ -100,39 +100,81 @@ export function compute(pp) {
   // The reference price is the aggregated market value for EACH business day the
   // transaction fails. daily_reference_prices (one entry per business day) is applied day by
   // day; without it the single reference_price is the caller-declared value for every day.
-  const calcPenalty = (ac, price, days, partial_pct, rec = {}) => {
+  const mismatch = (msg) => Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: ' + msg), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
+  // Days: a string is checked for exact integrality and the safe range BEFORE any numeric
+  // conversion ("2.0000000000000001" refuses; "1e2" = 100). A native number keeps the
+  // safe-positive-integer check (digits a JSON parser already rounded cannot be recovered).
+  const parseDays = (raw) => {
+    const bad = () => mismatch('Enter a positive whole number of chargeable business days.');
+    if (typeof raw === 'number') {
+      if (!Number.isSafeInteger(raw) || raw < 1) throw bad();
+      return raw;
+    }
+    if (typeof raw !== 'string') throw bad();
+    const m = /^\+?(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(raw.trim());
+    if (!m || (m[1] === '' && (m[2] === undefined || m[2] === ''))) throw bad();
+    const frac = m[2] ?? '';
+    const exp = (m[3] === undefined ? 0 : Number(m[3])) - frac.length;
+    if (!Number.isFinite(exp) || Math.abs(exp) > 400) throw bad();
+    let digits = (m[1] + frac).replace(/^0+/, '');
+    if (digits === '') throw bad();
+    if (exp < 0) {
+      const cut = -exp;
+      if (digits.length <= cut || !/^0*$/.test(digits.slice(digits.length - cut))) throw bad();
+      digits = digits.slice(0, digits.length - cut);
+    } else if (digits.length + exp > 17) {
+      throw bad();
+    } else {
+      digits += '0'.repeat(exp);
+    }
+    const n = Number(digits);
+    if (!Number.isSafeInteger(n) || n < 1) throw bad();
+    return n;
+  };
+  const calcPenalty = (ac, price, days_raw, partial_raw, rec = {}) => {
     const { bps } = resolveRate(ac, rec);
     const rate      = bps / 10000;
-    const keep      = 1 - Math.min(1, Math.max(0, partial_pct));
     const daily     = rec.daily_reference_prices;
+    const hasDaily  = daily !== undefined && daily !== null;
     // The same duration and price validators run on the main record and on every open-fail
     // record, before branching. Existing code only (no new error code).
-    if (!Number.isSafeInteger(days) || days < 1) {
-      throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: Enter a positive whole number of chargeable business days.'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
-    }
-    if (daily === undefined || daily === null) {
+    const days = parseDays(days_raw);
+    // A supplied scalar reference must be valid even when a daily list is present.
+    const suppliedRef = rec.reference_price !== undefined && rec.reference_price !== null;
+    if (!hasDaily || suppliedRef) {
       if (!Number.isFinite(price) || price < 0) {
-        throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: Enter a finite, non-negative market value.'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
+        throw mismatch('Enter a finite, non-negative market value.');
       }
     }
-    if (daily !== undefined && daily !== null) {
+    if (hasDaily) {
       if (!Array.isArray(daily) || daily.length !== days || !daily.every((p) => typeof p === 'number' && Number.isFinite(p) && p >= 0)) {
         throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: daily_reference_prices must be an array of finite, non-negative numbers with exactly fail_days (an integer) entries, one per business day of the fail (Delegated Reg. 2017/389 Art 3(1))'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
       }
-      if (Number.isFinite(partial_pct) && partial_pct !== 0) {
-        throw Object.assign(new Error('CSDR_DAILY_PRICE_MISMATCH: Daily values already represent the unsettled amount. Clear the constant settled fraction when supplying daily values.'), { code: 'CSDR_DAILY_PRICE_MISMATCH' });
+      // Daily guard BEFORE clamping or defaulting: omitted or 0 = zero; finite nonzero in
+      // (0, 1] = the double-credit refusal; a supplied invalid value (negative, above 1,
+      // non-numeric) = the "Enter 0" refusal.
+      if (partial_raw !== 0 && partial_raw !== '0') {
+        const pv = typeof partial_raw === 'string' && partial_raw.trim() === '' ? NaN : +partial_raw;
+        if (!Number.isFinite(pv) || pv < 0 || pv > 1) {
+          throw mismatch('Enter 0 for the settled fraction when supplying daily values.');
+        }
+        if (pv !== 0) {
+          throw mismatch('Daily values already represent the unsettled amount. Clear the constant settled fraction when supplying daily values.');
+        }
       }
+      const keep = 1;
       let sum = 0;
       for (const p of daily) sum += rate * (p * keep);
       return +sum.toFixed(2);
     }
-    return +(rate * (price * keep) * days).toFixed(2);
+    const keepFlat = 1 - Math.min(1, Math.max(0, +partial_raw));
+    return +(rate * (price * keepFlat) * days).toFixed(2);
   };
 
   const rr            = resolveRate(asset_class, fl);
   const rate_bps      = rr.bps;
   const resolved_type = PENALTY_TYPES.has(penalty_type) ? penalty_type : 'sefp';
-  const penalty_amount = calcPenalty(asset_class, +reference_price, +fail_days, +partial_settled_pct, fl);
+  const penalty_amount = calcPenalty(asset_class, +reference_price, fail_days, partial_settled_pct, fl);
 
   // ── Batch ──
   let batch_total_exposure = 0;
@@ -140,7 +182,7 @@ export function compute(pp) {
   for (const f of open_fails) {
     const f_price = +(f.reference_price ?? f.notional ?? 0);
     const f_type  = PENALTY_TYPES.has(f.penalty_type) ? f.penalty_type : resolved_type;
-    const p = calcPenalty(f.asset_class ?? asset_class, f_price, +(f.fail_days ?? 1), +(f.partial_settled_pct ?? 0), f);
+    const p = calcPenalty(f.asset_class ?? asset_class, f_price, (f.fail_days ?? 1), (f.partial_settled_pct ?? 0), f);
     batch_total_exposure += p;
     batch_detail.push({ ...f, penalty_type: f_type, penalty: p });
   }

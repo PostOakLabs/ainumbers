@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:2d1834a50247f06c10997811d9b1814fc87643d609f65083252b903750a4d8cb
+// kernel_digest_at_authoring: sha256:5cf9066ee37f3643e03073de0e2464da2e119581eaf8e4c8d11fed501da5b5c2
 //
 // FV-PROPFLOOR-SHARD-B16-1 — property-test floor for art-78-csdr-penalty-calculator.
 // Class B (bounded-numeric), FLOAT-SENSITIVE — calcPenalty() multiplies a fixed bps rate by a
@@ -218,7 +218,7 @@ function checkP7_key2Cases() {
     for (const s of ['2.5', 'oops', '', '1 2', '9007199254740993']) { checked++; if (!Number.isNaN(strictDays(s))) violations++; }
     checked++; if (strictDays('-2') >= 1) violations++;   // parses, then the page refuses it (< 1)
     checked++; if (strictDays('1e2') !== 100) violations++;   // an exact integer expression is 100, never 1
-    checked++; if (strictDays('0') !== 0) violations++;   // 0 parses, then the page refuses it (< 1), never defaults it to 1
+    checked++; if (!Number.isNaN(strictDays('0'))) violations++;   // 0 is refused (< 1), never defaulted to 1
     checked++; if (strictDays('5') !== 5) violations++;
   }
   for (const needle of [
@@ -264,6 +264,74 @@ function checkP8_key2bCases() {
   return { name: 'P8_instinct142_key2b_parity_double_credit_partial_credit', trials: checked, violations };
 }
 
+// ---------- P9: Instinct 146 key 2c: edge-validation parity (days integrality, daily guard order, supplied scalar) ----------
+function checkP9_key2cCases() {
+  let violations = 0, checked = 0;
+  const DAYS_MSG = 'CSDR_DAILY_PRICE_MISMATCH|CSDR_DAILY_PRICE_MISMATCH: Enter a positive whole number of chargeable business days.';
+  const MONEY_MSG = 'CSDR_DAILY_PRICE_MISMATCH|CSDR_DAILY_PRICE_MISMATCH: Enter a finite, non-negative market value.';
+  const DOUBLE_MSG = 'CSDR_DAILY_PRICE_MISMATCH|CSDR_DAILY_PRICE_MISMATCH: Daily values already represent the unsettled amount. Clear the constant settled fraction when supplying daily values.';
+  const ZERO_MSG = 'CSDR_DAILY_PRICE_MISMATCH|CSDR_DAILY_PRICE_MISMATCH: Enter 0 for the settled fraction when supplying daily values.';
+  const eq = { asset_class: 'equity', reference_price: 50000, fail_days: 2 };
+  const daily = { asset_class: 'equity', fail_days: 2, daily_reference_prices: [50000, 25000] };
+  const both = (rec, msg) => [[{ fail: rec }, msg], [{ open_fails: [rec] }, msg]];
+  const cases = [
+    // (1) days on strings: integrality and safe range before numeric conversion
+    ...both({ ...eq, fail_days: '2.0000000000000001' }, DAYS_MSG),
+    ...both({ ...eq, fail_days: '2.5' }, DAYS_MSG),
+    ...both({ ...eq, fail_days: '0' }, DAYS_MSG),
+    ...both({ ...eq, fail_days: '-2' }, DAYS_MSG),
+    ...both({ ...eq, fail_days: '9007199254740993' }, DAYS_MSG),
+    ...both({ ...eq, fail_days: 'oops' }, DAYS_MSG),
+    // (2) daily guard before clamping or defaulting the partial
+    ...both({ ...daily, partial_settled_pct: -0.25 }, ZERO_MSG),
+    ...both({ ...daily, partial_settled_pct: 'oops' }, ZERO_MSG),
+    ...both({ ...daily, partial_settled_pct: 0.5 }, DOUBLE_MSG),
+    // (3) a supplied invalid scalar reference is refused even with a daily list
+    ...both({ ...daily, reference_price: -50000 }, MONEY_MSG),
+    ...both({ ...daily, reference_price: '50000oops' }, MONEY_MSG),
+    // earlier cases stay refused
+    ...both({ ...eq, reference_price: '50000oops' }, MONEY_MSG),
+    ...both({ ...eq, reference_price: -50000 }, MONEY_MSG),
+  ];
+  for (const [pp, msg] of cases) { checked++; if (messageOf(pp) !== msg) violations++; }
+  // accepted: 1e2 = 100 days (EUR 500, not 5); omitted or zero partial with daily values = EUR 7.50; [49,49] = EUR 0.01
+  const amt = (fail) => compute({ fail }).output_payload;
+  checked++; if (amt({ ...eq, fail_days: '1e2' }).penalty_amount !== 500 || amt({ ...eq, fail_days: '1e2' }).fail_days !== 100) violations++;
+  checked++; if (amt({ ...eq, fail_days: '2.0' }).fail_days !== 2) violations++;
+  checked++; if (amt(daily).penalty_amount !== 7.5) violations++;
+  checked++; if (amt({ ...daily, partial_settled_pct: 0 }).penalty_amount !== 7.5) violations++;
+  checked++; if (amt({ ...daily, partial_settled_pct: '0' }).penalty_amount !== 7.5) violations++;
+  checked++; if (amt({ asset_class: 'equity', fail_days: 2, daily_reference_prices: [49, 49] }).penalty_amount !== 0.01) violations++;
+  // flat partial_credit stays EUR 35,000 (reference EUR 70,000, 50% settled); penalty EUR 7.00 at 1 bp/day over 2 days on EUR 35,000
+  const flat = amt({ asset_class: 'equity', notional: 50000, reference_price: 70000, fail_days: 2, partial_settled_pct: 0.5 });
+  checked++; if (flat.partial_credit !== 35000 || flat.penalty_amount !== 7) violations++;
+  // page parity: the page strictDays decides every days string the way the kernel does
+  const html = readFileSync(path.join(__dirname, '..', '..', 'art-78-csdr-penalty-calculator.html'), 'utf8');
+  const re = html.match(/const DECIMAL_RE = [^\n]+\n/);
+  const sn = html.match(/function strictNumber\(raw\) \{[\s\S]*?\n\}\n/);
+  const sd = html.match(/function strictDays\(raw\) \{[\s\S]*?\n\}\n/);
+  checked++;
+  if (!re || !sn || !sd) { violations++; } else {
+    const { strictDays } = new Function(re[0] + sn[0] + sd[0] + 'return { strictDays };')();
+    for (const s of ['2', '1e2', '2.0', '2.0000000000000001', '2.5', '0', '-2', '9007199254740993', 'oops', '', ' 3 ', '1e0', '10e-1', '0.5e1']) {
+      checked++;
+      const pageOk = !Number.isNaN(strictDays(s));
+      const kernelOk = messageOf({ fail: { ...eq, fail_days: s } }) === null;
+      if (pageOk !== kernelOk) violations++;
+    }
+  }
+  // page daily guard and copy are the verbatim Instinct 146 texts, and the guard sits before the clamp
+  for (const needle of [
+    "Enter 0 for the settled fraction when supplying daily values.",
+    "Daily values already represent the unsettled amount. Clear the constant settled fraction when supplying daily values.",
+    "EUR estimates only. Enter values in EUR; this calculator does not convert currencies.",
+    "Legacy fallback value (optional; used as the penalty base only if no flat or daily Article 7 value is entered).",
+    "Enter the applicable Article 7 aggregate market value, not face value or trade notional. An explicit flat value or daily values take precedence.",
+  ]) { checked++; if (!html.includes(needle)) violations++; }
+  checked++; if (html.indexOf('Daily guard BEFORE the partial is clamped') < 0 || html.indexOf('Daily guard BEFORE the partial is clamped') > html.indexOf('Flat mode keeps its clamp')) violations++;
+  return { name: 'P9_instinct146_key2c_edge_validation_parity', trials: checked, violations };
+}
+
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
   console.error('FIXTURE ORACLE FAILED — spec/harness not trusted. Failures:', JSON.stringify(results.fixture_oracle.failures, null, 2));
@@ -277,6 +345,7 @@ results.properties.push(checkP5_unknownClassRefused());
 results.properties.push(checkP6_cashAndDailyPrices());
 results.properties.push(checkP7_key2Cases());
 results.properties.push(checkP8_key2bCases());
+results.properties.push(checkP9_key2cCases());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
