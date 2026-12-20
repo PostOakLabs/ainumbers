@@ -8037,7 +8037,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "Parental Leave Income Gap",
     "mandate_type": "career_workforce",
     "url": "https://ainumbers.co/chaingraph/art-766-parental-leave-income-gap.html",
-    "description": "Parental-leave income gap planner ported from ApexLogics Apex #131 (AL-138). From an annual base salary, an effective tax rate, monthly hous",
+    "description": "Estimate the household income gap during parental leave, week by week. Uses annual salary as a wage proxy and approximates six state paid-le",
     "consumes": [],
     "feeds": [],
     "status": "live"
