@@ -59,9 +59,36 @@ export function compute(pp) {
 
   const rate_row = rateRowFor(policy_rate_table, target_year);
   const rate_row_found = rate_row !== null;
-  if (!rate_row_found) compliance_flags.push('SBIE_RATE_YEAR_NOT_FOUND');
-  const payroll_rate = rate_row ? rate_row.payroll_rate : 0;
-  const tangible_asset_rate = rate_row ? rate_row.tangible_asset_rate : 0;
+  if (!rate_row_found) {
+    // Fail closed: with no matching rate row the SBIE is unknown, so no SBIE,
+    // excess-profit or top-up figure is issued (computing with 0 rates would
+    // overstate the top-up tax).
+    compliance_flags.push('SBIE_RATE_YEAR_NOT_FOUND');
+    compliance_flags.push('SBIE_REFUSED_NO_RATE_ROW');
+    return {
+      output_payload: {
+        target_year,
+        rate_row_found: false,
+        refused: true,
+        refusal_error: 'SBIE_RATE_ROW_MISSING',
+        payroll_rate: null,
+        tangible_asset_rate: null,
+        payroll_component: null,
+        tangible_asset_component: null,
+        sbie: null,
+        globe_income,
+        excess_profit: null,
+        top_up_tax_percentage,
+        top_up_tax: null,
+        qdmtt_paid,
+        qdmtt_over_collection: null,
+        jurisdictional_top_up: null,
+      },
+      compliance_flags,
+    };
+  }
+  const payroll_rate = rate_row.payroll_rate;
+  const tangible_asset_rate = rate_row.tangible_asset_rate;
 
   const payroll_component = payroll_costs * payroll_rate;
   const tangible_asset_component = tangible_asset_carrying_value * tangible_asset_rate;
