@@ -712,6 +712,7 @@ import * as art78     from './art-78-csdr-penalty-calculator.kernel.mjs';
 import * as art780    from './art-780-solana-pda-ata-audit.kernel.mjs';
 import * as art781    from './art-781-x402-svm-payment-outcome.kernel.mjs';
 import * as art782    from './art-782-modified-premium.kernel.mjs';
+import * as art786    from './art-786-qr-interop-uat-pack.kernel.mjs';
 import * as art788    from './art-788-csv-rfc4180-parser.kernel.mjs';
 import * as art789    from './art-789-stablecoin-admin-role-lint.kernel.mjs';
 import * as art79     from './art-79-settlement-fail-predictor.kernel.mjs';
@@ -758,6 +759,7 @@ import * as art859    from './art-859-verify-document-span.kernel.mjs';
 import * as art86     from './art-86-tls-pki-migration-planner.kernel.mjs';
 import * as art862    from './art-862-recompute-book-mtm.kernel.mjs';
 import * as art864    from './art-864-uk-crypto-application-clock.kernel.mjs';
+import * as art865    from './art-865-stripe-payout-gl-recon.kernel.mjs';
 import * as art87     from './art-87-iso20022-pqc-readiness-checker.kernel.mjs';
 import * as art88     from './art-88-fido-pqc-conformance-checker.kernel.mjs';
 import * as art89     from './art-89-blockchain-quantum-risk-classifier.kernel.mjs';
@@ -1499,6 +1501,7 @@ export const KERNELS = {
   'art-780-solana-pda-ata-audit':                               art780,
   'art-781-x402-svm-payment-outcome':                           art781,
   'art-782-modified-premium':                                   art782,
+  'art-786-qr-interop-uat-pack':                                art786,
   'art-788-csv-rfc4180-parser':                                 art788,
   'art-789-stablecoin-admin-role-lint':                         art789,
   'art-79-settlement-fail-predictor':                           art79,
@@ -1545,6 +1548,7 @@ export const KERNELS = {
   'art-86-tls-pki-migration-planner':                           art86,
   'art-862-recompute-book-mtm':                                 art862,
   'art-864-uk-crypto-application-clock':                        art864,
+  'art-865-stripe-payout-gl-recon':                             art865,
   'art-87-iso20022-pqc-readiness-checker':                      art87,
   'art-88-fido-pqc-conformance-checker':                        art88,
   'art-89-blockchain-quantum-risk-classifier':                  art89,

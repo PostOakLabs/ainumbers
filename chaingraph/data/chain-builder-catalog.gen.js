@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (785 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (787 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -1086,7 +1086,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "EUDI Wallet Credential-Acceptance Readiness Checker",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-13-eudi-wallet-credential-readiness-checker.html",
-    "description": "eIDAS 2.0 verifiable-credential acceptance readiness against EUDI Wallet ARF v1.4 profiles. PID/QEAA/EAA attribute mapping, relying-party ob",
+    "description": "Educational EUDI Wallet readiness screening for synthetic PID, QEAA and EAA inputs against ARF v1.4 reference indicators. Flags selected inp",
     "consumes": [],
     "feeds": [
       "art-04-agent-identity-attestation-checker",
@@ -1651,7 +1651,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "AP2/MCP Policy Validator",
     "mandate_type": "scheme_rule",
     "url": "https://ainumbers.co/chaingraph/art-17-ap2-mcp-policy-validator.html",
-    "description": "Validates a caller-supplied payload against the AINumbers Unified Build Contract v1.0 Policy Mandate field set (ap2_version, mandate_id, too",
+    "description": "Validates a caller-supplied payload against the AINumbers Unified Build Contract v1.0 Policy Mandate field set (mandate_id, tool_id, mandate",
     "consumes": [
       "art-16-google-ap2-mandate-builder",
       "art-27-agentic-readiness-diagnostic"
@@ -2310,7 +2310,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "QM Points and Fees Test",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-218-qm-points-and-fees.html",
-    "description": "Qualified Mortgage points-and-fees test per Reg Z §1026.43(e)(3). Applies version-pinned 2021-2026 tier table with Federal Register citation",
+    "description": "Qualified Mortgage points-and-fees test per Reg Z §1026.43(e)(3). Applies version-pinned 2021-2027 tier table with Federal Register citation",
     "consumes": [],
     "feeds": [
       "art-219-qm-apr-apor-spread"
@@ -4097,7 +4097,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "LCR / NSFR / Leverage Ratio Calculator",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-364-compute-lcr-nsfr-leverage.html",
-    "description": "Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalized BCBS 360) point-",
+    "description": "Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalised in Basel III: Fi",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -6025,7 +6025,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "CSDR Penalty Recompute (Caller Reference Price)",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-543-csdr-penalty-recompute.html",
-    "description": "Per-ISIN/day CSDR cash-penalty recompute over a caller-declared open-fails set: selects the RTS asset-class/penalty-type daily rate (CSDR-RT",
+    "description": "Per-ISIN/day CSDR cash-penalty recompute over a caller-declared open-fails set: selects the daily rate for the asset class from the Annex of",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -6450,7 +6450,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "GENIUS Act Reserve-Disclosure Conformance Monitor",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-582-genius-reserve-disclosure-conformance-monitor.html",
-    "description": "Checks a monthly PPSI reserve disclosure against two statute-derived GENIUS Act S.394 §4 requirements: 1:1 reserve coverage arithmetic and a",
+    "description": "Checks a monthly PPSI reserve disclosure against statute-derived GENIUS Act S.394 §4 requirements: 1:1 reserve coverage arithmetic and attes",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -6825,7 +6825,9 @@ window.CHAINBUILDER_CATALOG = [
     "mandate_type": "payment_policy",
     "url": "https://ainumbers.co/chaingraph/art-613-erc4337-userop-math.html",
     "description": "Recomputes the ERC-4337 account-abstraction userOpHash from a caller-supplied UserOperation, computes the EntryPoint's required prefund from",
-    "consumes": [],
+    "consumes": [
+      "art-614-eip7702-authorization-tuple-decoder"
+    ],
     "feeds": [],
     "status": "live"
   },
@@ -6838,7 +6840,9 @@ window.CHAINBUILDER_CATALOG = [
     "consumes": [
       "art-700-authorization-payload-linter"
     ],
-    "feeds": [],
+    "feeds": [
+      "art-613-erc4337-userop-math"
+    ],
     "status": "live"
   },
   {
@@ -7721,7 +7725,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "CBAM Certificate Cost & Free-Allocation Engine",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-71-cbam-certificate-cost-engine.html",
-    "description": "Converts embedded emissions into a CBAM certificate liability: screens the 50 tonne mass-based de minimis exemption, applies the CBAM factor",
+    "description": "Converts embedded emissions into a CBAM certificate liability: screens the 50 tonne mass-based de minimis exemption, deducts the free alloca",
     "consumes": [
       "art-69-cbam-embedded-emissions-calculator"
     ],
@@ -8171,7 +8175,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "CSDR Cash-Penalty Calculator",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-78-csdr-penalty-calculator.html",
-    "description": "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate (incl. Oct-2025 RTS increases: equities 1",
+    "description": "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate from the Annex of Commission Delegated Re",
     "consumes": [
       "art-77-t1-settlement-readiness-diagnostic"
     ],
@@ -8211,6 +8215,16 @@ window.CHAINBUILDER_CATALOG = [
     "consumes": [
       "art-346-compute-experience-mod"
     ],
+    "feeds": [],
+    "status": "live"
+  },
+  {
+    "tool_id": "art-786-qr-interop-uat-pack",
+    "display_name": "Qr Interop Uat Pack",
+    "mandate_type": "compliance_control",
+    "url": "https://ainumbers.co/chaingraph/art-786-qr-interop-uat-pack.html",
+    "description": "Generates a QR payment scheme participant user-acceptance test pack from a declared participant list (pseudonymous codes and issuer/acquirer",
+    "consumes": [],
     "feeds": [],
     "status": "live"
   },
@@ -8719,6 +8733,16 @@ window.CHAINBUILDER_CATALOG = [
     "status": "live"
   },
   {
+    "tool_id": "art-865-stripe-payout-gl-recon",
+    "display_name": "Stripe Payout to GL and Bank Tie-Out",
+    "mandate_type": "attestation_mandate",
+    "url": "https://ainumbers.co/chaingraph/art-865-stripe-payout-gl-recon.html",
+    "description": "Ties each automatic Stripe payout to the balance transactions it settles, then to the bank deposit and the GL clearing credit you declare fo",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
     "tool_id": "art-87-iso20022-pqc-readiness-checker",
     "display_name": "SWIFT / ISO 20022 PQC Readiness Checker",
     "mandate_type": "compliance_mandate",
@@ -8907,7 +8931,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "MiCA Transitional-Deadline Router",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-99-mica-transitional-deadline-router.html",
-    "description": "Member-state transitional-deadline routing per Art 143(3) incl. the 30 Jun 2026 cliff (16 EU states). Emits exact end-date, window months, f",
+    "description": "Single-deadline router for the Art 143(3) MiCA transitional period. 1 July 2026 is the last permitted day, with no member-state routing. Opt",
     "consumes": [
       "art-98-mica-casp-fit-diagnostic"
     ],

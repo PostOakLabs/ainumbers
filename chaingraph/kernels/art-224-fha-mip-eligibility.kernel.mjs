@@ -12,8 +12,14 @@ export const meta = {
 // ─── FHA MIP (Mortgage Insurance Premium) Eligibility ─────────────────────────
 // Source: HUD Handbook 4000.1 §II.A.8.p (UFMIP) and §II.A.8.q (Annual MIP);
 //   HUD Mortgagee Letter 2023-05 (effective Mar 20 2023, reduced annual MIP);
-//   HUD Mortgagee Letter 2024-01 (rates in effect 2024-2025; extended 2026 per HUD notice).
-// table_version: "HUD-MIP-ML2023-05-ML2024-01"
+//   HUD Handbook 4000.1 Appendix 1.0, Mortgage Insurance Premiums (03/20/2023), still the published table.
+// table_version: "HUD-MIP-ML2023-05"
+//
+// Scope: Appendix 1.0 program exceptions are NOT modelled (named here, no refusal path, no inputs):
+//   (1) Streamline Refinance / Simple Refinance of an FHA mortgage endorsed on or before May 31, 2009
+//       (UFMIP 1 bp; annual MIP 55 bps at every base loan amount);
+//   (2) Hawaiian Home Lands (Section 247) (separate UFMIP table; no annual MIP);
+//   (3) Indian Lands (Section 248) (no UFMIP).
 //
 // UFMIP: 1.75% of base loan amount (all FHA forward mortgages, financed into loan).
 // Annual MIP grid: depends on (base_loan_amount, ltv, term).
@@ -26,8 +32,9 @@ export const meta = {
 //    LTV 90.01-95%:  base <= $726,200 → 0.50%;  base > $726,200 → 0.70%  (same per ML2023-05 table)
 //    LTV > 95%:      base <= $726,200 → 0.55%;  base > $726,200 → 0.75%
 //  Term <= 15 years:
-//    LTV <= 90.00%:  base <= $726,200 → 0.15%;  base > $726,200 → 0.40%
-//    LTV > 90.00%:   base <= $726,200 → 0.40%;  base > $726,200 → 0.65%
+//    LTV <= 78.00%:  base <= $726,200 → 0.15%;  base > $726,200 → 0.15%
+//    LTV 78.01-90%:  base <= $726,200 → 0.15%;  base > $726,200 → 0.40%
+//    LTV > 90.00%:  base <= $726,200 → 0.40%;  base > $726,200 → 0.65%
 //
 // Qualifying ratios per HUD Handbook 4000.1 §II.A.5:
 //   Front-end (housing) DTI: 31% guideline (may exceed with compensating factors to 40%).
@@ -40,11 +47,14 @@ function safeNum(v, def) { const n = Number(v); return Number.isFinite(n) ? n : 
 function r4(v) { return Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : 0; }
 function r2(v) { return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0; }
 
-// MIP threshold for high-balance distinction (tied to 2023 FHA limit reset; 2026 uses same table structure)
+// Fixed base loan amount threshold of HUD Handbook 4000.1 Appendix 1.0 (03/20/2023), not the current
+// year's conforming loan limit: "Less than or equal to $726,200" / "Greater than $726,200".
 const MIP_LOAN_THRESHOLD = 726200;
 
 function annualMipRate(base_loan, ltv, term_years) {
   if (term_years <= 15) {
+    // ML 2023-05 p.3: base > $726,200 and LTV <= 78.00% is 15 bps (11 years)
+    if (ltv <= 78.00 && base_loan > MIP_LOAN_THRESHOLD) return 0.0015;
     if (ltv <= 90.00) return base_loan <= MIP_LOAN_THRESHOLD ? 0.0015 : 0.0040;
     return base_loan <= MIP_LOAN_THRESHOLD ? 0.0040 : 0.0065;
   }
@@ -128,10 +138,10 @@ export function compute(pp) {
       back_dti_ok: backDtiOk || backDtiCf,
       compensating_factors_needed: (!frontDtiOk && frontDtiCf) || (!backDtiOk && backDtiCf),
     },
-    table_version: 'HUD-MIP-ML2023-05-ML2024-01',
-    table_source:  'HUD Handbook 4000.1 §II.A.8.p-q; HUD Mortgagee Letter 2023-05 (effective 2023-03-20); ML 2024-01',
+    table_version: 'HUD-MIP-ML2023-05',
+    table_source:  'HUD Handbook 4000.1 §II.A.8.p-q; HUD Handbook 4000.1 Appendix 1.0 (03/20/2023); HUD Mortgagee Letter 2023-05 (effective 2023-03-20)',
     regulatory_basis: '12 USC 1709 (National Housing Act §203(b)); HUD Handbook 4000.1; 24 CFR Part 203',
-    note: 'FHA MIP rates from ML 2023-05 (reduced rates effective Mar 2023). Verify current Mortgagee Letter schedule for any updates beyond 2025.',
+    note: 'FHA MIP rates from ML 2023-05 (reduced rates effective Mar 2023), as published in HUD Handbook 4000.1 Appendix 1.0 (03/20/2023); the $726,200 base loan threshold is that fixed figure. Not modelled: Streamline and Simple Refinance of FHA mortgages endorsed on or before May 31, 2009, Hawaiian Home Lands (Section 247) and Indian Lands (Section 248).',
     pii_note: 'All inputs processed locally in your browser. No data is transmitted.',
   };
 

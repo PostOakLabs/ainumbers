@@ -715,6 +715,7 @@ status: stable
 - [Solana PDA Bump and ATA Audit](./art-780-solana-pda-ata-audit.md) — `audit_solana_pda_ata`
 - [x402 Exact Solana Payment Outcome Recompute](./art-781-x402-svm-payment-outcome.md) — `verify_x402_svm_outcome`
 - [Modified Premium Calculator](./art-782-modified-premium.md) — `compute_modified_premium`
+- [Qr Interop Uat Pack](./art-786-qr-interop-uat-pack.md) — `build_qr_interop_uat_pack`
 - [RFC 4180 CSV Parser](./art-788-csv-rfc4180-parser.md) — `parse_csv_table`
 - [Stablecoin Admin Role Lint](./art-789-stablecoin-admin-role-lint.md) — `lint_stablecoin_admin_roles`
 - [Settlement-Fail Predictor](./art-79-settlement-fail-predictor.md) — `predict_settlement_fail`
@@ -761,6 +762,7 @@ status: stable
 - [TLS / X.509 PKI Migration Planner](./art-86-tls-pki-migration-planner.md) — `plan_tls_pki_migration`
 - [Recompute Book MTM](./art-862-recompute-book-mtm.md) — `recompute_book_mtm`
 - [UK Crypto Application Clock](./art-864-uk-crypto-application-clock.md) — `compute_uk_crypto_app_clock`
+- [Stripe Payout to GL and Bank Tie-Out](./art-865-stripe-payout-gl-recon.md) — `reconcile_stripe_payout_gl`
 - [SWIFT / ISO 20022 PQC Readiness Checker](./art-87-iso20022-pqc-readiness-checker.md) — `check_iso20022_pqc_readiness`
 - [FIDO2 / WebAuthn PQC Conformance Checker](./art-88-fido-pqc-conformance-checker.md) — `check_fido_pqc_conformance`
 - [Blockchain / Stablecoin Quantum-Risk Classifier](./art-89-blockchain-quantum-risk-classifier.md) — `classify_blockchain_quantum_risk`

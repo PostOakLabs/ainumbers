@@ -6,6 +6,17 @@ Validate the required-field subset of an EMIR Refit ISO 20022 auth.030 derivativ
 - Markdown twin: https://ainumbers.co/chaingraph/art-153-emir-trade-report-field-validator.md
 - MCP tool: validate_emir_trade_report (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- report (object, required): Decoded EMIR Refit auth.030 trade report fields
+
+## Outputs
+
+- valid (boolean, optional)
+- missing_fields (array, optional)
+- malformed_fields (array, optional)
+- field_count (number, optional)
+
 ## Sample
 
 ```json

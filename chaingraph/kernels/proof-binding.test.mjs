@@ -7,7 +7,7 @@
 //     endorsement (previousProof) verifies in dependency order, a broken previousProof MUST fail.
 // Node 18+ (WebCrypto Ed25519).  Run:  node kernels/proof-binding.test.mjs
 import { buildArtifact } from './art-04-agent-identity-attestation-checker.kernel.mjs';
-import { sign, verify, addProof, verifyProofs, rawPubkeyToDidKey, didKeyToPublicKey, PROOF_CRYPTOSUITE, addMldsaProof, mldsaKeygen, MLDSA_PROOF_CRYPTOSUITE } from './_proof.mjs';
+import { sign, verify, addProof, verifyProofs, rawPubkeyToDidKey, didKeyToPublicKey, PROOF_CRYPTOSUITE, addMldsaProof, addSlhdsaProof, mldsaKeygen, mldsaPublicKeyToJwk } from './_proof.mjs';
 import { executionHash } from './_hash.mjs';
 
 let fail = 0;
@@ -148,13 +148,25 @@ ok(!(await verify(tampExqSig, resolvedResumePub)), '(§22.11) tampered proofValu
 // this block adds the hybrid-specific assertions only.
 const mldsaKeys = mldsaKeygen(new Uint8Array(32).fill(11));
 const mldsaVm = 'urn:ocg:mldsa-key:test-1';
+// The signer emits no default PQ cryptosuite id: the caller supplies it. The test passes the LEGACY
+// literal, which is exactly what previously minted receipts carry, so this also proves legacy proofs
+// still verify.
+const LEGACY_MLDSA_ID = 'ML-DSA-65';
 const resolveHybridKey = (verificationMethod, cryptosuite) =>
-  cryptosuite === MLDSA_PROOF_CRYPTOSUITE ? mldsaKeys.publicKey : didKeyToPublicKey(verificationMethod);
+  cryptosuite === LEGACY_MLDSA_ID ? mldsaKeys.publicKey : didKeyToPublicKey(verificationMethod);
+
+let threwNoId = false;
+try { await addMldsaProof(base, { verificationMethod: mldsaVm, created: CREATED, secretKey: mldsaKeys.secretKey }); } catch { threwNoId = true; }
+ok(threwNoId, '(PQC-1) addMldsaProof without a caller-supplied cryptosuite throws (no default id emitted)');
+let threwNoIdSlh = false;
+try { await addSlhdsaProof(base, { verificationMethod: mldsaVm, created: CREATED, secretKey: new Uint8Array(64) }); } catch { threwNoIdSlh = true; }
+ok(threwNoIdSlh, '(PQC-1) addSlhdsaProof without a caller-supplied cryptosuite throws (no default id emitted)');
+ok(mldsaPublicKeyToJwk(mldsaKeys.publicKey).alg === undefined, '(PQC-1) ML-DSA JWK carries no alg unless the caller passes one');
 
 let hybrid = await addProof(base, { verificationMethod: vm, created: CREATED, privateKey: kp.privateKey, id: 'urn:ocg:proof:classical' });
-hybrid = await addMldsaProof(hybrid, { verificationMethod: mldsaVm, created: CREATED, secretKey: mldsaKeys.secretKey, id: 'urn:ocg:proof:pq' });
+hybrid = await addMldsaProof(hybrid, { verificationMethod: mldsaVm, created: CREATED, secretKey: mldsaKeys.secretKey, id: 'urn:ocg:proof:pq', cryptosuite: LEGACY_MLDSA_ID });
 ok(Array.isArray(hybrid.audit_signature.proof) && hybrid.audit_signature.proof.length === 2, '(PQC-1) hybrid proof set of 2 lives as an array at audit_signature.proof');
-ok(hybrid.audit_signature.proof[0].cryptosuite === PROOF_CRYPTOSUITE && hybrid.audit_signature.proof[1].cryptosuite === MLDSA_PROOF_CRYPTOSUITE, '(PQC-1) proof set carries eddsa-jcs-2022 + ML-DSA-65, in that order');
+ok(hybrid.audit_signature.proof[0].cryptosuite === PROOF_CRYPTOSUITE && hybrid.audit_signature.proof[1].cryptosuite === LEGACY_MLDSA_ID, '(PQC-1) proof set carries eddsa-jcs-2022 + the caller-supplied PQ id, in that order');
 ok(hybrid.execution_hash === base.execution_hash, '(PQC-1) hybrid proof set minted no new execution_hash');
 ok(hybrid.chaingraph_version === '0.4.0', '(PQC-1) hybrid proof set did not bump chaingraph_version');
 ok(await verifyProofs(hybrid, resolveHybridKey), '(PQC-1) hybrid proof set verifies both proofs independently');
