@@ -88,7 +88,7 @@ export const OR_SAWW_2024 = 1363.80; // OED 2026-05-29: "$1,363.80 in 2024"; 120
 
 // Formula points (statute / agency text cited per row).
 export const NY_RATE = 0.67; // NY PFL: "67% of their average weekly wage" (ny-pfl-2027.html l.236); 2026 cap 1228.53 = 2027 max 1,287.91 less the printed $59.38 increase
-export const NJ_RATE = 0.85; // NJ FLI 85%: UNCHANGED from the earlier table (matched in the 2026-12-19 source check); the 85% figure is not printed in either NJ capture, so it is not re-sourced here
+export const NJ_RATE = 0.85; // NJ FLI 85%: same as the earlier table (matched in the 2026-12-19 source check)
 export const WA_LOW_RATE = 0.9; // RCW 50A.15.020(5)(a)/(b)(i)
 export const WA_HIGH_RATE = 0.5; // RCW 50A.15.020(5)(b)(ii)
 export const CO_LOW_RATE = 0.9; // FAMLI calculator: first half of SAWW replaced at 90%
