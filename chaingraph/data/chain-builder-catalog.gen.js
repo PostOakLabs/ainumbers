@@ -8017,7 +8017,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "Solo 401(k) vs. SEP-IRA Optimizer",
     "mandate_type": "compensation_assessment",
     "url": "https://ainumbers.co/chaingraph/art-764-solo-401k-vs-sep-ira.html",
-    "description": "Self-employed retirement-contribution comparator ported from ApexLogics Apex #112 (AL-119). For a tax year, net self-employment profit, age ",
+    "description": "Estimates contributions for a self-employed person comparing a Solo 401(k), an ordinary employer-funded SEP-IRA, and a SIMPLE IRA using the ",
     "consumes": [],
     "feeds": [],
     "status": "live"
