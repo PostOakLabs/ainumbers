@@ -2,7 +2,7 @@
   "tool_id": "art-764-solo-401k-vs-sep-ira",
   "version": "1.0.0",
   "title": "Solo 401(k) vs. SEP-IRA Optimizer",
-  "description": "Self-employed retirement-contribution comparator: the maximum Solo 401(k), SEP-IRA and SIMPLE IRA contribution under one dated set of IRS limits, each plan's binding cap, a winner ranked by maximum contribution with a declared tie order, and the estimated tax saving at a caller-supplied marginal rate. The tax year is an explicit as_of input, never a clock. Money is integer cents with floor division. No Date, no floats, no network.",
+  "description": "Estimates contributions for a self-employed person comparing a Solo 401(k), an ordinary employer-funded SEP-IRA, and a SIMPLE IRA using the selected 2026 or 2027 dollar limits. The SEP estimate uses 20% of net self-employment profit after the estimated deductible half of self-employment tax, up to the annual SEP dollar cap. The Solo 401(k) estimate excludes modeled eligible catch-up from the section 415(c) dollar calculation. The SIMPLE estimate uses the general salary-reduction limit and a 2% nonelective employer contribution. Outputs name the largest modeled amount and the modeled binding limits. This is not a contribution or deduction limit determination: the model uses a flat SE-tax rate, does not apply the Social Security wage base or the $400 SE-tax floor, and does not implement the reduced Solo employer rate, the section 415(c) compensation test, the annual compensation cap, full outside-plan coordination, Roth catch-up rules, or SARSEP rules. Tax savings are illustrative at the rate entered, not a deduction calculation. Amounts use floor-rounded integer cents.",
   "category": "chaingraph",
   "tags": [
     "compensation_assessment",
@@ -33,7 +33,7 @@
       },
       "net_income_usd_cents": {
         "type": "integer",
-        "description": "Net self-employment profit in integer cents, 1..20000000000. Zero is refused (Apex silently defaulted 0 to 120000; DIFFERS D2)."
+        "description": "Enter net self-employment profit in dollars and cents, before the deduction for half of self-employment tax. Zero is refused."
       },
       "age": {
         "type": "integer",
@@ -49,13 +49,13 @@
       },
       "existing_deferrals_cents": {
         "type": "integer",
-        "description": "Elective deferrals already made to an outside employer plan this year, 0..72000000; reduces 402(g) deferral room."
+        "description": "Enter outside elective deferrals already made in this tax year, in dollars and cents. The calculation subtracts this amount from modeled Solo deferral room, regardless of the outside-plan switch; it does not model all outside-plan rules."
       }
     }
   },
   "mcp_tool_definition": {
     "name": "compare_solo401k_sep_simple",
-    "description": "Self-employed retirement-contribution comparator: the maximum Solo 401(k), SEP-IRA and SIMPLE IRA contribution under one dated set of IRS limits, each plan's binding cap, a winner ranked by maximum contribution with a declared tie order, and the estimated tax saving at a caller-supplied marginal rate. The tax year is an explicit as_of input, never a clock. Money is integer cents with floor division. No Date, no floats, no network.",
+    "description": "Estimates contributions for a self-employed person comparing a Solo 401(k), an ordinary employer-funded SEP-IRA, and a SIMPLE IRA using the selected 2026 or 2027 dollar limits. The SEP estimate uses 20% of net self-employment profit after the estimated deductible half of self-employment tax, up to the annual SEP dollar cap. The Solo 401(k) estimate excludes modeled eligible catch-up from the section 415(c) dollar calculation. The SIMPLE estimate uses the general salary-reduction limit and a 2% nonelective employer contribution. Outputs name the largest modeled amount and the modeled binding limits. This is not a contribution or deduction limit determination: the model uses a flat SE-tax rate, does not apply the Social Security wage base or the $400 SE-tax floor, and does not implement the reduced Solo employer rate, the section 415(c) compensation test, the annual compensation cap, full outside-plan coordination, Roth catch-up rules, or SARSEP rules. Tax savings are illustrative at the rate entered, not a deduction calculation. Amounts use floor-rounded integer cents.",
     "inputSchema": {
       "type": "object",
       "required": [
@@ -73,7 +73,7 @@
         },
         "net_income_usd_cents": {
           "type": "integer",
-          "description": "Net self-employment profit in integer cents, 1..20000000000. Zero is refused (Apex silently defaulted 0 to 120000; DIFFERS D2)."
+          "description": "Enter net self-employment profit in dollars and cents, before the deduction for half of self-employment tax. Zero is refused."
         },
         "age": {
           "type": "integer",
@@ -89,7 +89,7 @@
         },
         "existing_deferrals_cents": {
           "type": "integer",
-          "description": "Elective deferrals already made to an outside employer plan this year, 0..72000000; reduces 402(g) deferral room."
+          "description": "Enter outside elective deferrals already made in this tax year, in dollars and cents. The calculation subtracts this amount from modeled Solo deferral room, regardless of the outside-plan switch; it does not model all outside-plan rules."
         }
       }
     },
@@ -109,7 +109,7 @@
   "ap2_export": true,
   "output_schema": {
     "type": "object",
-    "description": "output_payload: tax_year, net_income_usd_cents, self_employment_tax_base_usd_cents, self_employment_tax_usd_cents, half_se_tax_deduction_usd_cents, net_earnings_after_half_deduction_usd_cents, age, marginal_rate_bp, catchup_eligible, super_catchup_band, existing_employer_plan, existing_deferrals_cents, solo_401k{employee_deferral_usd_cents, catchup_usd_cents, employer_contribution_usd_cents, max_total_usd_cents, tax_savings_usd_cents, binding_caps{employee_deferral, employer_contribution, total}}, sep_ira{max_total_usd_cents, tax_savings_usd_cents, binding_caps{contribution}}, simple_ira{employee_usd_cents, employer_nonelective_usd_cents, max_total_usd_cents, tax_savings_usd_cents, binding_caps{employee}}, ranking[{plan, max_total_usd_cents}], winner, winner_tied, winner_tie_order, refusal_reason, domain_errors[], scope_note."
+    "description": "output_payload: tax_year, net_income_usd_cents, self_employment_tax_base_usd_cents, self_employment_tax_usd_cents, half_se_tax_deduction_usd_cents, net_earnings_after_half_deduction_usd_cents, age, marginal_rate_bp, catchup_eligible, super_catchup_band, existing_employer_plan, existing_deferrals_cents, solo_401k{employee_deferral_usd_cents, catchup_usd_cents, employer_contribution_usd_cents, max_total_usd_cents, tax_savings_usd_cents, binding_caps{employee_deferral, employer_contribution, total}}, sep_ira{max_total_usd_cents, tax_savings_usd_cents, binding_caps{contribution}}, simple_ira{employee_usd_cents, employer_nonelective_usd_cents, max_total_usd_cents, tax_savings_usd_cents, binding_caps{employee}}, ranking[{plan, max_total_usd_cents}], winner, winner_tied, winner_tie_order, refusal_reason, domain_errors[], scope_note. Plan totals in fixed order; winner selected by largest modeled total. solo_401k.catchup_usd_cents: Modeled age-band dollar limit before compensation and prior-deferral constraints; not the amount contributed or still available. sep_ira.binding_caps.contribution: the wire value sep_25pct_of_net_earnings is a legacy code for the 20% result (20% of net earnings after the estimated deductible half of SE tax)."
   },
   "source": "chaingraph/kernels/art-764-solo-401k-vs-sep-ira.kernel.mjs",
   "input_schema_provenance": "Top-level properties are exactly the policy_parameters members the kernel reads, one per read, every one of them unconditionally dereferenced after validation: tax_year (LIMITS_BY_TAX_YEAR lookup plus SUPPORTED_TAX_YEAR gate), net_income_usd_cents (seBase, seTax, halfDeduction, netEarnings, and the SIMPLE employee clamp), age (both catch-up band tests), marginal_rate_bp (all three tax_savings terms), existing_employer_plan (echoed and flagged, deliberately outside the arithmetic), existing_deferrals_cents (deferralRoom). No property carries a placeholder type; no kernel read is missing a schema entry.",
