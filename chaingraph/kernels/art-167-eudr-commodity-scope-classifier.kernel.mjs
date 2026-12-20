@@ -42,14 +42,16 @@ export function compute(pp) {
   }
 
   // Entity classification
-  const employees = Number.isFinite(Number(entity.employee_count)) ? Number(entity.employee_count) : 0;
-  const turnover = Number.isFinite(Number(entity.annual_turnover_eur)) ? Number(entity.annual_turnover_eur) : 0;
+  // entity:null / non-object routes to the existing not-qualifying path (empty entity, ordinary date).
+  const ent = (entity && typeof entity === 'object' && !Array.isArray(entity)) ? entity : {};
+  const employees = Number.isFinite(Number(ent.employee_count)) ? Number(ent.employee_count) : 0;
+  const turnover = Number.isFinite(Number(ent.annual_turnover_eur)) ? Number(ent.annual_turnover_eur) : 0;
   const is_micro = employees < 10 && turnover < 2_000_000;
   const is_sme = employees < 250 && (turnover < 50_000_000);
   const entity_role = !in_scope
     ? 'out_of_scope'
-    : (typeof entity.entity_type === 'string' && ['operator','trader'].includes(entity.entity_type)
-        ? entity.entity_type
+    : (typeof ent.entity_type === 'string' && ['operator','trader'].includes(ent.entity_type)
+        ? ent.entity_type
         : 'operator');
 
   // Deadline: the ordinary start is 2026-12-30. The later date 2027-06-30 applies ONLY to operators
@@ -60,15 +62,23 @@ export function compute(pp) {
   // at least two of the three must NOT exceed their limit (equality is not exceeding). The micro
   // limits (10 / 900k / 450k) are lower on every metric, so a micro undertaking passes the small test.
   // A missing metric is unverified and never counts as within its limit.
-  const known = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0;
-  const within = (v, limit) => known(v) && Number(v) <= limit;
+  // Routing rule: Use 2027-06-30 only for an in-scope product confirmed outside the former EUTR Annex,
+  // where the current role is explicitly operator and the operator was established in the qualifying
+  // capacity by 2024-12-31. Otherwise use the ordinary Art. 38 date of 2026-12-30 as the screen's
+  // default; show no date if out of scope. Assess any Article 37 timber transition separately.
+  // Only typed finite non-negative numbers count as verified metrics (no booleans, strings, arrays).
+  const known = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  const within = (v, limit) => known(v) && v <= limit;
   const within_count =
-    (within(entity.employee_count, 50) ? 1 : 0) +
-    (within(entity.annual_turnover_eur, 10_000_000) ? 1 : 0) +
+    (within(ent.employee_count, 50) ? 1 : 0) +
+    (within(ent.annual_turnover_eur, 10_000_000) ? 1 : 0) +
     (within(annual_balance_sheet_eur, 5_000_000) ? 1 : 0);
   const size_qualifies = is_natural_person === true || within_count >= 2;
-  const deferral_eligible = in_scope && entity_role === 'operator' && size_qualifies &&
-    entity_established_by_2024_12_31 === true && eutr_annex_product === false;
+  // A known former-EUTR-Annex heading (HS 4407 sawn wood) keeps the ordinary date even if the flag says false.
+  const KNOWN_EUTR_ANNEX_HS4 = ['4407'];
+  const known_eutr_annex = KNOWN_EUTR_ANNEX_HS4.includes(hs4);
+  const deferral_eligible = in_scope && ent.entity_type === 'operator' && size_qualifies &&
+    entity_established_by_2024_12_31 === true && eutr_annex_product === false && !known_eutr_annex;
 
   // Obligations
   const deadline = deferral_eligible ? '2027-06-30' : '2026-12-30';
@@ -79,11 +89,8 @@ export function compute(pp) {
   const OBLIGATIONS = [];
   if (!in_scope) OBLIGATIONS.push('Commodity not in EUDR Annex I scope — no EUDR obligations');
   else {
-    if (entity_role === 'operator') OBLIGATIONS.push(`File Due Diligence Statement (DDS) in TRACES NT before placing on EU market (deadline: ${deadline})`);
-    if (entity_role === 'trader') OBLIGATIONS.push('Reference upstream operator DDS — single-DDS rule applies');
     if (due_diligence_required) OBLIGATIONS.push('Collect geolocation data for all production plots');
-    if (geo_exemption_eligible) OBLIGATIONS.push('Micro-operator: postal address may substitute geolocation');
-    OBLIGATIONS.push('Retain DDS records for 5 years');
+    OBLIGATIONS.push('This screen does not determine DDS or simplified-declaration obligations, recordkeeping, or postal-address eligibility. Check Articles 4, 4a and 5 for the transaction.');
   }
 
   const compliance_flags = [];
