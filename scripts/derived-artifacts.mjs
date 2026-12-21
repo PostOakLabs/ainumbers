@@ -275,6 +275,21 @@ export const COVERED = [
     share: 'n/a (new 2026-11-12, VERIFYBINDING-DIGEST-DEFAULT-1)',
   },
   {
+    // WAVE0-I60-GEN-TIEOUT-1 (2026-12-18): the two VENDORED copies of the published kernel-digest
+    // list that the tie-out surfaces read offline -- chaingraph/kernel-digests-snapshot.mjs
+    // (whole-file generated module) and the __TIEOUT_SNAPSHOT region of
+    // tools/848-tieout-workbench.html (an authored tool page; the writer splices only inside the
+    // marker pair). Source: registry/kernel. The stamp is the last first-parent commit that
+    // touched registry/kernel, so the regen commit cannot drift it. Advisory on a PR, hard on
+    // main, as kernel-digests (SO #35: a PR does not commit the regenerated outputs).
+    id: 'tieout-digests',
+    regen: 'node scripts/gen-tieout-digests.mjs --write',
+    gate: 'node scripts/gen-tieout-digests.mjs --check',
+    writes: ['chaingraph/kernel-digests-snapshot.mjs', 'tools/848-tieout-workbench.html'],
+    artifacts: ['chaingraph/kernel-digests-snapshot.mjs', 'tools/848-tieout-workbench.html'],
+    share: 'n/a (new 2026-12-18, WAVE0-I60-GEN-TIEOUT-1)',
+  },
+  {
     // KERNEL-ERRATA-READER-1 (2026-11-16), entry 1 of 2: the whole-file ERRATA SNAPSHOT
     // MODULE chaingraph/verify.html imports for the kernel-errata reader
     // (chaingraph/errata-check.mjs). Baked from registry/errata/checkpoint's verbatim
@@ -947,6 +962,9 @@ export const COVERED = [
     // command for both artifacts, so static resolution attributes BOTH paths to
     // EACH entry — declare the single path each entry owns.
     writes: ['.well-known/ai-catalog.json', '.well-known/ard.json'],
+    // AGENT-SKILLS-DISCOVERY-INDEX-1: the catalog links skills/index.json behind an
+    // existence probe, so it must run after 'agent-skills' writes that file.
+    after: 'agent-skills',
     share: 'n/a (new 2026-09-05, AI-CATALOG-1)',
   },
   {

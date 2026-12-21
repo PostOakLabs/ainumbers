@@ -1,5 +1,5 @@
 // GENERATED FILE — do not hand-edit. Regenerate: node scripts/gen-chainbuilder-catalog.mjs
-// Source: chaingraph.json (786 nodes). Loaded via <script src> tag, not runtime
+// Source: chaingraph.json (787 nodes). Loaded via <script src> tag, not runtime
 // fetch — see CHAINBUILDER-CATALOG-BUILD-SPEC.md §1 for why (CSP connect-src:'none').
 window.CHAINBUILDER_CATALOG = [
   {
@@ -604,7 +604,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "Basel 3.1 Reporting Delta Calculator",
     "mandate_type": "capital_assessment",
     "url": "https://ainumbers.co/chaingraph/art-07-basel31-reporting-delta-calculator.html",
-    "description": "Per-asset-class RWA delta (current vs Basel 3.1), output-floor binding analysis (72.5%), CET1 before/after, capital shortfall vs 12.5% total",
+    "description": "Simulates RWA changes across six synthetic credit asset classes and reports CET1 before and after. The kernel tests a single floor on the mo",
     "consumes": [],
     "feeds": [
       "sim-03-basel-rwa-scenario-modeler",
@@ -1086,7 +1086,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "EUDI Wallet Credential-Acceptance Readiness Checker",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-13-eudi-wallet-credential-readiness-checker.html",
-    "description": "eIDAS 2.0 verifiable-credential acceptance readiness against EUDI Wallet ARF v1.4 profiles. PID/QEAA/EAA attribute mapping, relying-party ob",
+    "description": "Educational EUDI Wallet readiness screening for synthetic PID, QEAA and EAA inputs against ARF v1.4 reference indicators. Flags selected inp",
     "consumes": [],
     "feeds": [
       "art-04-agent-identity-attestation-checker",
@@ -1651,7 +1651,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "AP2/MCP Policy Validator",
     "mandate_type": "scheme_rule",
     "url": "https://ainumbers.co/chaingraph/art-17-ap2-mcp-policy-validator.html",
-    "description": "Validates a caller-supplied payload against the AINumbers Unified Build Contract v1.0 Policy Mandate field set (ap2_version, mandate_id, too",
+    "description": "Validates a caller-supplied payload against the AINumbers Unified Build Contract v1.0 Policy Mandate field set (mandate_id, tool_id, mandate",
     "consumes": [
       "art-16-google-ap2-mandate-builder",
       "art-27-agentic-readiness-diagnostic"
@@ -2310,7 +2310,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "QM Points and Fees Test",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-218-qm-points-and-fees.html",
-    "description": "Qualified Mortgage points-and-fees test per Reg Z §1026.43(e)(3). Applies version-pinned 2021-2026 tier table with Federal Register citation",
+    "description": "Qualified Mortgage points-and-fees test per Reg Z §1026.43(e)(3). Applies version-pinned 2021-2027 tier table with Federal Register citation",
     "consumes": [],
     "feeds": [
       "art-219-qm-apr-apor-spread"
@@ -4097,7 +4097,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "LCR / NSFR / Leverage Ratio Calculator",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-364-compute-lcr-nsfr-leverage.html",
-    "description": "Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalised in Basel III: Fi",
+    "description": "Basel III point-in-time calculator for LCR (BCBS 238), NSFR (BCBS 295) and the leverage ratio (LEV20). It uses caller-supplied eligible Tier",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -6025,7 +6025,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "CSDR Penalty Recompute (Caller Reference Price)",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-543-csdr-penalty-recompute.html",
-    "description": "Per-ISIN/day CSDR cash-penalty recompute over a caller-declared open-fails set: selects the RTS asset-class/penalty-type daily rate (CSDR-RT",
+    "description": "Per-ISIN/day CSDR cash-penalty recompute over a caller-declared open-fails set: selects the daily rate for the asset class from the Annex of",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -8017,7 +8017,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "Solo 401(k) vs. SEP-IRA Optimizer",
     "mandate_type": "compensation_assessment",
     "url": "https://ainumbers.co/chaingraph/art-764-solo-401k-vs-sep-ira.html",
-    "description": "Self-employed retirement-contribution comparator ported from ApexLogics Apex #112 (AL-119). For a tax year, net self-employment profit, age ",
+    "description": "Estimates contributions for a self-employed person comparing a Solo 401(k), an ordinary employer-funded SEP-IRA, and a SIMPLE IRA using the ",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -8037,7 +8037,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "Parental Leave Income Gap",
     "mandate_type": "career_workforce",
     "url": "https://ainumbers.co/chaingraph/art-766-parental-leave-income-gap.html",
-    "description": "Parental-leave income gap planner ported from ApexLogics Apex #131 (AL-138). From an annual base salary, an effective tax rate, monthly hous",
+    "description": "Estimate the household income gap during parental leave, week by week. Uses annual salary as a wage proxy and approximates six state paid-le",
     "consumes": [],
     "feeds": [],
     "status": "live"
@@ -8175,7 +8175,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "CSDR Cash-Penalty Calculator",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-78-csdr-penalty-calculator.html",
-    "description": "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate from the Annex of Commission Delegated Re",
+    "description": "Decision-support estimate for CSDR settlement fails. Applies a caller-selected rate from the Annex to Delegated Regulation (EU) 2017/389 to ",
     "consumes": [
       "art-77-t1-settlement-readiness-diagnostic"
     ],
@@ -8733,6 +8733,16 @@ window.CHAINBUILDER_CATALOG = [
     "status": "live"
   },
   {
+    "tool_id": "art-865-stripe-payout-gl-recon",
+    "display_name": "Stripe Payout to GL and Bank Tie-Out",
+    "mandate_type": "attestation_mandate",
+    "url": "https://ainumbers.co/chaingraph/art-865-stripe-payout-gl-recon.html",
+    "description": "Ties each automatic Stripe payout to the balance transactions it settles, then to the bank deposit and the GL clearing credit you declare fo",
+    "consumes": [],
+    "feeds": [],
+    "status": "live"
+  },
+  {
     "tool_id": "art-87-iso20022-pqc-readiness-checker",
     "display_name": "SWIFT / ISO 20022 PQC Readiness Checker",
     "mandate_type": "compliance_mandate",
@@ -8921,7 +8931,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "MiCA Transitional-Deadline Router",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-99-mica-transitional-deadline-router.html",
-    "description": "Single-deadline router for the Art 143(3) MiCA transitional period. 1 July 2026 is the last permitted day, with no member-state routing. Emi",
+    "description": "Single-deadline router for the Art 143(3) MiCA transitional period. 1 July 2026 is the last permitted day, with no member-state routing. Opt",
     "consumes": [
       "art-98-mica-casp-fit-diagnostic"
     ],

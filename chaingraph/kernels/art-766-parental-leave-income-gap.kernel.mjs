@@ -23,10 +23,9 @@
 // - FMLA entitlement reference 12 workweeks is GROUNDED (CITES G0, the FMLA
 //   entitlement clause named in node metadata regulatory_basis);
 //   it appears in NO arithmetic on either side.
-// - State PFL rates/caps are the Apex 2025-vintage schedule (registry data_vintage
-//   "state PFL rates as of 2025"), kept verbatim for fixture parity. Official 2026
-//   schedules differ on every state row (CITES G1-G6, DIFFERS D1-D6); every output
-//   carries the ART766_2025_VINTAGE flag. Do not modernize silently.
+// - CORRECTED (ART766-PFL-CORRECTION-1): the earlier Apex 2025-vintage flat rates/caps were
+//   wrong in 5 of 6 states. State benefits now follow each state's published formula and the
+//   caps in force on 2026-01-01; every output carries ART766_PFL_SCHEDULE_2026_01_01.
 // - The state-benefit haircut at half the entered tax rate (Apex L351) is UNGROUNDED
 //   (CITES U2) — flagged ART766_PFL_PARTIALLY_TAXABLE_ASSUMPTION on every output.
 // - The 1.05x no-windfall cap (Apex L374) is an Apex-authored modelling choice,
@@ -62,34 +61,78 @@ export const WEEKS_PER_YEAR = 52; // exact by definition
 // literal 4.333. Reproduced verbatim for fixture parity (effect < 0.01%; DIFFERS D9).
 export const WEEKS_PER_MONTH = 4.333; // Apex L346, L347, L382
 
-// State PFL wage-replacement points, 2025 vintage (Apex L316-319).
-// ca 0.65 and wa 0.75 are MIDPOINTS of the ranges the page itself advertises
-// ("CA 60-70%", "WA 60-90%", L166/L169) — DIFFERS D7. co 0.90 is the low-end label of
-// a sliding scale — DIFFERS D5. or 0.60 contradicts the ORS 657B formula (100%/50%) —
-// DIFFERS D6. ny 0.67 and nj 0.85 match the official 2026/2025 rates (CITES G2/G3).
-export const STATE_PFL_RATES_2025 = Object.freeze({
-  none: 0, // Apex L318
-  ca: 0.65, // Apex L318
-  ny: 0.67, // Apex L318; matches official NY 2026 67% (CITES G2)
-  nj: 0.85, // Apex L318; matches official NJ 85% (CITES G3)
-  wa: 0.75, // Apex L318; official WA is a sliding scale up to 90% (CITES G4)
-  co: 0.90, // Apex L318; official CO is 90%/50% sliding (CITES G5)
-  or: 0.60, // Apex L318; official OR is 100%/50% of SAWW (CITES G6)
-  custom: null, // Apex L318: custom takes the user rate
-});
+// STATE PFL BENEFIT SCHEDULE, values in force on PFL_SCHEDULE_EFFECTIVE_DATE.
+// CORRECTION (ART766-PFL-CORRECTION-1): the earlier "2025 vintage" table (flat rates
+// ca .65 / wa .75 / co .90 / or .60 and caps 1620/1177/1055/1574/1292/1470) was wrong
+// for 2025 in 5 of 6 states. Each state now follows its published benefit formula.
+// The kernel has no date input, so every constant below is the value in force on
+// 2026-01-01; mid-year and 2027 changes are NOT selected (named in the vintage flag).
+export const PFL_SCHEDULE_EFFECTIVE_DATE = '2026-01-01';
 
-// State weekly benefit caps, 2025 vintage dollars (Apex L321-324). Official 2026
-// maxima differ on every row (DIFFERS D1-D6).
-export const STATE_CAPS_WEEKLY_2025 = Object.freeze({
+// Weekly benefit caps in force on 2026-01-01.
+export const STATE_CAPS_WEEKLY_2026 = Object.freeze({
   none: 0, // Apex L323 -> falsy -> STATE_CAP_FALLBACK via || (L350)
-  ca: 1620, // Apex L323; official 2026: $1,765 (CITES G1)
-  ny: 1177, // Apex L323; official 2026: $1,228.53 (CITES G2)
-  nj: 1055, // Apex L323; official 2025: $1,081 / 2026: $1,119 (CITES G3)
-  wa: 1574, // Apex L323; official 2026: $1,647 (CITES G4)
-  co: 1292, // Apex L323; official from 2026-07-01: $1,448.02 (CITES G5)
-  or: 1470, // Apex L323; official from 2026-06-28: $1,692.16 (CITES G6)
+  ca: 1765, // EDD "Calculating PFL Benefit Payment Amounts": "up to a $1,765 maximum" (ca-pfl-formula-2026-12-19/edd-calculating-pfl-amounts.html l.2534)
+  ny: 1228.53, // NY 2026 maximum (ny-pfl-2027 capture)
+  nj: 1119, // NJDOL 2025-12-29: TDI/FLI maximum "increases to $1,119, from $1,081", effective 2026-01-01 (nj-2026-benefit-rates.html l.354, l.379)
+  wa: 1647, // WA ESD: "the maximum paid leave benefit is $1,647" (wa-esd-2026-wage-release.html l.1032, l.1095); $1,727 applies to claims filed on/after 2027-01-01, not selected
+  co: 1381.45, // CDLE bulletin 2025-06-24: max "will increase to $1,381.45" effective 2025-07-01 (cdle-bulletin l.352); $1,448.02 from 2026-07-01 not selected
+  or: 1636.56, // OED 2026-05-29: Paid Leave Oregon max "$1,636.56 -> $1,692.16"; $1,692.16 only for benefit years beginning on/after 2026-06-28 (or-oed-2026-min-max.pdf p.1), not selected
   custom: 99999, // Apex L323
 });
+
+// State average weekly wage figures behind the formulas (kernel-fixed, no input).
+export const WA_SAWW_2026 = 1830; // 90% of it = the $1,647 WA max (RCW 50A.15.020(6)(a)); ESD release: AWW "$1,830 in 2024" (l.1022)
+export const CO_SAWW_2025_26 = 1534.94; // CDLE bulletin 2025-06-24 l.352 (2026-27 SAWW 1,608.91 not selected before 2026-07-01)
+export const OR_SAWW_2024 = 1363.80; // OED 2026-05-29: "$1,363.80 in 2024"; 120% = $1,636.56 (ORS 657B.050(2)(a))
+
+// Formula points (statute / agency text cited per row).
+export const NY_RATE = 0.67; // NY PFL: "67% of their average weekly wage" (ny-pfl-2027.html l.236); 2026 cap 1228.53 = 2027 max 1,287.91 less the printed $59.38 increase
+export const NJ_RATE = 0.85; // NJ FLI 85%: same as the earlier table (matched in the 2026-12-19 source check)
+export const WA_LOW_RATE = 0.9; // RCW 50A.15.020(5)(a)/(b)(i)
+export const WA_HIGH_RATE = 0.5; // RCW 50A.15.020(5)(b)(ii)
+export const CO_LOW_RATE = 0.9; // FAMLI calculator: first half of SAWW replaced at 90%
+export const CO_HIGH_RATE = 0.5; // FAMLI calculator: rest at 50%
+export const OR_LOW_RATE = 1.0; // ORS 657B.050(1)(a)
+export const OR_THRESHOLD_SHARE = 0.65; // ORS 657B.050(1): 65 percent of the average weekly wage
+export const OR_HIGH_RATE = 0.5; // ORS 657B.050(1)(b)(B)
+
+// California: EDD published 2026 tier table, keyed on weekly wages = highest base-period
+// quarter / 13 (the page's weekly gross = salary / 52, so highest quarter = salary / 4 under
+// level pay). Source lines: edd-calculating-pfl-amounts.html l.2523-2534. No 63%-of-SAWW
+// derivation and no minimum are claimed (not in the capture).
+export const CA_TIER1_QUARTER_MAX = 16279.90; // $722.50 to $16,279.90 -> 90% of weekly wages
+export const CA_TIER2_QUARTER_MAX = 20931.30; // $16,279.91 to $20,931.30 -> flat $1,127
+export const CA_TIER1_RATE = 0.9;
+export const CA_TIER2_FLAT = 1127;
+export const CA_TIER3_RATE = 0.7; // $20,931.31 or more -> 70% up to the $1,765 maximum
+
+// Uncapped weekly benefit before the cap, from weekly gross wages (wg) and annual salary.
+export function stateBenefitBeforeCap(program, wg, baseSalary) {
+  switch (program) {
+    case 'ca': {
+      const quarter = baseSalary / 4; // = wg * 13
+      if (quarter <= CA_TIER1_QUARTER_MAX) return wg * CA_TIER1_RATE;
+      if (quarter <= CA_TIER2_QUARTER_MAX) return CA_TIER2_FLAT;
+      return wg * CA_TIER3_RATE;
+    }
+    case 'ny': return wg * NY_RATE;
+    case 'nj': return wg * NJ_RATE;
+    case 'wa': {
+      const half = WA_SAWW_2026 / 2;
+      return wg <= half ? wg * WA_LOW_RATE : half * WA_LOW_RATE + (wg - half) * WA_HIGH_RATE;
+    }
+    case 'co': {
+      const half = CO_SAWW_2025_26 / 2;
+      return wg <= half ? wg * CO_LOW_RATE : half * CO_LOW_RATE + (wg - half) * CO_HIGH_RATE;
+    }
+    case 'or': {
+      const th = OR_SAWW_2024 * OR_THRESHOLD_SHARE;
+      return wg <= th ? wg * OR_LOW_RATE : th * OR_LOW_RATE + (wg - th) * OR_HIGH_RATE;
+    }
+    default: return 0;
+  }
+}
 
 // Fallback cap when the table entry is falsy (Apex L350:
 // `STATE_CAPS_WEEKLY[stateProgram] || 99999`). Only 'none' (0) takes it.
@@ -104,10 +147,10 @@ export const PFL_TAXABLE_SHARE = 0.5; // Apex L351
 // (FLAGS-COMPUTED-LINT-1: emitted as named constants, the computed class, not a literal
 // array — a stamp attests the data vintage / declared assumption, it never attests
 // computed work).
-export const ART766_2025_VINTAGE = 'ART766_2025_VINTAGE'; // state rates/caps are the Apex 2025 schedule; 2026 differs (DIFFERS D1-D6)
+export const ART766_PFL_SCHEDULE_2026_01_01 = 'ART766_PFL_SCHEDULE_2026_01_01'; // state formulas and caps are the values in force on 2026-01-01; mid-2026 and 2027 changes are not selected (no date input)
 export const ART766_PFL_PARTIALLY_TAXABLE_ASSUMPTION = 'ART766_PFL_PARTIALLY_TAXABLE_ASSUMPTION'; // L351 haircut is ungrounded (CITES U2)
 export const ART766_WINDFALL_CAP = 'ART766_WINDFALL_CAP'; // L374 1.05 cap is a modelling choice, not a cited fact
-export const ART766_STANDING_FLAGS = [ART766_2025_VINTAGE, ART766_PFL_PARTIALLY_TAXABLE_ASSUMPTION, ART766_WINDFALL_CAP];
+export const ART766_STANDING_FLAGS = [ART766_PFL_SCHEDULE_2026_01_01, ART766_PFL_PARTIALLY_TAXABLE_ASSUMPTION, ART766_WINDFALL_CAP];
 
 // "No windfall": employer pay + state PFL can never exceed 105% of net weekly pay in
 // any week (Apex L374). Modelling choice, not a cited fact.
@@ -213,11 +256,14 @@ function computeFlat(pp) {
   const weeklyExpenses = (monthlyExpenses + babyExpense) / WEEKS_PER_MONTH; // L346
   const weeklyPartner = partnerIncome / WEEKS_PER_MONTH; // L347
 
-  const statePflRate = stateProgram === 'custom' ? customPflRate : STATE_PFL_RATES_2025[stateProgram]; // L349
-  const stateCap = STATE_CAPS_WEEKLY_2025[stateProgram] || STATE_CAP_FALLBACK; // L350
-  const capBinds = weeklyGross * statePflRate >= stateCap; // diagnostic only
+  // Benefit before cap: custom = flat user rate; a state = its published formula.
+  const benefitBeforeCap = stateProgram === 'custom' ? weeklyGross * customPflRate : stateBenefitBeforeCap(stateProgram, weeklyGross, baseSalary);
+  // state_pfl_rate is the effective pre-cap replacement rate (benefit before cap / weekly gross).
+  const statePflRate = stateProgram === 'custom' ? customPflRate : benefitBeforeCap / weeklyGross; // L349 (formula-derived)
+  const stateCap = STATE_CAPS_WEEKLY_2026[stateProgram] || STATE_CAP_FALLBACK; // L350
+  const capBinds = benefitBeforeCap >= stateCap; // diagnostic only
   // L351 (UNGROUNDED haircut U2):
-  const statePflWeekly = Math.min(weeklyGross * statePflRate, stateCap) * (1 - taxRate * PFL_TAXABLE_SHARE);
+  const statePflWeekly = Math.min(benefitBeforeCap, stateCap) * (1 - taxRate * PFL_TAXABLE_SHARE);
 
   const rows = [];
   let totalGap = 0;
