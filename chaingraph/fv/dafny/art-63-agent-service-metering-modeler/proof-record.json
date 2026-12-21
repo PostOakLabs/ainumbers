@@ -1,0 +1,67 @@
+{
+  "tool_id": "art-63-agent-service-metering-modeler",
+  "kernel_path": "chaingraph/kernels/art-63-agent-service-metering-modeler.kernel.mjs",
+  "kernel_digest": "sha256:db80ef83629be0220c5b3db867b3911ee1a7817bb6e530149ec725258b0edafe",
+  "model_path": "chaingraph/fv/dafny/art-63-agent-service-metering-modeler/model.dfy",
+  "model_digest": "sha256:d45411dba4537195be3a5760700525948e604f992f098b77045b1d9fdd6b61c7",
+  "spec_digest": "sha256:ee1eddb3ac3f2b26182988281d5ed1fd5a536ae4a27be8225728a7f9cf66ca84",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "15 verified, 0 errors",
+    "z3_seconds": 19.757
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 1
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 33,
+    "executed": 34,
+    "kill_rate": 0.971,
+    "by_family": {
+      "S1": [
+        10,
+        10
+      ],
+      "S2": [
+        8,
+        9
+      ],
+      "S3": [
+        0,
+        0
+      ],
+      "B": [
+        15,
+        15
+      ]
+    },
+    "excluded_malformed": 3,
+    "excluded_wrapper_or_lemma": 25,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "1/1",
+    "max_divergence": 0,
+    "tolerance": "numeric fields compared at tolerance 0 and the remaining fields by exact match"
+  },
+  "properties": [
+    "The model guarantees `o.gross_revenue_day == Units(model, calls, avg) * price`.",
+    "The model guarantees `o.settlement_cost_day == (if batch && bs > 1.0 then (Txs(calls, bs) as real) * perTx else calls * perTx)`.",
+    "The model guarantees `o.batch_savings_pct == (if batch && bs > 1.0 && calls * perTx > 0.0 then ((((1.0 - ((Txs(calls, bs) as real) * perTx) / (calls * perTx)) * 100.0) * 10.0 + 0.5).Floor as real) / 10.0 else 0.0)`.",
+    "The model guarantees `o.take_and_infra_day == o.gross_revenue_day * (rate / 100.0) + infra`.",
+    "The model guarantees `o.net_margin_day == o.gross_revenue_day - o.settlement_cost_day - o.take_and_infra_day`.",
+    "The model guarantees `o.net_margin_pct == (if o.gross_revenue_day > 0.0 then ((((o.net_margin_day / o.gross_revenue_day) * 100.0) * 100.0 + 0.5).Floor as real) / 100.0 else 0.0)`.",
+    "The model guarantees `o.breakeven_calls_day == (if price * (1.0 - rate / 100.0) - o.settlement_cost_day / (if calls != 0.0 then calls else 1.0) > 0.0 then SomeInt(CeilR(infra / (price * (1.0 - rate / 100.0) - o.settlement_cost_day / (if calls != 0.0 then calls else 1.0)))) else NoInt)`.",
+    "The model guarantees `o.sensitivity == SensOf(BATCH_SIZES, 0, calls, perTx, o.gross_revenue_day, o.take_and_infra_day)`.",
+    "The model guarantees `o.rail == rail && o.batch == batch && o.batch_size == bs && o.currency == \"USDC\" && o.model == model && o.unit_price_minor == price`.",
+    "The model guarantees `o.flags == (if priceMissing then [Unmetered] else []) + (if o.net_margin_pct < 0.0 then [NegativeMargin] else [])`."
+  ],
+  "claim": "Proved over the Dafny model; measured twin divergence at most 0 on 1 vectors. Model provenance: model-written, text-only. The model's agreement with the shipped JavaScript is measured, not proved. Scope note: the twin driver calls TwinComputeRaw, which decides every kernel default, the pricing-model token mapping, the missing-price test, the batch threshold and the zero-call divide guard from presence flags and values, then calls TwinCompute. The mutation scorer scores TwinCompute and function bodies only, so the raw layer is covered by verification and the twin replay, not by mutation. Twin note: only 1 vector, so the float-twin evidence is thin. A supplementary run of 3000 perturbed inputs against the kernel on the current main bytes found 0 mismatches on the compared fields; that run is not part of the claim. Mutation note: 33 of 34 scored mutants killed.",
+  "produced_at": "2026-12-21T00:49:56Z"
+}
