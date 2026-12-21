@@ -217,6 +217,7 @@ export function compute(pp) {
   const txnsIn = arr(pp.transactions);
   const parsed = [];
   const excluded_transactions = [];
+  let rejected_price_count = 0;
   for (let i = 0; i < txnsIn.length; i++) {
     const t = obj(txnsIn[i]);
     const txn_id = str(t.txn_id, `TXN-${i + 1}`);
@@ -227,13 +228,17 @@ export function compute(pp) {
     }
     const parsedDate = parseDateDaysSinceEpoch(t.date, `transactions[${i}].date`, rejected_inputs);
     const price_minor_units = toMinorUnits(t.price_minor_units, `transactions[${i}].price_minor_units`, rejected_inputs);
+    // A price that is not an integer number of minor units (sub-cent, fractional,
+    // absent, non-numeric) is NOT a zero price: the row is excluded from matching.
+    const priceValid = isSafeIntAmount(t.price_minor_units);
+    if (!priceValid) rejected_price_count += 1;
     const shares = toShares(t.shares, `transactions[${i}].shares`, rejected_inputs);
     const exemption_flags = arr(t.exemption_flags).filter((f) => isNonEmptyString(f)).map((f) => f.trim());
 
     const row = { txn_id, type, date: parsedDate ? parsedDate.date : null, days: parsedDate ? parsedDate.days : null, price_minor_units, price_display: display(price_minor_units), shares, exemption_flags };
 
-    if (type === null || parsedDate === null || shares === 0) {
-      excluded_transactions.push({ ...row, exclusion_reason: 'unusable: ' + (type === null ? 'unrecognised type' : parsedDate === null ? 'unparseable date' : 'zero shares') });
+    if (type === null || parsedDate === null || shares === 0 || !priceValid) {
+      excluded_transactions.push({ ...row, exclusion_reason: 'unusable: ' + (type === null ? 'unrecognised type' : parsedDate === null ? 'unparseable date' : !priceValid ? 'invalid price' : 'zero shares') });
       continue;
     }
     if (exemption_flags.length > 0) {
@@ -333,6 +338,13 @@ export function compute(pp) {
   if (failClosed) {
     verdict = 'INDETERMINATE';
     indeterminate_reason = 'Required input field(s) missing, null, empty or whitespace-only: ' + missing_required_fields.join(', ') + '. The recompute cannot state agreement or divergence on incomplete evidence.';
+  }
+  // A transaction whose price was not an integer number of minor units was left
+  // out of matching, so the recompute rests on an incomplete list: never MATCHES/DIVERGES.
+  const priceRejected = rejected_price_count > 0 && verdict !== 'INDETERMINATE';
+  if (priceRejected) {
+    verdict = 'INDETERMINATE';
+    indeterminate_reason = rejected_price_count + ' transaction price(s) were not an integer number of minor units (for example a sub-cent price) and were excluded from matching. The recompute rests on an incomplete transaction list and cannot state agreement or divergence.';
   }
 
   // ── Rationale. ───────────────────────────────────────────────────────────

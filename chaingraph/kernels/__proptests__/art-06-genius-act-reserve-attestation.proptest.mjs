@@ -1,5 +1,5 @@
 // art-06-genius-act-reserve-attestation.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C1-1).
-// kernel_digest_at_authoring: sha256:ec85212f943fdac1370d3afaa204e2c1a9e6d0d742a7c888666679c75bfe19bf
+// kernel_digest_at_authoring: sha256:07ac75811d6828afd950f59d11359b2e67a4d518f0f50f57885994cc5c7bc9b8
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -121,7 +121,7 @@ function checkP3_determination_differential() {
 // ---------- P4 (ULP-forcing, float_sensitive:yes) — coverage / maturity / AICPA threshold boundaries ----------
 const ULP_BOUNDARY_CASES = [
   { outstanding_tokens: 1000, token_price: 1, assets: [{ type: 'demand_deposit', usd: 1000 }], label: 'coverageRatio exactly 1.0 -> FAIL clause must be FALSE (strict <)' },
-  { outstanding_tokens: 1000, token_price: 1, assets: [{ type: 'demand_deposit', usd: 999.999999 }], label: 'coverageRatio fractionally under 1.0 -> FAIL clause TRUE' },
+  { outstanding_tokens: 1000, token_price: 1, assets: [{ type: 'demand_deposit', usd: 999.99 }], label: 'one cent under 1.0 -> FAIL clause TRUE (coverage is exact in integer cents)' },
   { outstanding_tokens: 100, token_price: 1, assets: [{ type: 'tbill', usd: 100, maturity: 93 }], label: 'maturity exactly 93 days -> must NOT exceed (strict >)' },
   { outstanding_tokens: 100, token_price: 1, assets: [{ type: 'tbill', usd: 100, maturity: 93.0001 }], label: 'maturity fractionally over 93 days -> must exceed' },
 ];
@@ -145,8 +145,12 @@ function checkP5_scale_invariance() {
   let violations = 0, checked = 0;
   for (let i = 0; i < 2000; i++) {
     const pp = randomPP(rand);
-    pp.outstanding_tokens = randRange(rand, 1, 1_000_000);
-    const k = randRange(rand, 1.5, 6.0);
+    // Coverage is exact in integer cents, so the metamorphic relation is stated over
+    // cent-denominated amounts and a whole-number scale factor (no sub-cent rounding).
+    const cents = (x) => Math.round(x * 100) / 100;
+    pp.outstanding_tokens = cents(randRange(rand, 1, 1_000_000));
+    pp.assets = pp.assets.map((a) => ({ ...a, usd: cents(a.usd) }));
+    const k = 2 + Math.floor(rand() * 5);
     const r1 = compute(pp).output_payload;
     const scaled = { ...pp, outstanding_tokens: pp.outstanding_tokens * k, assets: pp.assets.map((a) => ({ ...a, usd: a.usd * k })) };
     const r2 = compute(scaled).output_payload;
