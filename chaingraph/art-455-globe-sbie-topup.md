@@ -18,19 +18,21 @@ Computes the OECD Pillar Two substance-based income exclusion (SBIE) for a juris
 
 ## Outputs
 
-- excess_profit (integer, optional)
+- excess_profit (integer,null, optional)
 - globe_income (integer, optional)
-- jurisdictional_top_up (integer, optional)
-- payroll_component (integer, optional)
-- payroll_rate (number, optional)
-- qdmtt_over_collection (boolean, optional)
+- jurisdictional_top_up (integer,null, optional)
+- payroll_component (integer,null, optional)
+- payroll_rate (number,null, optional)
+- qdmtt_over_collection (boolean,null, optional)
 - qdmtt_paid (integer, optional)
 - rate_row_found (boolean, optional)
-- sbie (integer, optional)
-- tangible_asset_component (integer, optional)
-- tangible_asset_rate (number, optional)
+- refusal_error (string,null, optional)
+- refused (boolean, optional)
+- sbie (integer,null, optional)
+- tangible_asset_component (integer,null, optional)
+- tangible_asset_rate (number,null, optional)
 - target_year (integer, optional)
-- top_up_tax (integer, optional)
+- top_up_tax (integer,null, optional)
 - top_up_tax_percentage (number, optional)
 
 ## Sample

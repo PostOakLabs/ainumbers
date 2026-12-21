@@ -349,6 +349,7 @@ const rootPages = [
   { icon: '🏅', name: 'Credits', href: 'credits.html' },
   { icon: '📋', name: 'Methods (how outputs are checked)', href: 'methods.html' },
   { icon: '🧾', name: 'Groth16 Receipts (compute proofs)', href: 'groth16.html' },
+  { icon: '🧮', name: 'Dafny Proofs (machine-checked models)', href: 'dafny.html' },
   { icon: '⚙️', name: 'Mechanical Verification (evidence and re-runs)', href: 'mechanical.html' },
   { icon: '📐', name: 'Groth16 Explainer (how a receipt is made)', href: 'groth16-explainer.html' },
   { icon: '🔁', name: 'RISC Zero 3.1.0 Upgrade (receipts and the re-seal)', href: 'risc0-310-explainer.html' },

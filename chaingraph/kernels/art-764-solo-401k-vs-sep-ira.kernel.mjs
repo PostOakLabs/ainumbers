@@ -245,20 +245,29 @@ export function compute(pp) {
   const deferralLimit = L.solo_401k_employee_deferral_cents + soloCatchup;
   const deferralRoom = Math.max(0, deferralLimit - pp.existing_deferrals_cents);
   const employeeDeferral = Math.min(netEarnings, deferralRoom);
+  // 414(v)(3)(A): an eligible catch-up is not subject to the 415(c) limit, so only the
+  // deferral up to the 402(g) base limit counts as an annual addition. The catch-up
+  // part of the deferral (the amount above the base room) is outside the 415(c)(1) prongs
+  // and never reduces the employer room.
+  const baseDeferralRoom = Math.max(0, L.solo_401k_employee_deferral_cents - pp.existing_deferrals_cents);
+  const deferralInAnnualAdditions = Math.min(employeeDeferral, baseDeferralRoom);
   const employerRateAmount = applyBp(netEarnings, EMPLOYER_PROFIT_SHARE_BP);
-  const employerRaw = Math.min(employerRateAmount, L.section415c_cents - employeeDeferral);
+  const employerRaw = Math.min(employerRateAmount, L.section415c_cents - deferralInAnnualAdditions);
   const employerContribution = Math.max(0, employerRaw);
   const soloTotalRaw = employeeDeferral + employerContribution;
   const soloTotal = Math.min(soloTotalRaw, L.section415c_cents + soloCatchup);
 
   const soloBindingDeferral = netEarnings < deferralRoom ? 'net_earnings' : 'deferral_limit_less_existing_deferrals';
-  const soloBindingEmployer = employerRateAmount <= L.section415c_cents - employeeDeferral
+  const soloBindingEmployer = employerRateAmount <= L.section415c_cents - deferralInAnnualAdditions
     ? 'employer_25pct_of_net_earnings'
     : (employerRaw < 0 ? 'no_415c_headroom_after_deferral' : 'section415c_less_employee_deferral');
   const soloBindingTotal = soloTotal < soloTotalRaw ? 'section415c_plus_catchup' : 'not_capped';
 
-  // --- SEP-IRA. Apex line 277: min(netComp * 0.25, 72000).
-  const sepRateAmount = applyBp(netEarnings, L.sep_pct_bp);
+  // --- SEP-IRA. Pub 560 ch. 5 Rate Worksheet: a self-employed person's plan rate is
+  // r / (1 + r) (25% -> 20%) applied to net profit less the deductible part of SE tax
+  // (netEarnings above). Apex line 277 used min(netComp * 0.25, 72000); the 25% on the
+  // reduced base overstated the contribution. floor(netEarnings * r / (10000 + r)), cents.
+  const sepRateAmount = Math.floor((netEarnings * L.sep_pct_bp) / (10_000 + L.sep_pct_bp));
   const sepContribution = Math.min(sepRateAmount, L.sep_annual_cap_cents);
   const sepBinding = sepRateAmount <= L.sep_annual_cap_cents ? 'sep_25pct_of_net_earnings' : L.sep_cap_binding_label;
 

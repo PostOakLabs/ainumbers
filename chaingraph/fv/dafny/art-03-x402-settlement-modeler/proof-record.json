@@ -3,25 +3,25 @@
   "kernel_path": "chaingraph/kernels/art-03-x402-settlement-modeler.kernel.mjs",
   "kernel_digest": "sha256:5d693ae08f52fbf0719d500857977fff760b19d533358ae2f5edd6693854de81",
   "model_path": "chaingraph/fv/dafny/art-03-x402-settlement-modeler/model.dfy",
-  "model_digest": "sha256:3f62c313b4484b5b53c3fc0b99f959b9c1196303fbb6a7db2a774546a2ee3a09",
-  "spec_digest": "sha256:56d626119b8ed5f019528cfaa4934c8836fe6dd7273be1e1b4a0688db00b1da2",
+  "model_digest": "sha256:8e529260b3e3d96eb7c27c2e5403daa884323d78061a2f6ec41f08877a509866",
+  "spec_digest": "sha256:a624cf9d7dc561dd5f22988c9b135d8b522ac1cee51c7e369ea9f2210570c418",
   "toolchain": {
     "dafny": "4.11.0",
     "z3": "4.12.1"
   },
   "verify": {
-    "result": "27 verified, 0 errors",
-    "z3_seconds": 44.438
+    "result": "30 verified, 0 errors",
+    "z3_seconds": 11.516
   },
   "vacuity": {
     "pass": true,
-    "lemmas_checked": 14
+    "lemmas_checked": 15
   },
   "mutation": {
-    "scorer": "dafny-mutate v3 with the B-closure fix (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies; gate 0.80)",
-    "killed": 21,
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 22,
     "executed": 22,
-    "kill_rate": 0.955,
+    "kill_rate": 1,
     "by_family": {
       "S1": [
         11,
@@ -32,7 +32,7 @@
         5
       ],
       "S3": [
-        5,
+        6,
         6
       ],
       "B": [
@@ -41,44 +41,37 @@
       ]
     },
     "excluded_malformed": 8,
-    "excluded_wrapper_or_lemma": 64,
-    "excluded_vacuous": 12
+    "excluded_wrapper_or_lemma": 73,
+    "excluded_vacuous": 5
   },
   "twin_execution": {
     "method": "differential",
     "vectors": "3/3",
     "max_divergence": 0,
-    "tolerance": "exact match on recommended_rail and eligible_rails; 1e-9 tolerance on per_tx_fee_usd; 1e-9 tolerance on monthly_cost_usd; zero tolerance on finality_sec"
+    "tolerance": "per_tx_fee_usd <= 1e-9; monthly_cost_usd <= 1e-9; finality_sec <= 0"
   },
   "properties": [
-    "The recommended rail is the rail selected from the five rails by the winner rule.",
-    "If any rail is eligible then the selected rail is eligible.",
-    "If no rail is eligible then the selected rail has a score no higher than every rail.",
-    "The selected rail has a score no higher than every other eligible rail.",
-    "The per transaction fee equals the selected rail fee rounded to four decimal places.",
-    "The monthly cost equals the selected rail fee multiplied by the transaction volume, rounded to two decimal places.",
-    "The finality seconds equal the selected rail finality for the requested settlement speed.",
-    "The eligible rails equal the ordered list of eligible rail identifiers.",
-    "For every rail, eligibility equals the amount, payment type and finality condition.",
-    "For every rail, the score equals the per transaction fee times ten plus finality in hours, plus an ineligibility penalty and a low risk credit for the high counterparty profile.",
-    "The per transaction fee is nonnegative.",
-    "The monthly cost is nonnegative.",
-    "The per transaction fee is within 1/20000 of the unrounded selected rail fee.",
-    "The unrounded selected rail fee is within 1/20000 of the per transaction fee.",
-    "The monthly cost is within one half cent of the unrounded monthly fee.",
-    "The unrounded monthly fee is within one half cent of the monthly cost."
+    "The model guarantees `o.recommended_rail == RailId(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile))`.",
+    "The model guarantees `o.finality_sec == Finality(BestInPrefix(5, amount, gasTier, payType, finalReq, cbProfile), finalReq)`.",
+    "The model guarantees `o.eligible_rails == IdSeq(SortedEligible(5, amount, gasTier, payType, finalReq, cbProfile))`.",
+    "The model guarantees `o.per_tx_fee_usd == RoundTo(PerTx(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier), 10000.0)`.",
+    "The model guarantees `o.monthly_cost_usd == RoundTo(PerTx(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier) * (volume as real), 100.0)`.",
+    "The model guarantees `forall i :: 0 <= i < 5 ==> (Elig(i, amount, payType, finalReq) == EligCondition(i, amount, payType, finalReq))`. Pins eligible_rails, recommended_rail.",
+    "The model guarantees `forall i :: 0 <= i < 5 ==> (Score(i, amount, gasTier, payType, finalReq, cbProfile) == PerTx(i, amount, gasTier) * 10.0 + (Finality(i, finalReq) as real) / 3600.0 + (if !Elig(i, amount, payType, finalReq) then 10000.0 else 0.0) + (if cbProfile == 2 && RiskNone(i) then -2.0 else 0.0))`.",
+    "The model guarantees `0.0 <= o.per_tx_fee_usd`.",
+    "The model guarantees `0.0 <= o.monthly_cost_usd`.",
+    "The model guarantees `o.per_tx_fee_usd - 1.0 / 20000.0 <= PerTx(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier)`.",
+    "The model guarantees `PerTx(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier) <= o.per_tx_fee_usd + 1.0 / 20000.0`.",
+    "The model guarantees `o.monthly_cost_usd - 1.0 / 200.0 <= PerTx(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier) * (volume as real)`.",
+    "The model guarantees `PerTx(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier) * (volume as real) <= o.monthly_cost_usd + 1.0 / 200.0`."
   ],
-  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 3 golden vectors.",
-  "produced_at": "2026-11-29T02:18:57Z",
+  "claim": "Proved over the Dafny model; measured twin divergence at most 0 on 3 vectors. Model provenance: model-written, text-only. The model's agreement with the shipped JavaScript is measured, not proved. Model note: three clauses of an earlier model were removed because each restated another clause by definition (the recommended rail, the finality seconds and the eligible rails were each stated twice, once through the winner index and once through its definition). Input defaults and the four enum classifications are decided inside the model. The twin driver reports whether each field was supplied and passes its raw value; it carries one reviewed conversion fix (the model returns a pair and the driver reads its second element). Twin note: only 3 vectors, none with an unsupplied or odd-type field. The driver rounds monthly_volume with Math.round and builds exact decimals from the JavaScript number text, so exponent-notation numbers are not converted. A supplementary deep comparison that ignores key order was run over every compared path, against both the recorded output and the kernel on the current main bytes, and found 0 mismatches over 3 vectors.",
+  "produced_at": "2026-12-19T23:36:23Z",
   "vacuous_clauses": {
     "count": 5,
     "lines": [
-      365,
-      367,
-      369,
-      379,
-      381
-    ],
-    "note": "These TwinCompute clauses hold for any output (facts about inputs or lookup tables); they are kept in the model but carry no weight in the kill rate."
+      388,
+      390
+    ]
   }
 }

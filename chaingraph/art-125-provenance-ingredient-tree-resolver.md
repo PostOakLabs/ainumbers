@@ -6,6 +6,19 @@ Walk the c2pa.ingredient parent-of tree; confirm each ingredient hashed_uri bind
 - Markdown twin: https://ainumbers.co/chaingraph/art-125-provenance-ingredient-tree-resolver.md
 - MCP tool: resolve_provenance_ingredient_tree (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- active_manifest_hash (string, required)
+- ingredients (array, required)
+
+## Outputs
+
+- tree_intact (boolean, optional)
+- depth (integer, optional)
+- edges (array, optional)
+- broken_edges (array, optional)
+- root_ok (boolean, optional)
+
 ## Sample
 
 ```json

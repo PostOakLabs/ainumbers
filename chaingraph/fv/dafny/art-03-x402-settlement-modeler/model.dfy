@@ -345,6 +345,20 @@ lemma WinMinWhenNoneEligible(amount: real, tier: int, payType: int, req: int, cb
   }
 }
 
+lemma WinIndexOptimal(amount: real, volume: int, payType: int, finalReq: int, gasTier: int, cbProfile: int)
+  ensures (exists i :: 0 <= i < 5 && Elig(i, amount, payType, finalReq)) ==> Elig(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, payType, finalReq)
+  ensures !(exists i :: 0 <= i < 5 && Elig(i, amount, payType, finalReq)) ==> (forall i :: 0 <= i < 5 ==> Score(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier, payType, finalReq, cbProfile) <= Score(i, amount, gasTier, payType, finalReq, cbProfile))
+  ensures forall i :: 0 <= i < 5 ==> (Elig(i, amount, payType, finalReq) ==> Score(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier, payType, finalReq, cbProfile) <= Score(i, amount, gasTier, payType, finalReq, cbProfile))
+{
+  var anyElig := exists j :: 0 <= j < 5 && Elig(j, amount, payType, finalReq);
+  if anyElig {
+    WinEligibleIfAny(amount, gasTier, payType, finalReq, cbProfile);
+    WinScoreLeEligible(amount, gasTier, payType, finalReq, cbProfile);
+  } else {
+    WinMinWhenNoneEligible(amount, gasTier, payType, finalReq, cbProfile);
+  }
+}
+
 method TwinCompute(
   amount: real,
   volume: int,
@@ -361,20 +375,15 @@ method TwinCompute(
   requires 0 <= cbProfile < 3
   // SPEC S1
   ensures o.recommended_rail == RailId(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile))
-  // SPEC S2
-  ensures (exists i :: 0 <= i < 5 && Elig(i, amount, payType, finalReq)) ==> Elig(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, payType, finalReq)
+  // Replacement exact output equalities for the three parameter-only clauses.
   // SPEC S3
-  ensures !(exists i :: 0 <= i < 5 && Elig(i, amount, payType, finalReq)) ==> (forall i :: 0 <= i < 5 ==> Score(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier, payType, finalReq, cbProfile) <= Score(i, amount, gasTier, payType, finalReq, cbProfile))
+  ensures o.finality_sec == Finality(BestInPrefix(5, amount, gasTier, payType, finalReq, cbProfile), finalReq)
   // SPEC S4
-  ensures forall i :: 0 <= i < 5 ==> (Elig(i, amount, payType, finalReq) ==> Score(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier, payType, finalReq, cbProfile) <= Score(i, amount, gasTier, payType, finalReq, cbProfile))
+  ensures o.eligible_rails == IdSeq(SortedEligible(5, amount, gasTier, payType, finalReq, cbProfile))
   // SPEC S5
   ensures o.per_tx_fee_usd == RoundTo(PerTx(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier), 10000.0)
   // SPEC S6
   ensures o.monthly_cost_usd == RoundTo(PerTx(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier) * (volume as real), 100.0)
-  // SPEC S7
-  ensures o.finality_sec == Finality(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), finalReq)
-  // SPEC S8
-  ensures o.eligible_rails == EligibleIds(amount, volume, payType, finalReq, gasTier, cbProfile)
   // SPEC S9
   ensures forall i :: 0 <= i < 5 ==> (Elig(i, amount, payType, finalReq) == EligCondition(i, amount, payType, finalReq))
   // SPEC S10
@@ -398,14 +407,102 @@ method TwinCompute(
   }
   var pt := PerTx(w, amount, gasTier);
   assert pt == PerTx(w, amount, gasTier);
+  var vol := volume as real;
+  var pm := pt * vol;
   PerTxNonneg(w, amount, gasTier);
   RoundNonneg(pt, 10000.0);
   MulNonneg(pt, volume as real);
-  RoundNonneg(pt * (volume as real), 100.0);
+  RoundNonneg(pm, 100.0);
   Round4Bounds(pt);
-  Round2Bounds(pt * (volume as real));
-  o := Out(RailId(w), RoundTo(pt, 10000.0), RoundTo(pt * (volume as real), 100.0),
-           Finality(w, finalReq), EligibleIds(amount, volume, payType, finalReq, gasTier, cbProfile));
+  Round2Bounds(pm);
+  assert RoundTo(pt, 10000.0) - 1.0/20000.0 <= pt;
+  assert pt <= RoundTo(pt, 10000.0) + 1.0/20000.0;
+  assert RoundTo(pt * (volume as real), 100.0) - 1.0/200.0 <= pt * (volume as real);
+  assert pt * (volume as real) <= RoundTo(pt * (volume as real), 100.0) + 1.0/200.0;
+  assert pm == PerTx(w, amount, gasTier) * (volume as real);
+  assert w == WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile);
+  var o2 := Out(RailId(w), RoundTo(pt, 10000.0), RoundTo(pm, 100.0),
+                Finality(w, finalReq), EligibleIds(amount, volume, payType, finalReq, gasTier, cbProfile));
+  assert o2.monthly_cost_usd == RoundTo(PerTx(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier) * (volume as real), 100.0);
+  o := o2;
+}
+
+// Kernel-side defaulting and string classification, observable only through integer codes.
+// Not supplied or empty takes the kernel default, and an unknown string takes its fallback.
+function PayCode(s: seq<char>, supplied: bool): int
+{
+  if !supplied || |s| == 0 then 1
+  else if s == "micropayment" then 0
+  else if s == "retail" then 1
+  else if s == "b2b" then 2
+  else if s == "cross_border" then 3
+  else 1
+}
+
+function FinCode(s: seq<char>, supplied: bool): int
+{
+  if !supplied || |s| == 0 then 1
+  else if s == "instant" then 0
+  else if s == "fast" then 1
+  else if s == "minutes" then 2
+  else if s == "hours" then 3
+  else if s == "days" then 4
+  else 4
+}
+
+function GasCode(s: seq<char>, supplied: bool): int
+{
+  if !supplied || |s| == 0 then 1
+  else if s == "low" then 0
+  else if s == "medium" then 1
+  else if s == "high" then 2
+  else 1
+}
+
+function CbCode(s: seq<char>, supplied: bool): int
+{
+  if !supplied || |s| == 0 then 1
+  else if s == "low" then 0
+  else if s == "medium" then 1
+  else if s == "high" then 2
+  else 1
+}
+
+// Raw-input entry point: the kernel applies its own defaults and enum fallbacks.
+method TwinComputeRaw(
+  amount_finite: bool,
+  amount_val: real,
+  vol_finite: bool,
+  vol_val: int,
+  pay_supplied: bool,
+  pay: seq<char>,
+  fin_supplied: bool,
+  fin: seq<char>,
+  gas_supplied: bool,
+  gas: seq<char>,
+  cb_supplied: bool,
+  cb: seq<char>
+) returns (ok: bool, o: Out)
+{
+  var amount := if amount_finite && amount_val != 0.0 then amount_val else 250.0;
+  var volume := if vol_finite && vol_val != 0 then vol_val else 5000;
+  if amount <= 0.0 || volume < 0 {
+    ok := false;
+    o := Out("", 0.0, 0.0, 0, []);
+  } else {
+    var payType := PayCode(pay, pay_supplied);
+    var finalReq := FinCode(fin, fin_supplied);
+    var gasTier := GasCode(gas, gas_supplied);
+    var cbProfile := CbCode(cb, cb_supplied);
+    assert 0 <= payType < 4;
+    assert 0 <= finalReq < 5;
+    assert 0 <= gasTier < 3;
+    assert 0 <= cbProfile < 3;
+    assert 0.0 < amount;
+    assert 0 <= volume;
+    ok := true;
+    o := TwinCompute(amount, volume, payType, finalReq, gasTier, cbProfile);
+  }
 }
 
 // Postcondition consumer: re-asserts every reconciled property from TwinCompute.
@@ -426,22 +523,26 @@ method TwinPostconditionConsumer(
   requires 0 <= cbProfile < 3
 {
   var o := TwinCompute(amount, volume, payType, finalReq, gasTier, cbProfile);
+  assert o.recommended_rail == RailId(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile));
+  assert o.eligible_rails == IdSeq(SortedEligible(5, amount, gasTier, payType, finalReq, cbProfile));
   var w := WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile);
+  assert w == WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile);
+  assert o.eligible_rails == IdSeq(SortedEligible(5, amount, gasTier, payType, finalReq, cbProfile));
+  assert o.monthly_cost_usd == RoundTo(PerTx(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier) * (volume as real), 100.0);
+  assert o.monthly_cost_usd - 1.0 / 200.0 <= PerTx(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier) * (volume as real);
+  assert PerTx(WinIndex(amount, volume, payType, finalReq, gasTier, cbProfile), amount, gasTier) * (volume as real) <= o.monthly_cost_usd + 1.0 / 200.0;
+  WinIndexOptimal(amount, volume, payType, finalReq, gasTier, cbProfile);
   assert o.recommended_rail == RailId(w);
   assert (exists i :: 0 <= i < 5 && Elig(i, amount, payType, finalReq)) ==> Elig(w, amount, payType, finalReq);
   assert !(exists i :: 0 <= i < 5 && Elig(i, amount, payType, finalReq)) ==> (forall i :: 0 <= i < 5 ==> Score(w, amount, gasTier, payType, finalReq, cbProfile) <= Score(i, amount, gasTier, payType, finalReq, cbProfile));
   assert forall i :: 0 <= i < 5 ==> (Elig(i, amount, payType, finalReq) ==> Score(w, amount, gasTier, payType, finalReq, cbProfile) <= Score(i, amount, gasTier, payType, finalReq, cbProfile));
   assert o.per_tx_fee_usd == RoundTo(PerTx(w, amount, gasTier), 10000.0);
-  assert o.monthly_cost_usd == RoundTo(PerTx(w, amount, gasTier) * (volume as real), 100.0);
   assert o.finality_sec == Finality(w, finalReq);
-  assert o.eligible_rails == EligibleIds(amount, volume, payType, finalReq, gasTier, cbProfile);
   assert forall i :: 0 <= i < 5 ==> (Elig(i, amount, payType, finalReq) == EligCondition(i, amount, payType, finalReq));
   assert forall i :: 0 <= i < 5 ==> (Score(i, amount, gasTier, payType, finalReq, cbProfile) == PerTx(i, amount, gasTier) * 10.0 + (Finality(i, finalReq) as real) / 3600.0 + (if !Elig(i, amount, payType, finalReq) then 10000.0 else 0.0) + (if cbProfile == 2 && RiskNone(i) then -2.0 else 0.0));
   assert 0.0 <= o.per_tx_fee_usd;
   assert 0.0 <= o.monthly_cost_usd;
   assert o.per_tx_fee_usd - 1.0 / 20000.0 <= PerTx(w, amount, gasTier);
   assert PerTx(w, amount, gasTier) <= o.per_tx_fee_usd + 1.0 / 20000.0;
-  assert o.monthly_cost_usd - 1.0 / 200.0 <= PerTx(w, amount, gasTier) * (volume as real);
-  assert PerTx(w, amount, gasTier) * (volume as real) <= o.monthly_cost_usd + 1.0 / 200.0;
   assert forall i :: 0 <= i < 5 ==> Elig(i, amount, payType, finalReq) == (amount >= MinAmt(i) && amount <= MaxAmt(i) && (payType != 0 || SupportsMicro(i)) && (payType != 3 || SupportsCross(i)) && Finality(i, finalReq) <= FinalityLimit(finalReq));
 }
