@@ -2255,6 +2255,83 @@ const RUN_PATH_ADAPTERS = {
       setVal(sandbox, 'currency', pp.currency ?? '');
     },
   },
+  'art-497-validator-change-control-receipt': {
+    run: 'runCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'validatorRef', pp.validator_ref ?? '');
+      setVal(sandbox, 'changeType', pp.change_type ?? '');
+      setVal(sandbox, 'priorWeight', String(pp.prior_weight ?? ''));
+      setVal(sandbox, 'posteriorWeight', String(pp.posterior_weight ?? ''));
+      setVal(sandbox, 'totalStakeWeight', String(pp.total_stake_weight ?? ''));
+      setVal(sandbox, 'authIdentities', (pp.authorizing_identities ?? []).join(','));
+      setVal(sandbox, 'quorumRequired', String(pp.quorum_required ?? ''));
+      setVal(sandbox, 'quorumAchieved', String(pp.quorum_achieved ?? ''));
+      setVal(sandbox, 'effectiveEpoch', String(pp.effective_epoch ?? ''));
+      setVal(sandbox, 'asOf', pp.as_of ?? '');
+    },
+  },
+  'art-538-custody-segregation-ratio': {
+    // runSegregationCheck() reads the segregated-asset and customer-claim rows
+    // out of the DOM (#segRows/#claimRows .source-row), so the adapter serves
+    // fixture rows through querySelectorAll (art-539 class).
+    run: 'runSegregationCheck',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'ceiling', pp.over_segregation_ceiling === undefined || pp.over_segregation_ceiling === null ? '' : String(pp.over_segregation_ceiling));
+      const val = (v) => ({ value: v === undefined || v === null ? '' : String(v) });
+      const segRows = (pp.segregated_assets ?? []).map((r) => ({
+        querySelector(sel) {
+          if (sel === '.f-class') return val(r.asset_class);
+          if (sel === '.f-loc') return val(r.custody_location_type);
+          return val(r.amount_musd);
+        },
+      }));
+      const claimRows = (pp.customer_claims ?? []).map((r) => ({
+        querySelector(sel) {
+          return sel === '.f-class' ? val(r.asset_class) : val(r.amount_musd);
+        },
+      }));
+      const realQuerySelectorAll = sandbox.document.querySelectorAll.bind(sandbox.document);
+      sandbox.document.querySelectorAll = (sel) => {
+        if (sel === '#segRows .source-row') return segRows;
+        if (sel === '#claimRows .source-row') return claimRows;
+        return realQuerySelectorAll(sel);
+      };
+    },
+  },
+  'art-540-por-liabilities-composer': {
+    run: 'runComposite',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      const por = pp.por_input;
+      setVal(sandbox, 'porSupplied', por ? 'yes' : 'no');
+      setVal(sandbox, 'inclusionVerified', por && por.inclusion_verified ? 'true' : 'false');
+      setVal(sandbox, 'computedRootSum', por ? String(por.computed_root?.sum ?? '') : '');
+      setVal(sandbox, 'reportedLiabilities', pp.reported_total_liabilities_musd === undefined || pp.reported_total_liabilities_musd === null ? '' : String(pp.reported_total_liabilities_musd));
+      setVal(sandbox, 'attestationSource', pp.liabilities_attestation_source ?? '');
+    },
+  },
+  'art-589-redline-round-classifier': {
+    // runClassification() reads segments out of the DOM (#segmentRows .seg-row),
+    // so the adapter serves fixture segments through querySelectorAll.
+    run: 'runClassification',
+    prefill(sandbox, fx) {
+      const pp = fx.policy_parameters;
+      setVal(sandbox, 'ppDocId', pp.document_id ?? '');
+      setVal(sandbox, 'ppRoundNumber', pp.round?.number === undefined || pp.round?.number === null ? '' : String(pp.round.number));
+      setVal(sandbox, 'ppRoundLabel', pp.round?.label ?? '');
+      setVal(sandbox, 'ppPriorDigest', pp.prior_round_digest ?? '');
+      const segRows = (pp.segments ?? []).map((g) => ({
+        querySelector(sel) {
+          const v = sel === '.seg-id-input' ? g.segment_id : sel === '.seg-baseline' ? g.baseline_text : sel === '.seg-prior' ? g.prior_text : g.current_text;
+          return { value: v === undefined || v === null ? '' : String(v) };
+        },
+      }));
+      const realQuerySelectorAll = sandbox.document.querySelectorAll.bind(sandbox.document);
+      sandbox.document.querySelectorAll = (sel) => (sel === '#segmentRows .seg-row' ? segRows : realQuerySelectorAll(sel));
+    },
+  },
   'art-575-tmpg-fails-charge-recompute': {
     run: 'runCheck',
     prefill(sandbox, fx) {

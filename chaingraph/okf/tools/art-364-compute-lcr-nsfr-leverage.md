@@ -1,7 +1,7 @@
 ---
 type: DecisionTool
 title: "LCR / NSFR / Leverage Ratio Calculator"
-description: "Basel III Liquidity Coverage Ratio (BCBS 238), Net Stable Funding Ratio (BCBS 295), and Leverage Ratio (BCBS 270, finalised in Basel III: Finalising post-crisis reforms, BCBS d424, Dec 2017) point-in-time calculator from caller-supplied HQLA positions, outflow/inflow categories, ASF/RSF items, and capital/exposure figures. Deterministic single-scenario point calculation, distinct from the Monte Carlo stress distribution in sim-01-lcr-nsfr-liquidity-stress-test. Provable node counterpart to tools/469-lcr-calculator.html, tools/470-nsfr-calculator.html, and tools/471-leverage-ratio-calculator.html."
+description: "Basel III point-in-time calculator for LCR (BCBS 238), NSFR (BCBS 295) and the leverage ratio (LEV20). It uses caller-supplied eligible Tier 1 capital and leverage exposure. Under LEV40.1–40.2 and RBC40.4 Table 1, the Basel G-SIB leverage buffer is 50% of the applicable risk-based HLA rate: 0.50%, 0.75%, 1.00%, 1.25% or 1.75% for buckets 1–5. For a known non-G-SIB, use 0 or omit the bucket. The kernel returns INDETERMINATE for a supplied bucket that is not an integer number from 0 to 5. Results compare modeled thresholds only; they do not determine regulatory compliance, distribution restrictions under LEV40.3–40.5, or US, UK or EU requirements. Single-scenario calculation, not the Monte Carlo liquidity stress simulation."
 resource: https://ainumbers.co/chaingraph/art-364-compute-lcr-nsfr-leverage.html
 tags: ["compliance_mandate", "wave-62", "mcp:compute_lcr_nsfr_leverage"]
 timestamp: 2026-07-14

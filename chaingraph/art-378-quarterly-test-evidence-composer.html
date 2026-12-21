@@ -385,10 +385,13 @@ function assembleEvidenceBundle({ subjectHash, records = [], inputHashes, kernel
   return bundle;
 }
 
-// Scope correction (AU-2 board row, Standing Order #22): 'seeded-stochastic' does
-// not exist in the shipped OCG standard yet (deferred to a future SPEC-TICK). Any
-// determinism_class other than 'deterministic'/'estimated' is coerced to
-// 'estimated' and flagged, never written through as-is.
+// Scope correction (ART371-CLASS-RELOCATE, 2026-07-18): SPEC-TICK-088 landed
+// Â§24.6.2 'seeded-stochastic' as a normative class in SPEC.md v0.8.8. All four
+// Â§24.6 classes are accepted on an input test record; only a class OUTSIDE that
+// set is coerced to 'estimated' and flagged AU2_DETERMINISM_CLASS_COERCED.
+// PRNG algorithm/seed/draw count are carried as ordinary declared inputs for
+// both 'estimated' and 'seeded-stochastic' records, since both classes are
+// seed/PRNG-bearing per Â§24.6/Â§24.6.2.
 //
 // Evidence fence: this composes a testing-evidence FORMAT, never a certification
 // claim -- see certification_note on every output.
@@ -398,7 +401,7 @@ function assembleEvidenceBundle({ subjectHash, records = [], inputHashes, kernel
 // the prior pack actually is. A mismatch is a tamper signal, not silently
 // accepted.
 
-const ALLOWED_CLASSES = new Set(['deterministic', 'estimated']);
+const ALLOWED_CLASSES = new Set(['bit-exact', 'replayable', 'seeded-stochastic', 'estimated', 'deterministic']);
 
 function compute(pp) {
   const quarter = pp && typeof pp.quarter === 'string' ? pp.quarter : null;
@@ -416,7 +419,7 @@ function compute(pp) {
     const coerced_from_forbidden_class = !ALLOWED_CLASSES.has(declared);
     const determinism_class = coerced_from_forbidden_class ? 'estimated' : declared;
     const prngIn = t && typeof t.prng === 'object' && t.prng;
-    const prng = determinism_class === 'estimated' && prngIn ? {
+    const prng = (determinism_class === 'estimated' || determinism_class === 'seeded-stochastic') && prngIn ? {
       algorithm: typeof prngIn.algorithm === 'string' ? prngIn.algorithm : null,
       seed: typeof prngIn.seed === 'string' || typeof prngIn.seed === 'number' ? prngIn.seed : null,
       draws: Number.isFinite(prngIn.draws) ? prngIn.draws : null,
