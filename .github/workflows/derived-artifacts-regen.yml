@@ -759,8 +759,31 @@ jobs:
           MAX_ATTEMPTS=3
           ATTEMPT=1
           PUSH_OUT=""
+          # Shared by the conflict branch and the main-moved branch below.
+          regen_on_fresh_tip() {
+            git reset --hard origin/main
+            node scripts/derived-artifacts.mjs --regen
+            # REGISTRY LINEAGE PUBLISH: reset --hard above wiped this
+            # run's lineage publish output, and the re-run regen may have
+            # appended record(s) afresh — without this re-publish the retry
+            # commit would carry exactly the records-ahead/log-behind state
+            # the publish step exists to prevent. The generator is idempotent
+            # (its size-only skip fires when already current) and fail-closed,
+            # so a failure here fails the retry honestly, never half-writes.
+            node scripts/gen-registry-lineage.mjs
+            node scripts/derived-artifacts.mjs --paths > /tmp/paths-retry.txt
+            while IFS= read -r p; do
+              [ -n "$p" ] || continue
+              git add -- "$p"
+            done < /tmp/paths-retry.txt
+            git add -- registry/lineage
+            git diff --cached --quiet || git commit \
+              -m "chore(derived): regenerate shared derived artifacts on main" \
+              -m "Automated by .github/workflows/derived-artifacts-regen.yml. main is the single writer for these artifacts; PR branches must not regenerate them. See scripts/derived-artifacts.mjs for the set and its derivation."
+          }
           while [ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]; do
             echo "== push attempt ${ATTEMPT}/${MAX_ATTEMPTS}: rebase onto origin/main, then push origin HEAD:main"
+            OLD_TIP="$(git rev-parse origin/main)"
             if ! REBASE_OUT="$(git pull --rebase origin main 2>&1)"; then
               echo "$REBASE_OUT"
               # A rebase conflict can only be inside the derived set (premise
@@ -769,30 +792,19 @@ jobs:
               # and let this attempt push.
               if git rebase --abort 2>/dev/null; then
                 echo "rebase conflicted inside the derived set; re-running the regen pass once on the new origin/main, then re-staging by the SAME explicit pathspec"
-                git reset --hard origin/main
-                node scripts/derived-artifacts.mjs --regen
-                # REGISTRY LINEAGE PUBLISH: reset --hard above wiped this
-                # run's lineage publish output, and the re-run regen may have
-                # appended record(s) afresh — without this re-publish the retry
-                # commit would carry exactly the records-ahead/log-behind state
-                # the publish step exists to prevent. The generator is idempotent
-                # (its size-only skip fires when already current) and fail-closed,
-                # so a failure here fails the retry honestly, never half-writes.
-                node scripts/gen-registry-lineage.mjs
-                node scripts/derived-artifacts.mjs --paths > /tmp/paths-retry.txt
-                while IFS= read -r p; do
-                  [ -n "$p" ] || continue
-                  git add -- "$p"
-                done < /tmp/paths-retry.txt
-                git add -- registry/lineage
-                git diff --cached --quiet || git commit \
-                  -m "chore(derived): regenerate shared derived artifacts on main" \
-                  -m "Automated by .github/workflows/derived-artifacts-regen.yml. main is the single writer for these artifacts; PR branches must not regenerate them. See scripts/derived-artifacts.mjs for the set and its derivation."
+                regen_on_fresh_tip
               else
                 echo "::error title=Regen push failed::the rebase onto origin/main failed and there was no rebase in progress to abort; refusing to force-push. Output follows verbatim."
                 echo "$REBASE_OUT"
                 exit 1
               fi
+            elif [ "$(git rev-parse origin/main)" != "$OLD_TIP" ]; then
+              # STALE-TREE GUARD: the pull rebased cleanly, but origin/main
+              # moved while this run waited (merge-queue wait), so the
+              # regenerated tree was computed from the OLD main. A clean
+              # rebase does not make it correct; regenerate on the new tip.
+              echo "origin/main moved during the wait (${OLD_TIP} -> $(git rev-parse origin/main)); re-running the regen pass on the new tip"
+              regen_on_fresh_tip
             fi
             if PUSH_OUT="$(git push origin HEAD:main 2>&1)"; then
               echo "$PUSH_OUT"
