@@ -619,45 +619,78 @@ function sha256Hex(s){return _sha256(typeof s==='string'?_utf8Bytes(s):s);}
 function cgCanon(v){if(v===null||typeof v!=='object')return v;if(Array.isArray(v))return v.map(cgCanon);var o={};var ks=Object.keys(v).sort();for(var i=0;i<ks.length;i++)o[ks[i]]=cgCanon(v[ks[i]]);return o;}
 
 function computeBuilder(pp) {
-  var asset_ref  = (pp.asset_ref  || '').trim();
-  var licensor   = (pp.licensor   || '').trim();
-  var licensee   = (pp.licensee   || '').trim();
-  var license_id = (pp.license_id || '').trim();
-  var territory  = (pp.territory  || 'Worldwide').trim();
-  var term_years = typeof pp.term_years === 'number' ? pp.term_years : (parseFloat(pp.term_years)||0);
-  var renewal    = (pp.renewal    || 'none').trim();
-  var rv_in      = pp.rights_vector || {};
+  pp = pp || {};
 
-  var rights_vector = {
-    copy:        !!rv_in.copy,
-    display:     !!rv_in.display,
-    commercial:  !!rv_in.commercial,
-    exclusive:   !!rv_in.exclusive,
-    modify:      !!rv_in.modify,
-    sublicense:  !!rv_in.sublicense,
-    share_alike: !!rv_in.share_alike,
-    attribution: !!rv_in.attribution,
-    revocable:   !!rv_in.revocable
+  var sanitizeStr = function(v) { return typeof v === 'string' ? v.trim() : ''; };
+  var toBool = function(v) {
+    if (v === true || v === 1 || v === '1' || v === 'true') return true;
+    return false;
+  };
+  var RV_KEYS = ['copy', 'display', 'commercial', 'exclusive', 'modify', 'sublicense', 'share_alike', 'attribution', 'revocable'];
+
+  var licensor   = sanitizeStr(pp.licensor);
+  var licensee   = sanitizeStr(pp.licensee);
+  var territory  = sanitizeStr(pp.territory)  || 'Worldwide';
+  var term_years = typeof pp.term_years === 'number' ? pp.term_years : (parseInt(String(pp.term_years || ''), 10) || 0);
+  var license_id = sanitizeStr(pp.license_id);
+  var asset_ref  = sanitizeStr(pp.asset_ref);
+
+  // Rights vector â€” each field defaults false
+  var rv_input = (pp.rights_vector && typeof pp.rights_vector === 'object' && !Array.isArray(pp.rights_vector))
+    ? pp.rights_vector : {};
+  var rights_vector = {};
+  for (var i = 0; i < RV_KEYS.length; i++) {
+    var f = RV_KEYS[i];
+    rights_vector[f] = Object.prototype.hasOwnProperty.call(rv_input, f) ? toBool(rv_input[f]) : false;
+  }
+
+  var renewal = typeof pp.renewal === 'string' ? pp.renewal.trim() : (pp.renewal ? String(pp.renewal) : 'none');
+
+  // Build the canonical rights row
+  var rights_row = {
+    asset_ref:    asset_ref  || null,
+    licensor:     licensor   || null,
+    licensee:     licensee   || null,
+    license_id:   license_id || null,
+    territory:    territory,
+    term_years:   term_years,
+    rights_vector: rights_vector,
+    renewal:      renewal
   };
 
-  var rights_row = { asset_ref: asset_ref, licensor: licensor, licensee: licensee, license_id: license_id, territory: territory, term_years: term_years, rights_vector: rights_vector, renewal: renewal };
-
-  var record_hash = (asset_ref && licensor && licensee && license_id) ? sha256Hex(JSON.stringify(cgCanon(rights_row))) : '';
+  // record_hash = SHA-256 over JCS-canonical rights_row
+  var record_hash = sha256Hex(JSON.stringify(cgCanon(rights_row)));
 
   var checks = [];
-  checks.push({check:'asset_ref_present',  pass:!!asset_ref,  detail: asset_ref  ? 'asset_ref: '+asset_ref : 'asset_ref required'});
-  checks.push({check:'licensor_present',   pass:!!licensor,   detail: licensor   ? 'licensor: '+licensor   : 'licensor required'});
-  checks.push({check:'licensee_present',   pass:!!licensee,   detail: licensee   ? 'licensee: '+licensee   : 'licensee required'});
-  checks.push({check:'license_id_present', pass:!!license_id, detail: license_id ? 'license_id: '+license_id : 'license_id required'});
-  checks.push({check:'term_years_finite',  pass:isFinite(term_years), detail:'term_years: '+term_years});
-  checks.push({check:'record_hash_computed', pass:!!record_hash, detail: record_hash ? 'sha256:'+record_hash.slice(0,16)+'...' : 'hash skipped (required fields missing)'});
+  var licensorOk = licensor !== '';
+  var licenseeOk = licensee !== '';
+  var assetOk    = asset_ref !== '';
+  var licenseOk  = license_id !== '';
+  var termOk     = term_years > 0;
 
-  var all_checks_pass = checks.every(function(c){return c.pass;});
+  checks.push({ check: 'licensor_present', pass: licensorOk, detail: licensorOk ? 'licensor: ' + licensor : 'licensor is empty (empty-input mode)' });
+  checks.push({ check: 'licensee_present', pass: licenseeOk, detail: licenseeOk ? 'licensee: ' + licensee : 'licensee is empty (empty-input mode)' });
+  checks.push({ check: 'asset_ref_present', pass: assetOk,   detail: assetOk   ? 'asset_ref: ' + asset_ref : 'asset_ref not provided (optional)' });
+  checks.push({ check: 'license_id_present', pass: licenseOk, detail: licenseOk ? 'license_id: ' + license_id : 'license_id not provided (optional)' });
+  checks.push({ check: 'term_years_positive', pass: termOk,  detail: termOk    ? 'term_years: ' + term_years : 'term_years is 0 or not provided (empty-input mode)' });
 
-  return {
-    output_payload: { record_hash: record_hash, rights_row: rights_row, checks: checks, all_checks_pass: all_checks_pass, disclaimer: 'Not legal advice. This record documents the stated parameters only. No enforcement, no on-chain registration. Consult a licensed attorney for your jurisdiction.' },
-    compliance_flags: (function(){ var f=['RIGHTS_RECORD_BUILT']; if(record_hash) f.push('RECORD_HASH_COMPUTED'); f.push('IP3_NORMALIZED'); if(!all_checks_pass) f.push('RECORD_INCOMPLETE'); return f; })()
+  var all_checks_pass = licensorOk && licenseeOk && termOk;
+
+  var output_payload = {
+    record_hash: record_hash,
+    rights_row: rights_row,
+    checks: checks,
+    all_checks_pass: all_checks_pass,
+    disclaimer: 'Not legal advice. This record documents the stated parameters only. No enforcement, no on-chain registration. Consult a licensed attorney for your jurisdiction.'
   };
+
+  var compliance_flags = [];
+  compliance_flags.push('RIGHTS_RECORD_BUILT');
+  compliance_flags.push('RECORD_HASH_COMPUTED');
+  compliance_flags.push('IP3_NORMALIZED');
+  if (!all_checks_pass) compliance_flags.push('RECORD_INCOMPLETE');
+
+  return { output_payload: output_payload, compliance_flags: compliance_flags };
 }
 
 async function cgHash(pp, op) {
@@ -702,7 +735,7 @@ function paintResult(){
   var fields = ['asset_ref','licensor','licensee','license_id','territory','term_years','renewal'];
   fields.forEach(function(k){
     var row = document.createElement('div'); row.className='kv';
-    row.innerHTML = '<span class="kv-k">'+k+'</span><span class="kv-v">'+(rr[k]!==undefined&&rr[k]!==''?rr[k]:'&mdash;')+'</span>';
+    row.innerHTML = '<span class="kv-k">'+k+'</span><span class="kv-v">'+(rr[k]!==undefined&&rr[k]!==null&&rr[k]!==''?rr[k]:'&mdash;')+'</span>';
     kv.appendChild(row);
   });
 

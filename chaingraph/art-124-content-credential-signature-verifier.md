@@ -6,6 +6,24 @@ Deterministic policy core over a caller-attested signature result. Fail-closed o
 - Markdown twin: https://ainumbers.co/chaingraph/art-124-content-credential-signature-verifier.md
 - MCP tool: verify_content_credential_signature (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- alg (string, required)
+- signature_verified (boolean, required): result of the caller's signature check over the manifest bytes with the declared alg; the kernel does not re-verify
+- trust_anchor_match (boolean, required)
+- cert_not_expired (boolean, optional): expiry attestation; only the exact boolean true supports chain trust, and an absent, null, numeric or string value refuses
+- revocation_status (string, required): allowlist: only the exact value 'good' can accept; 'revoked', 'unknown', empty or junk strings refuse with REVOCATION_STATUS_NOT_GOOD
+
+## Outputs
+
+- signature_verified (boolean, optional)
+- signature_verification (string, optional)
+- caveats (array, optional)
+- chain_trusted (boolean, optional)
+- alg (string,null, optional)
+- alg_allowed (boolean, optional)
+- verdict (string, optional)
+
 ## Sample
 
 ```json

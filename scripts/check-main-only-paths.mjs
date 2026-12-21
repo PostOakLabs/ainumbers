@@ -11,7 +11,7 @@
 //
 // SSOT: scripts/derived-artifacts.mjs COVERED (the regen's declared write set, the same list the
 // regen workflow stages "by explicit pathspec" via `derived-artifacts.mjs --paths`). Nothing here
-// restates a path list. The script only CLASSIFIES the COVERED entries:
+// enumerates the full write set. The script only CLASSIFIES the COVERED entries:
 //
 //   whole-file  an exact file path declared by an entry that rewrites the whole file. Any change
 //               in the PR diff (add, modify, delete) is refused.
@@ -21,8 +21,9 @@
 //               the PR's business; a changed line carrying a sentinel (`<!--COUNT:`, `data-count=`,
 //               a numeric `id="…count…"` span) is refused, because main's regen owns that region.
 //   region      a file declared ONLY by entries that rewrite one generated block inside a page the
-//               PR authors (REGION_WRITER_IDS). Never refused: node, chain and hub pages are
-//               PR-authored, and pr-autofix.yml writes the ask-agent / a11y blocks per PR.
+//               PR authors (REGION_WRITER_IDS, narrowed by REGION_WRITER_PATHS). Never refused:
+//               node, chain and hub pages are PR-authored, and pr-autofix.yml writes the
+//               ask-agent / a11y blocks per PR.
 //   tree        a declared directory prefix (tools, chaingraph, skills, source, manifests/ …).
 //               Not refused wholesale: those trees hold PR-authored or per-node files beside the
 //               generated ones. TREE_AGGREGATES names the regen-owned rollups inside four of them
@@ -80,7 +81,7 @@ const FIXTURES = resolve(HERE, 'check-main-only-paths.fixtures.json');
 // span-precise); the page's prose and chrome CSS are PR-authored and no regen ever refreshes them.
 export const SENTINEL_WRITER_IDS = new Set(['counts', 'stats', 'zk-trust-page']);
 
-// Entries that rewrite one generated block inside a PR-authored page. Each id must exist in COVERED.
+// Writers with region outputs inside PR-authored pages. Each id must exist in COVERED.
 export const REGION_WRITER_IDS = new Set([
   'chain-ask-agent',    // ask-agent block on chaingraph/chains/*.html (pr-autofix writes node-page blocks per PR)
   'hub-scenes',         // scene region on chaingraph/guide-*.html hub pages
@@ -93,6 +94,13 @@ export const REGION_WRITER_IDS = new Set([
   'node-page-proof-links', // PROOF-LINKS block between <!--PROOF-LINKS-->..<!--/PROOF-LINKS--> on node pages; the page itself is PR-authored (PROOFLINKS-GEN-1; gen-proof-links.mjs splices strictly inside the marker pair)
   'guides-hub-nodes', // GEN:HUB-NODES swept-member block between <!--GEN:HUB-NODES:START-->..<!--GEN:HUB-NODES:END--> on guides/*-hub.html; the page's prose and chrome are PR-authored (HUB-AUTOSWEEP-GEN-1; gen-guides-hub-nodes.mjs splices strictly inside the marker pair, inserting once before the <footer> on first write). The five hubTools.* hub pages are already declared by the sentinel writer 'counts', whose classification wins (sentinel over region): prose edits stay the PR's business, sentinel lines stay refused — unchanged semantics.
   'integrator-profile', // GEN:KERNEL-IDENTITY / COMPAT-CONTRACT / LADDER blocks on chaingraph/integrator-profile.html; the page's prose and chrome are PR-authored (MAIN-ONLY-CHROME-REGION-1; gen-integrator-profile.mjs splices strictly inside each GEN:<marker>:START..END pair)
+  'tieout-digests', // WAVE0-I60-GEN-TIEOUT-1: __TIEOUT_SNAPSHOT region on tools/848-tieout-workbench.html (gen-tieout-digests.mjs splices strictly inside that marker pair); the page itself is PR-authored
+]);
+
+// Mixed writers: restrict the region classification to these exact artifact paths. All other
+// outputs of the same writer retain normal whole-file classification.
+const REGION_WRITER_PATHS = new Map([
+  ['tieout-digests', new Set(['tools/848-tieout-workbench.html'])],
 ]);
 
 // pr-autofix.yml writer-scope containment: the writers' own baseline outputs a PR may carry.
@@ -382,7 +390,8 @@ export function classify(covered = COVERED, dirOf = isDir, treeAggregates = TREE
   for (const [p, by] of owners) {
     if (PER_PR_DERIVABLES.has(p)) continue;
     const ids = [...by];
-    if (ids.some((id) => !SENTINEL_WRITER_IDS.has(id) && !REGION_WRITER_IDS.has(id))) whole.add(p);
+    const isRegionWriter = (id) => REGION_WRITER_IDS.has(id) && (REGION_WRITER_PATHS.get(id)?.has(p) ?? true);
+    if (ids.some((id) => !SENTINEL_WRITER_IDS.has(id) && !isRegionWriter(id))) whole.add(p);
     // A sentinel writer's non-HTML target (e.g. .well-known/mcp/server-card.json) has no authored
     // prose around the counts: the whole file is the generator's.
     else if (ids.some((id) => SENTINEL_WRITER_IDS.has(id))) (p.endsWith('.html') ? sentinel : whole).add(p);
@@ -528,6 +537,13 @@ function selfTest() {
   for (const p of fx.mustBeWhole) check(`whole-file: ${p}`, sets.whole.has(p));
   for (const p of fx.mustBeSentinel) check(`sentinel: ${p}`, sets.sentinel.has(p));
   check('region: chaingraph/integrator-profile.html (MAIN-ONLY-CHROME-REGION-1)', sets.region.has('chaingraph/integrator-profile.html') && !sets.whole.has('chaingraph/integrator-profile.html'));
+  const tieoutModule = 'chaingraph/kernel-digests-snapshot.mjs';
+  const tieoutWorkbench = 'tools/848-tieout-workbench.html';
+  check('tie-out snapshot module is whole-file only', sets.whole.has(tieoutModule) && !sets.region.has(tieoutModule) && !sets.sentinel.has(tieoutModule));
+  check('tie-out workbench stays region-only', sets.region.has(tieoutWorkbench) && !sets.whole.has(tieoutWorkbench) && !sets.sentinel.has(tieoutWorkbench));
+  for (const status of ['M', 'D']) {
+    check(`tie-out snapshot module ${status} is refused`, refusals([{ path: tieoutModule, status }], sets).length === 1);
+  }
   for (const p of PER_PR_DERIVABLES) check(`per-PR derivable never refused: ${p}`, !sets.whole.has(p) && !sets.sentinel.has(p));
   let threw = false;
   try { classify([{ id: 'only', artifacts: ['x.json'] }], () => false); } catch { threw = true; }
@@ -543,6 +559,7 @@ function selfTest() {
     { id: 'guides-hub-nodes', artifacts: [] },
     { id: 'zk-trust-page', artifacts: [] },
     { id: 'integrator-profile', artifacts: [] },
+    { id: 'tieout-digests', artifacts: [] },
     { id: 'tree', artifacts: ['dir/'] },
   ], (p) => p.endsWith('/'), []);
   check('toy: sentinel-only file is sentinel', toy.sentinel.has('a.html') && !toy.whole.has('a.html'));
