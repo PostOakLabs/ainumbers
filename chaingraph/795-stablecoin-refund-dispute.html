@@ -633,6 +633,9 @@ function loadExample(which){
   document.getElementById('payments').value = JSON.stringify(ex.payments, null, 1);
 }
 async function runCompute(){
+  _pp = _artifact = null;
+  document.getElementById('generatedAt').textContent = '';
+  ['ap2ExportBtn','mdBtn'].forEach(function(id){ var b = document.getElementById(id); b.disabled = true; b.classList.remove('ready'); });
   var panel = document.getElementById('resultsPanel');
   panel.style.display = 'block';
   try {
@@ -686,7 +689,21 @@ async function runCompute(){
   }
   document.getElementById('conservationBlock').innerHTML = cb;
   document.getElementById('rawOut').textContent = JSON.stringify(op, null, 2);
-  var hash = await sha256({ policy_parameters: _pp, output_payload: op });
+  if (op.refused) return;
+  var pp = _pp;
+  var preimage = { policy_parameters: pp, output_payload: op };
+  var hash;
+  try {
+    if (findHashRefusal(preimage, 'pp', 1, { maxDepth: HASH_MAX_DEPTH, maxElements: HASH_MAX_ELEMENTS, n: 0 })) {
+      throw new Error('Execution hash preimage is outside the supported limits');
+    }
+    var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(__ocgCanonStr(preimage)));
+    hash = Array.from(new Uint8Array(digest), function(b){ return b.toString(16).padStart(2, '0'); }).join('');
+  } catch (e) {
+    if (_pp === pp) document.getElementById('generatedAt').textContent = 'Execution hash unavailable; export disabled.';
+    return;
+  }
+  if (_pp !== pp) return;
   var nowIso = new Date().toISOString();
   _artifact = {
     '@context': 'https://ainumbers.co/chaingraph/context/v0.3/context.jsonld',
@@ -697,15 +714,31 @@ async function runCompute(){
     generated_at: nowIso,
     execution_hash: hash,
     chain: { parent_hashes: [], parent_tool_ids: [], chain_depth: 0 },
-    policy_parameters: _pp,
+    policy_parameters: pp,
     output_payload: op,
     compliance_flags: r.compliance_flags,
-    compute_mode: 'server',
+    compute_mode: 'browser',
     compute_proof_ready: 'deferred',
     audit_signature: { payloadType: 'application/vnd.openchain.graph+json;version=0.4', payload: '', signatures: [] }
   };
   document.getElementById('generatedAt').textContent = 'generated_at ' + nowIso + ' · execution_hash ' + hash.slice(0, 16) + '...';
   ['ap2ExportBtn','mdBtn'].forEach(function(id){ var b = document.getElementById(id); b.disabled = false; b.classList.add('ready'); });
+}
+function downloadReport(content, suffix, type){
+  var href = URL.createObjectURL(new Blob([content], { type: type }));
+  var a = document.createElement('a');
+  a.href = href;
+  a.download = '795-stablecoin-refund-dispute' + suffix;
+  a.click();
+  setTimeout(function(){ URL.revokeObjectURL(href); }, 1000);
+}
+function exportPolicyMandate(){
+  if (_artifact) downloadReport(JSON.stringify(_artifact, null, 2), '.policy.json', 'application/json');
+}
+function exportMd(){
+  if (!_artifact) return;
+  var output = JSON.stringify(_artifact.output_payload, null, 2).split('\n').map(function(line){ return '    ' + line; }).join('\n');
+  downloadReport('# Stablecoin Refund Dispute Check\n\nExecution hash: ' + _artifact.execution_hash + '\n\n' + output + '\n', '.md', 'text/markdown');
 }
 function toggleMfst(){
   var body = document.getElementById('manifest'), arrow = document.getElementById('mfstArrow'), btn = document.getElementById('mfstToggle');
@@ -715,7 +748,7 @@ function toggleMfst(){
   btn.setAttribute('aria-expanded', String(!open));
   if (!open && !document.getElementById('mfstCode').textContent) document.getElementById('mfstCode').textContent = JSON.stringify(MANIFEST, null, 2);
 }
-loadExample('generic');
+loadExample('clean');
 </script>
 <script>
 /* OCG-CANON v1 - RFC 8785/JCS (I-JSON). DO NOT hand-edit. */

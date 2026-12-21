@@ -1,0 +1,75 @@
+{
+  "tool_id": "art-437-fr2052a-inflow-outflow-classifier",
+  "kernel_path": "chaingraph/kernels/art-437-fr2052a-inflow-outflow-classifier.kernel.mjs",
+  "kernel_digest": "sha256:257900eac445c93d28915230529b2be9f0a097be855547ee8c50c98f11a7d122",
+  "model_path": "chaingraph/fv/dafny/art-437-fr2052a-inflow-outflow-classifier/model.dfy",
+  "model_digest": "sha256:2a34a840e59e3c6bc9c8beca003625ce3490765eb0a89ae62132b8f7eabd9340",
+  "spec_digest": "sha256:3457b00d91a72b249f643118ba23247782a611591e06824547d0a628563fda11",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "34 verified, 0 errors",
+    "z3_seconds": 2.012
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 2
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 22,
+    "executed": 22,
+    "kill_rate": 1,
+    "by_family": {
+      "S1": [
+        11,
+        11
+      ],
+      "S2": [
+        10,
+        10
+      ],
+      "S3": [
+        1,
+        1
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 5,
+    "excluded_wrapper_or_lemma": 29,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "3/3",
+    "max_divergence": 0,
+    "tolerance": "numeric fields at tol 1e-9; remaining fields exact"
+  },
+  "properties": [
+    "the payload echoes the caller's boundary table version, and a version that is not a non-empty string becomes null; ensures o.boundary_table_version == version",
+    "one classified row per input row, in input order, each carrying row id, flow type, floored amount, floored maturity, table bucket, final bucket and override state; ensures o.rows == rows",
+    "row_count is the number of classified rows; ensures o.row_count == |rows|",
+    "override_count is the number of rows carrying a truthy bucket_override; ensures o.override_count == ovc",
+    "override_missing_reason_count is the number of overridden rows whose reason code is not a non-empty string; ensures o.override_missing_reason_count == ovm",
+    "the form export is the per-bucket aggregate list in canonical bucket order; ensures o.form == form",
+    "total_inflow is the sum of the bucket inflows; ensures o.total_inflow == sumInflows(form)",
+    "total_outflow is the sum of the bucket outflows; ensures o.total_outflow == sumOutflows(form)",
+    "total_net is total inflow minus total outflow; ensures o.total_net == sumInflows(form) - sumOutflows(form)",
+    "elimination_total is the sum of the intercompany amounts, which never enter a bucket; ensures o.elimination_total == elim",
+    "a missing reason code can never outnumber the overrides; ensures o.override_missing_reason_count <= o.override_count",
+    "the note is the fixed evidence-artifact text, not a computed value; ensures o.note == NOTE",
+    "the full model classifies every raw row itself, applying the str/safeNum/truthy defaults, the zero floor, the boundary table, the override and its reason-code check; ensures o.rows == classifyRowsFrom(rows, normAll(bnds), 0).rows",
+    "the full model's row count is the raw row count; ensures o.row_count == |rows|",
+    "the full model aggregates the classified rows into the canonical bucket order and recomputes the form from them; ensures o.form == formOf(o.rows, normAll(bnds))",
+    "the full model sums the intercompany amounts of the classified rows; ensures o.elimination_total == eliminationOf(o.rows)",
+    "the full model counts the overrides while it classifies; ensures o.override_count == classifyRowsFrom(rows, normAll(bnds), 0).ovc",
+    "the full model's missing-reason count never exceeds its override count; ensures o.override_missing_reason_count <= o.override_count"
+  ],
+  "claim": "Proved over the Dafny model; measured twin divergence at most 0 on 3 vectors. Model provenance: model-written, text-only. The model's agreement with the shipped JavaScript is measured, not proved. Scope note: the twin driver calls TwinComputeFull, which passes raw JSON values into Dafny so normalisation, boundary ordering and classification live in Dafny, then calls TwinCompute. The mutation scorer scores TwinCompute and function bodies only. Coercions: non-object rows or boundaries map to {}, non-array lists map to [], and non-finite numbers map to RMissing. Escape-hatch grep with comments stripped is 0 (the header comment text mentions the no-axiom rule). Twin note: 3 vectors (thin); max divergence 0 on the current main kernel.",
+  "produced_at": "2026-12-21T19:02:00Z"
+}

@@ -2339,6 +2339,7 @@ const GATES = [
   // prAbsentOk) and it stays blocking on main. This GATES row is also what the generator
   // coverage meta-gate (SSOT-GATES-1 §G2.5) requires: a --check generator must be wired here.
   ['Published kernel-digest list freshness (single-writer main regen, VERIFYBINDING-DIGEST-DEFAULT-1)', 'node scripts/gen-kernel-digests.mjs --check'],
+  ['Tie-out kernel-digest snapshots freshness (single-writer main regen, WAVE0-I60-GEN-TIEOUT-1)', 'node scripts/gen-tieout-digests.mjs --check'],
   ['Replay house line freshness (single-writer main regen, REPLAY-HOUSE-SIGN-1)', 'node scripts/gen-replay-house-line.mjs --check'],
   ['Replay house line controls (REPLAY-HOUSE-SIGN-1)', 'node scripts/replay-house-line.selftest.mjs'],
   ['Replay witness roll freshness (single-writer main regen, REPLAY-COLLECT-1)', 'node scripts/collect-replay-witnesses.mjs --check'],
@@ -2790,6 +2791,21 @@ const GATES = [
   ]),
   ['§20 anchor binding (unit)',    'node chaingraph/kernels/anchor-binding.test.mjs'],
   ['§13.12 SD-JWT round-trip',     'node chaingraph/exporters/sd-export-roundtrip.test.mjs'],
+  // PAGE-TEST-CI-STEP-1 (TIM-APPROVE-11I-1220): the 14 kernel/page tests deploy-to-dreamhost.yml now runs.
+  ['Kernel test: amortization-apr-chain',        'node chaingraph/kernels/amortization-apr-chain.test.mjs'],
+  ['Kernel test: art-376 diacritic equivalence', 'node chaingraph/kernels/art-376-diacritic-equivalence.test.mjs'],
+  ['Kernel test: art-705 bond-ladder parity',    'node chaingraph/kernels/art-705-bond-ladder-builder.parity.test.mjs'],
+  ['Kernel test: c2sp-tlog-verify',              'node chaingraph/kernels/c2sp-tlog-verify.test.mjs'],
+  ['Kernel test: escrow-analysis-hpml-chain',    'node chaingraph/kernels/escrow-analysis-hpml-chain.test.mjs'],
+  ['Kernel test: ics23-verify',                  'node chaingraph/kernels/ics23-verify.test.mjs'],
+  ['Kernel test: input-attestation-freshness',   'node chaingraph/kernels/input-attestation-freshness.test.mjs'],
+  ['Kernel test: lint-cgcanon-twin',             'node chaingraph/kernels/lint-cgcanon-twin.test.mjs'],
+  ['Kernel test: parity-art-07 form',            'node chaingraph/kernels/parity-art-07-form.test.mjs'],
+  ['Kernel test: parity-art-07 page',            'node chaingraph/kernels/parity-art-07-page.test.mjs'],
+  ['Kernel test: vpsf-claim-algebra',            'node chaingraph/kernels/vpsf-claim-algebra.test.mjs'],
+  ['Kernel test: wave11-smoke',                  'node chaingraph/kernels/wave11-smoke.test.mjs'],
+  ['Kernel test: chainlink report-response-decode', 'node chaingraph/kernels/vendor/chainlink-protos-cre/report-response-decode.test.mjs'],
+  ['Kernel test: art-364 page-kernel leverage parity', 'node chaingraph/kernels/__proptests__/art-364-page-kernel-leverage-parity.test.mjs'],
   ['Chain runners up-to-date',    'node scripts/gen-chain-runners.mjs --check'],
   ['Workbench up-to-date',        'node scripts/gen-workbench.mjs --check'],
   ['Canvas up-to-date',           'node scripts/gen-canvas.mjs --check'],
@@ -3124,6 +3140,19 @@ const GATES = [
   // sidecar being regenerated (`node scripts/gen-output-schema.mjs`). Hard because a stale sidecar is
   // a stale witness domain the L2-G checker would silently trust.
   ['Output-contract sidecars in sync with fixtures (CHAIN-FV-L2-G-RESCOPE-3)', 'node scripts/gen-output-schema.mjs --check --quiet'],
+  // Standalone fixture checks; keep these out of QUICK_GATES.
+  ['WebMCP optional-null handling', 'node --test scripts/gen-webmcp-registrations.null-normalize.test.mjs'],
+  ['WebMCP manifest-backed inputs', 'node --test scripts/gen-webmcp-registrations.manifest-fallback.test.mjs'],
+  ['Receipt bundle generation fixtures', 'node --test scripts/gen-receipt-bundles.test.mjs'],
+  ['Receipt bundle subject inventory', 'node --test scripts/receipt-bundle-attest-subjects.test.mjs'],
+  ['Infrastructure registry inclusion', 'node scripts/gen-infra-registry.test.mjs'],
+  ['Hub category resolution', 'node --test scripts/_hub-categories.selftest.mjs'],
+  ['Chain page markdown twins', 'node --test scripts/gen-page-md-twins.test.mjs'],
+  ['Obligation span comparison', 'node scripts/compare-obligation-spans.selftest.mjs'],
+  ['Estate map privacy wording', 'node scripts/gen-estate-map.privacy-stance.test.mjs'],
+  ['Count prose detection', 'node scripts/check-count-prose.test.mjs'],
+  ['Hub card count phrases', 'node scripts/counts-hub-phrase.test.mjs'],
+  ['Preflight slow-gate thresholds', 'node scripts/check-slow-gates.test.mjs'],
 ];
 
 // QUEUE-SELFTEST-OWN-JOB-1: apply PREFLIGHT_DERIVED_SELFTEST_LEG to the one

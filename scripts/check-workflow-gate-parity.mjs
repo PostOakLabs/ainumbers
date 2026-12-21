@@ -417,6 +417,14 @@ const SELF_TEST =
   "check-gate-selftest-pairing.mjs. Preflight-only is a deliberate CI-minutes trade, not an oversight.";
 
 const PREFLIGHT_ONLY = new Map([
+  // ── WAVE0-I57-PREFLIGHT-12TESTS-1 (2026-12-18) ─────────────────────────────
+  // COORD-1219-I57-PARITY-6: four further preflight-only test controls of the 12 wired by WAVE0-I57.
+  ["compare-obligation-spans.selftest.mjs", SELF_TEST],
+  ["gen-estate-map.privacy-stance.test.mjs", SELF_TEST],
+  ["check-count-prose.test.mjs", SELF_TEST],
+  ["counts-hub-phrase.test.mjs", SELF_TEST],
+  ["gen-infra-registry.test.mjs", SELF_TEST],
+  ["check-slow-gates.test.mjs", SELF_TEST],
   // ── FLAGS-ORACLE-GATE-1 (2026-12-18) ───────────────────────────────────────
   ["check-flags-oracle.mjs",
     "FLAGS-ORACLE-1 compliance_flags oracle ratchet gate. TIM-GUARD1-PREFLIGHT-ONLY-1218: " +
@@ -771,6 +779,17 @@ const PREFLIGHT_ONLY = new Map([
     "trust-signals digest — a raw invocation anywhere PR-reachable would duplicate that writer. " +
     "Reads only tracked repo files — no network, no CI-only input. The write half is a " +
     "builder/main-side regen command, never a workflow step by name."],
+  ["gen-tieout-digests.mjs",
+    "Tie-out kernel-digest snapshot freshness --check (WAVE0-I60-GEN-TIEOUT-1): re-derives the " +
+    "KERNEL_DIGEST_LIST_STAMP and KERNEL_DIGEST_HEXES regions of " +
+    "chaingraph/kernel-digests-snapshot.mjs and tools/848-tieout-workbench.html from " +
+    "registry/kernel and byte-compares. Hard in preflight; its CI route is scripts-verify.yml " +
+    "full preflight (the workflow runs `node scripts/preflight.mjs`), so a named workflow step " +
+    "would only duplicate the same suite. It is the COVERED gate of derived-artifacts.mjs id " +
+    "'tieout-digests' (advisory on a PR, blocking on main), and the single writer is " +
+    "derived-artifacts-regen.yml, which regenerates it post-merge. Reads only tracked repo " +
+    "files plus local git. The write half is a builder/main-side regen command, never a " +
+    "workflow step by name."],
   ["gen-replay-house-line.mjs",
     "Replay house line freshness --check (REPLAY-HOUSE-SIGN-1): replays the fixture corpus and " +
     "byte-compares data/replay-house-line.json. Hard in preflight; its CI route is " +
@@ -1966,7 +1985,7 @@ const DECLARED_SOFTENERS = new Map([
   // ordering-comment lines added inside the receipt block above; same pin-move.
   // CHANGELOG-DEPLOY-INCLUDE-1 (2026-10-31) moved it :1024 → :1026 — two
   // --include lines added to the dry-run rsync above; same pin-move.
-  ["deploy-to-dreamhost.yml:continue-on-error:1029",
+  ["deploy-to-dreamhost.yml:continue-on-error:1045",
    "attest step is advisory-first by design; promotion criterion on the step"],
   // SIGSTORE-BUNDLE-V03-EXPORT-4 (2026-10-24): the receipt-bundle index
   // attest step (continue-on-error at :829) is advisory-first for the SAME
@@ -1985,7 +2004,7 @@ const DECLARED_SOFTENERS = new Map([
   // three receipt steps moved as one block to sit immediately above the
   // deploy-manifest build, so index.sigstore.json ships LISTED in
   // deploy-checksums.txt; same pin-move.
-  ["deploy-to-dreamhost.yml:continue-on-error:782",
+  ["deploy-to-dreamhost.yml:continue-on-error:798",
    "receipt-bundle index attest step is advisory-first by design; a Sigstore outage must not red the deploy or skip CF purge + smoke; promotion criterion on the step"],
   // SIGSTORE-BUNDLE-V03-EXPORT-5 (2026-10-25): the receipt-bundle subjects
   // step (id: attest_subjects, continue-on-error at :812) is advisory-first
@@ -1999,7 +2018,7 @@ const DECLARED_SOFTENERS = new Map([
   // SIGSTORE-BUNDLE-V03-EXPORT-8 (2026-10-26) moved it :812 → :736 — the
   // three receipt steps moved as one block to sit immediately above the
   // deploy-manifest build; same pin-move.
-  ["deploy-to-dreamhost.yml:continue-on-error:737",
+  ["deploy-to-dreamhost.yml:continue-on-error:753",
    "receipt-bundle subjects step is advisory-first by design; a red index-shape derivation must not red the deploy; promotion criterion on the step"],
   // SIGSTORE-BUNDLE-V03-EXPORT-5 (2026-10-25): the receipt-bundle copy step
   // (id: copy_sigstore_bundle, continue-on-error at :876) is advisory-first
@@ -2013,7 +2032,7 @@ const DECLARED_SOFTENERS = new Map([
   // SIGSTORE-BUNDLE-V03-EXPORT-8 (2026-10-26) moved it :876 → :806 — the
   // three receipt steps moved as one block to sit immediately above the
   // deploy-manifest build; same pin-move.
-  ["deploy-to-dreamhost.yml:continue-on-error:807",
+  ["deploy-to-dreamhost.yml:continue-on-error:823",
    "receipt-bundle copy step is advisory-first by design; a copy failure must not red the deploy; promotion criterion on the step"],
 
   // MAIN-GATES-AFTER-REGEN-1 (2026-10-08) moved it :109 → :146 — the
