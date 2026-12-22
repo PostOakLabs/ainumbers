@@ -394,6 +394,7 @@ const rootPages = [
   { icon: '🧭', name: 'Hubs and Guides Map', href: 'hub-for-hubs.html' },
   { icon: '📇', name: 'EUC Register', href: 'euc-register.html' },
   { icon: '🔑', name: 'Key Ceremony', href: 'key-ceremony.html' },
+  { icon: '🔎', name: 'MandateDesk (tool finder, beta)', href: 'mandatedesk.html' },
   { icon: '💡', name: 'Suggest a Tool or Workflow', href: 'suggest.html' },
   { icon: '✉️', name: 'Contact', href: 'contact.html' },
 ];
