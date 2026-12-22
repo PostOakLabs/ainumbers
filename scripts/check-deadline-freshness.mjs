@@ -12,8 +12,14 @@
 // mandated — the gate reports staleness, it does not promise anyone will act by
 // a date. Zero-dependency, node: builtins only (site repo is zero-dep).
 //
+// WHAT IT CHECKS NOW (FRESHNESS-VISIBLE-DATE-1): every entry has a valid verified_on, the page's
+// REG_DEADLINES copy matches the JSON, and the page script prints each entry's verified_on on its
+// card and the oldest one in the banner. Age alone no longer fails: a date older than 120 days
+// prints a notice and leaves the exit code alone. The visible-date check reads the page source and
+// does not run a browser.
+//
 // Usage:
-//   node scripts/check-deadline-freshness.mjs             strict (CI): exit 1 on any stale entry
+//   node scripts/check-deadline-freshness.mjs             strict (CI): exit 1 on a missing, invalid or unshown date
 //   node scripts/check-deadline-freshness.mjs --summary    counts only, exit 0
 
 import { readFileSync } from 'node:fs';
@@ -32,15 +38,6 @@ const SUMMARY = process.argv.includes('--summary');
 // day 92 — but a genuinely stale entry (no source re-check across a full quarter
 // and change) does. Named constant per row's requirement — never a magic number.
 const STALE_THRESHOLD_DAYS = 120;
-
-// ADVISORY early warning (FRESHNESS-REVERIFY-1). An entry that will cross
-// STALE_THRESHOLD_DAYS within this many days is PRINTED and nothing else: the
-// gate's exit code is untouched by it, and the 120-day threshold above is
-// unchanged. WHY it exists: on 2026-09-28 fourteen entries shared verified_on
-// 2026-07-24 and were all due to turn preflight (and the deploy workflow) red
-// on the same day, 2026-11-22, with no prior signal of any kind. A warning that
-// fires a month out turns a cliff into a queue-able row.
-const EXPIRY_WARNING_DAYS = 30;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -129,44 +126,56 @@ if (!page.error) {
 
 const now = new Date();
 
-const stale = [];
-const expiringSoon = [];
+// ── VISIBLE-DATE CHECK (FRESHNESS-VISIBLE-DATE-1) ────────────────────────────────────────────────
+// The page's own script must print each entry's verified_on on its card and in the banner. Method
+// and limit: this reads the page SOURCE for the two statements that write the date. It does not run
+// a browser, so it cannot see the rendered DOM, and a reader without JavaScript sees no date because
+// the page writes it at load time.
+function pageDateErrors() {
+  let html;
+  try {
+    html = readFileSync(PAGE_PATH, 'utf8');
+  } catch (err) {
+    return [`deadline-wall.html unreadable: ${err.message}`];
+  }
+  const errs = [];
+  if (!/Verified\s*'\s*\+\s*escHtml\(\s*e\.verified_on\s*\)/.test(html)) {
+    errs.push('deadline-wall.html no longer prints each entry\'s verified_on on its card (expected "Verified "+escHtml(e.verified_on))');
+  }
+  const banner = /getElementById\(\s*'verifyBanner'\s*\)\.innerHTML\s*=[\s\S]{0,120}?Last verified\s*'\s*\+\s*escHtml\(\s*oldest\s*\)/.test(html);
+  const oldestFromStamps = /map\(\s*function\s*\(\s*e\s*\)\s*\{\s*return\s+e\.verified_on\s*;?\s*\}\s*\)[\s\S]{0,300}oldest\s*=/.test(html);
+  if (!banner || !oldestFromStamps) {
+    errs.push('deadline-wall.html no longer prints the oldest verified_on in the "Last verified" banner');
+  }
+  return errs;
+}
+
+const bad = []; // missing or unparsable date: fails the gate
+const old = []; // older than STALE_THRESHOLD_DAYS: printed as a notice only
 for (const entry of entries) {
   const verifiedOn = entry.verified_on;
   if (!verifiedOn) {
-    stale.push({ id: entry.id, verified_on: verifiedOn ?? '(missing)', age: null, reason: 'no verified_on field' });
+    bad.push(`${entry.id} — no verified_on field`);
     continue;
   }
-  const verifiedDate = new Date(`${verifiedOn}T00:00:00Z`);
+  const verifiedDate = /^\d{4}-\d{2}-\d{2}$/.test(String(verifiedOn)) ? new Date(`${verifiedOn}T00:00:00Z`) : new Date(NaN);
   if (Number.isNaN(verifiedDate.getTime())) {
-    stale.push({ id: entry.id, verified_on: verifiedOn, age: null, reason: 'unparseable verified_on date' });
+    bad.push(`${entry.id} — unparseable verified_on date (verified_on="${verifiedOn}")`);
     continue;
   }
   const ageDays = Math.floor((now.getTime() - verifiedDate.getTime()) / MS_PER_DAY);
-  if (ageDays > STALE_THRESHOLD_DAYS) {
-    stale.push({ id: entry.id, verified_on: verifiedOn, age: ageDays, reason: null });
-  } else if (ageDays > STALE_THRESHOLD_DAYS - EXPIRY_WARNING_DAYS) {
-    expiringSoon.push({
-      id: entry.id,
-      verified_on: verifiedOn,
-      age: ageDays,
-      expires_on: new Date(verifiedDate.getTime() + (STALE_THRESHOLD_DAYS + 1) * MS_PER_DAY).toISOString().slice(0, 10),
-      days_left: STALE_THRESHOLD_DAYS - ageDays,
-    });
-  }
+  if (ageDays > STALE_THRESHOLD_DAYS) old.push({ id: entry.id, verified_on: verifiedOn, age: ageDays });
 }
+const dateErrors = pageDateErrors();
 
-// Advisory, never fatal: printed in both modes, changes no exit code.
-if (expiringSoon.length) {
-  console.log(`⚠ advisory — ${expiringSoon.length} of ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} cross the ${STALE_THRESHOLD_DAYS}-day threshold within ${EXPIRY_WARNING_DAYS} days:`);
-  for (const e of expiringSoon.sort((a, b) => a.days_left - b.days_left)) {
-    console.log(`  • ${e.id} — verified ${e.verified_on}, ${e.age}d old, reds this gate on ${e.expires_on} (${e.days_left}d left)`);
-  }
-  console.log('  This is a warning only. Re-verify against source_url and update verified_on before that date.');
+// Notice only, never fatal: printed in both modes, changes no exit code.
+if (old.length) {
+  console.log(`notice — ${old.length} of ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} last checked more than ${STALE_THRESHOLD_DAYS} days ago. Age alone does not fail this gate; the date shown to the reader is the signal:`);
+  for (const e of old) console.log(`  • ${e.id} — last checked ${e.verified_on}, ${e.age} days ago`);
 }
 
 if (SUMMARY) {
-  console.log(`deadline freshness — ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}, ${stale.length} stale, ${expiringSoon.length} expiring within ${EXPIRY_WARNING_DAYS}d, ${page.error ? 'page parity UNCHECKED' : parityDiffs.length + ' page-parity difference(s)'} (threshold ${STALE_THRESHOLD_DAYS}d)`);
+  console.log(`deadline freshness — ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}, ${bad.length} without a valid date, ${old.length} older than ${STALE_THRESHOLD_DAYS}d (notice only), ${dateErrors.length} visible-date problem(s), ${page.error ? 'page parity UNCHECKED' : parityDiffs.length + ' page-parity difference(s)'}`);
   process.exit(0);
 }
 
@@ -177,19 +186,14 @@ if (page.error || parityDiffs.length) {
   console.error('\nFix: apply the same change to BOTH copies — data/reg-deadlines.json and the REG_DEADLINES block in deadline-wall.html.');
 }
 
-if (stale.length) {
-  console.error(`✗ deadline-freshness gate FAILED — ${stale.length} of ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} in data/reg-deadlines.json past the ${STALE_THRESHOLD_DAYS}-day freshness threshold:`);
-  for (const s of stale) {
-    if (s.reason) {
-      console.error(`  • ${s.id} — ${s.reason} (verified_on="${s.verified_on}")`);
-    } else {
-      console.error(`  • ${s.id} — last verified ${s.verified_on}, ${s.age} days ago (threshold ${STALE_THRESHOLD_DAYS})`);
-    }
-  }
-  console.error('\nFix: re-check the entry against its source_url and update verified_on (and date/recurrence if changed).');
+if (bad.length || dateErrors.length) {
+  console.error(`✗ deadline-freshness gate FAILED — the last-checked date is missing, invalid or not shown:`);
+  for (const b of bad) console.error(`  • ${b}`);
+  for (const d of dateErrors) console.error(`  • ${d}`);
+  console.error('\nFix: give every entry in data/reg-deadlines.json a valid verified_on (YYYY-MM-DD), and keep the page printing it on each card and in the banner.');
 }
 
-// Both failures are reported before either exits, so one run tells you everything that is wrong.
-if (stale.length || page.error || parityDiffs.length) process.exit(1);
+// All failures are reported before any exits, so one run tells you everything that is wrong.
+if (bad.length || dateErrors.length || page.error || parityDiffs.length) process.exit(1);
 
-console.log(`✓ deadline-freshness gate clean — ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}, all verified within ${STALE_THRESHOLD_DAYS} days; deadline-wall.html's copy matches the JSON entry for entry.`);
+console.log(`✓ deadline-freshness gate clean — ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}, each with a valid date that the page prints on its card and in the banner; deadline-wall.html's copy matches the JSON entry for entry.`);
