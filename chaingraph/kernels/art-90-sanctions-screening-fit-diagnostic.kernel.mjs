@@ -7,7 +7,9 @@
  *
  * Citations (verify before citing):
  *   OFAC 50% Rule guidance — SDN constructive blocking via aggregate ownership.
- *   BIS Affiliates Rule (15 CFR Part 744) — in force 29 Sep 2025.
+ *   BIS Affiliates Rule (15 CFR Part 744), 90 FR 47201 (30 Sep 2025), effective 29 Sep 2025 —
+ *   STAYED: suspended by 90 FR 50857 (12 Nov 2025) and the suspension extended by
+ *   91 FR 70789 (9 Nov 2026) through 10 Jan 2027. Not currently in effect.
  *   EU 20th sanctions package — 23 Apr 2026 (anti-circumvention + no-Russia clause).
  *   EU dual-use Reg. 2021/821 + Annex I update in force 15 Nov 2025.
  *   OFSI Consolidated List closure → UK Sanctions List sole authority 28 Jan 2026.
