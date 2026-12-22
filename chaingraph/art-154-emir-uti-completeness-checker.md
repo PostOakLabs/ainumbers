@@ -6,6 +6,22 @@ Validate EMIR Refit UTI format (ISO 23897, 52 alphanumeric characters max), gene
 - Markdown twin: https://ainumbers.co/chaingraph/art-154-emir-uti-completeness-checker.md
 - MCP tool: check_emir_uti_completeness (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- uti (string, required): Unique Trade Identifier (ISO 23897, max 52 alphanumeric chars)
+- generating_party (string, required): LEI of the party that generated the UTI
+- trade_unix (number, required): Unix timestamp of trade execution
+- uti_shared_unix (number, required): Unix timestamp when UTI was shared with the other counterparty
+
+## Outputs
+
+- uti_format_valid (boolean, optional)
+- generating_party_valid (boolean, optional)
+- sharing_deadline_met (boolean, optional)
+- sharing_deadline_unix (number, optional)
+- hours_to_deadline (number, optional)
+- errors (array, optional)
+
 ## Sample
 
 ```json

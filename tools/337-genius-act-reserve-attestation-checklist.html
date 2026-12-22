@@ -297,14 +297,14 @@ footer{border-top:1px solid var(--border);padding:1.75rem 1.5rem;margin-top:3rem
         </div>
         <div class="field-grid-2">
           <div class="field">
-            <label>Treasury-collateralised reverse repo ≤93 days (%)</label>
+            <label>Treasury-collateralised reverse repo (overnight) (%)</label>
             <input type="number" id="r-repo" value="0" min="0" max="100" oninput="updateBar()">
             <span class="field-hint">Reverse repurchase agreements; Treasury collateral only</span>
           </div>
           <div class="field">
             <label>Non-qualifying assets (%): gap analysis only</label>
             <input type="number" id="r-nonq" value="0" min="0" max="100" oninput="updateBar()">
-            <span class="field-hint">MMFs, agency debt, corporate paper: NOT permitted under GENIUS Act</span>
+            <span class="field-hint">Non-government MMFs, agency debt, corporate paper: not on the GENIUS Act §4(a)(1)(A) list. Registered Government MMFs invested solely in clause (i) to (v) assets are on it.</span>
           </div>
         </div>
 
@@ -626,7 +626,7 @@ function runChecklist() {
     { asset:'US Treasury securities ≤30d', pct:u30, status:'Qualifying', matCap:'≤30 days', cls:'td-pass' },
     { asset:'US Treasury securities 31–60d', pct:u60, status:'Qualifying', matCap:'≤93 days', cls:'td-pass' },
     { asset:'US Treasury securities 61–93d', pct:u93, status:u93>0?'Qualifying':'—', matCap:'≤93 days (max)', cls:u93>50?'td-warn':'td-pass' },
-    { asset:'Treasury-collateralised reverse repo', pct:repo, status:repo>0?'Qualifying':'—', matCap:'≤93 days', cls:'td-pass' },
+    { asset:'Treasury-collateralised reverse repo', pct:repo, status:repo>0?'Qualifying':'—', matCap:'Overnight (1 day)', cls:'td-pass' },
     { asset:'Non-qualifying assets', pct:nonq, status:nonq>0?'NOT PERMITTED':'—', matCap:'N/A', cls:nonq>0?'td-fail':'td-pass' },
   ];
   document.getElementById('asset-tbody').innerHTML = rows.map(function(r){
@@ -643,7 +643,7 @@ function runChecklist() {
     { pass:repo>=0, title:'[6] Reverse repurchase agreement holdings — amount and collateral description', desc: repo>0 ? 'Publish: $'+usdFmt(reservesTotal*repo/100)+' ('+repo.toFixed(1)+'%) in Treasury-collateralised reverse repo. State maturity and counterparty category.' : 'No repo holdings. State "none" in disclosure.' },
     { pass:nonq===0, title:'[7] Non-qualifying asset disclosure — must be zero', desc: nonq===0 ? 'No non-qualifying assets. Confirm in disclosure: "All reserve assets consist exclusively of GENIUS Act §6(b) eligible assets."' : 'Non-qualifying assets detected ('+nonq.toFixed(1)+'%). These must be eliminated before publication. Disclosure of non-qualifying assets constitutes a potential violation.' },
     { pass:redemptionPub==='yes', title:'[8] Redemption policy — publicly accessible on website', desc: redemptionPub==='yes' ? 'Redemption policy published. Confirm direct URL is included in reserve report.' : redemptionPub==='draft' ? 'Redemption policy in draft. Must be published before GENIUS Act effective date. GENIUS Act §7 requires public accessibility at time of each monthly disclosure.' : 'Redemption policy not published. Required by GENIUS Act §7. Publish before issuance commences.' },
-    { pass:monthlyReport==='yes', title:'[9] Monthly report posted to issuer website this period', desc: monthlyReport==='yes' ? 'Monthly reserve report posted. Confirm it is publicly accessible at the URL specified in your PPSI authorization.' : 'Monthly report not yet posted for '+discMonth+' '+discYear+'. Post immediately. Reports must be available within [5 business days] of month-end per implementing regulations.' },
+    { pass:monthlyReport==='yes', title:'[9] Monthly report posted to issuer website this period', desc: monthlyReport==='yes' ? 'Monthly reserve report posted. Confirm it is publicly accessible at the URL specified in your PPSI authorization.' : 'Monthly report not yet posted for '+discMonth+' '+discYear+'. Post immediately. GENIUS Act §4(a)(1)(C)/(a)(3) sets no day count; under OCC final rule 12 CFR §15.11(e)(1)/(f)(1), the report and examination are due by noon on the last day of the following month.' },
     { pass:segregated==='yes', title:'[10] Reserve segregation — reserves held separately from corporate assets', desc: segregated==='yes' ? 'Reserves segregated from corporate assets. Confirm custodian arrangements in reserve report.' : 'Segregation not confirmed. GENIUS Act §6(c) requires reserves to be held separately from corporate assets at all times. This is a mandatory disclosure attestation point.' },
     { pass:true, title:'[11] Peg currency and stablecoin name / ticker identified', desc:'Disclosure must identify the stablecoin by name, ticker symbol, and peg currency (typically USD). Include smart contract address if applicable for on-chain verification.' },
     { pass:cureActive==='no', title:'[12] Cure window status — disclose if shortfall or cure period active', desc: cureActive==='no' ? 'No cure window active. Attest: "No reserve shortfall has been identified in the current disclosure period."' : 'Cure window is active. GENIUS Act §6(d) requires disclosure of any shortfall and the steps being taken to cure it. Disclose shortfall amount, identification date, and remediation plan.' },
@@ -730,8 +730,8 @@ function exportAP2(fmt) {
     open_items:r.disclosureItems,
     key_constraints:[
       '1:1 reserve backing required at all times under §6(a).',
-      'Reserves must consist exclusively of §6(b)-eligible assets (cash, Fed deposits, USTs ≤93d, Treasury repo ≤93d).',
-      'Monthly public disclosure required within 5 business days of month-end.',
+      'Reserves must consist exclusively of §4(a)(1)(A)-eligible assets (cash, Fed deposits, USTs ≤93d, overnight Treasury repo/reverse repo, eligible Government MMFs).',
+      'Monthly public disclosure required; GENIUS Act §4(a)(1)(C)/(a)(3) sets no day count (OCC final rule 12 CFR §15.11(e)(1)/(f)(1): by noon on the last day of the following month).',
       'Shortfalls must be cured within 15 business days of identification (§6(d)).',
       'Annual examination by PCAOB-registered independent public accounting firm required (§8).',
       'Redemption policy must be publicly accessible at all times.',

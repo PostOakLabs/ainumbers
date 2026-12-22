@@ -1,7 +1,7 @@
 ---
 type: DecisionTool
 title: "EUDI Wallet Credential-Acceptance Readiness Checker"
-description: "eIDAS 2.0 verifiable-credential acceptance readiness against EUDI Wallet ARF v1.4 profiles. PID/QEAA/EAA attribute mapping, relying-party obligations, conformance gaps. Member-state wallet rollout Nov 2026; obliged-entity acceptance Dec 2027."
+description: "Educational EUDI Wallet readiness screening for synthetic PID, QEAA and EAA inputs against ARF v1.4 reference indicators. Flags selected input checks and gives conditional acceptance rules as reference; it does not verify credentials or determine compliance. Member-state wallet provision Dec 2026; Dec 2027 acceptance deadline for covered private relying parties."
 resource: https://ainumbers.co/chaingraph/art-13-eudi-wallet-credential-readiness-checker.html
 tags: ["compliance_mandate", "wave-2", "mcp:check_eudi_readiness"]
 timestamp: 2026-07-14
@@ -18,7 +18,7 @@ sources:
 
 > Exports a decision via MCP `check_eudi_readiness` — mandate type `compliance_mandate`.
 
-**Deadline:** 2026-11 — EUDI Wallet member-state rollout November 2026; FI SCA acceptance December 2027; AMLR July 2027
+**Deadline:** 2026-12 — EUDI Wallet member-state provision 24 December 2026; Art. 5f(2) acceptance for covered private relying parties 24 December 2027; AMLR general application 10 July 2027 (separate from the eIDAS dates)
 
 ## Inputs
 

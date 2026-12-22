@@ -18,6 +18,7 @@
 
 import { compute } from '../art-189-markdown-document-converter.kernel.mjs';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -67,7 +68,24 @@ function randomMarkdown(rng, nLines) {
   return lines.join('\n');
 }
 
-const TRIALS = 2000;
+// ---------- mutation-mode trial cap (PR-3627-CURE-1; art-215 / pnr-01 shape) ----------
+// Under the mutation tier (Stryker sets __STRYKER_ACTIVE_MUTANT__ for mutant runs; the tier
+// sandbox cwd is ain-mutation-tier-*, which also covers the initial dry run) the trial counts
+// are capped so 698 mutants fit the 1500 s kernel bound. Full trials stay the default outside
+// the tier (this file's standalone run), where neither detection fires.
+const MUTATION_MODE =
+  process.env.__STRYKER_ACTIVE_MUTANT__ !== undefined ||
+  __dirname.replace(/\\/g, '/').includes('/ain-mutation-tier-');
+let mutationTrials = 200;
+if (process.env.PROPFLOOR_TRIAL_CAP !== undefined) {
+  const cap = Number(process.env.PROPFLOOR_TRIAL_CAP);
+  if (!Number.isInteger(cap) || cap <= 0) {
+    throw new Error(`PROPFLOOR_TRIAL_CAP must be a positive integer, got "${process.env.PROPFLOOR_TRIAL_CAP}"`);
+  }
+  mutationTrials = cap;
+}
+const TRIALS = MUTATION_MODE ? Math.min(2000, mutationTrials) : 2000;
+const TRIALS_P3 = MUTATION_MODE ? Math.min(500, mutationTrials) : 500;
 
 // ---------- P1: termination — line-by-line parse strictly bounded by input line count ----------
 async function checkP1_termination() {
@@ -103,7 +121,7 @@ async function checkP2_injection_safe() {
 // ---------- P3: metamorphic — determinism (same input twice -> identical digests and html) ----------
 async function checkP3_metamorphic_determinism() {
   let violations = 0, checked = 0;
-  for (let i = 0; i < 500; i++) {
+  for (let i = 0; i < TRIALS_P3; i++) {
     const n = Math.floor(rand() * 10);
     const md = randomMarkdown(rand, n);
     const r1 = (await compute({ markdown: md })).output_payload;
@@ -132,6 +150,46 @@ async function checkP4_forced() {
   return rows;
 }
 
+// ---------- P5: pinned-output corpus (PR-3627-CURE-3) ----------
+// Properties P1-P3 only bound counters / forbid <script / compare a run with itself, so most
+// parser and inline-markup mutants survive (46.4% killed vs the 60% money-math floor). This
+// pins the full output of a fixed, independent-seed corpus (rich inline + block syntax) to one
+// sha256, so any behaviour change in the converter is caught. Trial-count independent.
+// LINE_KINDS[0] draws from the shared trial rng (its state depends on the trial count), so the
+// corpus uses LINE_KINDS[1..] plus a fixed heading, keeping the pinned digest trial-independent.
+const CORPUS_KINDS = [
+  () => '# Heading 7',
+  ...LINE_KINDS.slice(1),
+  () => '## Sub **bold** heading ##',
+  () => '###### H6 `code` here',
+  () => 'text with [a link](https://x.io/a?b=1&c=2) and [bad](javascript:alert(1))',
+  () => '![alt text](http://x.io/i.png) image and ![](data:text/html,x)',
+  () => 'inline `co<de>` and __strong__ and _em_ and *e* **s**',
+  () => '---',
+  () => '* star item',
+  () => '+ plus item with `c`',
+  () => '10. tenth item',
+  () => '~~~\nfenced <tilde> & code\n~~~',
+  () => '> quote line one\n> quote line two',
+  () => '| h1 | h2 | h3 |\n|:---|:---:|---:|\n| a | b | c |',
+  () => '   indented paragraph  ',
+  () => 'win line\r\nsecond',
+];
+async function checkP5_pinnedCorpus() {
+  const crng = mulberry32(0x189B1);
+  const h = createHash('sha256');
+  for (let i = 0; i < 160; i++) {
+    const n = Math.floor(crng() * 14);
+    const lines = [];
+    for (let j = 0; j < n; j++) lines.push(CORPUS_KINDS[Math.floor(crng() * CORPUS_KINDS.length)]());
+    const { output_payload } = await compute({ markdown: lines.join('\n') });
+    h.update(JSON.stringify(output_payload) + '\n');
+  }
+  const digest = h.digest('hex');
+  return { name: 'P5_pinned_output_corpus', trials: 160, digest, violations: digest === PINNED_CORPUS_DIGEST ? 0 : 1 };
+}
+const PINNED_CORPUS_DIGEST = '883323e8def40ff771cd3c74044330f698c5492c45d13c2715aaf68c72413995';
+
 // ---------- run ----------
 const oracleOk = await runFixtureOracle();
 if (!oracleOk) {
@@ -142,6 +200,7 @@ if (!oracleOk) {
 results.properties.push(await checkP1_termination());
 results.properties.push(await checkP2_injection_safe());
 results.properties.push(await checkP3_metamorphic_determinism());
+results.properties.push(await checkP5_pinnedCorpus());
 results.boundary_forced = await checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);

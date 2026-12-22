@@ -236,7 +236,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-567-pe-waterfall-lp-recompute.kernel.mjs">art-567-pe-waterfall-lp-recompute.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:df13afbe5e611661922ccea2123194de8f703a3efa283154ec7af8b7876881e9</li>
+  <li>Kernel digest: sha256:46b4da8b83eb043ebce6f70b764ab50a30d6a47439764b0781bf93cc35099390</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-567-pe-waterfall-lp-recompute.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-567-pe-waterfall-lp-recompute.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-567-pe-waterfall-lp-recompute.json">art-567-pe-waterfall-lp-recompute.json</a></li>
@@ -246,7 +246,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/df13afbe5e611661922ccea2123194de8f703a3efa283154ec7af8b7876881e9.json">df13afbe5e611661922ccea2123194de8f703a3efa283154ec7af8b7876881e9</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/46b4da8b83eb043ebce6f70b764ab50a30d6a47439764b0781bf93cc35099390.json">46b4da8b83eb043ebce6f70b764ab50a30d6a47439764b0781bf93cc35099390</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=2557240852d2dcc593f12b93a72f99b7acd362a9189fd0bbc5ef856fc3210cbd">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -458,16 +458,28 @@ function runWaterfallOverEvents(events, prefRateFixed, compoundingBasis, dayCoun
   var unreturnedCapital = 0n;
   var accruedPref = 0n;
   var lastEventDays = null;
+  var compoundedPref = 0n; // part of accruedPref compounded at an anniversary (annual basis)
+  var yearClock = 0;       // days since the last compounding anniversary
   var ledger = [];
   for (var i = 0; i < events.length; i++){
     var ev = events[i];
     if (lastEventDays !== null && unreturnedCapital > 0n){
       var elapsedDays = Math.max(0, ev.days_from_first - lastEventDays);
-      var elapsedFixed = toFixed(elapsedDays);
-      var periodFraction = divFixed(elapsedFixed, yearDaysFixed);
-      var periodInterest = mulFixed(mulFixed(unreturnedCapital, prefRateFixed), periodFraction);
-      accruedPref += periodInterest;
-      if (compoundingBasis === 'annual') unreturnedCapital += periodInterest;
+      // Interest accrues on the unreturned capital; under 'annual' compounding the
+      // pref already accrued at the last anniversary also earns interest (it joins the
+      // accrual base only, never the capital to be returned), and compounds once per
+      // year, not at every cashflow date.
+      while (elapsedDays > 0){
+        var seg = compoundingBasis === 'annual' ? Math.min(elapsedDays, yearDays - yearClock) : elapsedDays;
+        var periodFraction = divFixed(toFixed(seg), yearDaysFixed);
+        var base = compoundingBasis === 'annual' ? unreturnedCapital + compoundedPref : unreturnedCapital;
+        accruedPref += mulFixed(mulFixed(base, prefRateFixed), periodFraction);
+        elapsedDays -= seg;
+        if (compoundingBasis === 'annual'){
+          yearClock += seg;
+          if (yearClock >= yearDays){ compoundedPref = accruedPref; yearClock = 0; }
+        }
+      }
     }
     lastEventDays = ev.days_from_first;
 
@@ -484,7 +496,7 @@ function runWaterfallOverEvents(events, prefRateFixed, compoundingBasis, dayCoun
     }
     if (remaining > 0n && accruedPref > 0n){
       var pref = remaining < accruedPref ? remaining : accruedPref;
-      alloc.preferred_return = pref; accruedPref -= pref; remaining -= pref;
+      alloc.preferred_return = pref; accruedPref -= pref; if (compoundedPref > accruedPref) compoundedPref = accruedPref; remaining -= pref;
     }
     ledger.push(Object.assign({}, ev, { tier_allocations: alloc, remaining_before_catchup: remaining }));
   }
