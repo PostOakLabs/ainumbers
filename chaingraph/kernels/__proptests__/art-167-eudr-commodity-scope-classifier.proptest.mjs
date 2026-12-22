@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:1d8d24db5618dabc4452eff84f26167af156b43cdddd316f992aed12553620cf
+// kernel_digest_at_authoring: sha256:990be5b8d2df19f68011acca6b2bcfe5f87110e6c08120cb66f4be9390f56002
 //
 // FV-PROPFLOOR-SHARD-B4-1 — property-test floor for art-167-eudr-commodity-scope-classifier.
 // Class B (bounded categorical), float:no exception per the WU row — HS-code lookup table
@@ -46,7 +46,7 @@ const rand = mulberry32(0x16701);
 function randRange(rng, lo, hi) { return lo + rng() * (hi - lo); }
 function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
 
-const IN_SCOPE_HS4 = ['0102', '1801', '0901', '1511', '4001', '1201', '4401', '9401'];
+const IN_SCOPE_HS4 = ['0102', '1801', '0901', '1511', '4001', '1201', '4401', '4407', '9401'];
 const OUT_SCOPE_HS4 = ['8471', '0303', '6109', '2710'];
 const TRIALS = 10000;
 
@@ -77,8 +77,9 @@ function checkP1_deadlineAgreement() {
     if (!op.in_scope) { if (op.deadline !== null) violations++; continue; }
     const ok = (v, lim) => typeof v === 'number' && v <= lim;
     const n = (ok(pp.entity.employee_count, 50) ? 1 : 0) + (ok(pp.entity.annual_turnover_eur, 10_000_000) ? 1 : 0) + (ok(pp.annual_balance_sheet_eur, 5_000_000) ? 1 : 0);
-    const later = op.entity_role === 'operator' && (pp.is_natural_person === true || n >= 2)
-      && pp.entity_established_by_2024_12_31 === true && pp.eutr_annex_product === false;
+    // KEY2: deferral needs an explicit entity_type 'operator' and never applies to the known former-EUTR heading 4407.
+    const later = pp.entity.entity_type === 'operator' && (pp.is_natural_person === true || n >= 2)
+      && pp.entity_established_by_2024_12_31 === true && pp.eutr_annex_product === false && op.hs4_matched !== '4407';
     const expected = later ? '2027-06-30' : '2026-12-30';
     if (op.deadline !== expected) violations++;
   }
