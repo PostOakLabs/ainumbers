@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:65b553177cf1a1a473cd9d8e222dcd779236fff8b968d384b5d93fbd5e94a1e5
+// kernel_digest_at_authoring: sha256:33f284e038b596eed9f963b9c4b40d9ff173705ae1dd8c1df3b36acc63e159c5
 //
 // FV-PROPFLOOR-SHARD-B7-1 — property-test floor for art-230-compute-hmda-rate-spread.
 // Class B (bounded-numeric), FLOAT-SENSITIVE (apr_pct - apor_pct subtraction through r3
@@ -10,10 +10,14 @@
 //
 // Run: node chaingraph/kernels/__proptests__/art-230-compute-hmda-rate-spread.proptest.mjs
 
-import { compute } from '../art-230-compute-hmda-rate-spread.kernel.mjs';
+import { compute as computeKernel } from '../art-230-compute-hmda-rate-spread.kernel.mjs';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+
+// The payload is a refusal or a result (rate fields are absent when the field is known NA), so the harness reads it untyped.
+/** @param {any} pp @returns {{ output_payload: any, compliance_flags: string[] }} */
+function compute(pp) { return /** @type {any} */ (computeKernel(pp)); }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const results = { fixture_oracle: null, properties: [], boundary_forced: [] };
@@ -149,7 +153,10 @@ function checkP6_refuseWhenAbsent() {
   const required = ['is_assumption', 'is_purchased_covered_loan', 'is_reverse_mortgage', 'subject_to_reg_z', 'apr_pct', 'apor_pct'];
   for (let i = 0; i < 2000; i++) {
     const pp = mkPP(rand);
+    const knownNA = !(pp.subject_to_reg_z && !pp.is_assumption && !pp.is_purchased_covered_loan && !pp.is_reverse_mortgage);
     for (const f of required) {
+      // A known-NA application needs no rates (see P8), so an absent rate is only refused on a reportable one.
+      if (knownNA && (f === 'apr_pct' || f === 'apor_pct')) continue;
       for (const absent of [undefined, null]) {
         const q = { ...pp, [f]: absent };
         let r;
@@ -181,6 +188,41 @@ function checkP7_actionTaken() {
   return { name: 'P7_action_taken_1_2_8_compute_3_to_7_NA_else_refused', trials: checked, violations };
 }
 
+// ---------- P8: NA is decided before the rates — a known-NA application with no rates returns NA, never a refusal ----------
+function checkP8_naNeedsNoRates() {
+  let violations = 0, checked = 0;
+  const flagsOk = { is_assumption: false, is_purchased_covered_loan: false, is_reverse_mortgage: false, subject_to_reg_z: true };
+  for (let i = 0; i < 2000; i++) {
+    const base = { ...flagsOk, lien_type: 'first', product_type: 'closed_end', lock_date: '2026-01-01' };
+    const naCases = [
+      { ...base, is_assumption: true }, { ...base, is_purchased_covered_loan: true }, { ...base, is_reverse_mortgage: true },
+      { ...base, subject_to_reg_z: false }, ...[3, 4, 5, 6, 7].map((c) => ({ ...base, action_taken: c })),
+    ];
+    for (const pp of naCases) {
+      const r = compute(pp);
+      checked++;
+      if (r.output_payload.refused === true || r.output_payload.hmda_report_code !== 'NA' || r.output_payload.is_reportable !== false || r.compliance_flags.length !== 0) violations++;
+    }
+  }
+  return { name: 'P8_known_NA_needs_no_rates', trials: checked, violations };
+}
+
+// ---------- P9: a nonzero negative spread keeps its sign in hmda_report_code, however small ----------
+function checkP9_negativeSign() {
+  let violations = 0, checked = 0;
+  for (let i = 0; i < TRIALS; i++) {
+    const apor = randRange(rand, 1, 15);
+    const gap = pick(rand, [0.0001, 0.0002, 0.0004, 0.00049, 0.0005, 0.001, 0.02, 0.5]);
+    const apr = Math.round((apor - gap) * 1e6) / 1e6;
+    if (apr >= apor) continue;
+    const pp = { ...mkPP(rand), apr_pct: apr, apor_pct: apor, is_assumption: false, is_purchased_covered_loan: false, is_reverse_mortgage: false, subject_to_reg_z: true };
+    const out = compute(pp);
+    checked++;
+    if (!out.output_payload.hmda_report_code.startsWith('-') || Number(out.output_payload.hmda_report_code) === 0 || !out.compliance_flags.includes('NEGATIVE_RATE_SPREAD_VERIFY')) violations++;
+  }
+  return { name: 'P9_nonzero_negative_spread_keeps_sign', trials: checked, violations };
+}
+
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
   console.error('FIXTURE ORACLE FAILED — spec/harness not trusted. Failures:', JSON.stringify(results.fixture_oracle.failures, null, 2));
@@ -193,6 +235,8 @@ results.properties.push(checkP3_reportCodeAgreement());
 results.properties.push(checkP4_noThreshold());
 results.properties.push(checkP6_refuseWhenAbsent());
 results.properties.push(checkP7_actionTaken());
+results.properties.push(checkP8_naNeedsNoRates());
+results.properties.push(checkP9_negativeSign());
 results.boundary_forced = checkP5_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);

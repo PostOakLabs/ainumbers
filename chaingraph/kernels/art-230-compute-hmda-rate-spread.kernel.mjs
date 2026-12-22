@@ -38,8 +38,10 @@ export const meta = {
 //   (zero-network design). The four flags is_assumption, is_purchased_covered_loan,
 //   is_reverse_mortgage and subject_to_reg_z are optional in the schema but required to
 //   decide reportability: when any is absent the tool refuses, naming the field, and never
-//   infers a value. A missing, blank, non-numeric or negative apr_pct or apor_pct is refused,
-//   and so is a both-zero pair. Optional action_taken (HMDA codes 1-8): the spread is reported
+//   infers a value. Applicability is decided before the rates: when the field is known NA
+//   (an exclusion flag or action codes 3-7) no APR or APOR is needed. Otherwise a missing, blank,
+//   non-numeric or negative apr_pct or apor_pct is refused, and so is a both-zero pair. A
+//   nonzero negative spread keeps its sign: three decimals, or more places when three would show 0.000. Optional action_taken (HMDA codes 1-8): the spread is reported
 //   only for 1, 2 and 8 and is NA for 3-7; absent assumes an originated loan.
 //
 // Disambiguation: compute_hmda_rate_spread calculates the HMDA reporting rate
@@ -127,11 +129,25 @@ export function compute(pp) {
     else flags[f] = b;
   }
 
+  // Action taken (optional, HMDA codes 1-8). Absent: an originated loan is assumed.
+  let action_taken = null;
+  if (!isAbsent(raw.action_taken)) {
+    action_taken = strictActionTaken(raw.action_taken);
+    if (action_taken === null) invalid.push({ field: 'action_taken', reason: 'must be an HMDA action taken code from 1 to 8' });
+  }
+
+  // Applicability is decided BEFORE the rates are checked: a known-NA application needs no APR or APOR.
+  // Known NA = the four exclusions or action taken 3-7, decided only when all four flags and the action code are valid.
+  const flagsOk = missing.length === 0 && invalid.length === 0;
+  const action_applies = action_taken === null || action_taken === 1 || action_taken === 2 || action_taken === 8;
+  const knownNA = flagsOk && !(action_applies && flags.subject_to_reg_z && !flags.is_assumption && !flags.is_purchased_covered_loan && !flags.is_reverse_mortgage);
+
   // Rates: a missing, blank, non-numeric or negative APR or APOR is refused, never read as zero.
+  // When the field is known NA, absent rates are allowed; a supplied but malformed rate is still refused.
   /** @type {Record<string, number>} */
   const rates = {};
   for (const f of ['apr_pct', 'apor_pct']) {
-    if (isAbsent(raw[f])) { missing.push(f); continue; }
+    if (isAbsent(raw[f])) { if (!knownNA) missing.push(f); continue; }
     const n = strictRate(raw[f]);
     if (n === null) invalid.push({ field: f, reason: 'must be a finite number of zero or more' });
     else rates[f] = n;
@@ -140,15 +156,9 @@ export function compute(pp) {
     invalid.push({ field: 'apr_pct,apor_pct', reason: 'both zero is not a rate pair; the spread is not computed and NA is not returned' });
   }
 
-  // Action taken (optional, HMDA codes 1-8). Absent: an originated loan is assumed.
-  let action_taken = null;
-  if (!isAbsent(raw.action_taken)) {
-    action_taken = strictActionTaken(raw.action_taken);
-    if (action_taken === null) invalid.push({ field: 'action_taken', reason: 'must be an HMDA action taken code from 1 to 8' });
-  }
-
   if (missing.length || invalid.length) return refusal(missing, invalid);
 
+  const hasRates = rates.apr_pct !== undefined && rates.apor_pct !== undefined;
   const apr_pct = rates.apr_pct;
   const apor_pct = rates.apor_pct;
   const lien_type = safeStr(pp.lien_type || 'first'); // 'first' | 'subordinate'
@@ -156,30 +166,37 @@ export function compute(pp) {
   const lock_date = safeStr(pp.lock_date || '');
   const { is_assumption, is_purchased_covered_loan, is_reverse_mortgage, subject_to_reg_z } = flags;
 
-  const rate_spread_pct = r3(apr_pct - apor_pct);
+  // Signed spread: 3 decimals, but a nonzero negative spread keeps its sign (Reg C FIG allows up to 15 places).
+  let rate_spread_pct;
+  let spread_text;
+  if (hasRates) {
+    const exact = Math.round((apr_pct - apor_pct) * 1e12) / 1e12;
+    rate_spread_pct = r3(exact);
+    spread_text = rate_spread_pct.toFixed(3);
+    if (exact < 0 && rate_spread_pct === 0) {
+      rate_spread_pct = exact;
+      spread_text = exact.toFixed(15).replace(/0+$/, '');
+    }
+  }
 
-  // Rate spread is reported only for action taken 1, 2 and 8 (absent = originated, 1); 3-7 give NA.
-  const action_applies = action_taken === null || action_taken === 1 || action_taken === 2 || action_taken === 8;
   const assumptions = [];
   if (action_taken === null) assumptions.push('action_taken not supplied: assumes an originated loan (HMDA action taken code 1).');
   assumptions.push(SCOPE_ASSUMPTION);
 
   // The rate-spread field applies to every loan subject to Regulation Z other than
   // assumptions, purchased covered loans and reverse mortgages. No threshold.
-  const is_reportable = action_applies && subject_to_reg_z && !is_assumption && !is_purchased_covered_loan && !is_reverse_mortgage;
+  const is_reportable = !knownNA;
 
-  // HMDA LAR field value: the spread to 3 decimal places (negatives included), or NA
-  const hmda_report_code = is_reportable ? String(rate_spread_pct.toFixed(3)) : 'NA';
+  // HMDA LAR field value: the signed spread (3 decimals, more when needed to keep a negative sign), or NA
+  const hmda_report_code = is_reportable ? spread_text : 'NA';
 
   const compliance_flags = [];
   if (is_reportable) compliance_flags.push('HMDA_RATE_SPREAD_REPORTABLE');
-  if (rate_spread_pct < 0) compliance_flags.push('NEGATIVE_RATE_SPREAD_VERIFY');
-  if (apr_pct > 36) compliance_flags.push('APR_EXCEEDS_36PCT_VERIFY');
+  if (hasRates && rate_spread_pct < 0) compliance_flags.push('NEGATIVE_RATE_SPREAD_VERIFY');
+  if (hasRates && apr_pct > 36) compliance_flags.push('APR_EXCEEDS_36PCT_VERIFY');
 
   const output_payload = {
-    rate_spread_pct,
-    apr_pct,
-    apor_pct,
+    ...(hasRates ? { rate_spread_pct, apr_pct, apor_pct } : {}),
     lien_type,
     product_type,
     is_assumption,
