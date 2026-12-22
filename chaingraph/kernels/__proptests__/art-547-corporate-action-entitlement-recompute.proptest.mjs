@@ -194,7 +194,7 @@ async function checkP6_fixedCases() {
     if (!Array.isArray(out.violations) || out.violations.length !== 0) mismatches.push({ field: 'violations', expected: [], got: out.violations });
     const hash = await executionHash(pp, out);
     if (hash !== c.golden) mismatches.push({ field: 'golden_hash', expected: c.golden, got: hash });
-    const art = await buildArtifact(pp, { now: null });
+    const art = await buildArtifact(pp);
     if (!Array.isArray(art.compliance_flags) || art.compliance_flags.length !== 0) mismatches.push({ field: 'compliance_flags', expected: [], got: art.compliance_flags });
     rows.push({ name: c.name, passed: mismatches.length === 0, mismatches });
   }
