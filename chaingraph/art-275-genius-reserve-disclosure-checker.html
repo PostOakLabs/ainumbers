@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="kernel-digest" content="sha256:3b246d9d65f9f460a63b3c8acde67ae0fd5a5ce20e8aa3aceff8bded9b75fc03">
+<meta name="kernel-digest" content="sha256:f5a39c639ccaad8e5865cda48b99c7bb13c0b71490335989b0353dbd7d1ae443">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>GENIUS Act Monthly Reserve Disclosure Checker · ART-275 · OpenChainGraph · AINumbers.co</title>
 <meta name="description" content="Lints an extracted monthly reserve disclosure against GENIUS Act S.394 §4: composition eligibility, tenor, custody, CEO/CFO certification, examiner, month-over-month diff, on-chain supply cross-check.">
@@ -193,12 +193,6 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     <div class="grid">
       <div class="q"><label><span class="dim">Field</span>Token Price (USD par)</label>
         <input type="number" id="token_price" value="1" step="0.0001"></div>
-      <div class="q"><label><span class="dim">Field</span>Issuer Type</label>
-        <select id="issuer_type">
-          <option value="nonbank_state">Non-bank, state-chartered</option>
-          <option value="nonbank_federal">Non-bank, federal (OCC)</option>
-          <option value="bank">Insured depository institution</option>
-        </select></div>
     </div>
 
     <div class="section-head">Reserve Assets</div>
@@ -358,7 +352,7 @@ function clearAssetRows() {
 
 const PRESETS = {
   clean: {
-    report_month: '2027-02', outstanding_tokens_reported: 1000000, token_price: 1, issuer_type: 'nonbank_state',
+    report_month: '2027-02', outstanding_tokens_reported: 1000000, token_price: 1,
     assets: [
       { type: 'tbill', usd: 700000, maturity: 60, custodian: 'BNY Mellon' },
       { type: 'demand_deposit', usd: 300000, custodian: 'JPMorgan Chase' }
@@ -368,7 +362,7 @@ const PRESETS = {
     onchain_supply_check: 1000000, prior_report_month: '', prior_outstanding_tokens: '', prior_reserve_usd: ''
   },
   fail: {
-    report_month: '2027-03', outstanding_tokens_reported: 1500000, token_price: 1, issuer_type: 'nonbank_state',
+    report_month: '2027-03', outstanding_tokens_reported: 1500000, token_price: 1,
     assets: [
       { type: 'tbill', usd: 900000, maturity: 60, custodian: 'BNY Mellon' },
       { type: 'crypto_asset', usd: 100000, custodian: 'Coinbase Custody' }
@@ -388,7 +382,6 @@ function loadPreset(p) {
   setVal('report_month', pr.report_month);
   setVal('outstanding_tokens_reported', pr.outstanding_tokens_reported);
   setVal('token_price', pr.token_price);
-  setVal('issuer_type', pr.issuer_type);
   setVal('ceo_identity_id', pr.ceo_identity_id);
   setVal('cfo_identity_id', pr.cfo_identity_id);
   setChecked('registered_examiner_named', pr.registered_examiner_named);
@@ -420,7 +413,6 @@ function getPP() {
     report_month: document.getElementById('report_month').value,
     outstanding_tokens_reported: Number(document.getElementById('outstanding_tokens_reported').value || 0),
     token_price: Number(document.getElementById('token_price').value || 1),
-    issuer_type: document.getElementById('issuer_type').value,
     assets,
     certifying_officers: [
       ...(document.getElementById('ceo_identity_id').value ? [{ role: 'CEO', identity_id: document.getElementById('ceo_identity_id').value }] : []),
@@ -446,7 +438,7 @@ function getPP() {
   return pp;
 }
 
-function analyzeAssets(assets, issuerType) {
+function analyzeAssets(assets) {
   // Exact cents: integer-cent sum so float drift (0.1+0.1+0.7 = 0.8999999999999999) never decides coverage.
   const totalReserveCents = assets.reduce((s, a) => s + Math.round(Number(a.usd ?? 0) * 100), 0);
   const totalReserve = totalReserveCents / 100;
@@ -456,18 +448,18 @@ function analyzeAssets(assets, issuerType) {
     if (def.eligibility === 'prohibited') {
       issues.push(`${def.label} is not a permitted reserve asset under GENIUS Act, Pub. L. 119-27 (S.1582) §4(a)`);
     } else if (def.eligibility === 'conditional') {
-      if (a.type === 'agency_mbs' && issuerType !== 'bank') {
-        issues.push('Agency/GSE securities are only permitted for insured depository institution issuers');
-      } else if (a.type !== 'agency_mbs') {
-        issues.push(`${def.label}: verify eligibility with counsel — classified as conditional`);
-      }
+      issues.push(`${def.label}: statutory eligibility not established; excluded from counted reserves`);
     }
     if (def.maturityRequired && def.maxMaturityDays != null) {
-      const mat = a.maturity != null ? Number(a.maturity) : null;
+      const mat = a.maturity != null && a.maturity !== '' ? Number(a.maturity) : null;
       if (mat === null) {
         issues.push(`Maturity not specified — ${def.label} requires maturity ≤ ${def.maxMaturityDays} days`);
+      } else if (!Number.isFinite(mat) || mat < 0) {
+        issues.push(`Invalid maturity for ${def.label}: expected a finite, nonnegative number of days`);
       } else if (mat > def.maxMaturityDays) {
         issues.push(`Maturity ${mat} days exceeds ${def.maxMaturityDays}-day limit for ${def.label}`);
+      } else if (a.type === 'repo_treasury' && mat !== 1) {
+        issues.push(`Maturity ${mat} days is not overnight for ${def.label}`);
       }
     }
     const pct = totalReserve > 0 ? (Number(a.usd ?? 0) / totalReserve * 100) : 0;
@@ -477,14 +469,14 @@ function analyzeAssets(assets, issuerType) {
       pct: parseFloat(pct.toFixed(2)),
     };
   });
-  return { totalReserve, totalReserveCents, assetResults };
+  const countedReserveCents = assetResults.reduce((s, a) => s + (a.has_fail ? 0 : Math.round(a.usd * 100)), 0);
+  return { totalReserve, countedReserveCents, assetResults };
 }
 
 function compute(pp) {
   const reportMonth  = pp.report_month ?? '';
   const tokens        = Number(pp.outstanding_tokens_reported ?? 0);
   const price         = Number(pp.token_price ?? 1);
-  const issuerType     = pp.issuer_type ?? 'nonbank_state';
   const assets         = pp.assets ?? [];
   const certifyingOfficers = pp.certifying_officers ?? [];
   const ceoCert        = certifyingOfficers.find(o => o?.role === 'CEO' && o?.identity_id) ?? null;
@@ -497,8 +489,10 @@ function compute(pp) {
 
   const totalLiabCents = Math.round(tokens * price * 100);
   const totalLiab = totalLiabCents / 100;
-  const { totalReserve, totalReserveCents, assetResults } = analyzeAssets(assets, issuerType);
-  const coverageRatio = totalLiabCents > 0 ? totalReserveCents / totalLiabCents : 0;
+  const { totalReserve, countedReserveCents, assetResults } = analyzeAssets(assets);
+  const coverageRatio = totalLiabCents > 0 ? countedReserveCents / totalLiabCents : 0;
+  const countedReserve = countedReserveCents / 100;
+  const hardAssetFail = assetResults.some(a => a.has_fail && a.def.eligibility !== 'conditional');
 
   const prohibitedTotal  = assetResults.filter(a => a.def.eligibility === 'prohibited').reduce((s, a) => s + a.usd, 0);
   const conditionalTotal = assetResults.filter(a => a.def.eligibility === 'conditional' && a.has_fail).reduce((s, a) => s + a.usd, 0);
@@ -565,7 +559,7 @@ function compute(pp) {
   if (coverageRatio < 1) {
     failingDimensions.push({
       dim: 'Coverage ratio < 100%',
-      detail: `Reserves (${totalReserve.toFixed(2)}) cover only ${(coverageRatio * 100).toFixed(2)}% of outstanding tokens. Shortfall: ${(totalLiab - totalReserve).toFixed(2)}.`,
+      detail: `Reserves (${countedReserve.toFixed(2)}) cover only ${(coverageRatio * 100).toFixed(2)}% of outstanding tokens. Shortfall: ${(totalLiab - countedReserve).toFixed(2)}.`,
       ref: 'GENIUS Act, Pub. L. 119-27 (S.1582) §4(a)',
     });
   }
@@ -601,7 +595,7 @@ function compute(pp) {
 
   // Determination
   let determination;
-  const hardFail = coverageRatio < 1 || prohibitedTotal > 0 || !dualControlSatisfied || (onchain_supply_check.provided && onchain_supply_check.match === false);
+  const hardFail = coverageRatio < 1 || hardAssetFail || !dualControlSatisfied || (onchain_supply_check.provided && onchain_supply_check.match === false);
   const softWarn = conditionalTotal > 0 || !examinerNamed || !custodyDisclosed || (mom_diff && mom_diff.large_swing_flag);
   if (hardFail) determination = 'FAIL';
   else if (softWarn) determination = 'WARN';
@@ -622,9 +616,9 @@ function compute(pp) {
     monthly_disclosure_determination: determination,
     report_month: reportMonth,
     coverage_ratio_pct: parseFloat((coverageRatio * 100).toFixed(4)),
-    total_reserves_usd: totalReserve,
+    total_reserves_usd: countedReserve,
     total_liabilities_usd: totalLiab,
-    reserve_shortfall_usd: parseFloat(Math.max(0, totalLiab - totalReserve).toFixed(2)),
+    reserve_shortfall_usd: parseFloat(Math.max(0, totalLiab - countedReserve).toFixed(2)),
     prohibited_assets_usd: prohibitedTotal,
     conditional_assets_usd: conditionalTotal,
     custody_locations: custodyLocations,
@@ -828,7 +822,7 @@ addAssetRow();
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-275-genius-reserve-disclosure-checker.kernel.mjs">art-275-genius-reserve-disclosure-checker.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:3b246d9d65f9f460a63b3c8acde67ae0fd5a5ce20e8aa3aceff8bded9b75fc03</li>
+  <li>Kernel digest: sha256:f5a39c639ccaad8e5865cda48b99c7bb13c0b71490335989b0353dbd7d1ae443</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-275-genius-reserve-disclosure-checker.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-275-genius-reserve-disclosure-checker.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-275-genius-reserve-disclosure-checker.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -838,7 +832,7 @@ addAssetRow();
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/3b246d9d65f9f460a63b3c8acde67ae0fd5a5ce20e8aa3aceff8bded9b75fc03.json">3b246d9d65f9f460a63b3c8acde67ae0fd5a5ce20e8aa3aceff8bded9b75fc03</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/f5a39c639ccaad8e5865cda48b99c7bb13c0b71490335989b0353dbd7d1ae443.json">f5a39c639ccaad8e5865cda48b99c7bb13c0b71490335989b0353dbd7d1ae443</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=665d712ed01fd0bdb2132ba0bf7f3903c0e246adf64d1610761707d948bf42fb">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
