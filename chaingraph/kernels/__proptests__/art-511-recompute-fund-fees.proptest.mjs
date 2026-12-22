@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:02852a75e044e31ef50b68a146d4ffef30f3ed54d1299618963963301c82cf40
+// kernel_digest_at_authoring: sha256:50e364e5d14621826ca1b55f6591d5082fb105a372f3fe33e0d0b7f1fbd203c9
 //
 // FV-PROPFLOOR-SHARD-B25-1 — property-test floor for art-511-recompute-fund-fees.
 // Class B (bounded-numeric). ⚠ MISCLASSIFICATION CORRECTED PER SPEC §3 FIX-2 CARRY: the WU row

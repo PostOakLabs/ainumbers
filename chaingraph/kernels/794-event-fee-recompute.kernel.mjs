@@ -224,8 +224,14 @@ function rawFillFee(row, family, mult, theta, C, pm, usComboActive) {
 }
 
 function roundFee(num, den, mode, unitBig, floorMinBig) {
-  let x = mode === 'round_half_up' ? roundHalfUpDiv(num, den) : ceilDiv(num, den);
-  x = snapToUnit(x, unitBig);
+  let x;
+  if (mode === 'round_half_up') {
+    // One rounding straight to the unit grid ("rounded to 5 decimal places"), never
+    // micro first and then unit again.
+    x = unitBig > 1n ? roundHalfUpDiv(num, den * unitBig) * unitBig : roundHalfUpDiv(num, den);
+  } else {
+    x = snapToUnit(ceilDiv(num, den), unitBig);
+  }
   if (floorMinBig > 0n && x < floorMinBig) x = 0n; // below the minimum fee rounds to zero (pinned Polymarket rule)
   return x;
 }

@@ -287,12 +287,15 @@ export function compute(pp) {
     ];
     for (const [label, computedFixed, chargedRaw] of pairs) {
       if (chargedRaw === undefined) continue;
-      const chargedFixed = toFixed(chargedRaw);
-      const deltaFixed = computedFixed - chargedFixed;
+      // Compare at the charge's declared precision: the 8-dp recompute is rounded
+      // with the declared mode first, then both sides are compared exactly.
+      const computedStr = roundFixedToString(computedFixed, decimalPlaces, roundingMode);
+      const chargedStr = roundFixedToString(toFixed(chargedRaw), decimalPlaces, roundingMode);
+      const deltaFixed = toFixed(computedStr) - toFixed(chargedStr);
       diff.push({
         component: label,
-        computed: fixedToPlainString(computedFixed, decimalPlaces),
-        charged: fixedToPlainString(chargedFixed, decimalPlaces),
+        computed: computedStr,
+        charged: chargedStr,
         delta: fixedToPlainString(deltaFixed, decimalPlaces),
         matches: deltaFixed === 0n,
       });
@@ -343,7 +346,7 @@ export function compute(pp) {
     period_days: Number.isFinite(periodDays) ? periodDays : null,
     rounding: { decimal_places: decimalPlaces, mode: roundingMode },
     judgment_required,
-    management_fee_computed: fixedToPlainString(managementFeeFixed, decimalPlaces),
+    management_fee_computed: roundFixedToString(managementFeeFixed, decimalPlaces, roundingMode),
     performance_fee: {
       hurdle_type: hurdleTypeValid ? hurdleTypeRaw : null,
       hurdle_rate: hurdleTypeValid ? roundFixedToString(hurdleRateFixed, decimalPlaces + 2, roundingMode) : null,
@@ -357,8 +360,8 @@ export function compute(pp) {
       hwm_exceeded: hwmExceeded,
       gain_above_hwm: fixedToPlainString(navGainAboveHwmFixed, decimalPlaces),
       eligible_gain: fixedToPlainString(eligibleGainFixed, decimalPlaces),
-      performance_fee_crystallised: fixedToPlainString(performanceFeeCrystallisedFixed, decimalPlaces),
-      performance_fee_accrued: fixedToPlainString(performanceFeeAccruedFixed, decimalPlaces),
+      performance_fee_crystallised: roundFixedToString(performanceFeeCrystallisedFixed, decimalPlaces, roundingMode),
+      performance_fee_accrued: roundFixedToString(performanceFeeAccruedFixed, decimalPlaces, roundingMode),
       crystallisation: crystallisationMode,
     },
     recompute_only: recomputeOnly,

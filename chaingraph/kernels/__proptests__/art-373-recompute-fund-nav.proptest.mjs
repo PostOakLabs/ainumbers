@@ -1,5 +1,5 @@
 // art-373-recompute-fund-nav.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C17-1).
-// kernel_digest_at_authoring: sha256:3814c169b6e2757ca9d93f31022a7c6234d75676d9a66c7d253f672a4a4ae8ac
+// kernel_digest_at_authoring: sha256:a2275f03cd674f74284931c73992736841f3b7284c9a3cba2cb4446d77b1c85d
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
