@@ -17,8 +17,8 @@ export const meta = {
 //     First lien (standard): APOR + 6.5 pp
 //     Subordinate lien OR first lien on dwelling < $50,000: APOR + 8.5 pp
 // (ii) Points-and-fees trigger: total points and fees exceed:
-//     5% of loan amount, OR
-//     $1,380 floor (2026, FR 2025-22773) for loans below $27,592
+//     5% of loan amount; for small loans (5% below the indexed dollar figure) the LESSER of
+//     8% of loan amount or the indexed dollar figure ($1,380 for 2026, FR 2025-22773)
 // (iii) Prepayment penalty trigger: PP applies > 36 months after consummation,
 //     OR total PP can exceed 2% of the prepaid amount
 //
@@ -117,20 +117,25 @@ export function compute(pp) {
   const apr_threshold = use_subordinate_threshold
     ? HOEPA_APR.subordinate_or_small_dwelling_pp
     : HOEPA_APR.first_lien_standard_pp;
-  const apr_trigger_met = apr_spread > apr_threshold - 1e-5;
+  // Rule words "by more than": strictly greater, so exact equality does not fire.
+  const apr_trigger_met = apr_spread > apr_threshold;
 
   // (ii) Points-and-fees trigger
   const pf_pct_limit = r2(loan_amount * pf_data.trigger_pct / 100);
-  // Applicable limit: greater of pct-based limit and floor (floor protects small loans)
-  const pf_limit = pf_pct_limit < pf_data.trigger_floor
-    ? pf_data.trigger_floor
+  // Small-loan rule: below the indexed loan-amount line (the point where 5% equals the
+  // indexed dollar figure) the limit is the LESSER of 8 percent of the loan amount or the
+  // indexed dollar figure; at or above it, 5 percent.
+  const pf_small_loan = pf_pct_limit < pf_data.trigger_floor;
+  const pf_small_pct_limit = r2(loan_amount * 8 / 100);
+  const pf_limit = pf_small_loan
+    ? Math.min(pf_small_pct_limit, pf_data.trigger_floor)
     : pf_pct_limit;
   const pf_trigger_met = points_and_fees > pf_limit + 0.005; // 0.5-cent rounding tolerance
 
   // (iii) Prepayment penalty trigger: fires if PP exists AND
   //       (a) applies beyond 36 months, OR (b) total PP can exceed 2% of prepaid amount
   const pp_exceeds_period = has_prepayment_penalty && pp_period_months > HOEPA_PP.max_months;
-  const pp_exceeds_pct = has_prepayment_penalty && pp_pct > HOEPA_PP.max_pct_of_loan - 1e-5;
+  const pp_exceeds_pct = has_prepayment_penalty && pp_pct > HOEPA_PP.max_pct_of_loan; // "more than 2 percent": equality does not fire
   const pp_trigger_met = pp_exceeds_period || pp_exceeds_pct;
 
   const triggers_fired = [];
