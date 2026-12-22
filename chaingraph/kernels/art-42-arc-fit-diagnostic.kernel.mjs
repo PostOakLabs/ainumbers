@@ -76,7 +76,11 @@ function cctpBranch(dimResults) {
 export function compute(pp) {
   const dimResults = DIMS.map(dim => {
     const dimScore = dim.questions.reduce(
-      (acc, q) => acc + (SCORE[pp[q] ?? 'no'] ?? 0),
+      (acc, q) => {
+        const key = pp[q] ?? 'no';
+        // Own-property lookup only: Object.prototype names (constructor, toString, __proto__) are unknown keys.
+        return acc + (Object.prototype.hasOwnProperty.call(SCORE, key) ? SCORE[key] : 0);
+      },
       0
     );
     return {

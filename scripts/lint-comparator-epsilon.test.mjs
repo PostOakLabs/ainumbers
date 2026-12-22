@@ -2,7 +2,7 @@
 // (SO #40(b) / GATE-SELFTEST-META-1). RED: a synthetic strict comparator widened by an
 // epsilon (the art-234 L106 inversion shape). GREEN: the tightening form, the
 // widening-inclusive forms, plain comparators, bare-epsilon proximity guards, and
-// comment/string mentions. art-234 caught + baselined. Counts only go down. The ratchet
+// comment/string mentions. art-234 cured, pre-cure shapes still caught. Counts only go down. The ratchet
 // loader is verified by MUTATION of inputs, never by reading it (SO #34).
 import { verdictFor, ratchetVerdict, stripCommentsAndStrings, splitTopLevel, classifyTerm } from "./lint-comparator-epsilon.mjs";
 import { validateRatchetBaseline } from "./ratchet-baseline.mjs";
@@ -78,31 +78,37 @@ const stripped = stripCommentsAndStrings("const s = 'v > L - 1e-5'; // v > L - 1
 check("stripCommentsAndStrings blanks comments+strings, keeps code (offset-stable)",
   stripped.split(NL)[1] === "const t = v > L - 1e-5;" && !stripped.split(NL)[0].includes("1e-5"));
 
-console.log("CONTROL 6 art-234 caught and baselined:");
+console.log("CONTROL 6 art-234 cured; detector still fires on its pre-cure shapes:");
+// Synthetic copy of the two pre-cure art-234 lines (the L106 inversion + its sibling).
+const preCure = verdictFor("const apr_trigger_met = apr_spread > apr_threshold - 1e-5;" + NL +
+  "const pp_exceeds_pct = has_prepayment_penalty && pp_pct > HOEPA_PP.max_pct_of_loan - 1e-5;");
+check("the pre-cure art-234 shapes are still flagged WIDENING_STRICT on lines 1 and 2",
+  JSON.stringify(preCure.flagged.map((h) => h.line + ":" + h.shape)) === '["1:WIDENING_STRICT","2:WIDENING_STRICT"]',
+  JSON.stringify(preCure.flagged.map((h) => h.line + ":" + h.shape)));
 const a234 = verdictFor(readKernel("art-234-test-hoepa-high-cost"));
-const flaggedLines = a234.flagged.map((h) => h.line).sort((a, b) => a - b);
-check("art-234 kernel lines 120 and 133 are flagged WIDENING_STRICT (the audit-named L106 inversion + its sibling)",
-  JSON.stringify(flaggedLines) === "[120,133]", JSON.stringify(a234.flagged.map((h) => h.line + ":" + h.shape)));
+check("the live art-234 kernel is cured: zero flagged WIDENING_STRICT", a234.flagged.length === 0, JSON.stringify(a234.flagged.map((h) => h.line + ":" + h.shape)));
 const baseline = JSON.parse(readFileSync(resolve(HERE, "comparator-epsilon-baseline.json"), "utf8"));
-check("art-234 is shielded by the baseline pin",
-  baseline.files.includes("chaingraph/kernels/art-234-test-hoepa-high-cost.kernel.mjs") && baseline.total === 2);
+check("the baseline pin is retired: total 0, no files", baseline.total === 0 && baseline.files.length === 0);
 
-console.log("CONTROL 7 counts only go down:");
+console.log("CONTROL 7 counts only go down (driven by a SYNTHETIC pinned baseline, the live one is now empty):");
+const A234 = "chaingraph/kernels/art-234-test-hoepa-high-cost.kernel.mjs";
+const synthBaseline = { total: 2, files: [A234], per_file: { [A234]: 2 } };
 const liveCounts = {
-  "chaingraph/kernels/art-234-test-hoepa-high-cost.kernel.mjs": ["hit", "hit"],
+  [A234]: ["hit", "hit"],
 };
-const shielded = ratchetVerdict(liveCounts, baseline);
-check("the baselined file passes shielded", shielded.failures.length === 0 && shielded.total === baseline.total);
+const shielded = ratchetVerdict(liveCounts, synthBaseline);
+check("the baselined file passes shielded", shielded.failures.length === 0 && shielded.total === synthBaseline.total);
 const withNew = { ...liveCounts, "chaingraph/kernels/art-NEW.kernel.mjs": ["hit"] };
-const newFail = ratchetVerdict(withNew, baseline);
+const newFail = ratchetVerdict(withNew, synthBaseline);
 check("a NEW widening-strict shape outside the baseline hard-fails (unshielded)",
   newFail.failures.length >= 1 && newFail.failures.some((x) => x.includes("art-NEW")));
-const burn = ratchetVerdict({}, baseline);
+const burn = ratchetVerdict({}, synthBaseline);
 check("a fully fixed estate is improvements, never failures",
-  burn.failures.length === 0 && burn.improvements.length >= baseline.files.length);
+  burn.failures.length === 0 && burn.improvements.length >= synthBaseline.files.length);
 check("a baseline pinning MORE than the live count reports the improvement",
-  ratchetVerdict({ "chaingraph/kernels/art-234-test-hoepa-high-cost.kernel.mjs": ["hit"] }, baseline)
+  ratchetVerdict({ [A234]: ["hit"] }, synthBaseline)
     .improvements.some((x) => x.includes("art-234")));
+check("the live empty baseline hard-fails any new hit (ceiling 0)", ratchetVerdict({ [A234]: ["hit"] }, baseline).failures.length >= 1);
 
 console.log("CONTROL 8 the loader hard-fails on a missing/corrupt baseline (deleting it is never a pass):");
 const missingStates = ["MISSING-FILE", "INVALID-JSON", "MISSING-KEY", "NAN-KEY", "BAD-LIST-KEY"];
@@ -129,4 +135,4 @@ if (failures.length) {
   for (const f of failures) console.error("  x " + f);
   process.exit(1);
 }
-console.log("lint-comparator-epsilon.test: all controls green (RED, GREEN x5, art-234 caught + baselined, counts-only-down, loader hard-fails).");
+console.log("lint-comparator-epsilon.test: all controls green (RED, GREEN x5, art-234 cured + pre-cure shapes caught, counts-only-down, loader hard-fails).");

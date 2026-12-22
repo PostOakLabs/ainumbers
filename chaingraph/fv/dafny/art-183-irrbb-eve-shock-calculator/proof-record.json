@@ -1,0 +1,73 @@
+{
+  "tool_id": "art-183-irrbb-eve-shock-calculator",
+  "kernel_path": "chaingraph/kernels/art-183-irrbb-eve-shock-calculator.kernel.mjs",
+  "kernel_digest": "sha256:1034fa6e9f4c70c2c877001bed596482b32e9970fe067c9b33c6481b156224ff",
+  "model_path": "chaingraph/fv/dafny/art-183-irrbb-eve-shock-calculator/model.dfy",
+  "model_digest": "sha256:aab1f6a9c8c994673207fdd9aa932a5c02f0be5aaf4c71d760f2e706744fa2ba",
+  "spec_digest": "sha256:9045633ad00ad63a9b97e44d24a3f90b2bcc1354c3c91c796ecd74ec8b00977e",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "22 verified, 0 errors",
+    "z3_seconds": 4.221
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 4
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 28,
+    "executed": 30,
+    "kill_rate": 0.933,
+    "by_family": {
+      "S1": [
+        15,
+        15
+      ],
+      "S2": [
+        13,
+        15
+      ],
+      "S3": [
+        0,
+        0
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 12,
+    "excluded_wrapper_or_lemma": 64,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "7/7",
+    "max_divergence": 0,
+    "tolerance": "all compared fields exact"
+  },
+  "properties": [
+    "pins output_payload.currency (kernel: typeof pp.currency === 'string' ? pp.currency.trim().toUpperCase() : ''). Dafny: currency is pp.currency trimmed and upper-cased, or the empty string when pp.currency is not a string; the output echoes that normalized currency. Ensures o.currency == currency.",
+    "pins output_payload.shock_sizes_bps and shock_size_source (kernel: TABLE_2 lookup / SIZE_OK / else refuse). Dafny: the shock sizes come from BCBS SRP31.90 Table 2 when currency is one of the 21 table codes, otherwise from declared_shock_sizes_bps when parallel, short and long are finite positive numbers, otherwise the call is refused. Ensures Resolved(currency, dpresent, dpar, dshort, dlong) == (IsTable(currency) || (dpresent && dpar > 0.0 && dshort > 0.0 && dlong > 0.0)) and, when resolved, o.shock_sizes_bps == ResSz(currency, dpresent, dpar, dshort, dlong).",
+    "pins the refusal payload (kernel: refused/refusal_reason/currency/supported_currencies). Dafny: a refusal carries refused true, the exact refusal_reason string, the normalized currency and the 21 supported table codes in Table 2 order; the six delta fields are absent from the kernel's short refusal payload, and the model carries empty/zero defaults for them. Ensures o.refused == !Resolved(currency, dpresent, dpar, dshort, dlong), o.refusal_reason == (if Resolved(currency, dpresent, dpar, dshort, dlong) then \"\" else REFUSAL_REASON), o.supported_currencies == (if Resolved(currency, dpresent, dpar, dshort, dlong) then [] else SUPPORTED).",
+    "pins output_payload.buckets_used. Dafny: in the accepted branch buckets_used is the six fixed bucket keys in order on_1m, m1_y1, y1_y3, y3_y5, y5_y10, y10_plus. Ensures o.buckets_used == BUCKET_KEYS when Resolved(currency, dpresent, dpar, dshort, dlong).",
+    "pins output_payload.total_net_gap. Dafny: total_net_gap is the unrounded sum of the six coerced bucket gaps, in bucket order. Ensures o.total_net_gap == TotalGap(g0, g1, g2, g3, g4, g5) when Resolved(currency, dpresent, dpar, dshort, dlong).",
+    "pins every shocks.<scenario>.delta_eve. Dafny: each scenario delta is RoundCents(-sum_b gap_b * midpoint_b * shock_bps_b / 10000), with midpoints 0.04, 0.5, 2, 4, 7.5, 15 and the six SRP31.91 shock shapes. Ensures o.delta_parallel_up == RD(\"parallel_up\", ...), and the same for the other five scenario names.",
+    "pins shocks.parallel_up.delta_eve and shocks.parallel_down.delta_eve. Dafny: the parallel shocks are constant per bucket: parallel_up uses +S_parallel and parallel_down uses -S_parallel. Ensures the parallel_up and parallel_down delta equations in S6.",
+    "pins shocks.short_up.delta_eve and shocks.short_down.delta_eve. Dafny: the short shocks use S_short * e^(-t/4), with e^(-t/4) = 1 / sum_{k=0}^{60} (t/4)^k / k! in exact reals; short_up is positive and short_down is negative. Ensures the short_up and short_down delta equations in S6.",
+    "pins shocks.steepener.delta_eve and shocks.flattener.delta_eve. Dafny: the long component is S_long * (1 - e^(-t/4)); steepener is -0.65*short + 0.9*long and flattener is 0.8*short - 0.6*long. Ensures the steepener and flattener delta equations in S6.",
+    "pins the six delta fields. Dafny: every delta is rounded half-up to cents as floor(v*100 + 0.5)/100 in exact reals, matching the kernel's Math.round(v*100)/100 on these inputs. Ensures each delta equals RoundCents(DeltaEve(...)) in S6.",
+    "pins worst_scenario and worst_delta_eve. Dafny: worst_scenario is the first scenario in the fixed order parallel_up, parallel_down, short_up, short_down, steepener, flattener whose rounded delta is strictly smallest; ties keep the earlier scenario (all-zero gives parallel_up), and worst_delta_eve is that delta. Ensures o.worst_scenario == WorstRD(currency, dpresent, dpar, dshort, dlong, g0..g5).scenario and o.worst_delta_eve == WorstRD(...).delta when Resolved.",
+    "pins output_payload.reference_parallel_shock_bps. Dafny: reference_parallel_shock_bps is the resolved parallel size, from Table 2 or the caller-declared triple. Ensures o.reference_parallel_shock_bps == ResSz(currency, dpresent, dpar, dshort, dlong).par_bps when Resolved.",
+    "pins output_payload.shock_size_source. Dafny: shock_size_source is BCBS_SRP31_TABLE_2 for a Table 2 currency and CALLER_DECLARED for a valid declared triple, and the empty string in the refusal branch. Ensures o.shock_size_source == SourceOf(currency, dpresent, dpar, dshort, dlong) when Resolved and the refusal default otherwise.",
+    "pins the refusal/accepted shape. Dafny: the accepted branch carries refusal_reason \"\" and supported_currencies [], while the refusal branch carries the reason and the 21-code list and empty/zero defaults for the accepted sizing fields. Ensures S2/S3 and F13.",
+    "pins the refusal and coercion behaviour. Dafny: malformed numeric input is NaN-safe: a gap that is not a finite number coerces to 0 (the driver performs the kernel's g() conversion), a non-string currency becomes \"\", and a declared triple that is not three finite positive numbers does not resolve. Ensures the Resolved/Resolve conditions and the coercion recorded in the scope.",
+    "pins buckets_used and supported_currencies. Dafny: the six buckets and the 21 supported currencies are fixed constants; the model covers exactly the six-bucket kernel and the Table 2 list, and other repricing_gaps keys are ignored. Ensures the BUCKET_KEYS/SUPPORTED constants and the Resolved branch."
+  ],
+  "claim": "Proved over the Dafny model; measured twin divergence at most 0 on 7 vectors. Model provenance: model-written, text-only. The model's agreement with the shipped JavaScript is measured, not proved. Scope note: the twin driver calls TwinComputeRaw; trim, uppercase, default-object substitution, and Table 2 lookup live in Dafny. Mutation scores TwinCompute and function bodies only. Twin note: 7 vectors (thin); measured max divergence 0.",
+  "produced_at": "2026-12-21T20:32:46Z"
+}

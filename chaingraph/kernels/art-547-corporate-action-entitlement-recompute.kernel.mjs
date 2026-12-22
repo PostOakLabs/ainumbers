@@ -30,6 +30,21 @@ const SHARE_RATIO_TYPES = new Set(['DVSE', 'RHDI', 'SPLF', 'SPLR']); // Stock Di
 function safeStr(v) { return typeof v === 'string' ? v.trim() : ''; }
 function isIsoDate(v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v); }
 function finiteNum(v) { const n = Number(v); return isFinite(n) && !isNaN(n) ? n : null; }
+// Splits a finite non-negative JS number into exact decimal digits + scale, from its
+// shortest round-trip string (expands exponent form), so products can be taken in BigInt.
+function decimalParts(n) {
+  let s = String(n);
+  const m = /^([0-9]*)\.?([0-9]*)[eE]([+-]?[0-9]+)$/.exec(s);
+  if (m) {
+    let digits = m[1] + m[2];
+    let point = m[1].length + parseInt(m[3], 10);
+    if (point <= 0) { digits = '0'.repeat(1 - point) + digits; point = 1; }
+    else if (point > digits.length) digits = digits.padEnd(point, '0');
+    s = digits.slice(0, point) + '.' + digits.slice(point);
+  }
+  const [ip, fp = ''] = s.split('.');
+  return { digits: BigInt(ip + fp), scale: fp.length };
+}
 function round2(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
 
 export function compute(pp) {
@@ -88,9 +103,16 @@ export function compute(pp) {
       cash_entitlement = round2(qty * rate);
     } else {
       entitlement_mode = 'SHARES';
-      const raw_shares = qty * rate;
-      whole_shares = Math.floor(raw_shares);
-      fractional_shares = round2(raw_shares - whole_shares);
+      // Exact decimal product (BigInt): a binary-float product such as 100 * 0.29
+      // (28.999999999999996) must not lose a whole share to Math.floor.
+      const a = decimalParts(qty);
+      const b = decimalParts(rate);
+      const prod = a.digits * b.digits;
+      const den = 10n ** BigInt(a.scale + b.scale);
+      whole_shares = Number(prod / den);
+      const rem = prod % den;
+      // fraction rounded half-up to 2 decimals, as before
+      fractional_shares = Number((rem * 100n * 2n + den) / (den * 2n)) / 100;
       fractional_shares_present = fractional_shares > 0;
     }
   }
