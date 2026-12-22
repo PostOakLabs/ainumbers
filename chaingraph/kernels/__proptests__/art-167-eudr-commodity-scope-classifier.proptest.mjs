@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:40d480ee243c1129a894f873de670a195ee2a65e7057d3c68c734f66227fb2da
+// kernel_digest_at_authoring: sha256:a79fd89e196ffad473a9abedbf4e8c33a2a024f3c92773d36f0ad6ff92fb4002
 //
 // FV-PROPFLOOR-SHARD-B4-1 — property-test floor for art-167-eudr-commodity-scope-classifier.
 // Class B (bounded categorical), float:no exception per the WU row — HS-code lookup table
@@ -46,7 +46,7 @@ const rand = mulberry32(0x16701);
 function randRange(rng, lo, hi) { return lo + rng() * (hi - lo); }
 function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
 
-const IN_SCOPE_HS4 = ['0102', '1801', '0901', '1511', '4001', '1201', '4401', '9401'];
+const IN_SCOPE_HS4 = ['0102', '1801', '0901', '1511', '4001', '1201', '4401', '4407', '9401'];
 const OUT_SCOPE_HS4 = ['8471', '0303', '6109', '2710'];
 const TRIALS = 10000;
 
@@ -59,10 +59,14 @@ function mkPP(rng) {
       employee_count: Math.floor(randRange(rng, 0, 1000)),
       annual_turnover_eur: randRange(rng, 0, 100_000_000),
     },
+    entity_established_by_2024_12_31: pick(rng, [true, false, undefined]),
+    is_natural_person: pick(rng, [true, false, undefined]),
+    annual_balance_sheet_eur: pick(rng, [undefined, Math.floor(randRange(rng, 0, 30_000_000))]),
+    eutr_annex_product: pick(rng, [true, false, undefined]),
   };
 }
 
-// ---------- P1: fixed-tier agreement — deadline exactly one of two fixed dates, keyed by (is_micro||is_sme) ----------
+// ---------- P1: Art. 38(3) — deadline is 2027-06-30 only for an established, non-EUTR operator that is a natural person or has >=2 of 3 Art. 3(2) metrics within 50 / 10m / 5m; else 2026-12-30 ----------
 function checkP1_deadlineAgreement() {
   let violations = 0, checked = 0;
   for (let i = 0; i < TRIALS; i++) {
@@ -71,10 +75,15 @@ function checkP1_deadlineAgreement() {
     checked++;
     const op = r.output_payload;
     if (!op.in_scope) { if (op.deadline !== null) violations++; continue; }
-    const expected = (op.is_micro || op.is_sme) ? '2027-06-30' : '2026-12-30';
+    const ok = (v, lim) => typeof v === 'number' && v <= lim;
+    const n = (ok(pp.entity.employee_count, 50) ? 1 : 0) + (ok(pp.entity.annual_turnover_eur, 10_000_000) ? 1 : 0) + (ok(pp.annual_balance_sheet_eur, 5_000_000) ? 1 : 0);
+    // KEY2: deferral needs an explicit entity_type 'operator' and never applies to the known former-EUTR heading 4407.
+    const later = pp.entity.entity_type === 'operator' && (pp.is_natural_person === true || n >= 2)
+      && pp.entity_established_by_2024_12_31 === true && pp.eutr_annex_product === false && op.hs4_matched !== '4407';
+    const expected = later ? '2027-06-30' : '2026-12-30';
     if (op.deadline !== expected) violations++;
   }
-  return { name: 'P1_deadline_matches_fixed_micro_sme_tier', trials: checked, violations };
+  return { name: 'P1_deadline_matches_art_38_3_tests', trials: checked, violations };
 }
 
 // ---------- P2: boundedness — is_micro/is_sme match the two fixed employee+turnover thresholds exactly ----------
