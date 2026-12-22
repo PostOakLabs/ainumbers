@@ -252,7 +252,7 @@ footer{border-top:1px solid var(--border);padding:1.75rem 1.5rem;margin-top:3rem
       </div>
       <div class="panel-body">
         <div style="background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.25);border-left:3px solid var(--blue);border-radius:var(--radius);padding:.65rem .9rem;font-size:.72rem;line-height:1.6;margin-bottom:1rem;color:var(--text)">
-          <strong style="color:var(--blue);font-family:'JetBrains Mono',monospace;font-size:.62rem;text-transform:uppercase;letter-spacing:.06em">ERA Risk Weights , </strong> The March 2026 NPR proposes revised standardized risk weights under the ERA: Residential mortgage 20–70% (LTV-based, for exposures not dependent on the property's cash flows; 30–105% if dependent; vs current 50%); CRE 100–150% (vs 100%); C&amp;I 65–100% (vs 100%); Consumer 75% (unchanged). The risk weights in the table below are illustrative planning assumptions chosen within or near these ranges, not NPR figures; the residential mortgage input uses a single 55% blended weight.
+          <strong style="color:var(--blue);font-family:'JetBrains Mono',monospace;font-size:.62rem;text-transform:uppercase;letter-spacing:.06em">ERA Risk Weights , </strong> The March 2026 NPR proposes revised standardized risk weights under the ERA: Residential mortgage 20–70% (LTV-based, for exposures not dependent on the property's cash flows; 30–105% if dependent; vs current 50%); CRE 70–110% by LTV if the loan depends on the property's cash flows (vs 100%), otherwise generally the borrower's own weight, capped at 60% when LTV is 60% or less; C&amp;I 65% if investment grade, otherwise generally 100% (vs 100%); Consumer 45% for cards paid in full, 75% for other regulatory retail, 100% for other retail. The weights in the table below are this tool's own planning assumptions, not NPR figures. Its 120% CRE weight is above the proposed 70–110% range for cash-flow-dependent loans, so the tool can overstate the CRE increase. It also uses 75% for consumer loans today and a 40% factor for all undrawn commitments, although the NPR sets 10% for commitments the bank can cancel at any time. The residential mortgage input uses a single 55% blended weight.
         </div>
         <p style="font-size:.75rem;color:var(--body);margin-bottom:.75rem">Enter portfolio percentage breakdown (must total 100%). Tool applies loan portfolio to total assets net of trading book to estimate on-balance sheet loans.</p>
         <div class="grid-4">
@@ -558,12 +558,12 @@ function runCapitalEstimate() {
   // Comparison table rows
   var rows = [
     {cat:'Residential Mortgage (credit)', cur:curMortRWA.toFixed(1), era:eraRWAmort.toFixed(1), ch:eraRWAmort-curMortRWA, driver:'ERA RW ~55% vs current 50% — LTV-based granularity'},
-    {cat:'Commercial Real Estate (credit)', cur:curCRERWA.toFixed(1), era:eraRWAcre.toFixed(1), ch:eraRWAcre-curCRERWA, driver:'ERA RW ~120% vs current 100% — CRE risk weight increase'},
+    {cat:'Commercial Real Estate (credit)', cur:curCRERWA.toFixed(1), era:eraRWAcre.toFixed(1), ch:eraRWAcre-curCRERWA, driver:'This tool assumes 120% under the ERA vs 100% today'},
     {cat:'Commercial & Industrial (credit)', cur:curCIRWA.toFixed(1), era:eraRWAci.toFixed(1), ch:eraRWAci-curCIRWA, driver:'ERA RW ~85% vs current 100% — slight reduction'},
-    {cat:'Consumer (credit)', cur:curConsRWA.toFixed(1), era:eraRWAcons.toFixed(1), ch:eraRWAcons-curConsRWA, driver:'ERA RW 75% — unchanged from current standard'},
+    {cat:'Consumer (credit)', cur:curConsRWA.toFixed(1), era:eraRWAcons.toFixed(1), ch:eraRWAcons-curConsRWA, driver:'This tool assumes 75% both today and under the ERA; the current rule puts 100% on drawn credit card balances'},
     {cat:'AIRB Elimination Uplift', cur:'0.0', era:airbUplift.toFixed(1), ch:airbUplift, driver:airbUsage==='yes'?'Additional RWA from eliminating internal credit models':'N/A — already on SA'},
-    {cat:'Off-Balance Sheet (ERA CCF)', cur:curOBSrwa.toFixed(1), era:eraOBSrwa.toFixed(1), ch:eraOBSrwa-curOBSrwa, driver:'ERA 40% CCF for undrawn commitments (vs 0% currently for ≤1yr uncommitted)'},
-    {cat:'Operational Risk (BIC)', cur:curOpRiskRWA.toFixed(1), era:eraOpRiskRWA.toFixed(1), ch:eraOpRiskRWA-curOpRiskRWA, driver:'Business Indicator Component replaces BIA — BIC rate 12% of the business indicator in the March 2026 NPR, with no internal loss multiplier'},
+    {cat:'Off-Balance Sheet (ERA CCF)', cur:curOBSrwa.toFixed(1), era:eraOBSrwa.toFixed(1), ch:eraOBSrwa-curOBSrwa, driver:'This tool assumes 40% under the ERA and 0% today for all undrawn commitments; the NPR sets 10% if the bank can cancel at any time'},
+    {cat:'Operational Risk (BIC)', cur:curOpRiskRWA.toFixed(1), era:eraOpRiskRWA.toFixed(1), ch:eraOpRiskRWA-curOpRiskRWA, driver:'Business Indicator Component replaces BIA — 12%, 15% and 18% tiers (steps at $1B and $30B of business indicator) in the March 2026 NPR, with no internal loss multiplier'},
     {cat:'Market Risk (FRTB excluded)', cur:curTradingRWA.toFixed(1), era:eraTradingRWA.toFixed(1), ch:0, driver:'See T340 FRTB Eligibility Checker for market risk capital'},
     {cat:'TOTAL RWA', cur:totalCurRWA.toFixed(1), era:totalEraRWA.toFixed(1), ch:rwaChange, driver:'Net change across credit + OBS + opRisk', total:true},
   ];
@@ -600,7 +600,7 @@ function runCapitalEstimate() {
     {pass:distanceToNew>=2,warn:distanceToNew>=0&&distanceToNew<2,title:'CET1 buffer headroom under ERA',desc:distanceToNew<0?'Estimated CET1 ratio under ERA ('+newCET1pct.toFixed(2)+'%) falls below minimum buffer requirement ('+minReq.toFixed(2)+'%). Capital raise or RWA reduction is required.':distanceToNew<2?'Buffer headroom under ERA is thin (+'+ distanceToNew.toFixed(2)+'%). Capital planning should assume a buffer above minimum — target 200bps+ headroom.':'Adequate buffer headroom under ERA at these assumptions (+'+ distanceToNew.toFixed(2)+'%).'},
     {pass:rwaChange/totalCurRWA<0.10,warn:rwaChange/totalCurRWA<0.20,title:'Overall RWA impact',desc:'Estimated RWA increase of $'+rwaChange.toFixed(1)+'B ('+rwaPctChange.toFixed(1)+'%) under ERA vs current standardized approach. '+(rwaPctChange>20?'Material impact — begin capital plan revision and consider portfolio optimization.':rwaPctChange>10?'Moderate impact — review CRE and OBS exposures as primary drivers.':'Manageable impact — continue monitoring final rule development.')},
     {pass:true,warn:false,title:'FRTB market risk (excluded)',desc:'This estimator excludes FRTB market risk capital (T340 covers trading book). Total ERA impact will be higher for banks with material trading activities. Include FRTB output in your capital planning.'},
-    {pass:true,warn:false,title:'Operational risk — Business Indicator Component',desc:'BIC opRisk RWA estimate: $'+eraOpRiskRWA.toFixed(1)+'B (Business Indicator $'+opRisk.bic.toFixed(2)+'B). The BIC replaces the Basic Indicator Approach. Internal loss multiplier may apply if internal operational loss data is captured.'},
+    {pass:true,warn:false,title:'Operational risk — Business Indicator Component',desc:'BIC opRisk RWA estimate: $'+eraOpRiskRWA.toFixed(1)+'B (Business Indicator Component $'+opRisk.bic.toFixed(2)+'B). The BIC replaces the Basic Indicator Approach. The March 2026 NPR does not include an internal loss multiplier.'},
   ];
   var findHtml = findings.map(function(f){
     var icon=f.pass?'✓':f.warn?'⚡':'✗'; var cls=f.pass?'pass':f.warn?'warn':'fail';
@@ -653,9 +653,9 @@ function exportAP2(fmt) {
       'The March 19, 2026 US NPR implements Basel III Endgame reforms including the Expanded Risk-Based Approach (ERA).',
       'ERA replaces AIRB internal credit models with standardized risk weights for US banks. AIRB model benefit is eliminated.',
       'ERA applies to institutions with total assets ≥$100B. Tiered application may apply for smaller institutions.',
-      'Operational risk BIC replaces the Basic Indicator Approach. Internal loss multiplier may increase or decrease the BIC.',
-      'CRE risk weights increase materially under ERA (100–150%). Banks with high CRE concentration face higher capital charges.',
-      'Off-balance sheet commitments face revised conversion factors under ERA. 40% CCF for undrawn commitments.',
+      'Operational risk BIC replaces the Basic Indicator Approach. The March 2026 NPR does not include an internal loss multiplier.',
+      'CRE risk weights under the NPR vary with LTV and with whether repayment depends on the property\'s cash flows. This tool assumes a flat 120%, which is above the proposed 70–110% range for cash-flow-dependent loans.',
+      'Off-balance sheet commitments face revised conversion factors under the NPR: 40%, or 10% if the bank can cancel at any time. The current factors are 20% or 50% by maturity, or 0% if cancellable. This tool assumes 40% and 0% for all of them, so it can overstate the increase.',
       'Market risk (FRTB) is not modelled in this tool. See T340 FRTB IMA Eligibility Checker for trading book capital.',
       'Consultation closed June 18, 2026. Final rule timing is uncertain. Capital planning should assume ERA implementation.',
     ],
