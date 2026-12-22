@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>Freelance Quarterly Estimated Tax Calculator · ART-752 · OpenChainGraph · AINumbers.co</title>
-<meta name="description" content="Quarterly IRS estimated payments for self-employed income: SE tax, federal income tax on 2026 brackets, an elective state bucket, the 2026 due dates and the 90%/100% safe harbor. Client-side port of Apex #116. Zero PII.">
+<meta name="description" content="Quarterly IRS estimated payments for self-employed income: SE tax, federal income tax on 2026 brackets, an elective state bucket, the 2026 due dates and the estimated federal safe harbor: the lesser of 90% of current-year tax and 100% or 110% of eligible prior-year tax; use only the current-year leg if the prior year was not 12 months or no prior-year return was filed. Client-side port of Apex #116. Zero PII.">
 <meta name="ain:category" content="run">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-752-freelance-quarterly-estimated-tax.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-752-freelance-quarterly-estimated-tax.md">
@@ -120,7 +120,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     </div>
   </div>
 </nav>
-<div class="wrap" role="main" aria-description="Freelance quarterly estimated tax calculator: net SE income, self-employment tax (Social Security plus Medicare), federal income tax on the 2026 brackets, an elective state bucket, the four 2026 quarterly due dates with equal installments, and the 90%/100% safe-harbor amount.">
+<div class="wrap" role="main" aria-description="Freelance quarterly estimated tax calculator: net SE income, self-employment tax (Social Security plus Medicare), federal income tax on the 2026 brackets, an elective state bucket, the four 2026 quarterly due dates with equal installments, and the estimated federal safe harbor: the lesser of 90% of current-year tax and 100% or 110% of eligible prior-year tax; use only the current-year leg if the prior year was not 12 months or no prior-year return was filed.">
   <div class="eyebrow">OpenChainGraph Suite · ART-752 · Port of Apex #116 · AL-123</div>
   <h1>Freelance Quarterly Estimated Tax Calculator</h1>
   <p class="sub">Quarterly IRS estimated payments for self-employed income: net SE income, SE tax (Social Security + Medicare), federal income tax on the 2026 brackets, an elective state bucket, the 2026 due dates, and the safe-harbor amount. Enter your figures, run.</p>
@@ -144,9 +144,10 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     </div>
     <div class="section-head">Safe harbor &amp; payments to date</div>
     <div class="field-grid">
-      <div class="field"><label for="priorYearTax">prior_year_tax (prior-year federal tax, Form 1040 line 24, USD)</label><input id="priorYearTax" type="number" value="0" min="0" step="1" aria-label="prior_year_tax"></div>
+      <div class="field"><label for="priorYearTax">prior_year_tax: Prior-year federal tax for the safe-harbor calculation (USD). Use Form 1040-ES, line 12b instructions to figure the prior-year tax before applying 100% or 110%. Do not copy Form 1040 line 24 without any required adjustments, including allocation if you filed jointly last year and will file separately this year.</label><input id="priorYearTax" type="number" value="0" min="0" step="1" aria-label="prior_year_tax"></div>
       <div class="field"><label for="priorYearAgi">prior_year_agi (optional; preceding-year AGI on the return, USD; 110% leg applies above 150,000, or 75,000 for mfs)</label><input id="priorYearAgi" type="number" value="" min="0" step="1" aria-label="prior_year_agi"></div>
       <div class="field"><label for="priorShort">prior_year_full_year_return = false (preceding year not 12 months, or no return filed)</label><input id="priorShort" type="checkbox" aria-label="prior_year_full_year_return false"></div>
+      <div class="field" id="priorYearNoteD" style="grid-column:1/-1"><p class="note" style="margin:0;font-size:.85em">To use a $0 prior-year result based on a filed 12-month return, call the tool with prior_year_full_year_return set to true. This form cannot make that attestation.</p></div>
       <div class="field"><label for="ytdPaid">ytd_paid (estimated payments already made, USD)</label><input id="ytdPaid" type="number" value="0" min="0" step="1" aria-label="ytd_paid"></div>
     </div>
     <div style="display:flex;gap:8px;margin-top:14px">
@@ -164,6 +165,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
         <div class="hero-stat"><div class="hero-val" id="heroSH">n/a</div><div class="hero-lbl">Safe harbor / qtr</div></div>
       </div>
       <div class="verdict" id="verdictBox">n/a</div>
+      <p class="note" id="noteC" style="display:none"></p>
       <table class="tbl"><thead><tr><th>Component</th><th>USD</th></tr></thead><tbody id="breakdownBody"></tbody></table>
       <div class="section-head">2026 quarterly due dates</div>
       <table class="tbl"><thead><tr><th>Quarter</th><th>Due</th><th>Amount (USD)</th></tr></thead><tbody id="quartersBody"></tbody></table>
@@ -206,7 +208,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     <button type="button" aria-label="Copy the ask-your-agent paragraph" onclick="(function(b){var t=document.getElementById('ask-agent-copy').textContent;function d(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);}if(navigator.clipboard&amp;&amp;navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(d,function(){});}else{var r=document.createRange();r.selectNodeContents(document.getElementById('ask-agent-copy'));var s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();d();}})(this)" style="margin-left:auto;background:none;border:1px solid var(--border-2);border-radius:6px;color:var(--body);font-family:'JetBrains Mono',monospace;font-size:.62rem;padding:.3rem .8rem;cursor:pointer">Copy</button>
   </div>
   <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
-  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `estimate_quarterly_tax`. Task: Quarterly IRS estimated tax for self-employed income: net SE income, SE tax (SS + Medicare), federal income tax on the 2026 brackets, an elective state bucket, equal quarterly installments with the 2026 due dates, and the 90%/100% safe-harbor amount.
+  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `estimate_quarterly_tax`. Task: Quarterly IRS estimated tax for self-employed income: net SE income, SE tax (SS + Medicare), federal income tax on the 2026 brackets, an elective state bucket, equal quarterly installments with the 2026 due dates, and the estimated federal safe harbor: the lesser of 90% of current-year tax and 100% or 110% of eligible prior-year tax; use only the current-year leg if the prior year was not 12 months or no prior-year return was filed.
 Call it with arguments: {"policy_parameters":{"gross_income":120000,"business_expenses":15000,"other_income":0,"filing_status":"single","state":"high","prior_year_tax":0,"ytd_paid":0}}
 Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string.
 Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
@@ -315,7 +317,7 @@ Open the tool with the sample prefilled: https://ainumbers.co/chaingraph/art-752
   </div>
 </footer>
 <script>
-const MANIFEST={"tool_id":"art-752-freelance-quarterly-estimated-tax","version":"1.0.0","title":"Freelance Quarterly Estimated Tax Calculator","mcp_tool_definition":{"name":"estimate_quarterly_tax","description":"Compute annual and quarterly IRS estimated tax for self-employed income: net SE income, SE tax (SS + Medicare), AGI, federal income tax on the 2026 brackets, an elective state bucket, equal quarterly installments with the 2026 due dates, and the 90%/100% safe-harbor amount. 2026 IRS constants."},"ap2_export":true,"chaingraph":true};
+const MANIFEST={"tool_id":"art-752-freelance-quarterly-estimated-tax","version":"1.0.0","title":"Freelance Quarterly Estimated Tax Calculator","mcp_tool_definition":{"name":"estimate_quarterly_tax","description":"Compute annual and quarterly IRS estimated tax for self-employed income: net SE income, SE tax (SS + Medicare), AGI, federal income tax on the 2026 brackets, an elective state bucket, equal quarterly installments with the 2026 due dates, and the estimated federal safe harbor: the lesser of 90% of current-year tax and 100% or 110% of eligible prior-year tax; use only the current-year leg if the prior year was not 12 months or no prior-year return was filed. 2026 IRS constants."},"ap2_export":true,"chaingraph":true};
 
 /* ── same canonicalization + execution-hash algorithm as chaingraph/kernels/_hash.mjs,
    browser leg: jcsStringify (RFC 8785-aligned) over {policy_parameters, output_payload},
@@ -487,6 +489,8 @@ async function run(){
   document.getElementById('heroSH').textContent=usd(r.safe_harbor_quarterly);
   const vb=document.getElementById('verdictBox');
   vb.textContent='Total estimated tax '+usd(r.total_annual_tax)+' USD; pay '+usd(r.per_quarter)+' per quarter. Safe harbor: '+usd(r.safe_harbor_total)+' USD annually ('+usd(r.safe_harbor_quarterly)+' per quarter). Remaining after payments to date: '+usd(r.remaining_after_ytd)+' USD.';
+  const nc=document.getElementById('noteC');
+  if(r.warnings.indexOf('SAFE_HARBOR_110_LEG_UNEVALUATED')>=0){nc.textContent='Provisional: prior-year AGI was not supplied. The estimate uses 100% and does not determine whether 110% applies.';nc.style.display='';}else{nc.textContent='';nc.style.display='none';}
   document.getElementById('breakdownBody').innerHTML=
     '<tr><td>Net SE income (gross minus expenses)</td><td>'+usd(r.net_se_income)+'</td></tr>'+
     '<tr><td>SE tax, Social Security (12.4%, wage-base capped)</td><td>'+usd(r.ss_tax)+'</td></tr>'+
