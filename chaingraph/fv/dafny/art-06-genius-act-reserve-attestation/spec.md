@@ -1,8 +1,13 @@
-# Proven properties
+# Model properties
 
-1. The model guarantees `o.determination == (if ((assets_provided && tokens_provided && tokens_positive && reserve < liab) || prohibited > 0.0 || high_weight_fail) then "FAIL" else if !(assets_provided && tokens_provided && tokens_positive) then "INDETERMINATE" else if (conditional > 0.0 || (earned * 100 + 9) / 19 < 80) then "WARN" else "PASS")`.
-2. The model guarantees `o.coverage_pct == (if assets_provided && tokens_provided && tokens_positive then RealVal(roundTo(reserve / (if liab > 0.0 then liab else 1.0) * 100.0, 10000)) else NoReal)`.
-3. The model guarantees `o.shortfall == (if assets_provided && tokens_provided && tokens_positive then RealVal(roundTo(maxReal(0.0, liab - reserve), 100)) else NoReal)`.
-4. The model guarantees `o.aicpa_pct == (earned * 100 + 9) / 19`. Pins AICPA 2025 weighted score percentage over 19 points.
-5. The model guarantees `o.total_reserves == reserve && o.total_liabilities == liab && o.prohibited == prohibited && o.conditional == conditional`. Pins the echoed money aggregates.
-6. The model guarantees `(o.coverage_pct == NoReal) == !(assets_provided && tokens_provided && tokens_positive)`. Pins the explicit-absence rule.
+The driver must supply rounded nonnegative asset cents, per-row eligibility and maturity decisions, and a rounded liability amount. A conditional classification is unconfirmed eligibility, not a counted reserve. The model does not prove that the driver classified an instrument correctly or reproduce IEEE-754 rounding.
+
+1. **S1:** FAIL for measured shortfall, a hard asset failure, or a high-weight AICPA failure; otherwise INDETERMINATE when inputs are absent or rounded liabilities are nonpositive; otherwise WARN for conditional assets or score below 80%; otherwise PASS.
+2. **S2:** Coverage percentage is the rounded ratio of counted reserves to rounded liabilities, only when measurable. There is no fallback denominator.
+3. **S3:** Shortfall is the rounded nonnegative difference only when coverage is measurable; otherwise absent.
+4. **S4:** AICPA percentage remains `(earned * 100 + 9) / 19`.
+5. **S5:** Counted reserves equal `CountedCents(rows) / 100`; `CountedCents` folds only nonfailed, nonconditional rows. Total liabilities, prohibited value and conditional value are still echoed unchanged.
+6. **S6:** Coverage is absent if and only if the original presence/positive-token checks or the positive rounded liability check fail.
+7. **S7:** PASS implies positive liabilities and no hard-failed or conditional rows.
+
+The kernel supplies the named liability flag/warning; the model proves refusal at the nullable coverage and shortfall outputs, not presentation text.
