@@ -296,7 +296,7 @@ footer{border-top:1px solid var(--border);padding:1.75rem 1.5rem;margin-top:3rem
       </div>
       <div class="step-body">
 
-        <p style="font-size:.75rem;color:var(--body);margin-bottom:1rem;line-height:1.65">Under GENIUS Act, reserves must consist <strong style="color:var(--bright)">exclusively</strong> of: (1) US coins and currency / demand deposits at insured depository institutions; (2) Federal Reserve deposits; (3) US Treasury bills with remaining maturity ≤93 days; (4) Treasury-collateralised repo (≤93 days). Allocations must total 100%.</p>
+        <p style="font-size:.75rem;color:var(--body);margin-bottom:1rem;line-height:1.65">Under GENIUS Act, reserves must consist <strong style="color:var(--bright)">exclusively</strong> of: (1) US coins and currency / demand deposits at insured depository institutions; (2) Federal Reserve deposits; (3) US Treasury bills with remaining maturity ≤93 days; (4) Treasury-collateralised repo (overnight only); (5) registered Government money market funds invested solely in those assets. Allocations must total 100%.</p>
 
         <div class="field-grid-2">
           <div class="field">
@@ -331,14 +331,14 @@ footer{border-top:1px solid var(--border);padding:1.75rem 1.5rem;margin-top:3rem
 
         <div class="field-grid-2">
           <div class="field">
-            <label>Repo (Treasury-collateralised, ≤93 days) (%)</label>
+            <label>Repo (Treasury-collateralised, overnight) (%)</label>
             <input type="number" id="r-repo" value="0" min="0" max="100" oninput="updateBar()">
-            <span class="field-hint">Overnight or term repo; Treasury collateral only</span>
+            <span class="field-hint">Overnight maturity only (1 day); Treasury collateral</span>
           </div>
           <div class="field">
             <label>Non-qualifying assets (%): for gap analysis only</label>
             <input type="number" id="r-nonq" value="0" min="0" max="100" oninput="updateBar()">
-            <span class="field-hint">Agency debt, MMFs, commercial paper, etc.: NOT permitted under GENIUS Act</span>
+            <span class="field-hint">Agency/GSE debt, non-government MMFs, commercial paper, etc.: NOT permitted (registered Government MMFs solely in §4(a)(1)(A)(i)–(v) assets ARE permitted)</span>
           </div>
         </div>
 
@@ -584,7 +584,7 @@ function runAnalysis() {
 
   // Checks
   var checks = [
-    { pass: nonq===0, warn: false, title:'Qualifying assets only', desc: nonq===0 ? 'All reserves in permitted asset classes (cash, Fed deposits, USTs ≤93d, Treasury repo).' : 'Non-qualifying assets detected ('+nonq.toFixed(1)+'%). Agency debt, MMFs, and commercial paper are NOT permitted under GENIUS Act §4.' },
+    { pass: nonq===0, warn: false, title:'Qualifying assets only', desc: nonq===0 ? 'All reserves in permitted asset classes (cash, Fed deposits, USTs ≤93d, overnight Treasury repo, or registered Government MMFs invested solely in §4(a)(1)(A)(i)–(v) assets).' : 'Non-qualifying assets detected ('+nonq.toFixed(1)+'%). Agency/GSE debt, non-government MMFs, and commercial paper are NOT permitted under GENIUS Act §4(a)(1)(A) (registered Government MMFs invested solely in §4(a)(1)(A)(i)–(v) assets ARE permitted).' },
     { pass: totalCheck, warn: false, title:'Reserve equals 100% of outstanding', desc: totalCheck ? 'Reserve allocation totals 100% — meets 1:1 backing requirement.' : 'Total allocation is '+total.toFixed(1)+'%. Must equal 100% of outstanding stablecoins at all times.' },
     { pass: u93<=0 || true, warn: u93>50, title:'UST maturity ≤93 days', desc: u93>50 ? 'Heavy concentration in 61–93d bucket ('+u93.toFixed(1)+'%). Consider laddering into shorter maturities to reduce rollover risk.' : 'UST maturity profile within GENIUS Act §4 limits (max 93 days remaining).' },
     { pass: seg==='yes', warn: seg==='partial', title:'Full asset segregation', desc: seg==='yes'?'Reserves fully segregated from corporate assets per GENIUS Act §6.':seg==='partial'?'Partial segregation is insufficient. GENIUS Act requires complete segregation of reserves and custodied assets from corporate assets.':'Asset segregation not implemented. This is a mandatory requirement under GENIUS Act §6.' },
@@ -601,8 +601,8 @@ function runAnalysis() {
     { asset:'USTs ≤30 days', pct:u30, status:'Qualifying', note:'Shortest maturity bracket; lowest rollover risk', cls:'td-pass' },
     { asset:'USTs 31–60 days', pct:u60, status:'Qualifying', note:'Within GENIUS Act maturity cap', cls:'td-pass' },
     { asset:'USTs 61–93 days', pct:u93, status:u93>0?'Qualifying':'—', note:'Maximum permitted maturity under GENIUS Act §4(b)(3)', cls:u93>50?'td-warn':'td-pass' },
-    { asset:'Repo (Treasury-collateralised)', pct:repo, status:repo>0?'Qualifying':'—', note:'Must be Treasury-collateralised, ≤93 days', cls:'td-pass' },
-    { asset:'Non-qualifying assets', pct:nonq, status:nonq>0?'NOT PERMITTED':'—', note:'Agency debt, MMFs, CP etc. — must be eliminated', cls:nonq>0?'td-fail':'td-pass' },
+    { asset:'Repo (Treasury-collateralised)', pct:repo, status:repo>0?'Qualifying':'—', note:'Overnight maturity only (1 day); Treasury collateral (GENIUS Act §4(a)(1)(A)(iv)–(v); 12 CFR §15.11(b)(4)–(5))', cls:'td-pass' },
+    { asset:'Non-qualifying assets', pct:nonq, status:nonq>0?'NOT PERMITTED':'—', note:'Agency/GSE debt, non-government MMFs, CP etc. — must be eliminated (registered Government MMFs solely in §4(a)(1)(A)(i)–(v) assets ARE permitted)', cls:nonq>0?'td-fail':'td-pass' },
   ];
 
   var tbody = rows.map(function(r){
@@ -682,8 +682,8 @@ function exportAP2(fmt) {
       disclosure_cadence: 'monthly',
     },
     constraints: [
-      'Permitted reserve assets: cash/demand deposits, Fed deposits, USTs ≤93d, Treasury-collateralised repo ≤93d only.',
-      'No agency debt, money market funds, commercial paper, or other instruments permitted.',
+      'Permitted reserve assets: cash/demand deposits, Fed deposits, USTs ≤93d, overnight Treasury-collateralised repo, and registered Government MMFs invested solely in those assets.',
+      'Agency debt, commercial paper and non-government money market funds are not on the GENIUS Act §4(a)(1)(A) reserve list.',
       'Reserves must equal or exceed outstanding stablecoins at all times (1:1 mandatory).',
       'Full segregation of reserves and custodied assets from corporate assets required under GENIUS Act §6.',
       'Custodian must be supervised by a federal banking agency (OCC, Fed, or FDIC).',
