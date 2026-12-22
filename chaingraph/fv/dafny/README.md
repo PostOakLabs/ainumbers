@@ -91,3 +91,32 @@ Where a folder's replay needed an adaptation, the adaptation is named in the
 
 The driver and compare-file adaptations touch only the replay harness; the
 model's verification result does not depend on them.
+
+## Corrections, December 2026
+
+We compared the published models with their kernels again. The 14 records below claimed more than that comparison supports. Their `claim` text has been corrected; for `art-463-recalc-suite` the `max_divergence` number and for `art-705-bond-ladder-builder` the `tolerance` text are corrected too. No model, specification, test case or digest has changed.
+
+- `art-06-genius-act-reserve-attestation`: Measured against an earlier kernel version; no difference found on the same inputs with the kernel as of 22 December 2026.
+- `art-08-en16931-einvoice-batch-validator`: On 1 of 4 test cases, two rules with equal counts are listed in the opposite order.
+- `art-60-agent-economy-runtime-fit-diagnostic`: One remediation sentence differs: an arrow is written as the word "to".
+- `art-193-metadata-sanitization-prover`: One warning sentence comes back empty on 1 of 3 test cases, and the record hash is not reproduced.
+- `art-224-fha-mip-eligibility`: On the kernel as of 22 December 2026 the table version and table source differ on both test cases.
+- `art-374-test-nav-error-materiality`: The disclaimer sentence differs from the kernel in punctuation on all 4 test cases.
+- `art-413-screen-sanctions-private`: Only the list version is compared with the 2 published test cases; their screening results came from a private list and cannot be replayed.
+- `art-433-call-report-rcr-capital`: On the kernel as of 22 December 2026, 1 of 2 test cases differs: the kernel refuses a leverage buffer value that the model still calculates.
+- `art-463-recalc-suite`: The maximum difference is 0.01, not 0: one prepaid variance percentage is -8.33 in the kernel and -8.34 in the model.
+- `art-543-csdr-penalty-recompute`: On the kernel as of 22 December 2026, 2 of 3 test cases differ: the kernel now declines to calculate them.
+- `art-569-muni-arbitrage-spending-exception-checker`: On 1 of 3 test cases the model does not return the reason code for incomplete inputs.
+- `art-582-genius-reserve-disclosure-conformance-monitor`: The kernel as of 22 December 2026 returns 6 requirement results; the model covers only the first 2, so it does not cover the overall result when the other 4 count.
+- `art-617-m3p-monthly-cap-calculator`: Measured against an earlier kernel version; no difference found in the fields the model returns.
+- `art-705-bond-ladder-builder`: Two counts are returned as text rather than numbers, and the error details for a refused input are not reproduced.
+
+The replay check compared values that are not numeric-tolerance fields by their text form. A list of records was therefore checked for its length only, not for the contents of each record, a single record was not checked at all, and a number and the same digits as text counted as equal.
+
+The models of the following 54 records do not return every field the kernel returns, so agreement was not measured for the missing fields:
+
+`508-repo-haircut-collateral-calculator`, `817-eth-l2-stage-classifier`, `844-workload-identity-claims`, `art-08-en16931-einvoice-batch-validator`, `art-179-ifrs17-risk-adjustment-checker`, `art-183-irrbb-eve-shock-calculator`, `art-193-metadata-sanitization-prover`, `art-205-license-terms-assembler`, `art-209-nft-metadata-validator`, `art-217-trid-apr-accuracy`, `art-24-mastercard-agentic-token-builder`, `art-252-validate-cat-bond-trigger-terms`, `art-253-run-illustration-selfsupport-test`, `art-255-compute-lcm-rate-derivation`, `art-290-check-linea-l2-finality-window`, `art-327-tvm-annuity`, `art-329-tvm-bond-duration`, `art-330-tvm-dv01`, `art-331-tvm-convexity`, `art-336-compute-ltv-ratios`, `art-363-compute-dscr`, `art-365-compute-globe-topup-tax`, `art-370-supervisory-scenario-replay`, `art-373-recompute-fund-nav`, `art-397-lint-trace-cat-reports`, `art-411-ai-addendum-assembler`, `art-42-arc-fit-diagnostic`, `art-428-cyber-incident-clock`, `art-433-call-report-rcr-capital`, `art-517-audit-trail-completeness`, `art-530-default-fund-cover2-sizing`, `art-531-member-margin-call-lifecycle`, `art-534-aml-lookback-disposition-rollup`, `art-54-digital-trade-rules-checker`, `art-541-best-execution-recompute`, `art-543-csdr-penalty-recompute`, `art-546-dtcc-ca-iso20022-validator`, `art-550-reg-e-remittance-disclosure-check`, `art-564-ucp-checkout-payload-lint`, `art-569-muni-arbitrage-spending-exception-checker`, `art-582-genius-reserve-disclosure-conformance-monitor`, `art-583-beacon-seeded-fair-sampling-deriver`, `art-617-m3p-monthly-cap-calculator`, `art-621-summa-mst-liability-aggregator`, `art-63-agent-service-metering-modeler`, `art-657-forecast-accuracy-scorer`, `art-672-fx-funding-sequencer`, `art-673-lending-recall-prioritizer`, `art-68-carbon-compliance-fit-diagnostic`, `art-686-ltc-funding-comparator`, `art-705-bond-ladder-builder`, `art-706-yield-curve-gspread`, `art-84-settlement-efficiency-kpi`, `rca-03-iso20022-address-migration-verifier`.
+
+The programs that feed inputs to each compiled model are not published. For 16 records, the copy used in this comparison could not be tied to the published model by file digest, so what this comparison says about them is unconfirmed. Three of them are in the list of 54 (`art-183-irrbb-eve-shock-calculator`, `art-209-nft-metadata-validator`, `rca-03-iso20022-address-migration-verifier`). None of the 14 corrected records is affected.
+
+Kernels change after a proof is published. A record describes the kernel only while its kernel_digest matches the kernel file; if they differ, treat the proof as being about the earlier version.
