@@ -12,7 +12,7 @@
      transcription of chaingraph/kernels/art-234-test-hoepa-high-cost.kernel.mjs; this records the kernel
      digest the page was built against. scripts/check-page-kernel-digest.mjs recomputes that digest
      from the kernel source and fails on a mismatch. Do not hand-edit; re-stamp when the kernel moves. -->
-<meta name="kernel-digest" content="sha256:9a8f79dbb49a30f053ea03507cbf273357fe1e27f6e65748989140c0619ca824">
+<meta name="kernel-digest" content="sha256:cb48e3115d0088a95b4a2e117c24ab0457141484faf604e704bf4c9d534a087c">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -255,7 +255,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-234-test-hoepa-high-cost.kernel.mjs">art-234-test-hoepa-high-cost.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:9a8f79dbb49a30f053ea03507cbf273357fe1e27f6e65748989140c0619ca824</li>
+  <li>Kernel digest: sha256:cb48e3115d0088a95b4a2e117c24ab0457141484faf604e704bf4c9d534a087c</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-234-test-hoepa-high-cost.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-234-test-hoepa-high-cost.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-234-test-hoepa-high-cost.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -265,7 +265,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/9a8f79dbb49a30f053ea03507cbf273357fe1e27f6e65748989140c0619ca824.json">9a8f79dbb49a30f053ea03507cbf273357fe1e27f6e65748989140c0619ca824</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/cb48e3115d0088a95b4a2e117c24ab0457141484faf604e704bf4c9d534a087c.json">cb48e3115d0088a95b4a2e117c24ab0457141484faf604e704bf4c9d534a087c</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=eba8aaa043e01cb3df6f64a680189cedbda3422a5291e38d7fe01e960476af5b">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -494,16 +494,18 @@ function runHoepa() {
   var spread = r4(apr - apor);
   var useSubThreshold = (lien === 'subordinate') || isSmall;
   var aprThreshold = useSubThreshold ? APR_SUB_PP : APR_FIRST_PP;
-  var aprTrigger = spread > aprThreshold - 1e-5;
+  var aprTrigger = spread > aprThreshold;
 
   // (ii) Points-and-fees trigger
   var pfPctLimit = r2(loan * pfData.trigger_pct / 100);
-  var pfLimit = pfPctLimit < pfData.trigger_floor ? pfData.trigger_floor : pfPctLimit;
+  // Small loans: the lesser of 8% of the loan or the indexed dollar figure; otherwise 5%.
+  var pfSmallLoan = pfPctLimit < pfData.trigger_floor;
+  var pfLimit = pfSmallLoan ? Math.min(r2(loan * 8 / 100), pfData.trigger_floor) : pfPctLimit;
   var pfTrigger = pf > pfLimit + 0.005;
 
   // (iii) Prepayment penalty trigger
   var ppPeriodFires = hasPp && ppMonths > PP_MAX_MONTHS;
-  var ppPctFires = hasPp && ppPct > PP_MAX_PCT - 1e-5;
+  var ppPctFires = hasPp && ppPct > PP_MAX_PCT;
   var ppTrigger = ppPeriodFires || ppPctFires;
 
   var triggersFired = [];
@@ -583,7 +585,7 @@ function runHoepa() {
     ['Small dwelling (<$50k)', isSmall ? 'Yes' : 'No'],
     ['Loan amount', '$' + r2(loan).toLocaleString()],
     ['Points and fees', '$' + r2(pf).toLocaleString()],
-    ['P&F limit (2026)', '$' + pfLimit.toLocaleString() + ' (' + pfData.trigger_pct + '% or $' + pfData.trigger_floor + ' floor)'],
+    ['P&F limit (2026)', '$' + pfLimit.toLocaleString() + ' (' + (pfSmallLoan ? 'lesser of 8% or $' + pfData.trigger_floor : pfData.trigger_pct + '%') + ')'],
     ['Prepayment penalty', hasPp ? ppMonths + ' months, ' + ppPct + '% of prepaid' : 'None'],
     ['Table version', 'HOEPA-REGZ-2026-01-01'],
     ['FR citation', pfData.fr_citation],
