@@ -218,6 +218,7 @@ function checkP5_fixed_input_cases() {
     { tier: 'gp_catchup', lp_amount: cu, gp_amount: gu },
     { tier: 'carry_residual', lp_amount: cl, gp_amount: cr },
   ] });
+  /** @param {any} waterfall @param {any} cashflows @param {any} [rep] @param {any} [extra] */
   const run = (waterfall, cashflows, rep = RPT1, extra = {}) => compute({ fund_id: 'F', waterfall: { ...W0, ...waterfall }, cashflows, gp_reported_allocation: rep, ...extra });
   const A = (r) => r.output_payload.recomputed_allocation.map((t) => `${t.tier}:${t.lp_amount}:${t.gp_amount}`);
   const Z = '0.00000000';
