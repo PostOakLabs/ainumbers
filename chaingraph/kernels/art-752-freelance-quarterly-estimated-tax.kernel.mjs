@@ -18,8 +18,10 @@
 //   "June 15, 2026" — OFFICIAL USED (Jun 15 below).
 // - D2/R2: Apex does not model the 0.9% Additional Medicare Tax — port keeps Apex
 //   arithmetic for parity (understates above the $200k/$250k/$125k thresholds).
-// - D3/R3: Apex safe-harbor prior-year prong fixed at 100% (no 110% high-earner branch
-//   over $150k AGI / $75k MFS) — port keeps Apex as-is.
+// - D3/R3: Apex safe-harbor prior-year prong fixed at 100% — CURED: optional
+//   prior_year_agi selects 110% when strictly above $150,000 ($75,000 for filing_status
+//   'mfs'); short/absent prior year falls to 90% of current-year tax with a flag.
+//   'mfs' prices income tax on the single schedule, as 'single' always did.
 // - D4/R3: $1,000 de minimis underpayment exemption not surfaced — port mirrors Apex.
 //
 // Tax premises grounded in payload CITES.md (C1-C8): SS rate 12.4% / Medicare 2.9% (C1),
@@ -89,6 +91,12 @@ export const Q_DATES = [
 
 // Safe-harbor rate on current-year federal tax (C7; Apex L350-354).
 export const SAFE_HARBOR_CURRENT_RATE = 0.90;
+// IRC 6654(d)(1)(B)(ii) prior-year leg 100%; (C)(i) 110% when preceding-year AGI exceeds
+// $150,000 (strict), (C)(ii) $75,000 for a separate-return filer.
+export const SAFE_HARBOR_PRIOR_RATE = 1.00;
+export const SAFE_HARBOR_PRIOR_RATE_HIGH = 1.10;
+export const PRIOR_AGI_THRESHOLD = 150000;
+export const PRIOR_AGI_THRESHOLD_MFS = 75000;
 
 // Progressive tax over the given bracket table. Mirrors Apex `calcIncomeTax`.
 function incomeTax(taxableIncome, status) {
@@ -155,9 +163,26 @@ export function compute(pp) {
   // Safe harbor (C7): lesser of 100% prior-year tax or 90% of current-year federal tax.
   // Apex applies the min() only when priorYearTax > 0; otherwise it falls back to 90% of
   // current. Port preserves that branch exactly (fixtures B3/B4/B5/B6).
-  const safeHarborPriorYear = priorYearTax;
+  // IRC 6654(d)(1)(B)-(C): prior-year leg is 100% of prior-year tax, or 110% when the
+  // preceding-year AGI shown on the return STRICTLY exceeds $150,000 ($75,000 when the
+  // individual files a separate return for the current year). The prior-year leg does
+  // not apply if the preceding year was not 12 months or no return was filed: then the
+  // required annual payment is 90% of current-year tax only, with a flag.
+  const agiGiven = pp.prior_year_agi !== undefined && pp.prior_year_agi !== null
+    && pp.prior_year_agi !== '' && Number.isFinite(+pp.prior_year_agi);
+  const priorAgi = agiGiven ? +pp.prior_year_agi : null;
+  const priorTaxAbsent = pp.prior_year_tax === undefined || pp.prior_year_tax === null || pp.prior_year_tax === '';
+  const priorLegInapplicable = pp.prior_year_full_year_return === false || priorTaxAbsent;
+  const threshold = pp.filing_status === 'mfs' ? PRIOR_AGI_THRESHOLD_MFS : PRIOR_AGI_THRESHOLD;
+  const highEarner = agiGiven && priorAgi > threshold;
+  const priorRate = highEarner ? SAFE_HARBOR_PRIOR_RATE_HIGH : SAFE_HARBOR_PRIOR_RATE;
   const safeHarborCurrentYear = totalFed * SAFE_HARBOR_CURRENT_RATE;
-  const safeHarborAmt = priorYearTax > 0
+  // Legacy: a 0 prior-year tax without an explicit full-year-return attestation keeps the
+  // Apex 90%-of-current fallback; an attested 12-month filed year with $0 tax gives $0.
+  const priorLegUsed = !priorLegInapplicable
+    && (priorYearTax > 0 || pp.prior_year_full_year_return === true);
+  const safeHarborPriorYear = priorYearTax * priorRate;
+  const safeHarborAmt = priorLegUsed
     ? Math.min(safeHarborPriorYear, safeHarborCurrentYear)
     : safeHarborCurrentYear;
   const safeHarborQtr = safeHarborAmt / 4;
@@ -184,7 +209,12 @@ export function compute(pp) {
 
   const compliance_flags = (netSE + otherIncome) > 0 ? ['FREELANCE_QUARTERLY_ESTIMATED'] : [];
   if (netSESubject > SS_WAGE_BASE) compliance_flags.push('SS_WAGE_BASE_EXCEEDED');
-  if (priorYearTax > 0) compliance_flags.push('SAFE_HARBOR_PRIOR_YEAR_APPLIED');
+  if (priorLegUsed) compliance_flags.push('SAFE_HARBOR_PRIOR_YEAR_APPLIED');
+  if (priorLegUsed && highEarner) compliance_flags.push('SAFE_HARBOR_PRIOR_YEAR_110_APPLIED');
+  // Absent prior-year AGI: the 110% test cannot be evaluated, so the prior-year leg is
+  // provisional at 100% and never an unqualified safe harbor.
+  if (priorLegUsed && !agiGiven) compliance_flags.push('SAFE_HARBOR_110_LEG_UNEVALUATED');
+  if (priorLegInapplicable) compliance_flags.push('PRIOR_YEAR_LEG_INAPPLICABLE');
   if (ytdPaid > 0) compliance_flags.push('YTD_PAYMENTS_ENTERED');
 
   // FLAG-MIRROR-DOCTRINE (AUTHORING-STANDARD flag-mirror doctrine): the conditional flags mirror into
