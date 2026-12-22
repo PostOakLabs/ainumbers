@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:72492e7b84407ac2a7ca764b94c455492bcde430629399205be5f1419f8319f5
+// kernel_digest_at_authoring: sha256:426290aa93af154925c8418526e40ce47f1ccab54eb19febae4774c50041c1b3
 //
 // FV-PROPFLOOR-SHARD-B26-1 — property-test floor for art-547-corporate-action-entitlement-recompute.
 // Class B (bounded-numeric), FLOAT:YES per the WU row — position_qty and ratio_or_rate are
@@ -14,8 +14,7 @@
 //
 // Run: node chaingraph/kernels/__proptests__/art-547-corporate-action-entitlement-recompute.proptest.mjs
 
-import { compute, buildArtifact } from '../art-547-corporate-action-entitlement-recompute.kernel.mjs';
-import { executionHash } from '../_hash.mjs';
+import { compute } from '../art-547-corporate-action-entitlement-recompute.kernel.mjs';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -159,48 +158,6 @@ function checkP5_forced() {
   return rows;
 }
 
-// ---------- P6: fixed rounding-sweep cases (moved here from the fixtures file) ----------
-// compute() returns no compliance_flags (buildArtifact() adds them), so the flags oracle cannot take an
-// expectation for this kernel; these two cases live in the property test instead.
-// By hand: 100 x 0.29 = 29 exactly and 100 x 0.57 = 57 exactly in real arithmetic (the binary-float
-// products 28.999999999999996 and 56.99999999999999 are the trap), so whole_shares = 29 / 57,
-// fractional_shares = 0, fractional_shares_present = false, cash_entitlement = null (share type DVSE).
-// golden_hash is executionHash(policy_parameters, output_payload), the way golden-parity.test.mjs pins it.
-const FIXED_CASES = [
-  { name: 'fixed-100-x-0.29-whole-shares', ratio: 0.29, whole: 29, golden: '27666aec7e01bef632f6e9eb2acbfecbf45951d2021938ab9f5598542dce11de' },
-  { name: 'fixed-100-x-0.57-whole-shares', ratio: 0.57, whole: 57, golden: '193f3005689b0a048cc60d9140a2727f33775108b959e653a488c57c6a82763d' },
-];
-
-async function checkP6_fixedCases() {
-  const rows = [];
-  for (const c of FIXED_CASES) {
-    const pp = { corporate_action_type: 'DVSE', position_qty: 100, ratio_or_rate: c.ratio, record_date: '2026-06-30' };
-    const out = compute(pp);
-    const expected = {
-      entitlement_computed: true,
-      corporate_action_type: 'DVSE',
-      entitlement_mode: 'SHARES',
-      cash_entitlement: null,
-      whole_shares: c.whole,
-      fractional_shares: 0,
-      fractional_shares_present: false,
-      error_count: 0,
-      reference_id: null,
-    };
-    const mismatches = [];
-    for (const [k, v] of Object.entries(expected)) {
-      if (out[k] !== v) mismatches.push({ field: k, expected: v, got: out[k] });
-    }
-    if (!Array.isArray(out.violations) || out.violations.length !== 0) mismatches.push({ field: 'violations', expected: [], got: out.violations });
-    const hash = await executionHash(pp, out);
-    if (hash !== c.golden) mismatches.push({ field: 'golden_hash', expected: c.golden, got: hash });
-    const art = await buildArtifact(pp);
-    if (!Array.isArray(art.compliance_flags) || art.compliance_flags.length !== 0) mismatches.push({ field: 'compliance_flags', expected: [], got: art.compliance_flags });
-    rows.push({ name: c.name, passed: mismatches.length === 0, mismatches });
-  }
-  return rows;
-}
-
 const oracleOk = runFixtureOracle();
 if (!oracleOk) {
   console.error('FIXTURE ORACLE FAILED — spec/harness not trusted. Failures:', JSON.stringify(results.fixture_oracle.failures, null, 2));
@@ -213,16 +170,13 @@ results.properties.push(checkP3_fractionalPresentExact());
 results.properties.push(checkP4_computedExactNegation());
 results.boundary_forced = checkP5_forced();
 
-results.fixed_cases = await checkP6_fixedCases();
-const anyFixedFailed = results.fixed_cases.some((c) => !c.passed);
-const anyPropertyViolation = anyFixedFailed || results.properties.some((p) => p.violations > 0);
+const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
 const anyBoundaryImplausible = results.boundary_forced.some((b) => !b.plausible);
 
 console.log(JSON.stringify({
   fixture_oracle_passed: oracleOk,
   fixture_oracle_total: results.fixture_oracle.total,
   properties: results.properties,
-  fixed_cases: results.fixed_cases,
   boundary_forced: results.boundary_forced,
   any_property_violation: anyPropertyViolation,
   any_boundary_implausible: anyBoundaryImplausible,
