@@ -64,8 +64,8 @@ export function compute(pp) {
   // A missing metric is unverified and never counts as within its limit.
   // Routing rule: Use 2027-06-30 only for an in-scope product confirmed outside the former EUTR Annex,
   // where the current role is explicitly operator and the operator was established in the qualifying
-  // capacity by 2024-12-31. Otherwise use the ordinary Art. 38 date of 2026-12-30 as the screen's
-  // default; show no date if out of scope. Assess any Article 37 timber transition separately.
+  // capacity by 2024-12-31. Otherwise use the ordinary date of 2026-12-30 as the screen's
+  // default; show no date if out of scope.
   // Only typed finite non-negative numbers count as verified metrics (no booleans, strings, arrays).
   const known = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
   const within = (v, limit) => known(v) && v <= limit;
