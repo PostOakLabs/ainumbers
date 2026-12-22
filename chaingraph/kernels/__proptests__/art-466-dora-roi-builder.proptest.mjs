@@ -1,5 +1,5 @@
 // art-466-dora-roi-builder.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C21-1).
-// kernel_digest_at_authoring: sha256:3f33ef0a9bca891bd894cd1c2460c2ed49ab9d7af0aaf522f5cfa1f6cac3484f
+// kernel_digest_at_authoring: sha256:be5a8b47177d25a190c2ba3bfc611bc24d5388e9d10f7e38d2dfdfc395d07ccb
 // human_sign_off: PENDING
 //
 // ⚠ CORRECTION TO THE WU ROW'S TABLE (per FIX-2, "confirm against each kernel's own source

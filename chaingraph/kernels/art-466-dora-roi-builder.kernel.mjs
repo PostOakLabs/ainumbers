@@ -81,6 +81,8 @@ const ENTITY_REQUIRED = ['entity_name', 'entity_lei'];
 // and both where available (source cited in the node metadata). So the LEI is not mandatory on its own:
 // a provider needs provider_id, name, and at least one of LEI / EUID.
 const PROVIDER_REQUIRED = ['provider_id', 'name', 'lei_or_euid'];
+const NATURAL_PERSON_REQUIRED = ['provider_id', 'name', 'alternative_id', 'alternative_id_type'];
+const ALTERNATIVE_ID_TYPES = ['CRN', 'VAT', 'PNR', 'NIN'];
 const FUNCTION_REQUIRED = ['function_id', 'provider_id', 'name'];
 const CONTRACT_REQUIRED = ['contract_id', 'function_id', 'provider_id', 'contract_reference', 'start_date', 'governing_law'];
 
@@ -151,7 +153,16 @@ export function compute(pp) {
     const euid = safeStr(p.euid);
     const euid_verified = p.euid_verified === true;
 
-    const mand = checkMandatory({ provider_id, name, lei_or_euid: lei || euid }, PROVIDER_REQUIRED);
+    const natural = safeStr(p.provider_person_type) === 'natural_person';
+    const alternative_id = safeStr(p.alternative_id);
+    const altType = safeStr(p.alternative_id_type).toUpperCase();
+    const alternative_id_type = ALTERNATIVE_ID_TYPES.includes(altType) ? altType : '';
+    const byAlternative = natural && lei === '';
+    const euidOnlyNotAllowed = !natural && lei === '' && euid !== '' && p.established_in_union !== true;
+
+    const mand = byAlternative
+      ? checkMandatory({ provider_id, name, alternative_id, alternative_id_type }, NATURAL_PERSON_REQUIRED)
+      : checkMandatory({ provider_id, name, lei_or_euid: lei || euid }, PROVIDER_REQUIRED);
     record('provider', provider_id, 'mandatory_fields', mand.complete ? 'pass' : 'fail',
       mand.complete ? 'Provider mandatory fields present.' : `Provider ${provider_id} missing: ${mand.missing.join(', ')}.`);
     if (!mand.complete) compliance_flags.push('MANDATORY_FIELD_MISSING');
@@ -161,7 +172,10 @@ export function compute(pp) {
     const leiResult = validateLEI(lei);
     if (leiResult.valid === true) {
       record('provider', provider_id, 'lei_validity', 'pass', `Provider ${provider_id} LEI passes ISO 17442 format + mod-97 check.`);
-    } else if (leiResult.valid === false || euid === '') {
+    } else if (euidOnlyNotAllowed) {
+      record('provider', provider_id, 'lei_validity', 'fail', `Provider ${provider_id} needs an LEI: an EUID on its own is accepted only when established_in_union is true.`);
+      compliance_flags.push('LEI_INVALID');
+    } else if (leiResult.valid === false || (euid === '' && !byAlternative)) {
       record('provider', provider_id, 'lei_validity', 'fail', `Provider ${provider_id} LEI invalid: ${leiResult.error || 'not provided'}.`);
       compliance_flags.push('LEI_INVALID');
     }
