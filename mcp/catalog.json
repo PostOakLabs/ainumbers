@@ -34298,17 +34298,33 @@
     },
     {
       "name": "classify_eudr_commodity_scope",
-      "description": "Classifies HS code against EUDR Annex I commodities (cattle, cocoa, coffee, oil palm, rubber, soya, wood). Returns in_scope flag, commodity name, entity_role, SME/micro status, DDS obligation, and enforcement deadline.",
+      "description": "Screen selected EUDR Annex I HS headings and the Article 38 application date. The ordinary date is 30 December 2026. The date is 30 June 2027 only for an operator established by 31 December 2024 as a natural-person operator or as a micro or small undertaking acting as an operator, for a product outside the former EU Timber Regulation Annex. This does not determine Article 37 timber transitions or DDS, simplified-declaration or geolocation obligations.",
       "inputSchema": {
         "type": "object",
         "required": [],
         "properties": {
+          "annual_balance_sheet_eur": {
+            "description": "Optional. Historical balance sheet total in EUR for the 2024-12-31 size test. At most 5,000,000 counts as one criterion met; absent does not count.",
+            "type": "number"
+          },
           "entity": {
             "description": "type not evidenced by kernel source"
+          },
+          "entity_established_by_2024_12_31": {
+            "description": "Optional. True only if established by 2024-12-31 as a natural-person, micro or small operator. If absent or false, the screen uses 2026-12-30 in scope.",
+            "type": "boolean"
+          },
+          "eutr_annex_product": {
+            "description": "Optional. Check the Annex to Reg. (EU) No 995/2010; false only if confirmed outside it. 4407, true or absent keep the in-scope date at 2026-12-30.",
+            "type": "boolean"
           },
           "hs_code": {
             "default": "",
             "description": "type not evidenced by kernel source"
+          },
+          "is_natural_person": {
+            "description": "Optional. True for a natural-person operator. Skips only the size test; explicit operator role, 2024-12-31 establishment and non-EUTR status still apply.",
+            "type": "boolean"
           }
         }
       },
@@ -36804,7 +36820,7 @@
     },
     {
       "name": "compute_hmda_rate_spread",
-      "description": "Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and classifies against HMDA reportability thresholds: 1.5 pp (first lien), 3.5 pp (subordinate lien), 6.5 pp (HELOC). Outputs rate_spread_pct, lien classification, is_reportable flag, and HPML indicator (1.5 pp first / 3.5 pp sub, triggers escrow and appraisal requirements under TILA). Table version: FFIEC-RATE-SPREAD-METHODOLOGY-2023.",
+      "description": "Calculate HMDA rate spread as the disclosed Regulation Z APR minus the APOR for a comparable transaction in effect on the rate-set date. For covered originations and covered applications or preapproval requests approved but not accepted, report the spread when the rate-spread requirement applies. There is no 1.5, 3.5 or 6.5 percentage-point reporting threshold. Use NA for assumptions, purchased covered loans, reverse mortgages, transactions outside Regulation Z or not requiring Regulation Z disclosures, and action taken codes 3 through 7, unless the field is being reported as Exempt under the partial exemption. NA describes this field, not HMDA transaction coverage. This calculator assumes a covered transaction under 12 CFR 1003.2(e) and 1003.3(c), with no partial exemption claimed. If an eligible institution elects not to report rate spread under \u00a7 1003.3(d), use Exempt in the filing; this calculator does not emit it. On a successful calculation, read rate_spread_pct, is_reportable and hmda_report_code. When the field is known to be NA, no APR or APOR is needed. For numeric reporting, the calculator requires valid APR and APOR inputs. A refusal identifies missing or invalid inputs and is not a filing code. The local label HMDA-FFIEC-RATE-SPREAD-2026-12CFR1003 identifies this implementation, not the selected weekly APOR release. Report a negative number when APR is below APOR. The FIG permits rounding or truncation to three decimal places, or reporting up to 15 decimal places; trailing zeros are optional.",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -36813,23 +36829,47 @@
           "product_type"
         ],
         "properties": {
+          "action_taken": {
+            "description": "Optional. HMDA action taken code, 1 to 8. Codes 1, 2 and 8 can need the spread; 3 to 7 give NA. Blank assumes 1 (originated); use the actual code for filing.",
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8
+            ]
+          },
           "apor_pct": {
-            "type": "number",
-            "default": 0,
-            "description": "Percentage value"
+            "description": "APOR in percent for the comparable transaction: the most recent rate in effect on the rate-set date, for the matching fixed or variable type and term.",
+            "type": "number"
           },
           "apr_pct": {
-            "type": "number",
-            "default": 0,
-            "description": "Percentage value"
+            "description": "Disclosed Regulation Z APR, in percent. For approved but not accepted: the early-disclosure APR if no later one. Corrected APR: see comment 4(a)(12)-9.",
+            "type": "number"
+          },
+          "is_assumption": {
+            "description": "type not evidenced by kernel source"
+          },
+          "is_purchased_covered_loan": {
+            "description": "type not evidenced by kernel source"
+          },
+          "is_reverse_mortgage": {
+            "description": "type not evidenced by kernel source"
           },
           "lien_type": {
             "description": "type not evidenced by kernel source"
           },
           "lock_date": {
-            "description": "type not evidenced by kernel source"
+            "description": "Rate-set date, YYYY-MM-DD; comment 4(a)(12)-5 covers resets, no lock, program changes and brokered loans. Recorded only: not validated, no APOR lookup."
           },
           "product_type": {
+            "description": "type not evidenced by kernel source"
+          },
+          "subject_to_reg_z": {
             "description": "type not evidenced by kernel source"
           }
         }
@@ -39105,10 +39145,6 @@
           },
           "examiner_name": {
             "default": null,
-            "description": "type not evidenced by kernel source"
-          },
-          "issuer_type": {
-            "default": "nonbank_state",
             "description": "type not evidenced by kernel source"
           },
           "onchain_supply_check": {
