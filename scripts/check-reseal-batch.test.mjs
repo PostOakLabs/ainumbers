@@ -309,37 +309,5 @@ for (const f of ['scripts/recompute-equality-quarantine.json', 'scripts/compute-
 }
 check('RED PURITY: LEGACY_CEILING moved inside a batch', batchPurity(shardOnly, ['scripts/check-ledger-proof-parity.mjs']).length === 1);
 
-// ── one-time exception for one re-proved receipt (removed by the next PR) ─────────────────────────────
-const { ONE_TIME_EXCEPTION_IDS: ONE, oneDeletionOnly } = await import('./check-reseal-batch.mjs');
-const QREL = 'scripts/recompute-equality-quarantine.json';
-const qe = (id) => ({ tool_id: id, cause: `cause of ${id}` });
-const qBase = { _comment: ['l1', 'l2'], observed_on: '2026-08-11', nodes: [qe('art-04-other'), ...ONE.map(qe), qe('art-55-other'), qe('art-99-last')] };
-const qHead = (mut) => { const h = clone(qBase); h.nodes = h.nodes.filter((n) => !ONE.includes(n.tool_id)); mut(h); return JSON.stringify(h); };
-const qBaseText = JSON.stringify(qBase);
-const exc = (headText, examinedIds = ONE) => ({ baseText: qBaseText, headText, examinedIds });
-const pure = (headText, files = [...shardOnly, QREL], examinedIds = ONE) => batchPurity(files, [], exc(headText, examinedIds));
-check('EXCEPTION: exactly one named id', ONE.length === 1);
-check('EXCEPTION: the one deletion passes', pure(qHead(() => {})).length === 0);
-check('EXCEPTION: the one deletion plus one appended _comment line passes', pure(qHead((h) => { h._comment.push('l3'); })).length === 0);
-check('EXCEPTION: a file list alone still refuses the quarantine', batchPurity([...shardOnly, QREL]).length === 1);
-check('EXCEPTION: no deletion fails', pure(qBaseText).length === 1);
-check('EXCEPTION: a different entry deleted instead fails', pure(JSON.stringify({ ...clone(qBase), nodes: qBase.nodes.filter((n) => n.tool_id !== 'art-55-other') })).length === 1);
-check('EXCEPTION: a second deletion fails', pure(qHead((h) => { h.nodes = h.nodes.filter((n) => n.tool_id !== 'art-55-other'); })).length === 1);
-check('EXCEPTION: an added entry fails', pure(qHead((h) => { h.nodes.push(qe('art-700-new')); })).length === 1);
-check('EXCEPTION: an edited entry fails', pure(qHead((h) => { h.nodes.find((n) => n.tool_id === 'art-55-other').cause = 'edited'; })).length === 1);
-check('EXCEPTION: a reordered entry fails', pure(qHead((h) => { h.nodes.reverse(); })).length === 1);
-check('EXCEPTION: an edited old _comment line fails', pure(qHead((h) => { h._comment[0] = 'edited'; })).length === 1);
-check('EXCEPTION: two appended _comment lines fail', pure(qHead((h) => { h._comment.push('l3', 'l4'); })).length === 1);
-check('EXCEPTION: another top-level field changed fails', pure(qHead((h) => { h.observed_on = '2026-12-20'; })).length === 1);
-check('EXCEPTION: the receipt missing from the batch fails', pure(qHead(() => {}), undefined, []).length === 1);
-check('EXCEPTION: no exception object keeps the refusal', batchPurity([...shardOnly, QREL], [], null).length === 1);
-check('EXCEPTION: the deletion with another forbidden file still fails', pure(qHead(() => {}), [...shardOnly, QREL, 'scripts/compute-proof-baseline.json']).length === 1);
-check('EXCEPTION: the deletion with a moved ceiling still fails', batchPurity([...shardOnly, QREL], ['scripts/check-ledger-proof-parity.mjs'], exc(qHead(() => {}), ONE)).length === 1);
-check('EXCEPTION: unparseable head fails closed', pure('{').length === 1 && !oneDeletionOnly(qBaseText, '{'));
-{
-  const h8 = clone(head); h8.compute_proof_ready = 'deferred';
-  check('EXCEPTION: compute_proof_ready change on the named tool still fails S5', has(await evaluateNode(input({ id: ONE[0], head: h8 }), realDeps), 'S5'));
-}
-
 console.log(fails ? `\ncheck-reseal-batch.test: ${fails} FAILED` : '\ncheck-reseal-batch.test: all controls pass');
 process.exit(fails ? 1 : 0);

@@ -110,39 +110,6 @@ export const BATCH_FORBIDDEN = [
   { test: (f) => f === 'scripts/compute-proof-baseline.json', why: 'the §18 baseline is main-regen only' },
   { test: (f) => f === 'scripts/s18-digest-freshness-baseline.json', why: 'the s18 freshness baseline is lowered by a separate PR after the batch settles' },
 ];
-
-// One-time exception for one re-proved receipt; removed by the next PR. Full tool id, no pattern.
-export const ONE_TIME_EXCEPTION_IDS = Object.freeze([
-  'qfa-02-portfolio-var-engine',
-]);
-
-/**
- * True only when the head quarantine is the base minus exactly the one named entry: every other entry
- * is byte-identical (JSON) and in the same order, nothing is added, no other top-level field changes, and
- * `_comment` is the base array plus at most one appended string. Anything else, or unparseable text: false.
- */
-export function oneDeletionOnly(baseText, headText) {
-  let b, h;
-  try { b = JSON.parse(baseText); h = JSON.parse(headText); } catch { return false; }
-  const ok = (d) => d && typeof d === 'object' && !Array.isArray(d) && Array.isArray(d.nodes)
-    && d.nodes.every((n) => n && typeof n === 'object' && typeof n.tool_id === 'string' && n.tool_id);
-  if (!ok(b) || !ok(h)) return false;
-  const { nodes: bn, _comment: bc, ...bMeta } = b;
-  const { nodes: hn, _comment: hc, ...hMeta } = h;
-  if (JSON.stringify(bMeta) !== JSON.stringify(hMeta)) return false;
-  if ((bc === undefined) !== (hc === undefined)) return false;
-  if (bc !== undefined) {
-    if (!Array.isArray(bc) || !Array.isArray(hc) || hc.length < bc.length || hc.length > bc.length + 1) return false;
-    for (let i = 0; i < bc.length; i++) if (JSON.stringify(hc[i]) !== JSON.stringify(bc[i])) return false;
-    if (hc.length === bc.length + 1 && typeof hc[bc.length] !== 'string') return false;
-  }
-  const named = new Set(ONE_TIME_EXCEPTION_IDS);
-  const bIds = bn.map((n) => n.tool_id);
-  if (new Set(bIds).size !== bIds.length) return false;
-  if (!ONE_TIME_EXCEPTION_IDS.every((id) => bIds.includes(id))) return false;
-  const expected = bn.filter((n) => !named.has(n.tool_id));
-  return JSON.stringify(hn) === JSON.stringify(expected);
-}
 export const LEGACY_CEILING_FILES = ['scripts/check-compute-proof-coverage.mjs', 'scripts/check-ledger-proof-parity.mjs'];
 
 export const jcs = (v) => jcsStringify(v);
@@ -345,17 +312,9 @@ export function fixtureOnlyCheck({ id, fixtureBase, fixtureHead, headShard }) {
 }
 
 /** Batch purity over the changed file list. legacyCeilingMoved: files whose LEGACY_CEILING line changed. Pure. */
-export function batchPurity(changedFiles, legacyCeilingMoved = [], exception = null) {
+export function batchPurity(changedFiles, legacyCeilingMoved = []) {
   const out = [];
-  // One-time exception for one re-proved receipt; removed by the next PR. It lifts ONLY the quarantine
-  // refusal, and only when the caller supplies both quarantine texts and the ids examined in this run.
-  const exceptionHolds = exception != null && oneDeletionOnly(exception.baseText, exception.headText)
-    && ONE_TIME_EXCEPTION_IDS.every((id) => (exception.examinedIds ?? []).includes(id));
-  for (const f of changedFiles) for (const r of BATCH_FORBIDDEN) {
-    if (!r.test(f)) continue;
-    if (f === QUARANTINE_REL && exceptionHolds) continue;
-    out.push({ rule: 'PURITY', msg: `${f}: ${r.why}` });
-  }
+  for (const f of changedFiles) for (const r of BATCH_FORBIDDEN) if (r.test(f)) out.push({ rule: 'PURITY', msg: `${f}: ${r.why}` });
   for (const f of legacyCeilingMoved) out.push({ rule: 'PURITY', msg: `${f}: LEGACY_CEILING moved inside a batch (lower it in a separate PR after the rollback window)` });
   return out;
 }
@@ -429,11 +388,7 @@ export async function runGate({ root = REPO, base } = {}) {
       const d = git(['diff', baseSha, '--', f], root);
       return /^[+-](?![+-]).*LEGACY_CEILING\s*=/m.test(d);
     });
-    const baseQ = show(root, baseSha, QUARANTINE_REL);
-    const headQ = readOrNull(resolve(root, QUARANTINE_REL));
-    const exception = baseQ != null && headQ != null && changedSet.has(QUARANTINE_REL)
-      ? { baseText: baseQ, headText: headQ, examinedIds: examined.map((r) => r.id) } : null;
-    purity = batchPurity(changed, moved, exception);
+    purity = batchPurity(changed, moved);
   }
   const ok = examined.every((r) => !r.failures.length) && !purity.length && !fixtureOnly.length;
   return { base: baseSha, examined, skipped, purity, fixtureOnly, ok };
