@@ -209,7 +209,7 @@ footer nav{display:flex;gap:1.1rem}
     <div class="row samplebar" id="sampleBar" hidden></div>
     <table class="checks"><caption class="vh">Result of each check</caption><tbody id="checks"></tbody></table>
     <div id="list"></div>
-    <p class="next" id="next" hidden>Next: correct the source files, save them as PDF again, and run the check once more.</p>
+    <p class="next" id="next" hidden></p>
     <div class="receipt">
       <h3>Receipt</h3>
       <p>The receipt records the settings, the name and fingerprint of each file, and every finding. Running the same files again gives the same fingerprint below.</p>
@@ -837,7 +837,7 @@ this.workerSrc)).WorkerMessageHandler})())}}class WorkerTransport{downloadInfoCa
    Offsets are kept on equal-length masked copies of each page, so every finding can quote its source. */
 var TwinProof = (function () {
   'use strict';
-  var VERSION = '0.3.0';
+  var VERSION = '0.3.1';
   var DAY = 86400000;
   var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
   var WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -873,13 +873,16 @@ var TwinProof = (function () {
   /* A paper is in the pack when a file is named after it or a line is headed with it. A mention in a sentence or a list is not enough. */
   function plain(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D'); }
   var FILED = { agenda: /agenda|chuong trinh/i, resolution: /resolution|nghi quyet/i, ballot: /ballot|voting (?:card|paper|slip|form)|phieu (?:bieu quyet|bau)|the bieu quyet/i };
-  function headed(doc, p) {
+  /* Rwandan notices often head the agenda "Ordinary business" and "Special business". The words must be the whole line, start with a capital, and be followed by an item. */
+  var BUSINESS = /^(?:(?:[A-Z]|[IVX]{1,4}|\d{1,2})[.)]?\s)?(?:(?:As|AS)\s)?(?:Ordinary|ORDINARY|Special|SPECIAL)(?:\s?(?:and|AND|&|\/)\s?(?:[Oo]rdinary|ORDINARY|[Ss]pecial|SPECIAL))?\s(?:[Bb]usiness|BUSINESS)(?:\s(?:of|OF|at|AT|for|FOR)\s(?:the|THE)\s(?:[Aa]nnual\s|ANNUAL\s)?(?:[Gg]eneral\s|GENERAL\s)?(?:[Mm]eeting|MEETING))?\s?[:\-\u2013\u2014]{0,2}$/;
+  function headed(doc, p, country) {
     var re = PAPERS[p][doc.lang], seen = {};
     return doc.meta.some(function (m, i) {
       if (UNREAD[m.status]) return false;
       if (m.file && !seen[m.file]) { seen[m.file] = 1; if (FILED[p].test(plain(m.file).replace(/[_\-.]+/g, ' ')) && doc.raw[i].trim()) return true; }
       var lines = doc.raw[i].split('\n').map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
       return lines.some(function (l, n) {
+        if (p === 'agenda' && country === 'RW' && l.length <= 90 && BUSINESS.test(l) && (lines[n + 1] ? /^[^\p{L}]*\p{Lu}/u.test(lines[n + 1]) : l === l.toUpperCase())) return true;
         if (l.length > 150 || /^(?:[-\u2013\u2022+*]|\(?\d{1,2}[.)]|\(?[a-z][.)])\s/i.test(l) || /(?:\.{3,}|\u2026)\s?\d*$|[;,]$/.test(l)) return false;
         // A notice may carry its own agenda: "The meeting has the following agenda: ...".
         if (p === 'agenda' && (doc.lang === 'en' ? /\bagenda(?: items?)?\b[^.;:]{0,60}:/i : /(?:chương trình|nội dung)[^.;:]{0,60}:/i).test(l)) return true;
@@ -1601,11 +1604,11 @@ var TwinProof = (function () {
     var election = rule.papers.indexOf('directors') < 0, wanted;
     docs.forEach(function (doc) {
       if (!reading[doc.lang].read) return;
-      var all = promised(noStops(doc.pages.join(' ').replace(/\s+/g, ' ')));
+      var all = promised(noStops(doc.pages.join(' ').replace(/\s+/g, ' ')).replace(/\bnon\s?[-\u2010-\u2015]\s?executive\b/gi, 'Non-Executive'));
       var votes = elects(all); if (votes) election = true;
       rule.papers.forEach(function (p) {
         var re = PAPERS[p][doc.lang];
-        if (!re || (p === 'directors' ? re.test(all) : headed(doc, p))) return;
+        if (!re || (p === 'directors' ? re.test(all) : headed(doc, p, input.country))) return;
         if (p !== 'directors' && re.test(all)) {
           add('papers', 'look', 'The ' + PAPERS[p].label + ' is mentioned in the ' + LANG_NAME[doc.lang] + ' text but was not found', rule.cite + ' asks for it. No file or heading with a usual title was found' + (reading[doc.lang].picture + reading[doc.lang].garbled + reading[doc.lang].error ? '. It may be on a page that could not be read.' : '.'));
           return;
@@ -2489,6 +2492,7 @@ function sample(country, corrected) {
       list.append(u);
     }
     $('next').hidden = !(fix.length || look.length);
+    $('next').textContent = fix.length ? 'Next: correct the source files, save them as PDF again, and run the check once more.' : 'Next: check each item by eye. If something is wrong, change it in the source file and run the check once more.';
     if (list.querySelectorAll('.group').length > 1) {
       var fold = button('btn small', 'Close all groups', '', function () { var shut = fold.textContent === 'Close all groups'; list.querySelectorAll('.group').forEach(function (g) { g.open = !shut; }); fold.textContent = shut ? 'Open all groups' : 'Close all groups'; });
       fold.classList.add('fold'); list.prepend(fold);
