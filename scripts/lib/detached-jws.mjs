@@ -1,7 +1,7 @@
 /**
  * scripts/lib/detached-jws.mjs: the ONE detached-JWS (RFC 7515, EdDSA) implementation
  * shared by every local signer/verifier of the estate's section-16 key
- * (sign-agent-card.mjs, sign-webmcp-snapshot.mjs, check-webmcp-signed-snapshot.mjs).
+ * (sign-webmcp-snapshot.mjs, check-webmcp-signed-snapshot.mjs).
  *
  * Signing input: `<protected>.<b64url(JCS(payload))>`, payload canonicalised with
  * jcsStringify from chaingraph/kernels/_hash.mjs (RFC 8785). The payload is detached:

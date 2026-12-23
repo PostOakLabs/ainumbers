@@ -22,7 +22,7 @@ try {
   mkdirSync(join(tmp, 'data'));
   mkdirSync(join(tmp, 'skills'));
   copyFileSync(join(REPO, 'scripts', 'gen-wellknown-catalogs.mjs'), join(tmp, 'scripts', 'gen-wellknown-catalogs.mjs'));
-  for (const f of ['mcp.json', 'agent-card.json']) copyFileSync(join(REPO, '.well-known', f), join(tmp, '.well-known', f));
+  for (const f of ['mcp.json', 'webmcp-signed.json']) copyFileSync(join(REPO, '.well-known', f), join(tmp, '.well-known', f));
   copyFileSync(join(REPO, 'data', 'suite-map.json'), join(tmp, 'data', 'suite-map.json'));
 
   const entry = (over = {}) => ({
