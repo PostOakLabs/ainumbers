@@ -358,6 +358,7 @@ const rootPages = [
   { icon: '🔎', name: 'Verification Desk (verify any artifact)', href: 'verification-desk.html' },
   { icon: '🧮', name: 'FV Process Explainer', href: 'fv-explainer.html' },
   { icon: '🛠', name: 'Errata (public corrections)', href: 'errata.html' },
+  { icon: '⚠️', name: 'Known Differences (where a tool differs from its rule)', href: 'known-differences.html' },
   { icon: '🔐', name: 'Security', href: 'security.html' },
   { icon: '🛡️', name: 'Privacy', href: 'privacy.html' },
   { icon: '🧠', name: 'Prompt Library', href: 'prompts.html' },
