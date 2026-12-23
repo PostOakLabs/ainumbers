@@ -19,3 +19,6 @@ Full license text: <https://creativecommons.org/licenses/by/4.0/legalcode>
 
 The code in this repository (HTML structure, JavaScript logic, CSS) is licensed
 separately under the MIT License — see [`LICENSE`](LICENSE).
+
+**Exception:** `twinproof.html` is covered by neither licence. All rights are reserved; see
+[`LICENSE-twinproof.md`](LICENSE-twinproof.md).

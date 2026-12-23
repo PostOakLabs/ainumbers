@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<!--
+  TwinProof. Copyright (c) 2026 Post Oak Labs. All rights reserved.
+  This file is not covered by the MIT or CC BY 4.0 licences used elsewhere in this repository.
+  You may use the page at ainumbers.co. Copying, modifying, redistributing or selling it needs
+  written permission from Post Oak Labs. See LICENSE-twinproof.md.
+  The OCG-CANON script block is shared site code and stays under the MIT licence.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
+<title>TwinProof: Shareholder Meeting Pack Checker for Vietnam and Rwanda · AINumbers.co</title>
+<meta name="description" content="Check a shareholder meeting pack before it goes out. Finds late notices, blank fields, conflicting dates, and figures that differ between the English and Vietnamese versions. Runs entirely in your browser.">
+<meta name="ain:category" content="run">
+<meta name="robots" content="index, follow">
+<meta name="author" content="Post Oak Labs">
+<link rel="canonical" href="https://ainumbers.co/twinproof.html">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"TwinProof","url":"https://ainumbers.co/twinproof.html","applicationCategory":"BusinessApplication","operatingSystem":"Any","description":"Browser-only checker for shareholder meeting packs in Vietnam and Rwanda: notice period, required papers, blank fields, dates, number format, and English against Vietnamese figures.","isAccessibleForFree":true,"publisher":{"@type":"Organization","name":"Post Oak Labs","url":"https://ainumbers.co"}}</script>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23142A4F'/><rect x='6' y='5' width='14' height='18' rx='2' fill='none' stroke='white' stroke-width='2'/><rect x='12' y='9' width='14' height='18' rx='2' fill='white'/><path d='M15.5 18.5l2.5 2.5 4.5-5.5' fill='none' stroke='%23142A4F' stroke-width='2'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Sora:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* TwinProof has its own look so the page can stand alone. */
+:root{--paper:#F6F8FB;--sheet:#FFFFFF;--ink:#142A4F;--text:#27364F;--soft:#56657F;--line:#D5DCE7;--fix:#B3261E;--fix-bg:#FCEDEB;--look:#7A5200;--look-bg:#FDF3DC;--clear:#1C6B48;--focus:#2F6FDE}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:1rem}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{background:var(--paper);color:var(--text);font-family:'Sora',system-ui,sans-serif;font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+h1,h2,h3{color:var(--ink);line-height:1.25;text-wrap:balance}
+h1{font-family:'DM Serif Display',Georgia,serif;font-weight:400;font-size:clamp(1.9rem,4.4vw,2.8rem);max-width:27ch}
+h2{font-size:1.15rem;font-weight:600}
+h3{font-size:1rem;font-weight:600}
+a{color:#1F55B5}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 1.25rem}
+.top{border-bottom:1px solid var(--line);background:var(--sheet)}
+.top .wrap{display:flex;justify-content:space-between;align-items:center;gap:1rem;min-height:56px}
+.mark{display:flex;align-items:center;gap:.6rem;font-weight:600;color:var(--ink);font-size:1.05rem}
+.mark svg{flex:none}
+.top a{font-size:.86rem}
+.hero{padding:2.6rem 0 1.8rem}
+.hero p{max-width:62ch;margin-top:.9rem;font-size:1.02rem}
+.row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+.hero .row{margin-top:1.4rem}
+.run-btn,.btn{border-radius:8px;padding:.62rem 1.1rem;font-weight:500;cursor:pointer;border:1px solid var(--ink)}
+.run-btn{background:var(--ink);color:#fff}
+.run-btn:hover{background:#0D1E3B}
+.run-btn:disabled{opacity:.55;cursor:default}
+.btn{background:var(--sheet);color:var(--ink)}
+.btn:hover{background:#EAEFF7}
+.pii-notice{font-size:.84rem;color:var(--soft);border-left:3px solid var(--line);padding:.2rem 0 .2rem .8rem;margin:0 0 1.2rem}
+.panel{background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:1.3rem;margin-bottom:1.4rem}
+.panel-label{display:block;font-size:1.15rem;font-weight:600;color:var(--ink);margin-bottom:1rem}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:.9rem;margin-bottom:1.1rem}
+.panel-row label,.pane label{display:block;font-weight:500;font-size:.88rem;margin-bottom:.3rem;color:var(--ink)}
+.panel-row input,.panel-row select{width:100%;min-height:42px;padding:.45rem .6rem;border:1px solid #A9B5C7;border-radius:7px;background:#fff}
+.panes{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.panes.single{grid-template-columns:1fr}
+.pane-head{display:flex;justify-content:space-between;align-items:flex-end;gap:.6rem;margin-bottom:.35rem;flex-wrap:wrap}
+.pane-head label{margin:0}
+.file{position:relative;font-size:.86rem;color:#1F55B5;text-decoration:underline;cursor:pointer}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.file:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+textarea{width:100%;height:250px;resize:vertical;padding:.7rem;border:1px solid #A9B5C7;border-radius:7px;background:#fff;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:.78rem;line-height:1.55}
+.hint{font-size:.85rem;color:var(--soft);margin:.7rem 0 1.1rem;max-width:75ch}
+.msg{font-size:.9rem;color:var(--fix);min-height:0}
+.msg:not(:empty){margin-top:.8rem}
+.results-panel{display:none}
+.results-panel.on{display:block}
+.results-panel:focus{outline:none}
+.verdict{font-family:'DM Serif Display',Georgia,serif;font-size:1.7rem;color:var(--ink);line-height:1.25;margin-bottom:1rem}
+.checks{width:100%;border-collapse:collapse}
+.checks th,.checks td{text-align:left;padding:.62rem .6rem .62rem 0;border-top:1px solid var(--line);vertical-align:top;font-weight:400}
+.checks th{font-weight:500;color:var(--ink);width:34%}
+.checks td:nth-child(2){color:var(--soft);font-size:.9rem}
+.checks td:last-child{text-align:right;white-space:nowrap;font-weight:500;padding-right:0}
+.s-clear{color:var(--clear)}.s-exceptions{color:var(--fix)}.s-not_run{color:var(--soft);font-weight:400}
+.group{margin-top:1.8rem}
+.group h3{padding-bottom:.5rem}
+.item{display:grid;grid-template-columns:62px 1fr;gap:.9rem;padding:.95rem 0;border-top:1px solid var(--line);break-inside:avoid}
+.tag{justify-self:start;align-self:start;border-radius:5px;font-size:.78rem;font-weight:600;padding:.12rem .5rem}
+.tag.fix{background:var(--fix-bg);color:var(--fix)}
+.tag.look{background:var(--look-bg);color:var(--look)}
+.item strong{font-weight:600;color:var(--ink);display:block}
+.item p{font-size:.93rem}
+.quote{display:grid;grid-template-columns:118px 1fr;gap:.6rem;margin-top:.5rem;font-size:.8rem}
+.quote .src{color:var(--soft);font-family:'Sora',system-ui,sans-serif}
+.quote .txt{font-family:'JetBrains Mono',ui-monospace,monospace;overflow-wrap:anywhere;line-height:1.55}
+mark{background:#FFE08A;color:#1B1B1B;padding:.05rem .2rem;border-radius:3px}
+.more{margin-top:1rem;color:var(--soft)}
+.receipt{margin-top:2rem;border-top:2px solid var(--ink);padding-top:1.1rem}
+.receipt p{max-width:70ch;font-size:.93rem;margin:.4rem 0 .7rem}
+.hash{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:.78rem;overflow-wrap:anywhere;color:var(--ink);background:var(--paper);border-radius:6px;padding:.55rem .7rem;margin-bottom:.9rem}
+.results-export-row{display:flex;flex-wrap:wrap;gap:.6rem}
+.about{padding:.6rem 0 2.6rem}
+.about h2{margin:1.6rem 0 .5rem}
+.about p,.about dd{max-width:72ch}
+.about dt{font-weight:600;color:var(--ink);margin-top:.8rem}
+.fine{font-size:.86rem;color:var(--soft)}
+footer{border-top:1px solid var(--line);background:var(--sheet);padding:1.3rem 0;font-size:.86rem;color:var(--soft)}
+footer .wrap{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+footer nav{display:flex;gap:1.1rem}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:720px){.panes{grid-template-columns:1fr}textarea{height:190px}.item{grid-template-columns:1fr;gap:.4rem}.quote{grid-template-columns:1fr;gap:.1rem}.checks td:nth-child(2){display:none}.checks th{width:auto}}
+@media print{body{background:#fff}.top,.hero .row,.hero p,.inputs,.about,.results-export-row,footer,.pii-notice{display:none}.panel{border:0;padding:0}.hero{padding:0 0 1rem}mark{outline:1px solid #888}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><div class="mark"><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#142A4F"/><rect x="6" y="5" width="14" height="18" rx="2" fill="none" stroke="#fff" stroke-width="2"/><rect x="12" y="9" width="14" height="18" rx="2" fill="#fff"/><path d="M15.5 18.5l2.5 2.5 4.5-5.5" fill="none" stroke="#142A4F" stroke-width="2"/></svg>TwinProof</div><a href="index.html">AINumbers.co</a></div></header>
+<main>
+<div class="hero"><div class="wrap">
+  <h1>Check a shareholder meeting pack before it goes out</h1>
+  <p>TwinProof reads the text of a pack and lists late notices, blank fields, conflicting dates, and figures that differ between the English and Vietnamese versions. It covers company meetings in Vietnam and Rwanda.</p>
+  <div class="row">
+    <button class="run-btn" type="button" id="sampleVN">Try the Vietnam sample</button>
+    <button class="btn" type="button" id="sampleRW">Try the Rwanda sample</button>
+  </div>
+</div></div>
+
+<div class="wrap">
+  <div class="pii-notice">🔒 All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.</div>
+
+  <section class="panel inputs" aria-labelledby="inLabel">
+    <h2 class="panel-label" id="inLabel">Your meeting pack</h2>
+    <div class="fields">
+      <div class="panel-row"><label for="country">Country</label><select id="country"><option value="VN">Vietnam</option><option value="RW">Rwanda</option></select></div>
+      <div class="panel-row"><label for="meeting">Meeting</label><select id="meeting"><option value="annual">Annual</option><option value="extraordinary">Extraordinary</option></select></div>
+      <div class="panel-row"><label for="meetingDate">Meeting date</label><input type="date" id="meetingDate"></div>
+      <div class="panel-row"><label for="noticeDate">Notice sent</label><input type="date" id="noticeDate"></div>
+      <div class="panel-row"><label for="recordDate">Record date</label><input type="date" id="recordDate"></div>
+    </div>
+    <div class="panes" id="panes">
+      <div class="pane"><div class="pane-head"><label for="textEn">English version</label><span class="file">Open a Word or text file<input type="file" id="fileEn" accept=".docx,.txt" aria-label="Open the English version from a Word or text file"></span></div><textarea id="textEn" spellcheck="false" lang="en"></textarea></div>
+      <div class="pane" id="paneVi"><div class="pane-head"><label for="textVi">Vietnamese version</label><span class="file">Open a Word or text file<input type="file" id="fileVi" accept=".docx,.txt" aria-label="Open the Vietnamese version from a Word or text file"></span></div><textarea id="textVi" spellcheck="false" lang="vi"></textarea></div>
+    </div>
+    <p class="hint">For a PDF, select all the text, copy it, and paste it here. Page numbers appear in the results when you open a Word file.</p>
+    <button class="run-btn" type="button" id="runBtn">Check the pack</button>
+    <p class="msg" id="msg" role="alert"></p>
+  </section>
+
+  <section class="panel results-panel" id="results" tabindex="-1" aria-labelledby="verdict">
+    <h2 class="verdict" id="verdict"></h2>
+    <div class="row" id="sampleBar" style="margin-bottom:1.1rem"></div>
+    <table class="checks"><caption class="vh">Result of each check</caption><tbody id="checks"></tbody></table>
+    <div id="list"></div>
+    <div class="receipt">
+      <h3>Receipt</h3>
+      <p>The receipt records the settings, a fingerprint of each text, and every finding. Running the same text again gives the same fingerprint below.</p>
+      <div class="hash" id="hash"></div>
+      <div class="results-export-row"><button class="btn" type="button" id="saveBtn">Download receipt</button><button class="btn" type="button" id="printBtn">Print the list</button></div>
+    </div>
+  </section>
+
+  <section class="about">
+    <h2>What it checks</h2>
+    <dl>
+      <dt>Notice period</dt><dd>Vietnam: 21 days before the meeting (<a href="https://english.luatvietnam.vn/law-on-enterprises-no-59-2020-qh14-dated-june-17-2020-of-the-national-assembly-186272-Doc1.html" rel="noopener">Law on Enterprises 2020</a>, Article 143). Rwanda: 21 days for an annual meeting and 15 for an extraordinary one (<a href="https://businessprocedures.rdb.rw/media/Official_Gazette_N___04_ter_of_08-02-2021_Companies_Law_2021.pdf" rel="noopener">Law 007/2021</a>, Articles 100 and 103).</dd>
+      <dt>Required papers</dt><dd>The agenda, draft resolutions and voting ballot for Vietnam. For Rwanda, the agenda, plus background on any directors to be elected at an annual meeting.</dd>
+      <dt>Blank fields</dt><dd>Unfilled dates, placeholders and dotted lines. Blanks on proxy forms and ballots are ignored.</dd>
+      <dt>Dates</dt><dd>Record and meeting dates that disagree with yours, weekdays that don't match, and dates that don't exist.</dd>
+      <dt>Number format</dt><dd>Figures such as 1.428,5 in English text, and misplaced separators such as 1.447.56.</dd>
+      <dt>English against Vietnamese</dt><dd>Figures, dates and document numbers that differ between the two versions.</dd>
+    </dl>
+    <h2>Who it is for</h2>
+    <p>Company secretaries, investor relations teams and the advisers who prepare meeting packs. It compares text and does not judge the translation or say whether a pack meets the law.</p>
+    <p class="fine" style="margin-top:1.4rem">Educational tool. Not legal, investment, tax or compliance advice. Notice rules are a reading of the linked laws as of December 2026, and a company's charter may ask for more. Check the current official text before relying on a result. The sample companies are invented.</p>
+  </section>
+</div>
+</main>
+<footer><div class="wrap"><span>© 2026 Post Oak Labs. All rights reserved. TwinProof version <span id="ver"></span></span><nav aria-label="Footer"><a href="index.html">AINumbers.co</a><a href="privacy.html">Privacy</a><a href="contact.html">Contact</a></nav></div></footer>
+
+<script>
+/* OCG-CANON v1 — RFC 8785/JCS (I-JSON). DO NOT hand-edit. Byte-identical to chaingraph/kernels/_hash.mjs. */
+function __ocgJcs(v){if(v===null||typeof v!=='object')return JSON.stringify(v);if(Array.isArray(v)){var s='[';for(var i=0;i<v.length;i++){if(i)s+=',';var e=v[i];s+=(e===undefined||typeof e==='function'||typeof e==='symbol')?'null':__ocgJcs(e);}return s+']';}var ks=Object.keys(v).sort(),o='{',f=true;for(var i=0;i<ks.length;i++){var k=ks[i],w=v[k];if(w===undefined||typeof w==='function'||typeof w==='symbol')continue;if(!f)o+=',';f=false;o+=JSON.stringify(k)+':'+__ocgJcs(w);}return o+'}';}
+function __ocgCanon(v){return Array.isArray(v)?v.map(__ocgCanon):(v&&typeof v==='object')?Object.keys(v).sort().reduce((o,k)=>(o[k]=__ocgCanon(v[k]),o),{}):v;}
+async function __ocgSha256Hex(bytesOrStr){var b=typeof bytesOrStr==='string'?new TextEncoder().encode(bytesOrStr):bytesOrStr;var d=await crypto.subtle.digest('SHA-256',b);return Array.from(new Uint8Array(d)).map(function(x){return x.toString(16).padStart(2,'0');}).join('');}
+async function executionHash(policy_parameters,output_payload){return __ocgSha256Hex(new TextEncoder().encode(__ocgJcs(({policy_parameters:policy_parameters,output_payload:output_payload}))));}
+</script>
+<script id="twinproof-engine">
+/* TWINPROOF ENGINE. Self-contained: no DOM, no network, no storage, no clock.
+   The same text and settings always give the same result, so a receipt can be re-run.
+   Offsets are kept on equal-length masked copies of each page, so every finding can quote its source. */
+var TwinProof = (function () {
+  'use strict';
+  var VERSION = '0.1.0';
+  var DAY = 86400000;
+  var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  var WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var VI_WEEKDAYS = { 'chủ nhật': 0, 'thứ hai': 1, 'thứ ba': 2, 'thứ tư': 3, 'thứ năm': 4, 'thứ sáu': 5, 'thứ bảy': 6 };
+  var LANG_NAME = { en: 'English', vi: 'Vietnamese' };
+
+  /* Notice periods and required papers, by country and meeting type. */
+  var RULES = {
+    VN: {
+      name: 'Vietnam',
+      annual: { days: 21, cite: 'Law on Enterprises 2020, Article 143', papers: ['agenda', 'resolution', 'ballot'] },
+      extraordinary: { days: 21, cite: 'Law on Enterprises 2020, Article 143', papers: ['agenda', 'resolution', 'ballot'] }
+    },
+    RW: {
+      name: 'Rwanda',
+      annual: { days: 21, cite: 'Law 007/2021 governing companies, Article 100', papers: ['agenda', 'directors'] },
+      extraordinary: { days: 15, cite: 'Law 007/2021 governing companies, Article 103', papers: ['agenda'] }
+    }
+  };
+  var PAPERS = {
+    agenda: { label: 'agenda', en: /\bagenda\b/i, vi: /chương trình (?:họp|đại hội|nghị sự)|nội dung (?:họp|chương trình)/i },
+    resolution: { label: 'draft resolution', en: /\bdraft(?:ed)? resolutions?\b|\bresolutions? \(draft\)/i, vi: /dự thảo (?:các )?nghị quyết|nghị quyết \(dự thảo\)/i },
+    ballot: { label: 'voting ballot', en: /\bballots?\b|\bvoting (?:card|paper|slip|form)s?\b/i, vi: /phiếu (?:biểu quyết|bầu cử|bầu)|thẻ biểu quyết/i },
+    directors: { label: 'background on directors to be elected', en: /\bbiograph|\bcurriculum vitae\b|\bbusiness experience\b|\bdirector profiles?\b/i, vi: null }
+  };
+  var ELECTION = /\b(?:re-?)?elect(?:ion|ing)?\b[^.]{0,40}\bdirectors?\b|\bdirectors?\b[^.]{0,40}\b(?:re-?)?elect(?:ed|ion)\b/i;
+
+  /* ---------- text preparation ---------- */
+  function blankOut(s) { return s.replace(/[^\s]/g, ' '); }
+  function prepare(text) {
+    var pages = String(text).normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\u00a0\u2007\u2009\u202f]/g, ' ').split('\f');
+    if (pages.length > 1 && !pages[pages.length - 1].trim()) pages.pop();
+    return pages.map(function (p) {
+      if (pages.length > 1) {
+        // A bare number on the first or last line of a page is a page number, so it is ignored.
+        p = p.replace(/^(\s*)(\d{1,4})([ \t]*\n)/, function (m, a, b, c) { return a + blankOut(b) + c; })
+             .replace(/(\n[ \t]*)(\d{1,4})(\s*)$/, function (m, a, b, c) { return a + b.replace(/\d/g, ' ') + c; });
+      }
+      return p;
+    });
+  }
+  function snippet(flat, idx, len) {
+    var from = Math.max(0, idx - 70), to = Math.min(flat.length, idx + len + 70);
+    var before = flat.slice(from, idx).replace(/\s+/g, ' '), after = flat.slice(idx + len, to).replace(/\s+/g, ' ');
+    if (from > 0) before = '\u2026' + before.replace(/^\S*\s/, '');
+    if (to < flat.length) after = after.replace(/\s\S*$/, '') + '\u2026';
+    return { before: before.replace(/^\s+/, ''), hit: flat.slice(idx, idx + len).replace(/\s+/g, ' ').trim(), after: after.replace(/\s+$/, '') };
+  }
+
+  /* ---------- dates ---------- */
+  function iso(y, m, d) {
+    y = +y; m = +m; d = +d;
+    if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+    var t = new Date(Date.UTC(y, m - 1, d));
+    if (t.getUTCMonth() !== m - 1) return null;
+    return y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d;
+  }
+  function dayNumber(isoDate) { var p = isoDate.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]) / DAY; }
+  function weekdayOf(isoDate) { return new Date(dayNumber(isoDate) * DAY).getUTCDay(); }
+  function pretty(isoDate) { var p = isoDate.split('-'); return +p[2] + ' ' + MONTH_NAMES[+p[1] - 1] + ' ' + p[0]; }
+
+  var MON = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  function datePatterns() {
+    return [
+      { re: new RegExp('(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + MON + '\\.?,?\\s+(\\d{4})(?!\\d)', 'gi'), get: function (m) { return [m[3], MONTHS[m[2].slice(0, 3).toLowerCase()], m[1]]; } },
+      { re: new RegExp('\\b' + MON + '\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})(?!\\d)', 'gi'), get: function (m) { return [m[3], MONTHS[m[1].slice(0, 3).toLowerCase()], m[2]]; } },
+      { re: /ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})(?!\d)/gi, get: function (m) { return [m[3], m[2], m[1]]; } },
+      { re: /(?<![\d\/.\-])(\d{1,2})([\/.\-])(\d{1,2})\2((?:19|20)\d{2})(?![\d\/])/g, get: function (m) { return [m[4], m[3], m[1]]; }, numeric: true }
+    ];
+  }
+
+  /* ---------- figures ---------- */
+  var EN_FMT = /^(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+)$/;
+  var VI_FMT = /^(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+,\d+)$/;
+  function classify(raw) {
+    if (!/[.,]/.test(raw)) return 'int';
+    var en = EN_FMT.test(raw), vi = VI_FMT.test(raw), parts = raw.split(/[.,]/);
+    if (en && vi) return raw.charAt(0) === '0' ? (raw.indexOf('.') > 0 ? 'en-weak' : 'vi-weak') : 'ambiguous';
+    if (en) return raw.indexOf(',') >= 0 ? 'en' : 'en-weak';
+    if (vi) return raw.indexOf('.') >= 0 ? 'vi' : 'vi-weak';
+    if (parts.length >= 3 && parts[0].length <= 3 && parts.slice(1).some(function (p) { return p.length === 3; })) return 'malformed';
+    return 'other';
+  }
+  function toValue(raw, fmt) {
+    var s = fmt === 'vi' ? raw.replace(/\./g, '').replace(',', '.') : raw.replace(/,/g, '');
+    s = s.replace(/^0+(?=\d)/, '');
+    if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
+    return s;
+  }
+  function showValue(v) {
+    var p = v.replace('%', '').split('.');
+    return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (p[1] ? '.' + p[1] : '') + (v.indexOf('%') > 0 ? '%' : '');
+  }
+
+  /* Read every date, document number and figure on each page of one language version. */
+  function read(text, lang) {
+    var raw = prepare(text), pages = raw.map(function (p) { return p.replace(/[\n\t]/g, ' '); });
+    var out = { lang: lang, raw: raw, pages: pages, dates: [], refs: [], figures: [], badDates: [] };
+    pages.forEach(function (flat, pi) {
+      var work = flat, m;
+      function mask(re, cb) {
+        work = work.replace(re, function () {
+          var match = arguments[0], groups = Array.prototype.slice.call(arguments), at = groups[groups.length - 2];
+          if (typeof at !== 'number') at = groups[groups.length - 3];
+          if (cb && cb(groups, at) === false) return match;
+          return ' '.repeat(match.length);
+        });
+      }
+      mask(/(?:https?:\/\/|www\.)\S+|[^\s@]{1,64}@[^\s@]{1,190}/gi);
+      mask(/(?:\btel|\bfax|\bphone|\bhotline|điện thoại)[\s.:]{0,6}[\d\s().+\-]{6,40}/gi);
+      mask(/(?<![\d\/])(\d{1,5})(?:\/(\d{4}))?\/([A-ZĐ]{2}[A-ZĐ0-9]*(?:[\-.&][A-ZĐ0-9]+)*)/g, function (g, at) {
+        out.refs.push({ key: String(+g[1]) + '/' + (g[2] || ''), raw: g[0], page: pi, at: at });
+      });
+      datePatterns().forEach(function (p) {
+        mask(p.re, function (g, at) {
+          var d = p.get(g), day = iso(d[0], d[1], d[2]), rec = { raw: g[0], page: pi, at: at };
+          if (!day) {
+            var swapped = p.numeric ? iso(d[0], d[2], d[1]) : null;
+            rec.swapped = swapped;
+            out.badDates.push(rec);
+            return true;
+          }
+          rec.key = day;
+          var back = flat.slice(Math.max(0, at - 28), at).replace(/\s+/g, ' ');
+          var wd = /(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\W{0,3}$/i.exec(back);
+          var wv = /(chủ nhật|thứ (?:hai|ba|tư|năm|sáu|bảy))\W{0,3}(?:ngày\s*)?$/i.exec(back);
+          if (wd) rec.weekday = WEEKDAYS.map(function (x) { return x.toLowerCase(); }).indexOf(wd[1].toLowerCase());
+          else if (wv) rec.weekday = VI_WEEKDAYS[wv[1].toLowerCase()];
+          out.dates.push(rec);
+        });
+      });
+      out.dates.sort(function (a, b) { return a.page - b.page || a.at - b.at; });
+      mask(/\b\d{1,2}(?::|h)\d{2}\b/gi);
+      var re = /\d+(?:[.,]\d+)*/g;
+      while ((m = re.exec(work))) {
+        var raw = m[0], at = m.index, prev = work.charAt(at - 1), next = work.charAt(at + raw.length);
+        if (/[\p{L}_]/u.test(prev) && !/(?:VND|USD|RWF|Rwf|Frw|US\$)$/.test(work.slice(Math.max(0, at - 3), at))) continue;
+        if (/[\p{L}_]/u.test(next)) continue;
+        if ((prev === '/' && /\d/.test(work.charAt(at - 2))) || (next === '/' && /\d/.test(work.charAt(at + raw.length + 1)))) continue;
+        var kind = classify(raw);
+        if (kind === 'other') continue;
+        if (/^\d{1,2}[.,](?:19|20)\d{2}$/.test(raw)) continue;
+        out.figures.push({ raw: raw, kind: kind, pct: /^\s{0,2}(?:%|per ?cent\b|phần trăm)/i.test(work.slice(at + raw.length, at + raw.length + 12)), page: pi, at: at });
+      }
+    });
+    // Which number format does this version mostly use? Clear-cut figures decide.
+    var clear = { en: 0, vi: 0 };
+    out.figures.forEach(function (f) { if (f.kind === 'en' || f.kind === 'vi') clear[f.kind]++; });
+    var other = lang === 'en' ? 'vi' : 'en';
+    out.format = clear[other] > 5 && clear[other] > clear[lang] ? other : lang;
+    out.clear = clear;
+    out.figures.forEach(function (f) {
+      f.digits = f.raw.replace(/\D/g, '');
+      f.core = f.digits.replace(/0+$/, '');
+      if (f.kind === 'malformed') { f.key = '#' + f.digits; f.compare = true; return; }
+      var fmt = f.kind === 'ambiguous' || f.kind === 'int' ? out.format : f.kind.slice(0, 2);
+      // "1,5" in English prose is usually a list, and "1.5" in Vietnamese prose a clause number.
+      if (f.kind === other + '-weak' && !f.pct && out.format === lang) { f.compare = false; f.key = ''; return; }
+      f.key = toValue(f.raw, fmt) + (f.pct ? '%' : '');
+      var yearLike = f.kind === 'int' && /^(?:19|20)\d{2}$/.test(f.raw);
+      f.compare = f.pct || f.key.indexOf('.') >= 0 || (f.digits.length >= 3 && !yearLike);
+    });
+    return out;
+  }
+
+  /* ---------- alignment of the two versions ---------- */
+  function same(a, b) {
+    if (a.key === b.key) return true;
+    return !!a.core && (a.kind === 'malformed' || b.kind === 'malformed') && a.core === b.core;
+  }
+  /* Longest common subsequence gives anchors. Items left between two anchors are paired with each other.
+     Returns null when the documents are too large for an exact alignment. */
+  function align(A, B) {
+    var s = 0, ea = A.length, eb = B.length, i, j;
+    while (s < ea && s < eb && same(A[s], B[s])) s++;
+    while (ea > s && eb > s && same(A[ea - 1], B[eb - 1])) { ea--; eb--; }
+    var n = ea - s, m = eb - s;
+    if (n * m > 40000000) return null;
+    var w = m + 1, T = new Uint16Array((n + 1) * w);
+    for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--)
+      T[i * w + j] = same(A[s + i], B[s + j]) ? T[(i + 1) * w + j + 1] + 1 : Math.max(T[(i + 1) * w + j], T[i * w + j + 1]);
+    var gaps = [], ga = [], gb = [];
+    function flush() { if (ga.length || gb.length) gaps.push({ a: ga, b: gb }); ga = []; gb = []; }
+    i = 0; j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && same(A[s + i], B[s + j])) { flush(); i++; j++; }
+      else if (j >= m || (i < n && T[(i + 1) * w + j] >= T[i * w + j + 1])) ga.push(A[s + i++]);
+      else gb.push(B[s + j++]);
+    }
+    flush();
+    return gaps;
+  }
+  function keySet(list) { var o = Object.create(null); list.forEach(function (x) { o[x.key] = 1; if (x.kind === 'malformed') o['d' + x.core] = 1; }); return o; }
+  function missingFrom(x, set) { return !set[x.key] && !(x.core && set['d' + x.core]) && !(x.kind === 'malformed'); }
+
+  function unique(list) { var seen = {}; return list.filter(function (x) { if (x.digits) return true; if (seen[x.key]) return false; seen[x.key] = 1; return true; }); }
+
+  function diff(A, B) {
+    var setA = keySet(A), setB = keySet(B), gaps = align(A, B), pairs = [], onlyA = [], onlyB = [], runs = [];
+    if (!gaps) gaps = [{ a: A, b: B, unordered: true }];
+    gaps.forEach(function (g) {
+      var a = g.a.filter(function (x) { return x.kind !== 'malformed'; }), b = g.b.filter(function (x) { return x.kind !== 'malformed'; });
+      // Same digits read two ways comes first, then left-to-right order.
+      a = a.filter(function (x) {
+        if (!x.digits) return true;
+        for (var k = 0; k < b.length; k++) if (b[k].digits === x.digits && b[k].pct === x.pct && (missingFrom(x, setB) || missingFrom(b[k], setA))) { pairs.push([x, b[k]]); b.splice(k, 1); return false; }
+        return true;
+      });
+      if (!g.unordered && a.length === b.length) {
+        a.forEach(function (x, k) { if (missingFrom(x, setB) || missingFrom(b[k], setA)) pairs.push([x, b[k]]); });
+        return;
+      }
+      a = unique(a.filter(function (x) { return missingFrom(x, setB); }));
+      b = unique(b.filter(function (x) { return missingFrom(x, setA); }));
+      if (!g.unordered && a.length === b.length) { a.forEach(function (x, k) { pairs.push([x, b[k]]); }); return; }
+      if (a.length > 8) runs.push({ side: 'a', items: a }); else onlyA = onlyA.concat(a);
+      if (b.length > 8) runs.push({ side: 'b', items: b }); else onlyB = onlyB.concat(b);
+    });
+    return { pairs: pairs, onlyA: onlyA, onlyB: onlyB, runs: runs };
+  }
+
+  /* ---------- blanks ---------- */
+  var DOTS = '(?:(?<!\\.)\\.{2,}|(?<!\u2026)\u2026+|(?<!_)_{2,})';
+  var FORM = /\b(?:proxy form|form of proxy|power of attorney|letter of authori[sz]ation|authori[sz]ation (?:letter|form)|ballot|voting (?:card|paper|slip|form)|application form|nomination form|curriculum vitae|confirmation of attendance|registration form)\b|giấy (?:ủy|uỷ) quyền|phiếu (?:biểu quyết|bầu)|thẻ biểu quyết|đơn (?:đề cử|ứng cử)|sơ yếu lý lịch|giấy xác nhận/i;
+  /* A form runs from its own title line to the next capitalised heading, or to the end of the page. */
+  function formRanges(page) {
+    var ranges = [], open = -1, at = 0;
+    page.split('\n').forEach(function (line) {
+      var t = line.trim(), hit = t.length <= 90 && !/[.;,]$|\. /.test(t) ? FORM.exec(t) : null;
+      if (hit && hit.index <= 25) { if (open < 0) open = at; }
+      else if (open >= 0 && t.length <= 90 && /\p{L}{4}/u.test(t) && t === t.toUpperCase() && !/[._\u2026]{3}/.test(t)) { ranges.push([open, at]); open = -1; }
+      at += line.length + 1;
+    });
+    if (open >= 0) ranges.push([open, page.length]);
+    return ranges;
+  }
+  function findBlanks(doc) {
+    var found = [], skipped = 0;
+    doc.pages.forEach(function (flat, pi) {
+      var hits = [], m, seen = flat;
+      function scan(re, kind) {
+        seen = seen.replace(re, function (match) {
+          var at = arguments[arguments.length - 2];
+          hits.push({ raw: match, at: at, page: pi, kind: kind });
+          return ' '.repeat(match.length);
+        });
+      }
+      scan(new RegExp(DOTS + '\\s?\\/\\s?(?:' + DOTS + '|\\d{1,2})\\s?\\/\\s?(?:\\d{4}|' + DOTS + ')', 'g'), 'date');
+      scan(new RegExp('ngày\\s?' + DOTS + '\\s?tháng\\s?(?:' + DOTS + '|\\d{1,2})(?:\\s?năm\\s?(?:' + DOTS + '|\\d{4}))?', 'gi'), 'date');
+      scan(/\[\s?(?:\u25cf|\u2022|tbc|tbd|to be (?:confirmed|advised)|insert[^\]]{0,40}|x{1,4}|\.{1,20}|\u2026{1,9}|_{1,40})\s?\]|\bxx+[\/.]xx+(?:[\/.]\d{4})?/gi, 'placeholder');
+      scan(/\bTB[CD]\b/g, 'placeholder');
+      scan(/\.{5,}|\u2026{2,}|_{4,}/g, 'line');
+      // Dot leaders in a table of contents end in a page number.
+      hits = hits.filter(function (h) { return !(h.kind === 'line' && h.raw.charAt(0) !== '_' && /^\s{0,3}\d{1,3}(?:\s|$)/.test(flat.slice(h.at + h.raw.length, h.at + h.raw.length + 8))); });
+      hits = hits.filter(function (h) { return !(h.kind === 'line' && /(?:signature|signed|chữ ký)\s?:?\s?$/i.test(flat.slice(Math.max(0, h.at - 14), h.at))); });
+      hits.sort(function (a, b) { return a.at - b.at; });
+      var ranges = formRanges(doc.raw[pi]), lines = hits.filter(function (h) { return h.kind === 'line'; }), lo = 0, hi = 0;
+      hits = hits.filter(function (h) {
+        if (h.kind === 'placeholder') return true;
+        // Five or more dotted lines close together are also a form.
+        while (lo < lines.length && lines[lo].at < h.at - 500) lo++;
+        while (hi < lines.length && lines[hi].at <= h.at + 500) hi++;
+        var form = hi - lo >= 5 || ranges.some(function (r) { return h.at >= r[0] && h.at < r[1]; });
+        if (form) skipped++;
+        return !form;
+      });
+      found = found.concat(hits);
+    });
+    return { found: found, skipped: skipped };
+  }
+
+  /* ---------- which date is which ---------- */
+  var ROLE = {
+    en: {
+      record: /(?:record date|list of shareholders|shareholder list|last registration date)[^.;]{0,60}$/i,
+      recordAfter: /^[\s,(]{0,4}(?:is |as |being )?(?:the )?record date/i,
+      meeting: /(?:general meeting|\bAGM\b|\bEGM\b|meeting of shareholders|shareholders['\u2019]? meeting)[^.;]{0,90}(?:held|convened|take place|takes place|open|scheduled)[^.;]{0,40}$|(?:^|\s)(?:time|date|date and time)\s?:[^.;]{0,40}$/i,
+      skip: /dividend|reconven|second meeting|dated|signed/i
+    },
+    vi: {
+      record: /(?:ngày đăng ký cuối cùng|chốt danh sách|danh sách cổ đông)[^.;]{0,60}$/i,
+      recordAfter: /^[\s,(]{0,4}là ngày (?:đăng ký cuối cùng|chốt)/i,
+      meeting: /(?:đại hội|cuộc họp)[^.;]{0,90}(?:tổ chức|diễn ra|khai mạc|họp vào)[^.;]{0,40}$|thời gian\s?:[^.;]{0,40}$/i,
+      skip: /cổ tức|lần (?:hai|thứ hai|2)|ký ngày/i
+    }
+  };
+  function dateRole(doc, d, prev) {
+    var flat = doc.pages[d.page], back = flat.slice(Math.max(0, d.at - 170), d.at).replace(/\s+/g, ' '), after = flat.slice(d.at + d.raw.length, d.at + d.raw.length + 50).replace(/\s+/g, ' ');
+    var r = ROLE[doc.lang];
+    // Only the words since the previous date on the page can describe this one.
+    if (prev && prev.page === d.page && prev.at + prev.raw.length > d.at - 170) back = flat.slice(prev.at + prev.raw.length, d.at).replace(/\s+/g, ' ');
+    if (r.skip.test(back.slice(-90))) return '';
+    if (r.record.test(back) || r.recordAfter.test(after)) return 'record';
+    if (r.meeting.test(back)) return 'meeting';
+    return '';
+  }
+
+  /* ---------- the checks ---------- */
+  function run(input) {
+    var rule = RULES[input.country][input.meeting], docs = [read(input.en, 'en')], ex = [], checks = [];
+    if (input.country === 'VN' && input.vi && input.vi.trim()) docs.push(read(input.vi, 'vi'));
+    var two = docs.length === 2, paged = docs.map(function (d) { return d.pages.length > 1; });
+    function where(doc, x) { var s = snippet(doc.pages[x.page], x.at, x.raw.length); return { lang: doc.lang, page: paged[docs.indexOf(doc)] ? x.page + 1 : null, before: s.before, hit: s.hit, after: s.after }; }
+    /* Repeats are grouped by page, or by stretch of text when there are no page breaks. */
+    function spot(doc, x) { return paged[docs.indexOf(doc)] ? x.page : Math.floor(x.at / 3000); }
+    function rest(n) { return n > 3 ? (n - 3) + ' more close by.' : ''; }
+    function add(check, level, title, detail, quotes) { ex.push({ check: check, level: level, title: title, detail: detail, quotes: quotes || [] }); }
+    function close(id, label, note, notRun) {
+      var n = ex.filter(function (e) { return e.check === id; }).length;
+      checks.push({ id: id, label: label, status: notRun ? 'not_run' : (n ? 'exceptions' : 'clear'), count: n, note: note });
+    }
+
+    /* 1. Notice period */
+    if (input.meeting_date && input.notice_date) {
+      var gap = dayNumber(input.meeting_date) - dayNumber(input.notice_date);
+      if (gap < 0) add('notice', 'fix', 'The notice date is after the meeting date', 'Check the two dates you entered.');
+      else if (gap < rule.days) add('notice', 'fix', 'Notice is ' + (rule.days - gap) + ' day' + (rule.days - gap === 1 ? '' : 's') + ' short', pretty(input.notice_date) + ' to ' + pretty(input.meeting_date) + ' is ' + gap + ' days. ' + rule.cite + ' sets ' + rule.days + '. The last day to send it was ' + pretty(new Date((dayNumber(input.meeting_date) - rule.days) * DAY).toISOString().slice(0, 10)) + '.');
+      close('notice', 'Notice period', gap + ' days given, ' + rule.days + ' required');
+    } else close('notice', 'Notice period', 'Enter the notice and meeting dates to run this', true);
+
+    /* 2. Papers present */
+    docs.forEach(function (doc) {
+      var all = doc.pages.join(' ').replace(/\s+/g, ' ');
+      rule.papers.forEach(function (p) {
+        var re = PAPERS[p][doc.lang];
+        if (!re || re.test(all)) return;
+        if (p === 'directors' && !ELECTION.test(all)) return;
+        add('papers', 'look', 'No ' + PAPERS[p].label + ' found in the ' + LANG_NAME[doc.lang] + ' text', rule.cite + ' asks for it. It may be in a separate file.');
+      });
+    });
+    close('papers', 'Required papers', 'Looked for: ' + rule.papers.map(function (p) { return PAPERS[p].label; }).join(', '));
+
+    /* 3. Blank fields */
+    var skipped = 0;
+    docs.forEach(function (doc) {
+      var b = findBlanks(doc);
+      skipped += b.skipped;
+      var bunches = [], byKey = {};
+      b.found.forEach(function (h) {
+        var k = h.kind === 'line' ? 'line' + spot(doc, h) : 'one' + h.page + '-' + h.at;
+        if (!byKey[k]) bunches.push(byKey[k] = []);
+        byKey[k].push(h);
+      });
+      bunches.forEach(function (g) {
+        var n = g.length, kind = g[0].kind;
+        add('blanks', kind === 'line' ? 'look' : 'fix', kind === 'date' ? 'Date left blank' : kind === 'placeholder' ? 'Placeholder left in the text' : n === 1 ? 'Blank outside a form' : n + ' blanks outside a form', rest(n), g.slice(0, 3).map(function (h) { return where(doc, h); }));
+      });
+    });
+    close('blanks', 'Blank fields', skipped ? skipped + ' blank' + (skipped === 1 ? '' : 's') + ' in forms ignored' : 'No forms found to ignore');
+
+    /* 4. Dates */
+    docs.forEach(function (doc) {
+      var flagged = {};
+      doc.badDates.forEach(function (d) { add('dates', 'fix', d.swapped ? 'Month written before the day' : 'This date does not exist', d.swapped ? 'Read day first, there is no such date. Month first, it is ' + pretty(d.swapped) + '.' : '', [where(doc, d)]); });
+      doc.dates.forEach(function (d, k) {
+        if (d.weekday !== undefined && d.weekday !== weekdayOf(d.key)) add('dates', 'fix', 'Weekday does not match the date', pretty(d.key) + ' is a ' + WEEKDAYS[weekdayOf(d.key)] + '.', [where(doc, d)]);
+        var role = dateRole(doc, d, doc.dates[k - 1]);
+        if (role === 'record' && input.record_date && d.key !== input.record_date && Math.abs(dayNumber(d.key) - dayNumber(input.record_date)) <= 120) {
+          flagged.record_date = true;
+          add('dates', 'fix', 'Different record date', 'The text says ' + pretty(d.key) + '. You entered ' + pretty(input.record_date) + '.', [where(doc, d)]);
+        }
+        if (role === 'meeting' && input.meeting_date && d.key !== input.meeting_date && dayNumber(d.key) > dayNumber(input.notice_date || input.meeting_date) && Math.abs(dayNumber(d.key) - dayNumber(input.meeting_date)) <= 120) {
+          flagged.meeting_date = true;
+          add('dates', 'fix', 'Different meeting date', 'The text says ' + pretty(d.key) + '. You entered ' + pretty(input.meeting_date) + '.', [where(doc, d)]);
+        }
+      });
+      [['meeting_date', 'meeting date'], ['record_date', 'record date']].forEach(function (f) {
+        if (input[f[0]] && !flagged[f[0]] && !doc.dates.some(function (d) { return d.key === input[f[0]]; })) add('dates', 'look', 'The ' + f[1] + ' you entered is not in the ' + LANG_NAME[doc.lang] + ' text', 'Looked for ' + pretty(input[f[0]]) + ' in any common format.');
+      });
+    });
+    close('dates', 'Dates', docs.reduce(function (n, d) { return n + d.dates.length; }, 0) + ' dates read');
+
+    /* 5. Number format */
+    docs.forEach(function (doc) {
+      var other = doc.lang === 'en' ? 'vi' : 'en', groups = {};
+      var style = doc.lang === 'en' ? 'English style is 1,234.5' : 'Vietnamese style is 1.234,5';
+      if (doc.format !== doc.lang) add('format', 'fix', 'Most figures in the ' + LANG_NAME[doc.lang] + ' text are not in ' + LANG_NAME[doc.lang] + ' number format', doc.clear[other] + ' clear cases against ' + doc.clear[doc.lang] + '. ' + style + '.');
+      doc.figures.forEach(function (f) {
+        var why = f.kind === 'malformed' ? 'malformed'
+          : doc.format !== doc.lang ? ''
+          : f.kind === other || (f.kind === other + '-weak' && f.pct) ? 'foreign'
+          : !two && doc.lang === 'en' && f.kind === 'ambiguous' && f.raw.indexOf('.') > 0 && !f.pct && /billion|million|\bVND\b|\bdong\b|\bRWF\b|\bshares\b/i.test(doc.pages[f.page].slice(Math.max(0, f.at - 1500), f.at + 1500)) ? 'unclear' : '';
+        if (!why) return;
+        var k = why + '|' + spot(doc, f);
+        (groups[k] = groups[k] || { why: why, items: [] }).items.push(f);
+      });
+      Object.keys(groups).forEach(function (k) {
+        var g = groups[k], n = g.items.length, more = n > 3 ? ' ' + rest(n) : '';
+        var quotes = g.items.slice(0, 3).map(function (f) { return where(doc, f); });
+        if (g.why === 'malformed') add('format', 'fix', n === 1 ? 'Figure with misplaced separators' : n + ' figures with misplaced separators', 'The digit groups fit neither number format.' + more, quotes);
+        else if (g.why === 'foreign') add('format', 'fix', (n === 1 ? 'Figure' : n + ' figures') + ' not in ' + LANG_NAME[doc.lang] + ' number format', style + '.' + more, quotes);
+        else add('format', 'look', n === 1 ? 'Figure that can be read two ways' : n + ' figures that can be read two ways', '"' + g.items[0].raw + '" is ' + showValue(toValue(g.items[0].raw, 'en')) + ' to an English reader, or ' + showValue(toValue(g.items[0].raw, 'vi')) + ' if the point marks thousands.' + more, quotes);
+      });
+    });
+    close('format', 'Number format', docs.reduce(function (n, d) { return n + d.figures.length; }, 0) + ' figures read');
+
+    /* 6. The two versions against each other */
+    var compared = null;
+    if (two) {
+      var E = docs[0], V = docs[1];
+      var fe = E.figures.filter(function (f) { return f.compare; }), fv = V.figures.filter(function (f) { return f.compare; });
+      compared = { figures: [fe.length, fv.length], dates: [E.dates.length, V.dates.length], references: [E.refs.length, V.refs.length] };
+      [['figure', fe, fv, function (x) { return showValue(x.key); }], ['date', E.dates, V.dates, function (x) { return pretty(x.key); }], ['document number', E.refs, V.refs, function (x) { return x.raw; }]].forEach(function (t) {
+        var d = diff(t[1], t[2]), show = t[3], cap = t[0].charAt(0).toUpperCase() + t[0].slice(1);
+        d.pairs.forEach(function (p) {
+          var sameDigits = p[0].digits && p[0].digits === p[1].digits;
+          add('match', 'fix', sameDigits ? 'Same digits, two different amounts' : cap + ' differs between versions', 'English reads ' + show(p[0]) + '. Vietnamese reads ' + show(p[1]) + '.', [where(E, p[0]), where(V, p[1])]);
+        });
+        [[d.onlyA, E, V], [d.onlyB, V, E]].forEach(function (o) {
+          o[0].forEach(function (x) { add('match', 'look', cap + ' only in the ' + LANG_NAME[o[1].lang] + ' version', show(x) + ' has no match in the ' + LANG_NAME[o[2].lang] + ' text.', [where(o[1], x)]); });
+        });
+        d.runs.forEach(function (r) {
+          var doc = r.side === 'a' ? E : V, first = r.items[0], last = r.items[r.items.length - 1];
+          add('match', 'look', r.items.length + ' ' + t[0] + 's in a row only in the ' + LANG_NAME[doc.lang] + ' version', 'A section may be missing or not translated' + (paged[docs.indexOf(doc)] ? ', around pages ' + (first.page + 1) + ' to ' + (last.page + 1) : '') + '.', [where(doc, first)]);
+        });
+      });
+      close('match', 'English against Vietnamese', fe.length + ' English and ' + fv.length + ' Vietnamese figures compared');
+    } else if (input.country === 'VN') close('match', 'English against Vietnamese', 'Add the Vietnamese version to run this', true);
+
+    return { checks: checks, exceptions: ex, pages: docs.map(function (d) { return d.pages.length; }), compared: compared };
+  }
+
+  return { VERSION: VERSION, RULES: RULES, run: run, read: read, pretty: pretty };
+})();
+/* TWINPROOF SAMPLES. Invented companies, people-free. «planted error|corrected text» marks each planted error. \f starts a new page. */
+var SAMPLES = {
+  VN: {
+    meeting: 'annual', meeting_date: '2027-04-26', notice_date: ['2027-04-06', '2027-04-02'], record_date: '2027-03-29',
+    en: [
+      'TWINPROOF SAMPLE JOINT STOCK COMPANY (fictional)\nNo. 21/2027/TB-HDQT\n\nNOTICE OF THE 2027 ANNUAL GENERAL MEETING OF SHAREHOLDERS\n\nThe Board of Directors invites shareholders to the 2027 Annual General Meeting.\nTime: 08:30, «Tuesday|Monday», 26 April 2027\nVenue: Company meeting hall, Da Nang\n\nAGENDA\n1. Report on 2026 business results\n2. Audited financial statements for 2026\n3. Profit distribution and dividend for 2026\n4. Business plan for 2027\n\nThe draft resolutions and the voting ballot are enclosed with this notice.',
+      'DRAFT RESOLUTION 1: 2026 BUSINESS RESULTS\n\nThe General Meeting approves the following results for 2026.\nTotal revenue: VND 5,210.4 billion\nCost of goods sold: VND 3,102.7 billion\nProfit before tax: VND «1.428,5|1,428.5» billion\nProfit after tax: VND «1.142.80|1,142.8» billion\nTotal assets at 31 December 2026: VND 9,874.6 billion',
+      'DRAFT RESOLUTION 2: DIVIDEND FOR 2026\n\nUnder Board Resolution No. «08|18»/2027/NQ-HDQT dated 15 March 2027, the Board proposes a cash dividend of «12|15»% of par value, equal to VND 1,500 per share.\nNumber of shares in circulation: 120,000,000\nTotal payment: VND 180,000,000,000\n\nDRAFT RESOLUTION 3: PLAN FOR 2027\n\nTotal revenue: VND «5.850|5,850» billion\nProfit before tax: VND 1,560 billion',
+      'RULES OF THE MEETING\n\nArticle 1. Shareholders on the list closed at the record date of «../../2027|29 March 2027» may attend and vote.\nArticle 2. The shareholder list is prepared as of the record date of «19|29» March 2027 by the securities depository.\nArticle 3. The meeting may proceed when attending shareholders represent more than 50% of all votes.',
+      'VOTING BALLOT\n\nShareholder: ........................................\nShares held: ........................................\nResolution 1:  For / Against / Abstain\nResolution 2:  For / Against / Abstain\nResolution 3:  For / Against / Abstain\nDate: ..../..../2027\nSignature: ........................................'
+    ].join('\f'),
+    vi: [
+      'CÔNG TY CỔ PHẦN MẪU TWINPROOF (hư cấu)\nSố: 21/2027/TB-HĐQT\n\nTHÔNG BÁO MỜI HỌP ĐẠI HỘI ĐỒNG CỔ ĐÔNG THƯỜNG NIÊN NĂM 2027\n\nHội đồng quản trị kính mời quý cổ đông tham dự Đại hội đồng cổ đông thường niên năm 2027.\nThời gian: 08 giờ 30, Thứ Hai, ngày 26/04/2027\nĐịa điểm: Hội trường Công ty, Đà Nẵng\n\nCHƯƠNG TRÌNH HỌP\n1. Báo cáo kết quả kinh doanh năm 2026\n2. Báo cáo tài chính năm 2026 đã kiểm toán\n3. Phân phối lợi nhuận và cổ tức năm 2026\n4. Kế hoạch kinh doanh năm 2027\n\nDự thảo nghị quyết và phiếu biểu quyết được gửi kèm thông báo này.',
+      'DỰ THẢO NGHỊ QUYẾT 1: KẾT QUẢ KINH DOANH NĂM 2026\n\nĐại hội đồng cổ đông thông qua các kết quả năm 2026 sau đây.\nTổng doanh thu: 5.210,4 tỷ đồng\nGiá vốn hàng bán: 3.102,7 tỷ đồng\nLợi nhuận trước thuế: 1.428,5 tỷ đồng\nLợi nhuận sau thuế: 1.142,8 tỷ đồng\nTổng tài sản tại ngày 31/12/2026: 9.874,6 tỷ đồng',
+      'DỰ THẢO NGHỊ QUYẾT 2: CỔ TỨC NĂM 2026\n\nTheo Nghị quyết Hội đồng quản trị số 18/2027/NQ-HĐQT ngày 15/03/2027, Hội đồng quản trị đề xuất cổ tức bằng tiền là 15% mệnh giá, tương đương 1.500 đồng mỗi cổ phiếu.\nSố cổ phiếu đang lưu hành: 120.000.000\nTổng số tiền chi trả: 180.000.000.000 đồng\n\nDỰ THẢO NGHỊ QUYẾT 3: KẾ HOẠCH NĂM 2027\n\nTổng doanh thu: 5.850 tỷ đồng\nLợi nhuận trước thuế: 1.560 tỷ đồng',
+      'QUY CHẾ LÀM VIỆC CỦA ĐẠI HỘI\n\nĐiều 1. Cổ đông có tên trong danh sách cổ đông chốt tại ngày đăng ký cuối cùng 29/03/2027 có quyền tham dự và biểu quyết.\nĐiều 2. Danh sách cổ đông do tổ chức lưu ký chứng khoán lập tại ngày đăng ký cuối cùng 29/03/2027.\nĐiều 3. Cuộc họp được tiến hành khi số cổ đông dự họp đại diện trên 50% tổng số phiếu biểu quyết.',
+      'PHIẾU BIỂU QUYẾT\n\nCổ đông: ........................................\nSố cổ phần sở hữu: ........................................\nNghị quyết 1:  Tán thành / Không tán thành / Không có ý kiến\nNghị quyết 2:  Tán thành / Không tán thành / Không có ý kiến\nNghị quyết 3:  Tán thành / Không tán thành / Không có ý kiến\nNgày: ..../..../2027\nChữ ký: ........................................'
+    ].join('\f')
+  },
+  RW: {
+    meeting: 'annual', meeting_date: '2027-05-28', notice_date: ['2027-05-10', '2027-05-04'], record_date: '2027-05-14',
+    en: [
+      'TWINPROOF SAMPLE RWANDA PLC (fictional)\n\nNOTICE OF THE ANNUAL GENERAL MEETING\n\nThe Annual General Meeting will be held at «[TBC]|the Company offices, Kigali», on Friday, 28 May 2027 at 10:00.\n\nAGENDA\n1. Approve the minutes of the last meeting\n2. Receive the financial statements for 2026\n3. Declare a final dividend for 2026\n4. Election of two directors\n5. Appoint the auditor',
+      'EXPLANATORY NOTES\n\nItem 2. Profit after tax for 2026 was Rwf «2.450.000|2,450,000» thousand, on revenue of Rwf 14,320,000 thousand.\n\nItem 3. The Board proposes a final dividend of Rwf 12.50 per share, a total of Rwf «1,2750,000|1,275,000» thousand.\n\nItem 4. Two directors retire by rotation and offer themselves for re-election. «Their names are in the annual report.|Their biographies and business experience are set out below: Director A, 12 years in banking; Director B, 15 years in retail.»',
+      'WHO MAY VOTE\n\nShareholders on the register at the record date of «7|14» May 2027 may attend and vote.\nThe record date for this meeting is 14 May 2027.\nA shareholder may appoint a proxy using the enclosed form.\nThe General Meeting will be held in person and by video link on «29|28» May 2027.',
+      'PROXY FORM\n\nI/We: ........................................\nHolder of ........................ shares\nappoint: ........................................\nto vote at the Annual General Meeting.\nSigned: ........................................\nDate: ..../..../2027'
+    ].join('\f'),
+    vi: ''
+  }
+};
+function sample(country, corrected) {
+  var s = SAMPLES[country], pick = function (t) { return t.replace(/«([^|»]*)\|([^»]*)»/g, corrected ? '$2' : '$1'); };
+  return { country: country, meeting: s.meeting, meeting_date: s.meeting_date, notice_date: s.notice_date[corrected ? 1 : 0], record_date: s.record_date, en: pick(s.en), vi: pick(s.vi) };
+}
+</script>
+<script>
+/* TWINPROOF PAGE. Reads the form, runs the engine, draws the result. All text reaches the page through textContent. */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var LANG = { en: 'English', vi: 'Vietnamese' }, MAX = 5000000, SHOW = 200, receipt = null, current = null;
+  $('ver').textContent = TwinProof.VERSION;
+
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+  function syncCountry() { var vn = $('country').value === 'VN'; $('paneVi').hidden = !vn; $('panes').classList.toggle('single', !vn); }
+
+  function fill(s) {
+    $('country').value = s.country; $('meeting').value = s.meeting;
+    $('meetingDate').value = s.meeting_date; $('noticeDate').value = s.notice_date; $('recordDate').value = s.record_date;
+    // A textarea keeps form feeds, so the page breaks survive.
+    $('textEn').value = s.en; $('textVi').value = s.vi; syncCountry();
+  }
+  function useSample(country, corrected) { current = { country: country, corrected: corrected }; fill(sample(country, corrected)); check(true); }
+
+  /* ---------- Word files: unzip word/document.xml and keep paragraphs, table cells and page breaks ---------- */
+  async function docxText(file) {
+    var buf = await file.arrayBuffer(), v = new DataView(buf), u8 = new Uint8Array(buf), end = -1, i;
+    for (i = buf.byteLength - 22; i >= 0 && i > buf.byteLength - 65600; i--) if (v.getUint32(i, true) === 0x06054b50) { end = i; break; }
+    if (end < 0) throw new Error('not a Word file');
+    var count = v.getUint16(end + 10, true), p = v.getUint32(end + 16, true), data = null, name;
+    for (i = 0; i < count; i++) {
+      if (v.getUint32(p, true) !== 0x02014b50) throw new Error('damaged file');
+      var nameLen = v.getUint16(p + 28, true);
+      name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nameLen));
+      if (name === 'word/document.xml') {
+        var method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), at = v.getUint32(p + 42, true);
+        var start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+        data = u8.subarray(start, start + size);
+        if (method === 8) data = await inflate(data); else if (method !== 0) throw new Error('unsupported compression');
+        break;
+      }
+      p += 46 + nameLen + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+    if (!data) throw new Error('no document text');
+    var xml = new DOMParser().parseFromString(new TextDecoder().decode(data), 'application/xml'), out = [];
+    if (xml.getElementsByTagName('parsererror').length) throw new Error('damaged file');
+    (function walk(node) {
+      for (var c = node.firstElementChild; c; c = c.nextElementSibling) {
+        var t = c.localName;
+        if (t === 't') out.push(c.textContent);
+        else if (t === 'tab') out.push('\t');
+        else if (t === 'br') out.push(Array.from(c.attributes).some(function (a) { return a.localName === 'type' && a.value === 'page'; }) ? '\f' : '\n');
+        else if (t === 'lastRenderedPageBreak') out.push('\f');
+        else if (t === 'del' || t === 'moveFrom' || t === 'Fallback' || t === 'pPr' || t === 'rPr') continue;
+        else { walk(c); if (t === 'p') out.push('\n'); else if (t === 'tc') out.push('\t'); }
+      }
+    })(xml.documentElement);
+    return out.join('').replace(/\f\s*\f/g, '\f').replace(/^\s*\f/, '');
+  }
+  async function inflate(data) {
+    var reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), parts = [], total = 0, r;
+    while (!(r = await reader.read()).done) {
+      total += r.value.length;
+      if (total > 60000000) { reader.cancel(); throw new Error('file is too large'); }
+      parts.push(r.value);
+    }
+    var out = new Uint8Array(total), at = 0;
+    parts.forEach(function (x) { out.set(x, at); at += x.length; });
+    return out;
+  }
+  function wire(fileId, textId) {
+    $(fileId).addEventListener('change', async function () {
+      var f = this.files[0]; this.value = '';
+      if (!f) return;
+      $('msg').textContent = '';
+      try {
+        if (f.size > 30000000) throw new Error('file is over 30 MB');
+        $(textId).value = /\.docx$/i.test(f.name) ? await docxText(f) : await f.text();
+        current = null;
+      } catch (e) { $('msg').textContent = 'Could not open ' + f.name + ': ' + e.message + '. Copy the text and paste it instead.'; }
+    });
+  }
+
+  /* ---------- run and draw ---------- */
+  async function check(fromSample) {
+    $('msg').textContent = '';
+    if (!fromSample) current = null;
+    var input = { country: $('country').value, meeting: $('meeting').value, meeting_date: $('meetingDate').value, notice_date: $('noticeDate').value, record_date: $('recordDate').value, en: $('textEn').value, vi: $('country').value === 'VN' ? $('textVi').value : '' };
+    if (!input.en.trim()) { $('msg').textContent = 'Add the English version first.'; $('textEn').focus(); return; }
+    if (input.en.length > MAX || input.vi.length > MAX) { $('msg').textContent = 'This text is too long. Check the pack in parts of up to 5 million characters.'; return; }
+    $('runBtn').disabled = true;
+    try {
+      var r = TwinProof.run(input);
+      var policy = { tool: 'twinproof', engine_version: TwinProof.VERSION, country: input.country, meeting: input.meeting, meeting_date: input.meeting_date || null, notice_date: input.notice_date || null, record_date: input.record_date || null, text_sha256: { en: await __ocgSha256Hex(input.en), vi: input.vi.trim() ? await __ocgSha256Hex(input.vi) : null } };
+      var hash = 'sha256:' + await executionHash(policy, r);
+      receipt = { tool_id: 'twinproof', policy_parameters: policy, output_payload: r, execution_hash: hash, reliance_notice: 'Educational tool. Not legal, investment, tax or compliance advice. Check the current official text before relying on a result.' };
+      draw(r, hash);
+    } catch (e) { $('msg').textContent = 'The check stopped: ' + e.message; }
+    $('runBtn').disabled = false;
+  }
+  function draw(r, hash) {
+    var fix = r.exceptions.filter(function (e) { return e.level === 'fix'; }).length, look = r.exceptions.length - fix;
+    $('verdict').textContent = !r.exceptions.length ? 'No exceptions found' : [fix ? fix + ' to fix' : '', look ? look + ' to look at' : ''].filter(Boolean).join(' and ');
+    var bar = $('sampleBar'); bar.replaceChildren();
+    if (current) {
+      var b = el('button', 'btn', current.corrected ? 'Show the version with errors' : 'Show the corrected version'); b.type = 'button';
+      b.addEventListener('click', function () { useSample(current.country, !current.corrected); });
+      bar.append(el('span', '', current.corrected ? 'Sample pack with its errors corrected.' : 'Sample pack with planted errors.'), b);
+    }
+    $('checks').replaceChildren.apply($('checks'), r.checks.map(function (c) {
+      var tr = el('tr'), th = el('th', '', c.label); th.scope = 'row';
+      tr.append(th, el('td', '', c.note), el('td', 's-' + c.status, c.status === 'clear' ? (c.id === 'papers' ? 'All found' : 'No issues') : c.status === 'not_run' ? 'Not run' : c.count + (c.count === 1 ? ' issue' : ' issues')));
+      return tr;
+    }));
+    var list = $('list'), left = SHOW; list.replaceChildren();
+    r.checks.forEach(function (c) {
+      var xs = r.exceptions.filter(function (e) { return e.check === c.id; }).slice(0, left);
+      if (!xs.length) return;
+      left -= xs.length;
+      var g = el('div', 'group'); g.append(el('h3', '', c.label));
+      xs.forEach(function (e) {
+        var it = el('div', 'item'), body = el('div');
+        it.append(el('span', 'tag ' + e.level, e.level === 'fix' ? 'Fix' : 'Look'));
+        body.append(el('strong', '', e.title));
+        if (e.detail) body.append(el('p', '', e.detail));
+        e.quotes.forEach(function (q) {
+          var row = el('div', 'quote'), t = el('div', 'txt'); t.lang = q.lang;
+          t.append(q.before, el('mark', '', q.hit), q.after);
+          row.append(el('div', 'src', LANG[q.lang] + (q.page ? ', p. ' + q.page : '')), t); body.append(row);
+        });
+        it.append(body); g.append(it);
+      });
+      list.append(g);
+    });
+    if (r.exceptions.length > SHOW) list.append(el('p', 'more', 'Showing the first ' + SHOW + ' of ' + r.exceptions.length + '. The receipt has all of them.'));
+    $('hash').textContent = hash;
+    $('results').classList.add('on');
+    $('results').focus({ preventScroll: true });
+    $('results').scrollIntoView({ block: 'start' });
+  }
+
+  $('sampleVN').addEventListener('click', function () { useSample('VN', false); });
+  $('sampleRW').addEventListener('click', function () { useSample('RW', false); });
+  $('country').addEventListener('change', syncCountry);
+  $('runBtn').addEventListener('click', function () { check(false); });
+  $('printBtn').addEventListener('click', function () { window.print(); });
+  $('saveBtn').addEventListener('click', function () {
+    var a = el('a'), url = URL.createObjectURL(new Blob([JSON.stringify(receipt, null, 2)], { type: 'application/json' }));
+    a.href = url; a.download = 'twinproof-receipt.json'; document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  });
+  wire('fileEn', 'textEn'); wire('fileVi', 'textVi'); syncCountry();
+})();
+</script>
+</body>
+</html>

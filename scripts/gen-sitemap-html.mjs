@@ -348,6 +348,7 @@ const rootPages = [
   { icon: 'ℹ️', name: 'About', href: 'about.html' },
   { icon: '🏅', name: 'Credits', href: 'credits.html' },
   { icon: '📋', name: 'Methods (how outputs are checked)', href: 'methods.html' },
+  { icon: '🗳️', name: 'TwinProof (shareholder meeting pack checker)', href: 'twinproof.html' },
   { icon: '🧾', name: 'Groth16 Receipts (compute proofs)', href: 'groth16.html' },
   { icon: '🧮', name: 'Dafny Proofs (machine-checked models)', href: 'dafny.html' },
   { icon: '⚙️', name: 'Mechanical Verification (evidence and re-runs)', href: 'mechanical.html' },
