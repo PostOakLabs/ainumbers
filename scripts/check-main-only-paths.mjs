@@ -116,6 +116,13 @@ export const PER_PR_DERIVABLES = new Set([
 // is whole-file main-only, but a re-prove whose journal output shape changed must add a NAMED entry
 // in its PR (the PR-side §18 gate reads the committed monolith, which only main's regen re-splices).
 export const QUARANTINE_PATH = 'scripts/recompute-equality-quarantine.json';
+// One-time exception for one re-proved receipt; removed by the next PR.
+// Names EXACTLY the one tool_id whose quarantine entry that PR deletes (the PR-side gates
+// demand the deletion; the add-only carrier above refuses any deletion). No pattern, no
+// wildcard: an id not on this list is never accepted by quarantineDeleteOnlyVerdict.
+export const ONE_TIME_EXCEPTION_TOOL_IDS = Object.freeze([
+  'qfa-02-portfolio-var-engine',
+]);
 const META_PATH = 'chaingraph/chaingraph.meta.json';
 export const NODE_SHARD_RE = /^chaingraph\/graph\/nodes\/[^/]+\.json$/;
 
@@ -160,6 +167,13 @@ export const ROW_CARRIERS = [
     when: (changes) => {
       const q = (changes || []).find((c) => c.path === QUARANTINE_PATH && c.status === 'M' && typeof c.before === 'string' && typeof c.after === 'string');
       return q ? quarantineAddOnlyVerdict(q.before, q.after, changes).ok : false;
+    } },
+  // One-time exception for one re-proved receipt; removed by the next PR.
+  // Accepts ONLY a quarantine diff that deletes the whole entry named in ONE_TIME_EXCEPTION_TOOL_IDS.
+  { paths: [QUARANTINE_PATH], row: 'one-time exception: deletion of the one named quarantine entry only',
+    when: (changes) => {
+      const q = (changes || []).find((c) => c.path === QUARANTINE_PATH && c.status === 'M' && typeof c.before === 'string' && typeof c.after === 'string');
+      return q ? quarantineDeleteOnlyVerdict(q.before, q.after).ok : false;
     } },
 ];
 
@@ -314,6 +328,50 @@ export function quarantineAddOnlyVerdict(beforeText, afterText, changes) {
     if (!modifiedShards.has(shard)) return bad(`added entry ${id} has no modified node shard ${shard}`);
   }
   return { ok: true, added };
+}
+
+/**
+ * One-time exception for one re-proved receipt; removed by the next PR. Pure verdict for the
+ * one quarantine deletion. Passes ONLY when: both texts parse with a nodes array of
+ * unique string tool_ids; every top-level key other than `nodes` and `_comment` is JSON-identical;
+ * `_comment` is the base array plus at most one appended string; the head entries are a byte-identical
+ * (JSON) in-order subsequence of the base entries, with nothing added; and exactly one entry is
+ * removed and its tool_id is in ONE_TIME_EXCEPTION_TOOL_IDS. Anything else fails closed.
+ */
+export function quarantineDeleteOnlyVerdict(beforeText, afterText) {
+  const bad = (why) => ({ ok: false, why });
+  let before, after;
+  try { before = JSON.parse(beforeText); } catch (e) { return bad(`base quarantine JSON unparseable: ${e.message}`); }
+  try { after = JSON.parse(afterText); } catch (e) { return bad(`head quarantine JSON unparseable: ${e.message}`); }
+  for (const [label, doc] of [['base', before], ['head', after]]) {
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc) || !Array.isArray(doc.nodes)) return bad(`${label} quarantine has no nodes array`);
+  }
+  const idsOf = (nodes) => nodes.map((n) => (n && typeof n === 'object' && typeof n.tool_id === 'string' && n.tool_id ? n.tool_id : null));
+  const beforeIds = idsOf(before.nodes), afterIds = idsOf(after.nodes);
+  if (beforeIds.includes(null) || afterIds.includes(null)) return bad('a quarantine entry has no string tool_id');
+  if (new Set(beforeIds).size !== beforeIds.length || new Set(afterIds).size !== afterIds.length) return bad('a quarantine duplicates a tool_id');
+  const { nodes: _bn, _comment: bc, ...beforeMeta } = before;
+  const { nodes: _an, _comment: ac, ...afterMeta } = after;
+  if (JSON.stringify(beforeMeta) !== JSON.stringify(afterMeta)) return bad('quarantine metadata outside nodes/_comment changed');
+  if ((bc === undefined) !== (ac === undefined)) return bad('_comment added or removed');
+  if (bc !== undefined) {
+    if (!Array.isArray(bc) || !Array.isArray(ac)) return bad('_comment is not an array');
+    if (ac.length < bc.length || ac.length > bc.length + 1) return bad('_comment may gain at most one appended line');
+    for (let i = 0; i < bc.length; i++) if (JSON.stringify(ac[i]) !== JSON.stringify(bc[i])) return bad(`_comment line ${i} was edited`);
+    if (ac.length === bc.length + 1 && typeof ac[bc.length] !== 'string') return bad('appended _comment line is not a string');
+  }
+  let j = 0;
+  for (let i = 0; i < beforeIds.length; i++) {
+    if (j < afterIds.length && afterIds[j] === beforeIds[i]) {
+      if (JSON.stringify(after.nodes[j]) !== JSON.stringify(before.nodes[i])) return bad(`existing entry ${beforeIds[i]} was edited (only whole-entry deletion is allowed)`);
+      j++;
+    } else if (!ONE_TIME_EXCEPTION_TOOL_IDS.includes(beforeIds[i])) {
+      return bad(`entry ${beforeIds[i]} was deleted but is not on the exception list`);
+    }
+  }
+  if (j !== afterIds.length) return bad('head quarantine adds or reorders an entry (exception covers the deletion only)');
+  if (beforeIds.length - afterIds.length !== 1) return bad('exactly one entry must be deleted');
+  return { ok: true, deleted: beforeIds.filter((id) => !afterIds.includes(id)) };
 }
 
 /**
@@ -666,6 +724,39 @@ function selfTest() {
   check('quarantine verdict: add-only diff with the added node\'s shard modified passes', quarantineAddOnlyVerdict(qBase, qAdd, qChange).ok);
   check('quarantine verdict: unparseable base fails closed', !quarantineAddOnlyVerdict('{', qAdd, qChange).ok);
   check('quarantine verdict: unparseable head fails closed', !quarantineAddOnlyVerdict(qBase, '{', qChange).ok);
+  // One-time exception for one re-proved receipt; removed by the next PR.
+  const zIds = [...ONE_TIME_EXCEPTION_TOOL_IDS];
+  const zEntry = (id) => ({ tool_id: id, cause: `cause of ${id}` });
+  const zBase = { _comment: ['l1', 'l2'], observed_on: '2026-08-11', nodes: [zEntry('art-04-other'), ...zIds.map(zEntry), zEntry('art-55-other')] };
+  const zHead = (mut) => { const h = JSON.parse(JSON.stringify(zBase)); mut(h); return JSON.stringify(h); };
+  const zBaseText = JSON.stringify(zBase);
+  const zOk = zHead((h) => { h.nodes = h.nodes.filter((n) => !zIds.includes(n.tool_id)); h._comment.push('l3'); });
+  check('exception: exactly 1 named id, no pattern', zIds.length === 1 && zIds.every((i) => /^[a-z0-9-]+$/.test(i)));
+  check('exception (a): the deletion (+ one appended _comment line) passes', quarantineDeleteOnlyVerdict(zBaseText, zOk).ok);
+  const zCarry = (after) => refusals([{ path: QUARANTINE_PATH, status: 'M', before: zBaseText, after }], sets).length === 0;
+  check('exception (a): refusals() carries the deletion diff', zCarry(zOk));
+  const zOther = zHead((h) => { h.nodes = h.nodes.filter((n) => !zIds.includes(n.tool_id) && n.tool_id !== 'art-55-other'); });
+  check('exception (b): deleting any other entry as well fails', !quarantineDeleteOnlyVerdict(zBaseText, zOther).ok && !zCarry(zOther));
+  const zInstead = zHead((h) => { h.nodes = h.nodes.filter((n) => n.tool_id !== 'art-55-other'); });
+  check('exception (b): deleting a different entry instead fails', !quarantineDeleteOnlyVerdict(zBaseText, zInstead).ok && !zCarry(zInstead));
+  const zEdit = zHead((h) => { h.nodes.find((n) => n.tool_id === zIds[0]).cause = 'edited'; });
+  check('exception (c): editing the listed entry instead of deleting it fails', !quarantineDeleteOnlyVerdict(zBaseText, zEdit).ok && !zCarry(zEdit));
+  const zAdd = zHead((h) => { h.nodes.push(zEntry('art-700-new')); });
+  const zAddCh = [{ path: QUARANTINE_PATH, status: 'M', before: zBaseText, after: zAdd }, { path: 'chaingraph/graph/nodes/art-700-new.json', status: 'M' }];
+  check('exception (d): an added entry fails the deletion exception but still passes the add-only rule', !quarantineDeleteOnlyVerdict(zBaseText, zAdd).ok && quarantineAddOnlyVerdict(zBaseText, zAdd, zAddCh).ok && refusals(zAddCh, sets).length === 0);
+  check('exception (d): an added entry without its shard is still refused', refusals([zAddCh[0]], sets).length === 1);
+  const zMix = zHead((h) => { h.nodes = h.nodes.filter((n) => !zIds.includes(n.tool_id)); h.nodes.push(zEntry('art-700-new')); });
+  check('exception: the deletion mixed with an addition fails', !quarantineDeleteOnlyVerdict(zBaseText, zMix).ok);
+  const zReorder = zHead((h) => { h.nodes = h.nodes.filter((n) => !zIds.includes(n.tool_id)).reverse(); });
+  check('exception: a reordered entry fails', !quarantineDeleteOnlyVerdict(zBaseText, zReorder).ok);
+  const zOld = zHead((h) => { h.nodes = h.nodes.filter((n) => !zIds.includes(n.tool_id)); h._comment[0] = 'edited'; });
+  check('exception: an edited old _comment line fails', !quarantineDeleteOnlyVerdict(zBaseText, zOld).ok);
+  const zMeta = zHead((h) => { h.nodes = h.nodes.filter((n) => !zIds.includes(n.tool_id)); h.observed_on = '2026-12-20'; });
+  check('exception: a metadata edit fails', !quarantineDeleteOnlyVerdict(zBaseText, zMeta).ok);
+  const zCom = zHead((h) => { h.nodes = h.nodes.filter((n) => !zIds.includes(n.tool_id)); h._comment.push('l3', 'l4'); });
+  check('exception: two appended _comment lines fail', !quarantineDeleteOnlyVerdict(zBaseText, zCom).ok);
+  check('exception: an unchanged file is not a deletion', !quarantineDeleteOnlyVerdict(zBaseText, zBaseText).ok);
+  check('exception: unparseable head fails closed', !quarantineDeleteOnlyVerdict(zBaseText, '{').ok);
   check('structural-land verdict: unparseable head fails closed', !structuralLandingsGainVerdict(fx.texts.metaLand0, '{').ok);
   check('structural-land verdict: missing array fails closed', !structuralLandingsGainVerdict('{"v":1}', fx.texts.metaLand1).ok);
   // CARRIER-STRUCTURAL-LANDINGS-SHAPE-CHECK-1: shape of the appended entry (one RED per field).
