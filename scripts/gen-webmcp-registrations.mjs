@@ -600,11 +600,16 @@ export const propertyIdMap = {
   // pp assembly names every control explicitly:
   //   chaingraph/art-230-compute-hmda-rate-spread.html:389-393
   'art-230-compute-hmda-rate-spread': {
+    action_taken: { element_id: 'actionTaken', via: 'string' },
     apor_pct: { element_id: 'aporPct', via: 'string' },
     apr_pct: { element_id: 'aprPct', via: 'string' },
+    is_assumption: { element_id: 'isAssumption', via: 'boolstring' },
+    is_purchased_covered_loan: { element_id: 'isPurchased', via: 'boolstring' },
+    is_reverse_mortgage: { element_id: 'isReverse', via: 'boolstring' },
     lien_type: { element_id: 'lienType', via: 'string' },
     lock_date: { element_id: 'lockDate', via: 'string' },
     product_type: { element_id: 'productType', via: 'string' },
+    subject_to_reg_z: { element_id: 'subjectRegZ', via: 'boolstring' },
   },
   // pp assembly; two booleans are "true"/"false" selects:
   //   chaingraph/art-232-compute-scra-rate-cap.html:387-391
@@ -1479,6 +1484,10 @@ function validationLine(prop, type) {
   }
 }
 
+// Tools whose wrapper blanks every optional control before writing the call's own
+// arguments (see buildBlock). Opt-in: other pages' emitted bytes are unchanged.
+const CLEAR_OPTIONAL_BEFORE_WRITE = new Set(['art-230-compute-hmda-rate-spread']);
+
 function mappingLine(prop, type, optional, entry, spec) {
   const via = entry ? entry.via : null;
   const id = entry ? entry.element_id : prop;
@@ -1685,6 +1694,19 @@ export function buildBlock(manifest, manifestPath, idMap, wrapper, opts = {}) {
   lines.push('      try {');
   for (const [name, spec] of props) {
     if (required.includes(name)) lines.push(`      ${validationLine(name, spec.type)}`);
+  }
+  // PR-3705-SPLIT-OPTIONAL-REFUSE-1: an opted-in tool builds each call ONLY from
+  // that call's arguments. Every optional control is blanked first, so a value
+  // left by an earlier call (or by the page) is never read; the page's own
+  // compute then applies its documented default or refuses the blank.
+  if (CLEAR_OPTIONAL_BEFORE_WRITE.has(toolIdOfManifest(manifest, manifestPath))) {
+    for (const [name, spec] of props) {
+      if (required.includes(name)) continue;
+      const e = map[name];
+      const id = e ? e.element_id : name;
+      const via = e ? e.via : null;
+      lines.push(`      document.getElementById('${jsStr(id)}')${via === 'checked' || (!via && spec.type === 'boolean') ? ".checked = false" : ".value = ''"};`);
+    }
   }
   for (const [name, spec] of props) {
     lines.push(`      ${mappingLine(name, spec.type, !required.includes(name), map[name], spec)}`);
@@ -4431,8 +4453,28 @@ export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn, op
   lines.push('    annotations: { readOnlyHint: true },');
   lines.push('    execute: async function(params) {');
   lines.push('      try {');
+  // ART809-VALIDATION-ERROR-REDACT-1 (TIM-MUSE152-3511-FOLLOWUPS-1206 A-F5): a
+  // private witness field's validation error names the field and the received
+  // TYPE only, never the submitted value. Public fields keep the old line.
+  const isWitnessProp = (spec) => !!spec && (spec['x-private'] === true || spec.writeOnly === true);
   for (const [name, spec] of props) {
-    if (required.includes(name)) lines.push(`      ${directValidationLine(name, spec.type)}`);
+    if (!required.includes(name)) continue;
+    let vl = directValidationLine(name, spec.type);
+    if (isWitnessProp(spec)) {
+      const p = `params.${name}`;
+      const typeExpr = `(${p} === null ? 'null' : Array.isArray(${p}) ? 'array' : typeof ${p})`;
+      vl = vl.split(`JSON.stringify(${p})`).join(typeExpr);
+    }
+    lines.push(`      ${vl}`);
+  }
+  // Browser-side format/length enforcement for private string witness fields
+  // (e.g. kernel salts): the manifest's own minLength/pattern, refused with the
+  // field name only, never the submitted value.
+  for (const [name, spec] of props) {
+    if (!required.includes(name) || !isWitnessProp(spec) || spec.type !== 'string') continue;
+    if (Number.isInteger(spec.minLength)) lines.push(`      if (params.${name}.length < ${spec.minLength}) throw new Error('${jsStr(name)} is shorter than the ${spec.minLength}-character minimum.');`);
+    if (Number.isInteger(spec.maxLength)) lines.push(`      if (params.${name}.length > ${spec.maxLength}) throw new Error('${jsStr(name)} is longer than the ${spec.maxLength}-character maximum.');`);
+    if (typeof spec.pattern === 'string') lines.push(`      if (!new RegExp(${JSON.stringify(spec.pattern)}).test(params.${name})) throw new Error('${jsStr(name)} does not match the required format.');`);
   }
   lines.push("      var echo = document.getElementById('webmcp-inputs-echo');");
   lines.push('      if (!echo) {');
@@ -4450,7 +4492,8 @@ export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn, op
   if (witnessNames.length) {
     lines.push(`      var __witnessFields = ${JSON.stringify(witnessNames)};`);
     lines.push('      var __shown = {};');
-    lines.push("      Object.keys(params).forEach(function(k) { __shown[k] = __witnessFields.indexOf(k) >= 0 ? '[redacted: private witness]' : params[k]; });");
+    lines.push(`      var __declared = ${JSON.stringify(props.map(([n]) => n))};`);
+    lines.push("      Object.keys(params).forEach(function(k) { __shown[k] = __witnessFields.indexOf(k) >= 0 ? '[redacted: private witness]' : (__declared.indexOf(k) >= 0 ? params[k] : '[redacted: undeclared field]'); });");
     lines.push("      echo.textContent = 'Inputs used by the agent: ' + JSON.stringify(__shown, null, 2);");
   } else {
     lines.push("      echo.textContent = 'Inputs used by the agent: ' + JSON.stringify(params, null, 2);");
@@ -4472,7 +4515,13 @@ export function buildDirectBlock(manifest, manifestPath, resGlobal, renderFn, op
   if (renderFn) lines.push(`      await ${renderFn}();`);
   lines.push(`      return ${resGlobal};`);
   lines.push('      } catch (err) {');
-  lines.push("        return { error: 'compute_failed', detail: String((err && err.message) || err) };");
+  if (witnessNames.length) {
+    // Private-profile page: the catch returns ONE fixed generic message. No
+    // exception text, stack or substitution of either ever reaches the caller.
+    lines.push("        return { error: 'compute_failed', detail: 'compute failed; detail withheld.' };");
+  } else {
+    lines.push("        return { error: 'compute_failed', detail: String((err && err.message) || err) };");
+  }
   lines.push('      }');
   lines.push('    }');
   lines.push('  })).catch(() => {});');
@@ -5313,7 +5362,9 @@ async function selftest(){
       const privBlock = buildDirectBlockForPage(privManifest, 'manifests/953-fx-300-direct.manifest.json', '_lastResult', 'renderDirect');
       check('direct block: private-profile page lists its witness field names', privBlock.includes('var __witnessFields = ["spot"];'));
       check('direct block: private-profile echo shows a redaction marker, never the raw params', privBlock.includes("'[redacted: private witness]'") && privBlock.includes('JSON.stringify(__shown, null, 2)') && !privBlock.includes("JSON.stringify(params, null, 2)"));
-      check('direct block: private-profile echo keeps the mandatory panel', privBlock.includes("echo.id = 'webmcp-inputs-echo';") && privBlock.includes("'Inputs used by the agent: '"));
+      check('direct block: private-profile validation error names the received type, never the value', privBlock.includes("received ' + (params.spot === null ? 'null'") && !privBlock.includes('JSON.stringify(params.spot)'));
+      check('direct block: public validation error keeps its echo of the value', dBlock.includes('JSON.stringify(params.spot)'));
+      check('direct block: private-profile echo keeps the mandatory panel',privBlock.includes("echo.id = 'webmcp-inputs-echo';") && privBlock.includes("'Inputs used by the agent: '"));
     }
     check('direct block: required typed validation emitted', dBlock.includes("if (typeof params.spot !== 'number'"));
     check('direct block: optional prop neither validated nor prefilled', !dBlock.includes('params.mode !== undefined') && !dBlock.includes("getElementById('mode')"));

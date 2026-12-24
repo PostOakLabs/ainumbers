@@ -1,5 +1,5 @@
 // art-275-genius-reserve-disclosure-checker.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C13-1).
-// kernel_digest_at_authoring: sha256:2449b3e7a73e1c3bff2b3e03b01c6c35f1e9f5dc41a69abdb1bd136a3cfa1f97
+// kernel_digest_at_authoring: sha256:f5a39c639ccaad8e5865cda48b99c7bb13c0b71490335989b0353dbd7d1ae443
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -146,10 +146,12 @@ function checkP3_determination_differential() {
     checked++;
     const { output_payload } = compute(pp);
     const coverageBelow1 = output_payload.coverage_ratio_pct < 100; // coverageRatio<1 <=> pct<100 (pct = ratio*100)
-    const prohibited = output_payload.prohibited_assets_usd > 0;
+    // A permitted-class or prohibited asset row that fails (class, maturity or overnight rule) is a hard fail
+    // even when the counted rows cover 100%; a failing conditional row is reported, excluded, and only warns.
+    const assetFail = output_payload.asset_results.some(a => a.has_fail && a.eligibility !== 'conditional');
     const dualUnsat = !output_payload.dual_control_satisfied;
     const onchainMismatch = output_payload.onchain_supply_check.provided && output_payload.onchain_supply_check.match === false;
-    const hardFail = coverageBelow1 || prohibited || dualUnsat || onchainMismatch;
+    const hardFail = coverageBelow1 || assetFail || dualUnsat || onchainMismatch;
     if (hardFail !== (output_payload.monthly_disclosure_determination === 'FAIL')) violations++;
     if (!hardFail) {
       const conditionalPresent = output_payload.conditional_assets_usd > 0;
@@ -167,7 +169,8 @@ function checkP4_scale_invariance() {
   for (let i = 0; i < 3000; i++) {
     const pp = randomPP(rand);
     if (pp.outstanding_tokens_reported === 0 || pp.assets.length === 0) continue;
-    const k = 1.5 + rand() * 5;
+    // Integer k: the kernel now compares reserves in exact integer cents, so only a whole-number scale (amounts here are whole dollars) is cent-exact.
+    const k = 2 + Math.floor(rand() * 5);
     const scaled = { ...pp, outstanding_tokens_reported: pp.outstanding_tokens_reported * k, assets: pp.assets.map((a) => ({ ...a, usd: a.usd * k })) };
     checked++;
     const r1 = compute(pp).output_payload;

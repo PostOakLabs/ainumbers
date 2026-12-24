@@ -1,6 +1,6 @@
 # EUDI Wallet Credential-Acceptance Readiness Checker
 
-eIDAS 2.0 verifiable-credential acceptance readiness against EUDI Wallet ARF v1.4 profiles. PID/QEAA/EAA attribute mapping, relying-party obligations, conformance gaps. Member-state wallet rollout Nov 2026; obliged-entity acceptance Dec 2027.
+Educational EUDI Wallet readiness screening for synthetic PID, QEAA and EAA inputs against ARF v1.4 reference indicators. Flags selected input checks and gives conditional acceptance rules as reference; it does not verify credentials or determine compliance. Member-state wallet provision Dec 2026; Dec 2027 acceptance deadline for covered private relying parties.
 
 - Page: https://ainumbers.co/chaingraph/art-13-eudi-wallet-credential-readiness-checker.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-13-eudi-wallet-credential-readiness-checker.md

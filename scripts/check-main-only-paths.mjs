@@ -11,7 +11,7 @@
 //
 // SSOT: scripts/derived-artifacts.mjs COVERED (the regen's declared write set, the same list the
 // regen workflow stages "by explicit pathspec" via `derived-artifacts.mjs --paths`). Nothing here
-// restates a path list. The script only CLASSIFIES the COVERED entries:
+// enumerates the full write set. The script only CLASSIFIES the COVERED entries:
 //
 //   whole-file  an exact file path declared by an entry that rewrites the whole file. Any change
 //               in the PR diff (add, modify, delete) is refused.
@@ -20,9 +20,12 @@
 //               targets are whole-file). Prose edits are
 //               the PR's business; a changed line carrying a sentinel (`<!--COUNT:`, `data-count=`,
 //               a numeric `id="…count…"` span) is refused, because main's regen owns that region.
+//               Exception (SENTINEL-PROSE-EDIT-ALLOW-1): the line passes when every COUNT sentinel
+//               keeps its base key and value, or is removed; see sentinelProseVerdict.
 //   region      a file declared ONLY by entries that rewrite one generated block inside a page the
-//               PR authors (REGION_WRITER_IDS). Never refused: node, chain and hub pages are
-//               PR-authored, and pr-autofix.yml writes the ask-agent / a11y blocks per PR.
+//               PR authors (REGION_WRITER_IDS, narrowed by REGION_WRITER_PATHS). Never refused:
+//               node, chain and hub pages are PR-authored, and pr-autofix.yml writes the
+//               ask-agent / a11y blocks per PR.
 //   tree        a declared directory prefix (tools, chaingraph, skills, source, manifests/ …).
 //               Not refused wholesale: those trees hold PR-authored or per-node files beside the
 //               generated ones. TREE_AGGREGATES names the regen-owned rollups inside four of them
@@ -80,7 +83,7 @@ const FIXTURES = resolve(HERE, 'check-main-only-paths.fixtures.json');
 // span-precise); the page's prose and chrome CSS are PR-authored and no regen ever refreshes them.
 export const SENTINEL_WRITER_IDS = new Set(['counts', 'stats', 'zk-trust-page']);
 
-// Entries that rewrite one generated block inside a PR-authored page. Each id must exist in COVERED.
+// Writers with region outputs inside PR-authored pages. Each id must exist in COVERED.
 export const REGION_WRITER_IDS = new Set([
   'chain-ask-agent',    // ask-agent block on chaingraph/chains/*.html (pr-autofix writes node-page blocks per PR)
   'hub-scenes',         // scene region on chaingraph/guide-*.html hub pages
@@ -93,6 +96,13 @@ export const REGION_WRITER_IDS = new Set([
   'node-page-proof-links', // PROOF-LINKS block between <!--PROOF-LINKS-->..<!--/PROOF-LINKS--> on node pages; the page itself is PR-authored (PROOFLINKS-GEN-1; gen-proof-links.mjs splices strictly inside the marker pair)
   'guides-hub-nodes', // GEN:HUB-NODES swept-member block between <!--GEN:HUB-NODES:START-->..<!--GEN:HUB-NODES:END--> on guides/*-hub.html; the page's prose and chrome are PR-authored (HUB-AUTOSWEEP-GEN-1; gen-guides-hub-nodes.mjs splices strictly inside the marker pair, inserting once before the <footer> on first write). The five hubTools.* hub pages are already declared by the sentinel writer 'counts', whose classification wins (sentinel over region): prose edits stay the PR's business, sentinel lines stay refused — unchanged semantics.
   'integrator-profile', // GEN:KERNEL-IDENTITY / COMPAT-CONTRACT / LADDER blocks on chaingraph/integrator-profile.html; the page's prose and chrome are PR-authored (MAIN-ONLY-CHROME-REGION-1; gen-integrator-profile.mjs splices strictly inside each GEN:<marker>:START..END pair)
+  'tieout-digests', // WAVE0-I60-GEN-TIEOUT-1: __TIEOUT_SNAPSHOT region on tools/848-tieout-workbench.html (gen-tieout-digests.mjs splices strictly inside that marker pair); the page itself is PR-authored
+]);
+
+// Mixed writers: restrict the region classification to these exact artifact paths. All other
+// outputs of the same writer retain normal whole-file classification.
+const REGION_WRITER_PATHS = new Map([
+  ['tieout-digests', new Set(['tools/848-tieout-workbench.html'])],
 ]);
 
 // pr-autofix.yml writer-scope containment: the writers' own baseline outputs a PR may carry.
@@ -344,6 +354,28 @@ export function structuralLandingsGainVerdict(beforeText, afterText) {
 // A changed line in a sentinel-only file is main-owned when it carries one of these.
 export const SENTINEL_RE = /<!--\s*COUNT:|data-count=|id="[^"]*count[^"]*"[^>]*>\d+</;
 
+// SENTINEL-PROSE-EDIT-ALLOW-1 (2026-12-22): prose that shares a line with a count sentinel is
+// the PR's to edit. The regen owns the VALUE inside <!--COUNT:key-->N<!--/COUNT-->, so a PR passes
+// when every sentinel in the head page is one the base page already had, same key and same value
+// (moved or removed is fine; a new, extra or changed one is refused). Only the exact form that
+// verify-counts.mjs rewrites is covered: data-count, id="…count…" and malformed sentinels on a
+// changed line stay refused.
+const COUNT_TOKEN_RE = /<!--COUNT:([^-]+?)-->(\d+)<!--\/COUNT-->/g;
+
+/** Pure verdict for one sentinel page. Returns { ok: true } or { ok: false, why }. */
+export function sentinelProseVerdict(before, after, lines) {
+  const other = lines.find((l) => SENTINEL_RE.test(l.replace(COUNT_TOKEN_RE, '')) || /<!--\s*\/COUNT/.test(l.replace(COUNT_TOKEN_RE, '')));
+  if (other !== undefined) return { ok: false, why: `count sentinel edited: ${other.trim().slice(0, 120)}` };
+  const left = new Map();
+  for (const [t] of before.matchAll(COUNT_TOKEN_RE)) left.set(t, (left.get(t) || 0) + 1);
+  for (const [t] of after.matchAll(COUNT_TOKEN_RE)) {
+    const n = left.get(t) || 0;
+    if (!n) return { ok: false, why: `count sentinel edited: ${t} is not in the base page (value changed, or sentinel added)` };
+    left.set(t, n - 1);
+  }
+  return { ok: true };
+}
+
 export const REFUSAL_HINT = (p) => `main's regen writes this; drop it from the PR (git checkout origin/main -- ${p})`;
 
 function isDir(p) {
@@ -382,7 +414,8 @@ export function classify(covered = COVERED, dirOf = isDir, treeAggregates = TREE
   for (const [p, by] of owners) {
     if (PER_PR_DERIVABLES.has(p)) continue;
     const ids = [...by];
-    if (ids.some((id) => !SENTINEL_WRITER_IDS.has(id) && !REGION_WRITER_IDS.has(id))) whole.add(p);
+    const isRegionWriter = (id) => REGION_WRITER_IDS.has(id) && (REGION_WRITER_PATHS.get(id)?.has(p) ?? true);
+    if (ids.some((id) => !SENTINEL_WRITER_IDS.has(id) && !isRegionWriter(id))) whole.add(p);
     // A sentinel writer's non-HTML target (e.g. .well-known/mcp/server-card.json) has no authored
     // prose around the counts: the whole file is the generator's.
     else if (ids.some((id) => SENTINEL_WRITER_IDS.has(id))) (p.endsWith('.html') ? sentinel : whole).add(p);
@@ -436,7 +469,14 @@ export function refusals(changes, sets) {
     else if (sets.sentinel.has(ch.path)) {
       if (ch.status === 'A' || ch.status === 'D') { out.push({ path: ch.path, why: `count-sentinel page ${ch.status === 'A' ? 'added' : 'deleted'}` }); continue; }
       const hit = (ch.lines || []).find((l) => SENTINEL_RE.test(l));
-      if (hit) out.push({ path: ch.path, why: `count sentinel edited: ${hit.trim().slice(0, 120)}` });
+      if (!hit) continue;
+      // Prose edit around unchanged sentinels passes. No texts attached: refused (fail closed).
+      if (ch.before != null && ch.after != null) {
+        const v = sentinelProseVerdict(ch.before, ch.after, ch.lines);
+        if (!v.ok) out.push({ path: ch.path, why: v.why, hint: "restore the base page's count sentinels (key and value); the prose around them may change (SENTINEL-PROSE-EDIT-ALLOW-1)" });
+        continue;
+      }
+      out.push({ path: ch.path, why: `count sentinel edited: ${hit.trim().slice(0, 120)}` });
     }
   }
   return out;
@@ -476,6 +516,13 @@ export function collectChanges(baseRef, headRef, sets) {
     if (!d.ok) return { error: `git diff -U0 failed: ${d.err}` };
     const lines = parseUnifiedDiff(d.out);
     for (const c of changes) if (lines.has(c.path)) c.lines = lines.get(c.path);
+    for (const c of changes) {
+      if (!sentinelTouched.includes(c.path) || !(c.lines || []).some((l) => SENTINEL_RE.test(l))) continue;
+      const before = git(['show', `${mb.out}:${c.path}`]);
+      const after = git(['show', `${headRef}:${c.path}`]);
+      if (!before.ok || !after.ok) return { error: `git show ${c.path} failed: ${before.err || after.err}` };
+      c.before = before.out; c.after = after.out;
+    }
   }
   if (addedToolPages(changes).length) {
     for (const c of changes) {
@@ -528,6 +575,13 @@ function selfTest() {
   for (const p of fx.mustBeWhole) check(`whole-file: ${p}`, sets.whole.has(p));
   for (const p of fx.mustBeSentinel) check(`sentinel: ${p}`, sets.sentinel.has(p));
   check('region: chaingraph/integrator-profile.html (MAIN-ONLY-CHROME-REGION-1)', sets.region.has('chaingraph/integrator-profile.html') && !sets.whole.has('chaingraph/integrator-profile.html'));
+  const tieoutModule = 'chaingraph/kernel-digests-snapshot.mjs';
+  const tieoutWorkbench = 'tools/848-tieout-workbench.html';
+  check('tie-out snapshot module is whole-file only', sets.whole.has(tieoutModule) && !sets.region.has(tieoutModule) && !sets.sentinel.has(tieoutModule));
+  check('tie-out workbench stays region-only', sets.region.has(tieoutWorkbench) && !sets.whole.has(tieoutWorkbench) && !sets.sentinel.has(tieoutWorkbench));
+  for (const status of ['M', 'D']) {
+    check(`tie-out snapshot module ${status} is refused`, refusals([{ path: tieoutModule, status }], sets).length === 1);
+  }
   for (const p of PER_PR_DERIVABLES) check(`per-PR derivable never refused: ${p}`, !sets.whole.has(p) && !sets.sentinel.has(p));
   let threw = false;
   try { classify([{ id: 'only', artifacts: ['x.json'] }], () => false); } catch { threw = true; }
@@ -543,6 +597,7 @@ function selfTest() {
     { id: 'guides-hub-nodes', artifacts: [] },
     { id: 'zk-trust-page', artifacts: [] },
     { id: 'integrator-profile', artifacts: [] },
+    { id: 'tieout-digests', artifacts: [] },
     { id: 'tree', artifacts: ['dir/'] },
   ], (p) => p.endsWith('/'), []);
   check('toy: sentinel-only file is sentinel', toy.sentinel.has('a.html') && !toy.whole.has('a.html'));
@@ -580,6 +635,29 @@ function selfTest() {
   check('qualifier: other whole-file pages get no allowance', refusals([{ path: 'llms.txt', status: 'M', before: qDocBase, after: qDocOk }], sets).length === 1);
   const vQ = qualifierOnlyVerdict('sitemap.html', qSmBase, qSmCount);
   check('qualifier verdict names the first differing line', !vQ.ok && /data-count/.test(vQ.why), vQ.why);
+
+  // SENTINEL-PROSE-EDIT-ALLOW-1: prose edits around unchanged count sentinels.
+  const sP = 'chaingraph/openchain-graph-paper.html';
+  const T = (k, n) => `<!--COUNT:${k}-->${n}<!--/COUNT-->`;
+  const sBase = `<p>Old words: ${T('a.x', 7)} of ${T('b.y', 9)}.</p>`;
+  const sRun = (after, before = sBase, extra = {}) => refusals([{ path: sP, status: 'M', before, after, lines: [before, after], ...extra }], sets).length;
+  check('prose: sentinel page is sentinel-class (allowance narrows a real refusal)', sets.sentinel.has(sP));
+  check('prose: wording changed, sentinels unchanged passes', sRun(sBase.replace('Old', 'New')) === 0);
+  check('prose: sentinel removed passes', sRun(`<p>New words: ${T('a.x', 7)}.</p>`) === 0);
+  check('prose: sentinels reordered passes', sRun(`<p>${T('b.y', 9)} and ${T('a.x', 7)}</p>`) === 0);
+  check('prose: value changed is refused', sRun(sBase.replace('>7<', '>8<').replace('Old', 'New')) === 1);
+  check('prose: values swapped between keys is refused', sRun(`<p>New: ${T('a.x', 9)} of ${T('b.y', 7)}</p>`) === 1);
+  check('prose: key changed is refused', sRun(sBase.replace('COUNT:a.x', 'COUNT:c.z')) === 1);
+  check('prose: new sentinel is refused', sRun(sBase + T('c.z', 1)) === 1);
+  check('prose: duplicated sentinel is refused', sRun(sBase + T('a.x', 7)) === 1);
+  check('prose: malformed sentinel is refused', sRun(sBase.replace('<!--COUNT:a.x', '<!-- COUNT:a.x')) === 1);
+  check('prose: lost closing marker is refused', sRun(sBase.replace('7<!--/COUNT-->', '7')) === 1);
+  check('prose: lost opening marker is refused', sRun(sBase.replace('<!--COUNT:a.x-->', '')) === 1);
+  check('prose: data-count on a changed line is refused', sRun('<b data-count="k">3</b> new', '<b data-count="k">3</b> old') === 1);
+  check('prose: count-id span on a changed line is refused', sRun('<b id="tool-count">3</b> new', '<b id="tool-count">3</b> old') === 1);
+  check('prose: no texts attached stays refused (fail closed)', sRun(null, null, { lines: [sBase] }) === 1);
+  check('prose: deleting the page is refused', sRun(sBase, sBase, { status: 'D' }) === 1);
+  check('prose: whole-file pages get no allowance', refusals([{ path: 'llms.txt', status: 'M', before: sBase, after: sBase.replace('Old', 'New'), lines: [sBase] }], sets).length === 1);
 
   check('quarantine carrier path is whole-file main-only', sets.whole.has(QUARANTINE_PATH));
   const qBase = JSON.stringify({ v: 1, nodes: [{ tool_id: 'art-100-old', cause: 'c1' }, { tool_id: 'art-200-old', cause: 'c2' }] });

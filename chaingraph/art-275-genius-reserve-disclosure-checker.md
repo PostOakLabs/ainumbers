@@ -11,7 +11,6 @@ Lints an extracted monthly reserve disclosure against GENIUS Act S.394 §4: comp
 - assets (any, required): type not evidenced by kernel source
 - certifying_officers (any, required): type not evidenced by kernel source
 - examiner_name (any, optional): type not evidenced by kernel source
-- issuer_type (any, optional): type not evidenced by kernel source
 - onchain_supply_check (any, optional): type not evidenced by kernel source
 - outstanding_tokens_reported (number, optional)
 - prior_month (any, optional): type not evidenced by kernel source

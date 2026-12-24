@@ -1,0 +1,191 @@
+{
+  "tool_id": "art-671-short-sale-locate-ssr-checker",
+  "note": "Golden vectors taken from the kernel fixtures; compliance_flags are what the kernel returns and are not compared with the model.",
+  "vectors": [
+    {
+      "name": "worked_example_locate_documented",
+      "policy_parameters": {
+        "order": {
+          "side": "sell_short",
+          "qty": 5000,
+          "symbol": "SYN-B"
+        },
+        "locate": {
+          "source": "easy_to_borrow_list",
+          "list_date": "2026-09-03",
+          "on_list": true
+        },
+        "ssr_active": false
+      },
+      "output_payload": {
+        "locate_satisfied": true,
+        "ssr_restriction": false,
+        "note": "locate recorded pre-order per declared source dated 2026-09-03",
+        "overall": "LOCATE_DOCUMENTED"
+      },
+      "compliance_flags": []
+    },
+    {
+      "name": "opposite_verdict_ssr_active",
+      "policy_parameters": {
+        "order": {
+          "side": "sell_short",
+          "qty": 5000,
+          "symbol": "SYN-B"
+        },
+        "locate": {
+          "source": "easy_to_borrow_list",
+          "list_date": "2026-09-03",
+          "on_list": true
+        },
+        "ssr_active": true
+      },
+      "output_payload": {
+        "locate_satisfied": true,
+        "ssr_restriction": true,
+        "note": "locate recorded pre-order per declared source dated 2026-09-03; declared SSR price-test flag is active, carried as declared -- the price test itself belongs to the caller's feeds",
+        "overall": "SSR_RESTRICTED"
+      },
+      "compliance_flags": []
+    },
+    {
+      "name": "locate_missing_on_list_false",
+      "policy_parameters": {
+        "order": {
+          "side": "sell_short",
+          "qty": 1200,
+          "symbol": "SYN-C"
+        },
+        "locate": {
+          "source": "agreed_borrow",
+          "list_date": "2026-09-01",
+          "on_list": false
+        },
+        "ssr_active": false
+      },
+      "output_payload": {
+        "locate_satisfied": false,
+        "ssr_restriction": false,
+        "note": "no locate documented for the declared 1200 share short sale in SYN-C: declared source agreed_borrow dated 2026-09-01 did not list the symbol; buy-in and close-out treatment is the caller's judgement (suite pointer T372, buy-in scope classifier)",
+        "overall": "LOCATE_MISSING"
+      },
+      "compliance_flags": []
+    },
+    {
+      "name": "fail_closed_bad_source",
+      "policy_parameters": {
+        "order": {
+          "side": "sell_short",
+          "qty": 5000,
+          "symbol": "SYN-B"
+        },
+        "locate": {
+          "source": "friends_and_family_list",
+          "list_date": "2026-09-03",
+          "on_list": true
+        },
+        "ssr_active": false
+      },
+      "output_payload": {
+        "locate_satisfied": null,
+        "ssr_restriction": null,
+        "note": "fail-closed: locate.source must be one of easy_to_borrow_list, hard_to_borrow_list, agreed_borrow, proprietary_inventory; no locate or SSR classification computed -- correct the named inputs and resubmit. Checker of caller-declared synthetic inputs only: not compliance advice, not a recommendation, and not connected to any live borrow list, SSR tape, cutoff feed, or register.",
+        "overall": null,
+        "domain_errors": [
+          "INVALID_LOCATE_SOURCE"
+        ]
+      },
+      "compliance_flags": [
+        "DOMAIN_ERROR",
+        "SHORTLOC_INVALID_LOCATE_SOURCE"
+      ]
+    },
+    {
+      "name": "fail_closed_bad_date",
+      "policy_parameters": {
+        "order": {
+          "side": "sell_short",
+          "qty": 5000,
+          "symbol": "SYN-B"
+        },
+        "locate": {
+          "source": "easy_to_borrow_list",
+          "list_date": "09/03/2026",
+          "on_list": true
+        },
+        "ssr_active": false
+      },
+      "output_payload": {
+        "locate_satisfied": null,
+        "ssr_restriction": null,
+        "note": "fail-closed: locate.list_date must be a declared date in YYYY-MM-DD form; no locate or SSR classification computed -- correct the named inputs and resubmit. Checker of caller-declared synthetic inputs only: not compliance advice, not a recommendation, and not connected to any live borrow list, SSR tape, cutoff feed, or register.",
+        "overall": null,
+        "domain_errors": [
+          "INVALID_LOCATE_DATE"
+        ]
+      },
+      "compliance_flags": [
+        "DOMAIN_ERROR",
+        "SHORTLOC_INVALID_LOCATE_DATE"
+      ]
+    },
+    {
+      "name": "fail_closed_side_not_short",
+      "policy_parameters": {
+        "order": {
+          "side": "buy",
+          "qty": 5000,
+          "symbol": "SYN-B"
+        },
+        "locate": {
+          "source": "easy_to_borrow_list",
+          "list_date": "2026-09-03",
+          "on_list": true
+        },
+        "ssr_active": false
+      },
+      "output_payload": {
+        "locate_satisfied": null,
+        "ssr_restriction": null,
+        "note": "fail-closed: order.side must be \"sell_short\" (this checker classifies short-sale locates only); no locate or SSR classification computed -- correct the named inputs and resubmit. Checker of caller-declared synthetic inputs only: not compliance advice, not a recommendation, and not connected to any live borrow list, SSR tape, cutoff feed, or register.",
+        "overall": null,
+        "domain_errors": [
+          "INVALID_ORDER_SIDE"
+        ]
+      },
+      "compliance_flags": [
+        "DOMAIN_ERROR",
+        "SHORTLOC_INVALID_ORDER_SIDE"
+      ]
+    },
+    {
+      "name": "fail_closed_empty_inputs",
+      "policy_parameters": {},
+      "output_payload": {
+        "locate_satisfied": null,
+        "ssr_restriction": null,
+        "note": "fail-closed: order.side must be \"sell_short\" (this checker classifies short-sale locates only); order.qty must be a positive whole number of shares; order.symbol must be a non-empty declared symbol string; locate.source must be one of easy_to_borrow_list, hard_to_borrow_list, agreed_borrow, proprietary_inventory; locate.list_date must be a declared date in YYYY-MM-DD form; locate.on_list must be a boolean; ssr_active must be a boolean (declared pass-through of the caller price-test flag); no locate or SSR classification computed -- correct the named inputs and resubmit. Checker of caller-declared synthetic inputs only: not compliance advice, not a recommendation, and not connected to any live borrow list, SSR tape, cutoff feed, or register.",
+        "overall": null,
+        "domain_errors": [
+          "INVALID_ORDER_SIDE",
+          "INVALID_ORDER_QTY",
+          "INVALID_ORDER_SYMBOL",
+          "INVALID_LOCATE_SOURCE",
+          "INVALID_LOCATE_DATE",
+          "INVALID_ON_LIST",
+          "INVALID_SSR_ACTIVE"
+        ]
+      },
+      "compliance_flags": [
+        "DOMAIN_ERROR",
+        "SHORTLOC_INVALID_ORDER_SIDE",
+        "SHORTLOC_INVALID_ORDER_QTY",
+        "SHORTLOC_INVALID_ORDER_SYMBOL",
+        "SHORTLOC_INVALID_LOCATE_SOURCE",
+        "SHORTLOC_INVALID_LOCATE_DATE",
+        "SHORTLOC_INVALID_ON_LIST",
+        "SHORTLOC_INVALID_SSR_ACTIVE"
+      ]
+    }
+  ]
+}

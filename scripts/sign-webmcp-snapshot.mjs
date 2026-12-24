@@ -6,10 +6,10 @@
  * (per tool: name, description_sha256, input_schema_sha256, annotations_sha256),
  * signed with a DETACHED EdDSA JWS over the JCS-canonicalised snapshot
  * (jcsStringify from chaingraph/kernels/_hash.mjs). The JWS implementation is the
- * single shared one in scripts/lib/detached-jws.mjs (also used by sign-agent-card.mjs).
+ * single shared one in scripts/lib/detached-jws.mjs.
  *
- * The protected header carries typ "webmcp-snapshot+jws", so a signature over the agent
- * card (typ "JOSE") can never verify as a snapshot, and vice versa.
+ * The protected header carries typ "webmcp-snapshot+jws", so a signature over
+ * another document type (typ "JOSE") can never verify as a snapshot, and vice versa.
  *
  * WEBMCP-SIGNED-EXPIRY-1: the signed payload also carries `expires` (generated_at + 30
  * days) and `version` (previous published value + 1, derived by
@@ -43,7 +43,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..');
 
 // Key path resolution: --key flag > WEBMCP_SNAPSHOT_KEY_PATH env > the sibling
-// mcp-apps-poc/key.pem (same candidate list as sign-agent-card.mjs; covers repo/ and repo/.wt/<row>/).
+// mcp-apps-poc/key.pem (covers repo/ and repo/.wt/<row>/).
 const keyFlagIdx = process.argv.indexOf('--key');
 const keyCandidates = [
   resolve(REPO, '..', 'mcp-apps-poc', 'key.pem'),
