@@ -109,8 +109,9 @@ function _sha256Hex(str) {
 // them rather than guessing Python's repr.
 function _pyEscape(s) {
   let out = '"';
-  for (const ch of s) {
-    const c = ch.codePointAt(0);
+  // Index loop: the proving program cannot step through a string with for...of.
+  for (let i = 0; i < s.length; ) {
+    const c = s.codePointAt(i); const ch = String.fromCodePoint(c); i += ch.length;
     if (ch === '"') out += '\\"';
     else if (ch === '\\') out += '\\\\';
     else if (ch === '\n') out += '\\n';
