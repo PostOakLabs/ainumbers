@@ -2,7 +2,7 @@
 
 1. The model guarantees `o.spec == SPEC_TEXT`. Pins output_payload.spec.
 2. The model guarantees `o.decision_count == |reqs|`. Pins output_payload.decision_count.
-3. The model guarantees `o.decisions == buildDecisions(reqs, 0)`. Pins output_payload.decisions, including the read/write/delete/other branches and the nullability of expected and matches_expected.
+3. The model guarantees `o.decisions == buildDecisions(reqs, 0)`. Covers local fixture rules only, not live authentication or access approval (see the claim).
 4. The model guarantees `|o.decisions| == o.decision_count`. Pins decisions length.
 5. The model guarantees `forall d | d in o.decisions :: d.context_invariant == true`. Pins decisions[i].context_invariant, the context-is-OPTIONAL invariant.
 6. The model guarantees `forall d | d in o.decisions :: (d.expected == NoB) == (d.matches_expected == NoB)`. Pins decisions[i].expected and decisions[i].matches_expected nullability.

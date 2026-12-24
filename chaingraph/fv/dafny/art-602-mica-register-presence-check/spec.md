@@ -2,10 +2,10 @@
 
 Model provenance: model-written, text-only.
 
-1. Pins register_type validation, register_label mapping, entity_identifier, retrieval_date ISO validation, register_source_ref, and observed register_snapshot_digest echo.
-2. Pins snapshot parsing metrics (extract_length_chars, extract_present, extract_too_large, max_extract_chars, parsed_line_count, data_row_count, header_row_declared, header_cells, row_cap_exceeded, max_rows).
-3. Pins search configuration and match_column resolution (by index or header name), match_found tri-state, matched_row, matched_rows, and match_count.
-4. Pins verdict, verdict_unavailable_reason, judgment_required, rationale, not_proven, and fence outputs.
+1. Pins register metadata checks in the model; does not prove a pasted record is current or authoritative (see the claim).
+2. Pins modeled extract limits and length checks; character vs JS string length can differ on non-ASCII text (see the claim).
+3. Pins search configuration and match count agreement in the model, not full CSV parsing or match contents (see the claim).
+4. Pins modeled verdict and fence fields; see the claim for scope limits.
 
 ## Notes
 

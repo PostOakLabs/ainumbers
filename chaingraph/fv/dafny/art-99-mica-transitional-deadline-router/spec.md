@@ -2,10 +2,10 @@
 
 Model provenance: model-written, text-only.
 
-1. Pins constant metadata outputs: transitional_end_date, reference_version, state_specific_notes, note, decision_date_semantics, and member_state_periods_note.
-2. Pins as_of validation and extras activation: extras_active holds iff status is active and as_of is present; authorisation_status and declared_decision_date mirror valid inputs.
-3. Pins decision domain and routing: decision is one of unresolved, wind-down, file, transitional-expired, authorised, or must-cease, with unresolved iff as_of is absent or status is invalid.
-4. Pins window_months, warnings (bounded at length <= 3), file_by_preconditions, effective_end_date, end_reason, and decision_label as deterministic functions of the inputs.
+1. Pins constant metadata fields for valid inputs (see the claim for date handling limits).
+2. Pins extras activation in the model; the tool needs a usable date before activating those fields (see the claim).
+3. Pins decision routing for valid calendar dates; invalid date handling is not established (see the claim).
+4. Pins modeled routing detail fields for valid calendar dates (see the claim).
 
 ## Notes
 

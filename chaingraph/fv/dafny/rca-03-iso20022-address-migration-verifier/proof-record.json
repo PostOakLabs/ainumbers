@@ -4,7 +4,7 @@
   "kernel_digest": "sha256:b41abc8dbbec9f4b614bec77a444fbf320cdc1ff4f6fea220336759777c104e4",
   "model_path": "chaingraph/fv/dafny/rca-03-iso20022-address-migration-verifier/model.dfy",
   "model_digest": "sha256:0e32056b2df4eba795fab70b82088bf1aa2790feefda3ea89ee79ab65e211f6e",
-  "spec_digest": "sha256:fc9f624a43f6976a87a5e35184de9c02eb10a58927e7b49a64e70c8ff5a04163",
+  "spec_digest": "sha256:29b78675131db2a0c018abb4fc9e30cb8793115d41e7c7bb1ed54c4c0458f08a",
   "toolchain": {
     "dafny": "4.11.0",
     "z3": "4.12.1"
@@ -59,7 +59,7 @@
     "ensures o.batchsummary.failed == failed. Dafny: The batch summary fail count is the number of records with status FAIL.",
     "ensures o.batchsummary.truncationrisk == truncationrisk. Dafny: The batch summary truncation_risk count is the number of records carrying truncation risk.",
     "ensures o.failingrecords == failingrecords. Dafny: The failing_records array is the capped list of non-PASS records (at most the first 20), each with index, name, country, status, issues and truncation_risk.",
-    "ensures o.complianceflags == complianceflags. Dafny: The compliance flags are the readiness bucket flag, TRUNCATION_RISK_DETECTED when any record has truncation risk, and RECORDS_FAILING_VALIDATION when any record FAILs; compliance_flags lives outside output_payload.",
+    "ensures o.complianceflags == complianceflags. The tool includes flags both inside the output and at the top level (see the claim).",
     "ensures (readinesspct >= 95.0) ==> (o.verdict == \"READY\"). Dafny: A readiness percentage of 95 or more implies the verdict is READY.",
     "ensures (readinesspct >= 80.0 && readinesspct < 95.0) ==> (o.verdict == \"PARTIAL\"). Dafny: A readiness percentage of at least 80 and below 95 implies the verdict is PARTIAL.",
     "ensures readinesspct < 80.0 ==> (o.verdict == \"NOT_READY\"). Dafny: A readiness percentage below 80 implies the verdict is NOT_READY.",
@@ -69,10 +69,10 @@
     "ensures o.batchsummary.failed == FailCount(records, strictness, trunc_threshold). Dafny: The fail count is the number of records with at least one MISSING_ or INVALID_COUNTRY issue, which makes the record FAIL.",
     "ensures o.batchsummary.truncationrisk == TruncCount(records, trunc_threshold). Dafny: The truncation_risk count is the number of records with any field over its limit or at or above limit*trunc_threshold.",
     "ensures o.failingrecords == FailingRecords(records, strictness, trunc_threshold). Dafny: The failing_records array is the first 20 non-PASS records, each carrying the record index, the name rec.nm ?? '(blank)', the country rec.ctry ?? '(blank)', the status, the issue list and the truncation_risk flag.",
-    "ensures o.readinesspct == (if |records| == 0 then 0.0 else ReadinessPct(PassCount(records, strictness, trunc_threshold), |records|)). Dafny: The readiness percentage is pass/total*100 rounded half-up to two decimals, or 0 when there are no records.",
+    "ensures o.readinesspct == (if |records| == 0 then 0.0 else ReadinessPct(PassCount(records, strictness, trunc_threshold), |records|)). Uses exact rounding; the tool can round differently at a cutoff (see the claim).",
     "ensures o.complianceflags == FlagsOf(PassCount(records, strictness, trunc_threshold), |records|, TruncCount(records, trunc_threshold), FailCount(records, strictness, trunc_threshold), (if |records| == 0 then 0.0 else ReadinessPct(PassCount(records, strictness, trunc_threshold), |records|))). Dafny: The compliance flags are the readiness bucket flag, plus TRUNCATION_RISK_DETECTED when the truncation count is above 0, plus RECORDS_FAILING_VALIDATION when the fail count is above 0.",
     "ensures o.verdict == VerdictOf(o.readinesspct). Dafny: The verdict follows the 95/80 thresholds on the reported readiness percentage."
   ],
-  "claim": "Proved over the Dafny model; measured twin divergence at most 0 on 1 vectors. Model provenance: model-written, text-only. The model's agreement with the shipped JavaScript is measured, not proved. Scope note: the twin driver calls TwinComputeWithDefaults, which delegates to TwinComputeFull so defaults live in Dafny. Mutation scores TwinCompute and function bodies only. Twin note: 1 vector (thin); measured max divergence 0.",
+  "claim": "Proved over the Dafny model; measured twin divergence at most 0 on 1 vectors. The model checks the address results, counts, flags and readiness rating using exact rounding. The tool can round differently at a cutoff and includes the flags both inside the output and at the top level. Model provenance: model-written, text-only. The model's agreement with the shipped JavaScript is measured, not proved. Scope note: the twin driver calls TwinComputeWithDefaults, which delegates to TwinComputeFull so defaults live in Dafny. Mutation scores TwinCompute and function bodies only. Twin note: 1 vector (thin); measured max divergence 0.",
   "produced_at": "2026-12-21T20:32:46Z"
 }
