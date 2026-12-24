@@ -4,7 +4,7 @@
   "kernel_digest": "sha256:3bd0c00f1525794b85021aa94d28caed825ccbf0bae6d32f38092cb2ec96bc8b",
   "model_path": "chaingraph/fv/dafny/art-58-cross-network-settlement-validator/model.dfy",
   "model_digest": "sha256:5be543869259a7bd78dabbd9bc8ee4b714d15cf04f7872da524d7d420666799a",
-  "spec_digest": "sha256:f612fdaf122f719e630c8a90b1dd235d88a2f4ed2920a960e9e53dbaa4b5cf0d",
+  "spec_digest": "sha256:ed8d15474bd02bad46c3080d98069d934f9a4b76f47bbacbd872a69d898cde44",
   "toolchain": {
     "dafny": "4.11.0",
     "z3": "4.12.1"
@@ -54,9 +54,9 @@
     "The model guarantees `o.verdict == verdictOf(mech)`. Pins output_payload.atomicity_verdict; 4 = atomic, 2 or 3 = partial, otherwise at-risk.",
     "The model guarantees `o.cash_asset_mismatch == (cash_present && asset_present && cash_rank > asset_rank)`. Pins the cash to asset finality finding.",
     "The model guarantees `o.fx_cash_mismatch == (fx_present && cash_present && fx_rank > cash_rank)`. Pins the fx to cash finality finding.",
-    "The model guarantees `o.unconditional_findings == (if o.verdict == \"atomic\" then 0 else empty_conditional_legs)`. Pins the per-leg unconditional findings.",
-    "The model guarantees `o.finding_count == (if o.cash_asset_mismatch then 1 else 0) + (if o.fx_cash_mismatch then 1 else 0) + o.unconditional_findings`. Pins leg_findings length.",
-    "The model guarantees `o.settlement_risk_window_sec == riskWindow(o.verdict, timeout_sec)`. Pins output_payload.settlement_risk_window_sec; 0, timeout, or ten times timeout.",
+    "The model guarantees `o.unconditional_findings == (if o.verdict == \"atomic\" then 0 else empty_conditional_legs)`. Uses supplied leg summaries only (see the claim).",
+    "The model guarantees `o.finding_count == (if o.cash_asset_mismatch then 1 else 0) + (if o.fx_cash_mismatch then 1 else 0) + o.unconditional_findings`. Uses supplied leg summaries only (see the claim).",
+    "The model guarantees `o.settlement_risk_window_sec == riskWindow(o.verdict, timeout_sec)`. Uses whole-second timeouts; the tool also accepts fractional timeouts (see the claim).",
     "The model guarantees `o.pvp_check == pvpCheck(pvp_required, mech)`. Pins output_payload.pvp_check.",
     "The model guarantees `o.exposure_code == exposureCode(o.verdict)`. Pins residual_exposure class: 0 none, 1 limited, 2 open.",
     "The model guarantees `o.non_atomic_flag == (o.verdict == \"at-risk\")`. Pins NON_ATOMIC_CROSS_NETWORK.",
@@ -64,6 +64,6 @@
     "The model guarantees `o.pvp_flag == (o.pvp_check == \"PVP_AT_RISK\")`. Pins PVP_NOT_GUARANTEED.",
     "The model guarantees `o.pfmi_p12_flag == (o.verdict == \"partial\" || o.verdict == \"at-risk\")`. Pins PFMI_P12_DVP_RISK."
   ],
-  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 1 golden vectors.",
+  "claim": "Proved over exact reals for the Dafny model. The model checks how the tool should count findings from supplied leg summaries and calculate a risk window from a whole-second timeout. It does not prove how the tool reads the raw legs or handles fractional timeouts. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 1 golden vectors.",
   "produced_at": "2026-12-02T01:36:24Z"
 }

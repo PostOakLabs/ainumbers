@@ -10,7 +10,7 @@ Model provenance: model-written, text-only.
 6. The model guarantees `o.net_margin_pct == (if o.gross_revenue_day > 0.0 then ((((o.net_margin_day / o.gross_revenue_day) * 100.0) * 100.0 + 0.5).Floor as real) / 100.0 else 0.0)`.
 7. The model guarantees `o.breakeven_calls_day == (if price * (1.0 - rate / 100.0) - o.settlement_cost_day / (if calls != 0.0 then calls else 1.0) > 0.0 then SomeInt(CeilR(infra / (price * (1.0 - rate / 100.0) - o.settlement_cost_day / (if calls != 0.0 then calls else 1.0)))) else NoInt)`.
 8. The model guarantees `o.sensitivity == SensOf(BATCH_SIZES, 0, calls, perTx, o.gross_revenue_day, o.take_and_infra_day)`.
-9. The model guarantees `o.rail == rail && o.batch == batch && o.batch_size == bs && o.currency == "USDC" && o.model == model && o.unit_price_minor == price`.
+9. The model guarantees `o.rail == rail && o.batch == batch && o.batch_size == bs && o.currency == "USDC" && o.model == model && o.unit_price_minor == price`. Describes the older USDC-only entry point, not every tool result (see the claim).
 10. The model guarantees `o.flags == (if priceMissing then [Unmetered] else []) + (if o.net_margin_pct < 0.0 then [NegativeMargin] else [])`.
 
 ## Notes

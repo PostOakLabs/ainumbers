@@ -1,10 +1,10 @@
 # Proven properties
 
 1. The model guarantees `o.statuses == statusList(cred_type, agent_id, issuer, issued_at, expires_at, now, total_days, scopes, signature, eu_class)`.
-2. The model guarantees `o.pass_count == statusCount(o.statuses, Pass)`. Pins output_payload.pass.
-3. The model guarantees `o.fail_count == statusCount(o.statuses, Fail)`. Pins output_payload.fail.
-4. The model guarantees `o.warn_count == statusCount(o.statuses, Warn)`. Pins output_payload.warn.
-5. The model guarantees `o.overall == (if o.fail_count > 0 then "fail" else (if o.warn_count > 0 then "warn" else "pass"))`. Pins output_payload.overall_status.
+2. The model guarantees `o.pass_count == statusCount(o.statuses, Pass)`. Covers the model's root checks only; see the claim.
+3. The model guarantees `o.fail_count == statusCount(o.statuses, Fail)`. Covers the model's root checks only; see the claim.
+4. The model guarantees `o.warn_count == statusCount(o.statuses, Warn)`. Covers the model's root checks only; see the claim.
+5. The model guarantees `o.overall == (if o.fail_count > 0 then "fail" else (if o.warn_count > 0 then "warn" else "pass"))`. Covers the model's root checks only; see the claim.
 6. The model guarantees `o.root_agent_id == (if |agent_id| > 0 then Str(agent_id) else NoStr)`.
 7. The model guarantees `o.scopes == dedup(scopes)`.
 8. The model guarantees `o.fail_count == 0 ==> o.overall != "fail"`.

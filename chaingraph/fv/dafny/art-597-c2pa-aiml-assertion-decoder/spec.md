@@ -3,8 +3,8 @@
 Properties marked [independent] relate output fields to each other or to the size of the input, without using the model's own rule functions. The others state that an output equals a rule written in the same model.
 
 1. The tool does not refuse.
-2. The actions are all entries of all action assertions, in order.
-3. The source types are those of the actions, in order of first appearance.
+2. The actions are accepted entries in order; empty placeholders are skipped (see the claim).
+3. The nonempty source types appear once in first-seen order, for supplied action data only (see the claim).
 4. The unrecognised types are the source types outside the known list.
 5. The training opt out is the boolean of the first training assertion, otherwise not asserted.
 6. The note is fixed.

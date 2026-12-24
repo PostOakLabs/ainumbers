@@ -10,8 +10,8 @@ Model provenance: model-written, text-only.
 6. TwinCompute postcondition. Dafny: ensures o.stage_redirect == fRedir
 7. TwinCompute postcondition. Dafny: ensures o.stage_auth == fAuth
 8. TwinCompute postcondition. Dafny: ensures o.stage_token == fToken
-9. TwinCompute postcondition. Dafny: ensures o.success_rate == divR(cActive as real, n as real)
-10. TwinCompute postcondition. Dafny: ensures o.mean_fsm_steps == divR(totalSteps as real, n as real)
+9. TwinCompute postcondition. Exact unrounded ratio in the model; the tool rounds for display (see the claim). Dafny: ensures o.success_rate == divR(cActive as real, n as real)
+10. TwinCompute postcondition. Exact unrounded ratio in the model; the tool rounds for display (see the claim). Dafny: ensures o.mean_fsm_steps == divR(totalSteps as real, n as real)
 11. TwinCompute postcondition. Dafny: ensures o.verdict == verdictFor(divR(cActive as real, n as real))
 12. TwinCompute postcondition. Dafny: ensures o.regulatory_regime == regimeOf(regime)
 13. TwinCompute postcondition. Dafny: ensures o.sca_band == scaBandFor(divR(cActive as real, n as real))
