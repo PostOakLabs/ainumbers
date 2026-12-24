@@ -124,13 +124,13 @@ test('art-732 style: preset value "0" is restored, never ""', async () => {
   assert.deepEqual(seen.map((s) => s.stated_cushion), ['250', '0']);
 });
 
-test('(a) required typeless property: null restores the initial state, not the text "null"', async () => {
+test('(a) required typeless property: null is written as before, the reset is for optional properties only', async () => {
   const m = manifestOf({ issuer_regulator: {} }, ['issuer_regulator']);
   const els = { issuer_regulator: makeSelect(['', 'OCC', 'FDIC'], '') };
   const { execute, seen } = load(m, els);
   await execute({ issuer_regulator: 'OCC' });
   await execute({ issuer_regulator: null });
-  assert.deepEqual(seen.map((s) => s.issuer_regulator), ['OCC', '']);
+  assert.deepEqual(seen.map((s) => s.issuer_regulator), ['OCC', 'null']);
 });
 
 test('(b) optional x_null_distinct: undefined and null on a plain control restore the initial state', async () => {

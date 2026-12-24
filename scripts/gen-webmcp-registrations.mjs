@@ -1529,15 +1529,8 @@ function mappingLine(prop, type, optional, entry, spec) {
   // restores. Any other control has no representation for null (String(null)
   // is the 4-character text "null", matching no option / failing a number
   // parse), so null restores the initial state there.
-  //
-  // A REQUIRED property with no declared type passes presence-only validation,
-  // so a null reaches the write: it restores the initial state too instead of
-  // writing "null" into e.g. a select with no such option.
   const reset = resetLine(id, via === 'checked' || (!via && type === 'boolean'));
-  if (!optional) {
-    if (!type) return `if (params.${prop} === null) ${reset} else ${expr}`;
-    return expr;
-  }
+  if (!optional) return expr;
   const jsonShaped = via === 'json' || type === 'array' || type === 'object';
   if (spec && spec.x_null_distinct && jsonShaped) return `if (params.${prop} !== undefined) ${expr} else ${reset}`;
   return `if (params.${prop} !== undefined && params.${prop} !== null) ${expr} else ${reset}`;
