@@ -12,6 +12,8 @@ This tool scores synthetic name pairs that the caller supplies and labels.
 
 The similarity score of each pair is worked out by the test driver and is not proved.
 
+The output fields reference_version and wolfsberg_note are fixed texts that the test driver fills in; they are not in the model.
+
 The properties state that an output equals a rule written in the same model.
 
 1. pairs_evaluated counts the pairs that have two names.
