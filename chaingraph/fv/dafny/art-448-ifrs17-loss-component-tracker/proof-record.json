@@ -1,0 +1,62 @@
+{
+  "tool_id": "art-448-ifrs17-loss-component-tracker",
+  "kernel_path": "chaingraph/kernels/art-448-ifrs17-loss-component-tracker.kernel.mjs",
+  "kernel_digest": "sha256:8e097549d34ca1082509778e8da4137f414ab761783cc9babc55ec076010976e",
+  "model_path": "chaingraph/fv/dafny/art-448-ifrs17-loss-component-tracker/model.dfy",
+  "model_digest": "sha256:2021fb0b1b45bc813dfe3792c838e6a2a7df3018247c3889d9a21af4beabce9c",
+  "spec_digest": "sha256:e09d5386759e1b542a6c33de68e6193815c3ce992ca9242a7ab896a9cbb9ebf7",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "9 verified, 0 errors",
+    "z3_seconds": 4.412
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 3
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 20,
+    "executed": 22,
+    "kill_rate": 0.909,
+    "by_family": {
+      "S1": [
+        13,
+        13
+      ],
+      "S2": [
+        0,
+        0
+      ],
+      "S3": [
+        2,
+        2
+      ],
+      "B": [
+        5,
+        7
+      ]
+    },
+    "excluded_malformed": 22,
+    "excluded_wrapper_or_lemma": 0,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "3/3",
+    "max_divergence": 0.01,
+    "tolerance": "exact match on every output_payload field, except floating-point differences in the balances and in results at an exact tie, each checked against exact arithmetic"
+  },
+  "properties": [
+    "The tool stops with an error exactly when the input or the loss component is missing where the tool reads it, or a movement cannot be read as a number.",
+    "Each movement is the supplied number, else 0.",
+    "The balance before release is opening plus additions, less the reversal limited to what is available, plus other adjustments.",
+    "The closing balance is that amount less the release limited to it, not below 0.",
+    "Fully reversed means a zero closing balance with a positive opening balance, and the result is valid exactly when neither the reversal nor the release is too large; the flags follow the same conditions."
+  ],
+  "claim": "Known limits of the tool: a missing or unreadable movement is read as 0, and a negative or missing input can yield an apparently valid zero closing balance. Reconcile the opening balance and every movement to the records, apply the allocation rules of IFRS 17 separately, and do not treat a zero closing amount as valid on this tool's word alone. An input holding a whole number beyond 9007199254740991 in either direction, or leading to a computed figure beyond it, is outside this proof. This proof covers the tool's logic in exact arithmetic. The tool itself uses ordinary computer arithmetic, which rounds. When a value lands almost exactly on a limit, the tool can give a different result from the one proved here. The fields that can differ are closing_lc, pre_release, fully_reversed and lc_valid. In the comparison run 325 of 6000 distinct inputs, many chosen to sit on the limits, differed through rounding, and this happens with ordinary one-decimal amounts. Example: with an opening balance of 0.1, an addition of 0.7 and a release of 0.8 the tool reports the release as too large (lc_valid false) although exact arithmetic says it is exactly the balance. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: The tool stops with an error exactly when the input or the loss component is missing where the tool reads it, or a movement cannot be read as a number. Each movement is the supplied number, else 0. The balance before release is opening plus additions, less the reversal limited to what is available, plus other adjustments. The closing balance is that amount less the release limited to it, not below 0. Fully reversed means a zero closing balance with a positive opening balance, and the result is valid exactly when neither the reversal nor the release is too large; the flags follow the same conditions. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. Every output field is fixed by a proved property. The result envelope and its hash are not modelled. The comparison covers output_payload only: compliance_flags were not compared between the model and the tool. Testing: Compared with the tool on 6000 distinct inputs and the 3 published examples: 325 differences, all explained by rounding. 109 further generated inputs fall outside the model and were not compared: an input holds a very large whole number or a figure passes 9007199254740991. Alteration test: 20 of 22 altered copies of the model were caught; 22 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T00:02:42Z"
+}
