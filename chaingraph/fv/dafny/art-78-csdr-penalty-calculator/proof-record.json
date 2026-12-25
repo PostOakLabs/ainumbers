@@ -1,0 +1,76 @@
+{
+  "tool_id": "art-78-csdr-penalty-calculator",
+  "kernel_path": "chaingraph/kernels/art-78-csdr-penalty-calculator.kernel.mjs",
+  "kernel_digest": "sha256:5cf9066ee37f3643e03073de0e2464da2e119581eaf8e4c8d11fed501da5b5c2",
+  "model_path": "chaingraph/fv/dafny/art-78-csdr-penalty-calculator/model.dfy",
+  "model_digest": "sha256:b89e0e7cb108422c438901ec38445f0c22cd703c79fc103d1d321e9633ab7fc6",
+  "spec_digest": "sha256:52485dff547ce9a6c1e1139d4932d830fdd2b261001adf4059e8877ec506bea0",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "74 verified, 0 errors",
+    "z3_seconds": 35.639
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 22
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 33,
+    "executed": 35,
+    "kill_rate": 0.943,
+    "by_family": {
+      "S1": [
+        17,
+        19
+      ],
+      "S2": [
+        10,
+        10
+      ],
+      "S3": [
+        6,
+        6
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 11,
+    "excluded_wrapper_or_lemma": 111,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "22/22",
+    "max_divergence": 0,
+    "tolerance": "exact match on every compared output_payload field"
+  },
+  "properties": [
+    "Without daily prices, penalty_amount is the daily rate in basis points times price, unsettled fraction and fail days, rounded to two decimals.",
+    "Halves round up, except for the SME growth bond class, where an exact half is rounded down.",
+    "With daily prices, penalty_amount is the daily rate applied to the sum of those prices, rounded to two decimals with halves up.",
+    "The daily rate in basis points is 1.0 for equity, 0.1 SSA, 0.2 non-SSA, 0.5 ETF, illiquid and other, 0.25 SME growth equity and 0.15 SME growth bond.",
+    "For cash it is the overnight rate, floored at 0, times 100 divided by a day count of 360 or 365.",
+    "The asset class, fail days, settled fraction, notional and price are reported as supplied to the calculation.",
+    "penalty_type is the supplied SEFP or LMFP type, and SEFP when it is neither.",
+    "Without daily prices, partial_credit is price times the settled fraction, limited to 0 to 1, rounded to two decimals; with daily prices it is empty.",
+    "batch_total_exposure is the main penalty without open fails, and otherwise the sum of their penalties, rounded to two decimals.",
+    "batch_detail is empty without open fails, and otherwise has one row per open fail with its own penalty, days and price.",
+    "rate_table_version is always \"CSDR-DR-2017-389-ANNEX\".",
+    "Warnings flag a rate table version mismatch, the illiquid tier, a negative cash rate floored at zero, fails longer than 5 days, and LMFP review.",
+    "The result is refused when the main record or any open fail has an unknown asset class.",
+    "The reference fields cite the Delegated Regulation 2017/389 Annex rates, and reference_note describes the 15 January 2020 corrigendum.",
+    "The note calls the figure a decision-support estimate, not a regulatory penalty notice.",
+    "Cash without an overnight rate gives \"CSDR_CASH_RATE_REQUIRED\", and without a 360 or 365 day count \"CSDR_CASH_DAY_COUNT_REQUIRED\".",
+    "Otherwise error_code reports fail days not a whole number of at least 1, or a negative price that was supplied or is used in place of daily prices.",
+    "With daily prices it also reports a count differing from fail days, a negative price, or a non-zero settled fraction.",
+    "If the main record has no error, error_code is the first error among the open fails."
+  ],
+  "claim": "Partial proof. Rounding note: the tool rounds binary numbers, so a penalty exactly on a half cent can be one cent different. This affects penalty_amount and batch_total_exposure, and the same figures inside the batch lists. Example: a penalty of 0.47 in the tool is 0.48 in the model. It is not a regulatory penalty notice or legal advice, checks no trade or price and makes no payment. It covers only inputs where open_fails, when given, is a list of records and no number prints in scientific notation. Most of its properties state that an output equals a rule written in the same model. This tool estimates a settlement fail penalty from figures the caller supplies. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: Without daily prices, penalty_amount is the daily rate in basis points times price, unsettled fraction and fail days, rounded to two decimals. Halves round up, except for the SME growth bond class, where an exact half is rounded down. With daily prices, penalty_amount is the daily rate applied to the sum of those prices, rounded to two decimals with halves up. The daily rate in basis points is 1.0 for equity, 0.1 SSA, 0.2 non-SSA, 0.5 ETF, illiquid and other, 0.25 SME growth equity and 0.15 SME growth bond. For cash it is the overnight rate, floored at 0, times 100 divided by a day count of 360 or 365. The asset class, fail days, settled fraction, notional and price are reported as supplied to the calculation. penalty_type is the supplied SEFP or LMFP type, and SEFP when it is neither. Without daily prices, partial_credit is price times the settled fraction, limited to 0 to 1, rounded to two decimals; with daily prices it is empty. batch_total_exposure is the main penalty without open fails, and otherwise the sum of their penalties, rounded to two decimals. batch_detail is empty without open fails, and otherwise has one row per open fail with its own penalty, days and price. rate_table_version is always \"CSDR-DR-2017-389-ANNEX\". Warnings flag a rate table version mismatch, the illiquid tier, a negative cash rate floored at zero, fails longer than 5 days, and LMFP review. The result is refused when the main record or any open fail has an unknown asset class. The reference fields cite the Delegated Regulation 2017/389 Annex rates, and reference_note describes the 15 January 2020 corrigendum. The note calls the figure a decision-support estimate, not a regulatory penalty notice. Cash without an overnight rate gives \"CSDR_CASH_RATE_REQUIRED\", and without a 360 or 365 day count \"CSDR_CASH_DAY_COUNT_REQUIRED\". Otherwise error_code reports fail days not a whole number of at least 1, or a negative price that was supplied or is used in place of daily prices. With daily prices it also reports a count differing from fail days, a negative price, or a non-zero settled fraction. If the main record has no error, error_code is the first error among the open fails. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags are not modelled and were not compared. The result envelope and its hash are not modelled. Testing: Compared with the tool on 2000 distinct inputs and the 22 published examples: no differences. 91 further generated inputs fall outside the model and were not compared. Alteration test: 33 of 35 altered copies of the model were caught; 11 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T07:32:16Z"
+}
