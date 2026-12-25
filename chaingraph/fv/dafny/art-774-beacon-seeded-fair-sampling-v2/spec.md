@@ -8,7 +8,7 @@ It does not cover these output fields: verdict and manual_review_required, and t
 
 When more than 50 draws are needed, the properties fix only that selected_indices are distinct, in range and as many as sample_size, and that draws_used is sample_size plus reduction_rejects; which values they take is not proved.
 
-The hash itself is not proved: HMAC-SHA256 is supplied to the model from outside, and the properties hold for any such function.
+The hash itself is not proved: HMAC-SHA256 is supplied to the model from outside, and the properties hold for any such function. The proof does not show that the draw always finishes: if the supplied hash kept giving rejected values, the loop would not end. Every property holds only for a draw that finishes.
 
 This is technical documentation, not audit or legal advice. The proof does not check that the beacon value is genuine.
 
