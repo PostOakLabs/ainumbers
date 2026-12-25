@@ -1,0 +1,66 @@
+{
+  "tool_id": "art-524-source-arrival-freshness-register",
+  "kernel_path": "chaingraph/kernels/art-524-source-arrival-freshness-register.kernel.mjs",
+  "kernel_digest": "sha256:27d4e48514eb2b1eed2231094e43e116be6b1457bbd2be49c4c5eca810550c64",
+  "model_path": "chaingraph/fv/dafny/art-524-source-arrival-freshness-register/model.dfy",
+  "model_digest": "sha256:2f10674823fa1dff828657526a1406ddf334a50ae15c7c3847e3f3dad9a79322",
+  "spec_digest": "sha256:ca320e446c42610493262a02320136c9af6f16012a6a2a56833d0a756bafb12a",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "13 verified, 0 errors",
+    "z3_seconds": 2.948
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 2
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 20,
+    "executed": 20,
+    "kill_rate": 1.0,
+    "by_family": {
+      "S1": [
+        8,
+        8
+      ],
+      "S2": [
+        6,
+        6
+      ],
+      "S3": [
+        0,
+        0
+      ],
+      "B": [
+        6,
+        6
+      ]
+    },
+    "excluded_malformed": 12,
+    "excluded_wrapper_or_lemma": 9,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "3/3",
+    "max_divergence": 0,
+    "tolerance": "exact match on every compared output_payload field"
+  },
+  "properties": [
+    "source_count is the number of expected_sources entries.",
+    "sources has one row per expected source in order. A source id is trimmed; a missing time or threshold stays empty, and a null one counts as zero.",
+    "An arrival matches a source with the same trimmed id, the last match wins, and an empty id matches nothing.",
+    "A source is missing when no arrival matches or arrived is false, and unknown_freshness when it arrived without a readable observed_as_of.",
+    "Otherwise it is late when observed_as_of is after expected_as_of, stale when reference_as_of minus observed_as_of is above the threshold, late_and_stale when both, and current when neither.",
+    "missing_sources, unknown_freshness_sources and late_or_stale_sources list those source ids in row order.",
+    "execution_state is did_not_run with no expected sources, ran_stale when none is missing and some freshness is unknown, and ran otherwise.",
+    "decision is reject when a source is missing, otherwise null when freshness is unknown, otherwise review_required when a source is late or stale, otherwise auto_pass; it is null with no expected sources.",
+    "reason says the expected source list was not declared when expected_sources is empty, and is null otherwise."
+  ],
+  "claim": "Partial proof. Most of its properties state that an output equals a rule written in the same model. The tool can mark a source stale when its age exactly equals the freshness threshold, because it subtracts with ordinary computer arithmetic: with reference_as_of 0.4, observed_as_of 0.1 and a threshold of 0.3 it reports review_required, while the exact figures give auto_pass. Check times that sit on the threshold. The driver turns each time and threshold into an exact number the way the tool does; this is done outside the model. This is technical documentation. The register reads the declared source list and arrival times; it does not contact any source. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: source_count is the number of expected_sources entries. sources has one row per expected source in order. A source id is trimmed; a missing time or threshold stays empty, and a null one counts as zero. An arrival matches a source with the same trimmed id, the last match wins, and an empty id matches nothing. A source is missing when no arrival matches or arrived is false, and unknown_freshness when it arrived without a readable observed_as_of. Otherwise it is late when observed_as_of is after expected_as_of, stale when reference_as_of minus observed_as_of is above the threshold, late_and_stale when both, and current when neither. missing_sources, unknown_freshness_sources and late_or_stale_sources list those source ids in row order. execution_state is did_not_run with no expected sources, ran_stale when none is missing and some freshness is unknown, and ran otherwise. decision is reject when a source is missing, otherwise null when freshness is unknown, otherwise review_required when a source is late or stale, otherwise auto_pass; it is null with no expected sources. reason says the expected source list was not declared when expected_sources is empty, and is null otherwise. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags are not modelled and were not compared. The result envelope and its hash are not modelled. Testing: Compared with the tool on 175371 distinct inputs and the 3 published examples: 748 differences. In a further run of 169371 one-decimal time inputs, 748 differed, each a source whose age exactly equals its threshold, which the tool marks stale and the model does not. The other 6000 inputs gave no difference. Alteration test: 20 of 20 altered copies of the model were caught; 12 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T04:34:14Z"
+}
