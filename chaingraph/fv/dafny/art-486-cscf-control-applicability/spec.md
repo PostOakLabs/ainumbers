@@ -2,6 +2,8 @@
 
 Partial proof.
 
+Three steps are done outside the model: sorting the controls by control number, deciding which controls apply to the given architecture type, and finding the status supplied for each control. "Input order" below therefore means order by control number. The architecture type, the CSCF version and the component inventory are copied through and are not covered.
+
 It checks no control, signature or identity and sends no message or payment. It is not a SWIFT attestation or assessment.
 
 It covers only inputs with one status per control, a mandatory or advisory tier, a non-empty control number, and a reason whenever a control is marked not applicable.
