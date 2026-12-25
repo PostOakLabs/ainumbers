@@ -1,0 +1,68 @@
+{
+  "tool_id": "art-342-compute-escrow-analysis",
+  "kernel_path": "chaingraph/kernels/art-342-compute-escrow-analysis.kernel.mjs",
+  "kernel_digest": "sha256:e607aef8dedf929559f5a0daafd8a26ba54b900cd7d64c91ee96f5c88416aa9d",
+  "model_path": "chaingraph/fv/dafny/art-342-compute-escrow-analysis/model.dfy",
+  "model_digest": "sha256:92d2462c0c371fe253cff29d656540e478920936f04ad8f065e962873e2c7cc1",
+  "spec_digest": "sha256:f0fe671a004298e6aac95bb664fd1cf9995cf6aefc95effb91f828affdf59454",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "42 verified, 0 errors",
+    "z3_seconds": 18.289
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 10
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 32,
+    "executed": 33,
+    "kill_rate": 0.97,
+    "by_family": {
+      "S1": [
+        24,
+        24
+      ],
+      "S2": [
+        0,
+        0
+      ],
+      "S3": [
+        8,
+        9
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 28,
+    "excluded_wrapper_or_lemma": 84,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "5/5",
+    "max_divergence": 0,
+    "tolerance": "exact match on every compared output_payload field"
+  },
+  "properties": [
+    "There are thirteen trial balances: the starting balance rounded to cents, then each month the previous balance plus the payment minus that month's disbursement, rounded to cents.",
+    "The low point is the smallest of the twelve monthly balances, reported with the first month that reaches it.",
+    "total_annual_disbursements is the sum of the twelve disbursements, rounded to cents.",
+    "The cushion fraction is the supplied one, or one sixth when none is given; it is capped at one sixth and is not below 0.",
+    "cushion_target is the cushion fraction times total annual disbursements, rounded to cents, and spread_vs_target is the low point minus that target.",
+    "The status is deficiency when the low point is below 0, otherwise shortage when the spread is below 0, surplus when it is above 0, and balanced otherwise.",
+    "The deficiency, shortage and surplus amounts follow the status and are never negative.",
+    "The monthly deficiency amount is the deficiency divided by 24 and the monthly shortage amount is the shortage divided by 12, rounded to cents.",
+    "A shortage spread is required when the status is shortage and the shortage is at least the monthly payment; a surplus refund is required when the surplus is at least 50.",
+    "new_monthly_escrow_payment is total annual disbursements divided by 12, rounded to cents.",
+    "The starting balance and monthly payment are returned rounded to cents, and the regulatory basis and note are fixed texts."
+  ],
+  "claim": "Partial proof. When the cushion falls exactly on half a cent, the tool's computer arithmetic can round it down, so the cushion is one cent lower than in the model. A one-cent shortage can then be reported as balanced, or a balanced account as a one-cent surplus. Example: starting balance 1.30, no payments, disbursements of 0.38, 0.38 and 0.40 and a cushion fraction of 0.125 give balanced in the tool and a shortage of 0.01 in the model. Near half a cent the tool can also round the cushion up, one cent higher than in the model. A balanced account can then be reported as a one-cent shortage, or a one-cent surplus as balanced. The new_monthly_escrow_payment and monthly spread amounts can also differ by one cent when they fall on half a cent. It covers only inputs where the starting balance, monthly payment and disbursements are in whole cents. With fractions of a cent, the tool and the model can differ by more than one cent. Known limit: the calculator can label a projected negative balance a deficiency even when today's balance is positive, and it uses the entered current payment for its projection. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: There are thirteen trial balances: the starting balance rounded to cents, then each month the previous balance plus the payment minus that month's disbursement, rounded to cents. The low point is the smallest of the twelve monthly balances, reported with the first month that reaches it. total_annual_disbursements is the sum of the twelve disbursements, rounded to cents. The cushion fraction is the supplied one, or one sixth when none is given; it is capped at one sixth and is not below 0. cushion_target is the cushion fraction times total annual disbursements, rounded to cents, and spread_vs_target is the low point minus that target. The status is deficiency when the low point is below 0, otherwise shortage when the spread is below 0, surplus when it is above 0, and balanced otherwise. The deficiency, shortage and surplus amounts follow the status and are never negative. The monthly deficiency amount is the deficiency divided by 24 and the monthly shortage amount is the shortage divided by 12, rounded to cents. A shortage spread is required when the status is shortage and the shortage is at least the monthly payment; a surplus refund is required when the surplus is at least 50. new_monthly_escrow_payment is total annual disbursements divided by 12, rounded to cents. The starting balance and monthly payment are returned rounded to cents, and the regulatory basis and note are fixed texts. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags are not modelled and were not compared. The result envelope and its hash are not modelled. Testing: Compared with the tool on 8000 distinct inputs and the 5 published examples: 290 differences. These counts are for whole-cent inputs only. Every numeric difference is at most 0.01. The fields that differed are account_status, cushion_target, spread_vs_target, surplus_amount, shortage_amount, shortage_spread_required, new_monthly_escrow_payment and monthly_deficiency_spread_amount; account_status differed in 61 of the inputs, each time by one cent in the cushion. A script checked every one. Alteration test: 32 of 33 altered copies of the model were caught; 28 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T06:23:17Z"
+}
