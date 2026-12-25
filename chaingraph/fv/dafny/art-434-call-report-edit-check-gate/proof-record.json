@@ -1,0 +1,69 @@
+{
+  "tool_id": "art-434-call-report-edit-check-gate",
+  "kernel_path": "chaingraph/kernels/art-434-call-report-edit-check-gate.kernel.mjs",
+  "kernel_digest": "sha256:fc730e1410814863f534802d3bcd7d948ac232f8f1fb5ddcf9078e4c97dd075d",
+  "model_path": "chaingraph/fv/dafny/art-434-call-report-edit-check-gate/model.dfy",
+  "model_digest": "sha256:fcea1b0ae896edba1af0ac6260b9d85d87390c71bf337346658b6248ff48086a",
+  "spec_digest": "sha256:c64d96dbf9b453cb55135f7af545e58b9f6bef4f44223b57b48df133ecc4ae33",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "10 verified, 0 errors",
+    "z3_seconds": 5.312
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 5
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 33,
+    "executed": 36,
+    "kill_rate": 0.917,
+    "by_family": {
+      "S1": [
+        19,
+        19
+      ],
+      "S2": [
+        7,
+        9
+      ],
+      "S3": [
+        7,
+        8
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 18,
+    "excluded_wrapper_or_lemma": 27,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "2/2",
+    "max_divergence": 1e-06,
+    "tolerance": "exact match on every compared output_payload field; numeric fields within the compare tolerance"
+  },
+  "properties": [
+    "check_count is 10 and report_form is \"FFIEC 031\".",
+    "EDIT-RC-01 passes when total assets minus the sum of total liabilities and total equity capital, rounded to cents, is within the rounding tolerance in size.",
+    "EDIT-RC-02 passes when total assets is zero or more, and EDIT-RC-03 when total equity capital is zero or more.",
+    "EDIT-RCR-01 passes when CET1 capital is at most Tier 1 capital plus the tolerance, and EDIT-RCR-02 when Tier 1 capital is at most Total capital plus the tolerance.",
+    "EDIT-RCR-03 passes when total risk-weighted assets is above zero.",
+    "EDIT-RCR-04 and EDIT-RCR-05 pass when total risk-weighted assets is not above zero, or when the reported ratio is less than 0.0005 away from the capital amount divided by it.",
+    "EDIT-META-01 passes when the two entity_id values are equal and not empty, and EDIT-META-02 does the same for reporting_period.",
+    "fatal_failure_count counts the failed fatal checks and warning_failure_count the failed warning checks; together they are at most 10.",
+    "all_fatal_passed is true exactly when there are no fatal failures; gate_status is \"review_required\" when there is at least one and \"auto_pass\" otherwise.",
+    "A failed EDIT-RC-01 means all_fatal_passed is false.",
+    "entity_id and reporting_period are taken from Schedule RC, or from Schedule RC-R when the RC value is empty.",
+    "rounding_tolerance_usd is returned as used and is not negative."
+  ],
+  "claim": "Partial proof. It covers only inputs where the amounts and the tolerance are in whole cents. With fractions of a cent, the balance check can pass where exact arithmetic fails. Inside that limit the tool can still fail a fatal check that exact arithmetic passes. For example, cet1_capital_usd 2667.34 with tier1_capital_usd 2666.35 and rounding_tolerance_usd 0.99 fails EDIT-RCR-01 in the tool and passes exactly. The check of Tier 1 capital against Total capital (EDIT-RCR-02) behaves the same way. This can change gate_status, all_fatal_passed and fatal_failure_count. The two ratio warning checks (EDIT-RCR-04 and EDIT-RCR-05) can differ from exact arithmetic in either direction when a reported ratio is almost exactly 0.0005 away from the computed one. This changes warning_failure_count but not gate_status. It does not cover these output fields: checks.description, coverage_note. It covers only inputs where both schedules are present, the rounding tolerance and both reported ratios are not negative, and the amounts and the tolerance are in whole cents with no amount larger than 10 trillion USD. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: check_count is 10 and report_form is \"FFIEC 031\". EDIT-RC-01 passes when total assets minus the sum of total liabilities and total equity capital, rounded to cents, is within the rounding tolerance in size. EDIT-RC-02 passes when total assets is zero or more, and EDIT-RC-03 when total equity capital is zero or more. EDIT-RCR-01 passes when CET1 capital is at most Tier 1 capital plus the tolerance, and EDIT-RCR-02 when Tier 1 capital is at most Total capital plus the tolerance. EDIT-RCR-03 passes when total risk-weighted assets is above zero. EDIT-RCR-04 and EDIT-RCR-05 pass when total risk-weighted assets is not above zero, or when the reported ratio is less than 0.0005 away from the capital amount divided by it. EDIT-META-01 passes when the two entity_id values are equal and not empty, and EDIT-META-02 does the same for reporting_period. fatal_failure_count counts the failed fatal checks and warning_failure_count the failed warning checks; together they are at most 10. all_fatal_passed is true exactly when there are no fatal failures; gate_status is \"review_required\" when there is at least one and \"auto_pass\" otherwise. A failed EDIT-RC-01 means all_fatal_passed is false. entity_id and reporting_period are taken from Schedule RC, or from Schedule RC-R when the RC value is empty. rounding_tolerance_usd is returned as used and is not negative. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags are not modelled and were not compared. The result envelope and its hash are not modelled. Reading the input values and filling in missing ones is done by the driver, as are the id and severity of each check. Testing: Compared with the tool on 60000 distinct inputs and the 2 published examples: 4298 differences. All inputs were inside the limits above. The differences are the ratio warning checks near 0.0005 and the two capital ordering checks failing in the tool where exact arithmetic passes them. In no case did the tool pass a fatal check that exact arithmetic fails. With amounts around 90 trillion USD, above the limit, the tool did pass some fatal checks that exact arithmetic fails. Alteration test: 33 of 36 altered copies of the model were caught; 18 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T06:31:19Z"
+}

@@ -1,0 +1,77 @@
+{
+  "tool_id": "art-527-classify-ledger-consensus-finality",
+  "kernel_path": "chaingraph/kernels/art-527-classify-ledger-consensus-finality.kernel.mjs",
+  "kernel_digest": "sha256:64328c8f484c5be040d0185308e0c072b4728975d7be8979f64b6169a3eb96d1",
+  "model_path": "chaingraph/fv/dafny/art-527-classify-ledger-consensus-finality/model.dfy",
+  "model_digest": "sha256:e207c386acc2fcf6cb0fb290786f8fa6b7888d7f5cabe8fbfcb0234f84b47119",
+  "spec_digest": "sha256:29ac966a51ef4b4a2eaa3d551b75120f16ea55c803950c02e9756bcb4228497b",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "16 verified, 0 errors",
+    "z3_seconds": 5.697
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 6
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 48,
+    "executed": 59,
+    "kill_rate": 0.814,
+    "by_family": {
+      "S1": [
+        29,
+        29
+      ],
+      "S2": [
+        15,
+        24
+      ],
+      "S3": [
+        4,
+        5
+      ],
+      "B": [
+        0,
+        1
+      ]
+    },
+    "excluded_malformed": 18,
+    "excluded_wrapper_or_lemma": 20,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "24/24",
+    "max_divergence": 0,
+    "tolerance": "exact match on every compared output_payload field"
+  },
+  "properties": [
+    "settlement_model is always \"deadline_bounded_inclusion\", \"federated_bft\" or \"alpenglow\".",
+    "Under deadline_bounded_inclusion, an included transaction in a validated ledger is \"final_success\" for result \"tes\" and \"final_failure_tec\" for \"tec\".",
+    "With no inclusion and the highest validated ledger above the last ledger sequence, it is \"final_never_included\" if history is continuous, else \"expired_unprovable\".",
+    "Every other deadline_bounded_inclusion case is \"pending\".",
+    "Under federated_bft the outcome is \"final\" when externalized and \"pending\" otherwise.",
+    "Under alpenglow, an epoch and slot on different sides of activation, epoch 1064 and slot 459648000, give \"pending\".",
+    "Otherwise an epoch below 1064, or with no epoch a slot below 459648000, gives \"pre_activation\".",
+    "Stake percentages count only when between 0 and 100; with none usable, a post-activation alpenglow case is \"pending\".",
+    "It is \"final\" when notarize stake is 80 or more, or notarize and finalize stake are both 60 or more.",
+    "Failing that, skip stake of 60 or more gives \"skipped\".",
+    "Failing both, notarize stake of 60 or more gives \"notarized_pending\", and anything less gives \"pending\".",
+    "finality_tier always equals the outcome, and reorg_exposure is always \"none\".",
+    "required_tier is the supplied tier if valid for the model; otherwise \"final_success\" for deadline_bounded_inclusion and \"final\" for the others.",
+    "meets_required_tier is true exactly when the outcome equals required_tier.",
+    "A recognised claimed tier is \"claim_supported\" when it equals the outcome and \"claim_overstated\" when it does not; anything else is \"no_claim\".",
+    "draft_pinned is true when the model was defaulted, or for alpenglow when neither epoch nor slot was supplied, and false otherwise.",
+    "The as-of time, claimed tier and chain label are returned unchanged.",
+    "Under deadline_bounded_inclusion, submitted and included ledgers are returned as given, and a missing highest validated ledger shows as 0.",
+    "There result_class is \"tes\", \"tec\" or \"other\".",
+    "time_bounds_max is returned only under federated_bft and is empty for the other models."
+  ],
+  "claim": "Partial proof. It does not cover these output fields: rationale. It covers only inputs where ledger numbers, epoch, slot, as_of_ts and time_bounds_max, when given, are whole numbers, 0 or above and within the safe integer range, a claimed tier is either one that the settlement model in use recognises or one that no settlement model recognises, and a defaulted settlement_model is deadline_bounded_inclusion. For missing or wrong-type values the model can give a different answer from the tool. In an earlier run without these limits 131 such inputs differed. Most of its properties state that an output equals a rule written in the same model. Outside these limits, for a claimed tier that belongs to a different settlement model (for example notarized_pending under deadline_bounded_inclusion), the model says claim_overstated where the tool says no_claim. The proved claim rule treats any model's tier as recognised. The rationale text is not covered: the model does not produce it. The compliance_flags list is not compared. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: settlement_model is always \"deadline_bounded_inclusion\", \"federated_bft\" or \"alpenglow\". Under deadline_bounded_inclusion, an included transaction in a validated ledger is \"final_success\" for result \"tes\" and \"final_failure_tec\" for \"tec\". With no inclusion and the highest validated ledger above the last ledger sequence, it is \"final_never_included\" if history is continuous, else \"expired_unprovable\". Every other deadline_bounded_inclusion case is \"pending\". Under federated_bft the outcome is \"final\" when externalized and \"pending\" otherwise. Under alpenglow, an epoch and slot on different sides of activation, epoch 1064 and slot 459648000, give \"pending\". Otherwise an epoch below 1064, or with no epoch a slot below 459648000, gives \"pre_activation\". Stake percentages count only when between 0 and 100; with none usable, a post-activation alpenglow case is \"pending\". It is \"final\" when notarize stake is 80 or more, or notarize and finalize stake are both 60 or more. Failing that, skip stake of 60 or more gives \"skipped\". Failing both, notarize stake of 60 or more gives \"notarized_pending\", and anything less gives \"pending\". finality_tier always equals the outcome, and reorg_exposure is always \"none\". required_tier is the supplied tier if valid for the model; otherwise \"final_success\" for deadline_bounded_inclusion and \"final\" for the others. meets_required_tier is true exactly when the outcome equals required_tier. A recognised claimed tier is \"claim_supported\" when it equals the outcome and \"claim_overstated\" when it does not; anything else is \"no_claim\". draft_pinned is true when the model was defaulted, or for alpenglow when neither epoch nor slot was supplied, and false otherwise. The as-of time, claimed tier and chain label are returned unchanged. Under deadline_bounded_inclusion, submitted and included ledgers are returned as given, and a missing highest validated ledger shows as 0. There result_class is \"tes\", \"tec\" or \"other\". time_bounds_max is returned only under federated_bft and is empty for the other models. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags are not modelled and were not compared. The result envelope and its hash are not modelled. Testing: Compared with the tool on 7919 distinct inputs inside these limits plus the 24 published examples: 0 differences. A further 2131 generated inputs fell outside these limits and were not counted. 4,913 combinations of stake percentages at and next to the 60, 80 and 82 thresholds gave the same outcome in model and tool. Alteration test: 48 of 59 altered copies of the model were caught; 18 further altered copies could not run and were not counted. 1 catch(es) that rested only on a replay run counted as not caught.",
+  "produced_at": "2026-12-25T06:36:30Z"
+}
