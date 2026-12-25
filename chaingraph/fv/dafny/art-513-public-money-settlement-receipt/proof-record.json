@@ -1,0 +1,67 @@
+{
+  "tool_id": "art-513-public-money-settlement-receipt",
+  "kernel_path": "chaingraph/kernels/art-513-public-money-settlement-receipt.kernel.mjs",
+  "kernel_digest": "sha256:3a5d8a2058fde07defccc3491be7a54c5ef221c869295059f337ffe08db4dd03",
+  "model_path": "chaingraph/fv/dafny/art-513-public-money-settlement-receipt/model.dfy",
+  "model_digest": "sha256:5492df46c79da2383888b6c86f17cf013b633dc03d787bb55cc38e3d0cf105d3",
+  "spec_digest": "sha256:9c2588dbf182a2cc33ddc621ef002529646884264e8b6890d7669c4ffe39af12",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "17 verified, 0 errors",
+    "z3_seconds": 8.708
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 3
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 32,
+    "executed": 32,
+    "kill_rate": 1.0,
+    "by_family": {
+      "S1": [
+        22,
+        22
+      ],
+      "S2": [
+        10,
+        10
+      ],
+      "S3": [
+        0,
+        0
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 15,
+    "excluded_wrapper_or_lemma": 43,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "5/5",
+    "max_divergence": 0,
+    "tolerance": "exact match on every compared output_payload field"
+  },
+  "properties": [
+    "payment_ref, declared_revenue_code, treasury_account_credited, currency, reconciliation_window and as_of are the supplied text, or null when empty.",
+    "payer_class is citizen, business or agency and then valid; any other value is invalid and shown as given, or unstated when blank.",
+    "Attribution uses the first revenue table row matching the declared code, ignoring rows with a blank code, and returns that row's ministry.",
+    "Collected, credited and fee amounts below zero count as zero, and a blank fee type shows as unspecified.",
+    "total_fees_itemised is the fee total rounded to cents, expected_credit is the amount collected less that total, and at_par_discrepancy is the amount credited less expected_credit, each rounded to cents.",
+    "at_par is true exactly when at_par_discrepancy is at most 0.01 in either direction.",
+    "Each rail is listed with its name, whether that name is ach, rtgs, cbdc, card or other, its settlement reference, finality basis and settled state.",
+    "single_settlement_status shows single settlement when exactly one rail has settled, double-count risk when more than one has, and unresolved otherwise.",
+    "reconciled is true exactly when the exceptions list is empty.",
+    "exceptions records missing references and fields, an unknown payer class, an empty revenue table, unresolved attribution, zero amounts, a credit above or short of expected beyond the tolerance, and the rail problems."
+  ],
+  "claim": "Partial proof. Most of its properties state that an output equals a rule written in the same model. The tool rounds fees, expected credit and the discrepancy to whole cents before it compares. For amounts with more than two decimals, at_par can therefore be true when the unrounded discrepancy is slightly over the 0.01 limit: up to 0.015 was seen for amounts with up to three decimals, and less than 0.000000001 more for longer ones; for example 150.173 collected, fees of 2.13 and 2.195, and 145.859 credited, which is 0.011 off. In some of these cases the tool's computer arithmetic also rounds a cent differently from the model, and at_par is then true in the tool and false in the model. No difference was found in 150000 inputs in whole cents. For zero or false in a text field, list entries that are not objects, or amounts above 9007199254740991, the model can give a different answer from the tool. The driver turns text fields into trimmed text and amounts into exact numbers the way the tool does; this is done outside the model. This is technical documentation, not accounting or legal advice. The receipt reads the declared payment, fees and rails; it confirms no settlement. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: payment_ref, declared_revenue_code, treasury_account_credited, currency, reconciliation_window and as_of are the supplied text, or null when empty. payer_class is citizen, business or agency and then valid; any other value is invalid and shown as given, or unstated when blank. Attribution uses the first revenue table row matching the declared code, ignoring rows with a blank code, and returns that row's ministry. Collected, credited and fee amounts below zero count as zero, and a blank fee type shows as unspecified. total_fees_itemised is the fee total rounded to cents, expected_credit is the amount collected less that total, and at_par_discrepancy is the amount credited less expected_credit, each rounded to cents. at_par is true exactly when at_par_discrepancy is at most 0.01 in either direction. Each rail is listed with its name, whether that name is ach, rtgs, cbdc, card or other, its settlement reference, finality basis and settled state. single_settlement_status shows single settlement when exactly one rail has settled, double-count risk when more than one has, and unresolved otherwise. reconciled is true exactly when the exceptions list is empty. exceptions records missing references and fields, an unknown payer class, an empty revenue table, unresolved attribution, zero amounts, a credit above or short of expected beyond the tolerance, and the rail problems. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags are not modelled and were not compared. The result envelope and its hash are not modelled. Testing: Compared with the tool on 6000 distinct inputs and the 5 published examples: 71 differences. All 71 differences are rounding in money figures, amounts too large to hold exactly, or zero, false or non-object entries where text or an object is expected. In a further run of 150000 inputs mixing two and three decimals, at_par was true in the tool and false in the model on 961 of 150,000, and the other way round on 577. A further run of 150000 inputs in whole cents found no difference in at_par. Alteration test: 32 of 32 altered copies of the model were caught; 15 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T05:50:38Z"
+}

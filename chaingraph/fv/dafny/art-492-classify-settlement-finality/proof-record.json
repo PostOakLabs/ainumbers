@@ -1,0 +1,77 @@
+{
+  "tool_id": "art-492-classify-settlement-finality",
+  "kernel_path": "chaingraph/kernels/art-492-classify-settlement-finality.kernel.mjs",
+  "kernel_digest": "sha256:46e7fe0b9f14a69f3dc986d9646148d94f230f1f25765dbffe60f3082b8e7185",
+  "model_path": "chaingraph/fv/dafny/art-492-classify-settlement-finality/model.dfy",
+  "model_digest": "sha256:da463b675da4f82010c5b332e445c893b71b566c79a28e86df2232879ff58730",
+  "spec_digest": "sha256:8a1bace33ccb9eb863b5f62cbb1a67d9d39c12edb640d7c95d3cd938f6da67cd",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "12 verified, 0 errors",
+    "z3_seconds": 28.258
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 3
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 29,
+    "executed": 29,
+    "kill_rate": 1.0,
+    "by_family": {
+      "S1": [
+        14,
+        14
+      ],
+      "S2": [
+        8,
+        8
+      ],
+      "S3": [
+        1,
+        1
+      ],
+      "B": [
+        6,
+        6
+      ]
+    },
+    "excluded_malformed": 16,
+    "excluded_wrapper_or_lemma": 28,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "5/5",
+    "max_divergence": 0,
+    "tolerance": "exact match on every compared output_payload field"
+  },
+  "properties": [
+    "String inputs are trimmed of JavaScript whitespace when they are strings, else count as empty; numeric inputs count as finite values only, else NoReal.",
+    "settlement_model is the trimmed value when it is \"optimistic_challenge\", \"validity_proof\" or \"single_slot_bft\", else \"optimistic_challenge\".",
+    "tier_ladder is [\"soft\", \"posted\", \"challengeable\", \"final\"] for \"optimistic_challenge\", [\"soft\", \"committed\", \"proven_unfinalized\", \"final\"] for \"validity_proof\", else [\"soft\", \"final\"].",
+    "as_of_ts is IJSafeInt of as_of_ts_in when it is finite, or IJSafeInt(0) when it is not finite.",
+    "chain_label and claimed_tier are SomeStr of the trimmed input when non-empty, else NoStr.",
+    "required_tier is the trimmed required_tier_in when it is a valid tier of the model ladder, else \"final\".",
+    "earliest_final_at for \"optimistic_challenge\" is assertion_created_at plus challenge_window_seconds (604800.0 when missing) when batch_posted is true and assertion_created_at is finite, else NoReal.",
+    "earliest_final_at for \"validity_proof\" is proof_submitted_at plus l1_finality_seconds (768.0 when missing) when proof_accepted is true and proof_submitted_at is finite, else NoReal; for \"single_slot_bft\" it is NoReal.",
+    "ToIJson turns NoReal into IJNull, a real that is an integer within 9007199254740991 in absolute value into IJSafeInt of its floor, and any other finite real into IJNonSafe of its value.",
+    "finality_tier for \"optimistic_challenge\" is \"soft\" when batch_posted is false, \"posted\" when assertion_created_at is missing, \"final\" when as_of_ts reaches assertion_created_at plus the window, else \"challengeable\".",
+    "finality_tier for \"validity_proof\" is \"soft\" when batch_committed_at is missing, \"committed\" when proof_accepted is false, \"proven_unfinalized\" when l1_finalized is false, else \"final\".",
+    "finality_tier for \"single_slot_bft\" is \"final\" when included_in_block and quorum_committed are true, else \"soft\".",
+    "draft_pinned is true when the model is \"optimistic_challenge\" and challenge_window_seconds is missing, or the model is \"validity_proof\" and l1_finality_seconds is missing.",
+    "tier_rank is 0, 1, 2, 3 for the four ladder tiers in order, and 1 for \"final\" in \"single_slot_bft\"; any other tier gives -1.",
+    "reorg_exposure is \"none\" for \"single_slot_bft\", \"high\" for \"soft\", \"posted\" or \"committed\", \"none\" for \"final\", else \"low\".",
+    "meets_required_tier is true when tier_rank is at least the rank of required_tier.",
+    "claim_verdict is \"no_claim\" when claimed_tier is not a valid tier, \"claim_overstated\" when its rank is above tier_rank, else \"claim_supported\".",
+    "rationale is a list of text and number items: first an assumption text when settlement_model was not recognised.",
+    "It then adds branch texts for the model: challenge window, posting, assertion and challenge timing for \"optimistic_challenge\"; finality delay, commitment, proof, finality and proof cadence for \"validity_proof\"; inclusion, quorum, stake share and consensus text for \"single_slot_bft\".",
+    "It then adds a tail text when required_tier was not valid for the model, and one when claim_verdict is \"claim_overstated\"."
+  ],
+  "claim": "Partial proof. This proof covers the tool's logic in exact arithmetic. The tool itself uses ordinary computer arithmetic, which rounds. When a value lands almost exactly on a limit, the tool can give a different result from the one proved here. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: String inputs are trimmed of JavaScript whitespace when they are strings, else count as empty; numeric inputs count as finite values only, else NoReal. settlement_model is the trimmed value when it is \"optimistic_challenge\", \"validity_proof\" or \"single_slot_bft\", else \"optimistic_challenge\". tier_ladder is [\"soft\", \"posted\", \"challengeable\", \"final\"] for \"optimistic_challenge\", [\"soft\", \"committed\", \"proven_unfinalized\", \"final\"] for \"validity_proof\", else [\"soft\", \"final\"]. as_of_ts is IJSafeInt of as_of_ts_in when it is finite, or IJSafeInt(0) when it is not finite. chain_label and claimed_tier are SomeStr of the trimmed input when non-empty, else NoStr. required_tier is the trimmed required_tier_in when it is a valid tier of the model ladder, else \"final\". earliest_final_at for \"optimistic_challenge\" is assertion_created_at plus challenge_window_seconds (604800.0 when missing) when batch_posted is true and assertion_created_at is finite, else NoReal. earliest_final_at for \"validity_proof\" is proof_submitted_at plus l1_finality_seconds (768.0 when missing) when proof_accepted is true and proof_submitted_at is finite, else NoReal; for \"single_slot_bft\" it is NoReal. ToIJson turns NoReal into IJNull, a real that is an integer within 9007199254740991 in absolute value into IJSafeInt of its floor, and any other finite real into IJNonSafe of its value. finality_tier for \"optimistic_challenge\" is \"soft\" when batch_posted is false, \"posted\" when assertion_created_at is missing, \"final\" when as_of_ts reaches assertion_created_at plus the window, else \"challengeable\". finality_tier for \"validity_proof\" is \"soft\" when batch_committed_at is missing, \"committed\" when proof_accepted is false, \"proven_unfinalized\" when l1_finalized is false, else \"final\". finality_tier for \"single_slot_bft\" is \"final\" when included_in_block and quorum_committed are true, else \"soft\". draft_pinned is true when the model is \"optimistic_challenge\" and challenge_window_seconds is missing, or the model is \"validity_proof\" and l1_finality_seconds is missing. tier_rank is 0, 1, 2, 3 for the four ladder tiers in order, and 1 for \"final\" in \"single_slot_bft\"; any other tier gives -1. reorg_exposure is \"none\" for \"single_slot_bft\", \"high\" for \"soft\", \"posted\" or \"committed\", \"none\" for \"final\", else \"low\". meets_required_tier is true when tier_rank is at least the rank of required_tier. claim_verdict is \"no_claim\" when claimed_tier is not a valid tier, \"claim_overstated\" when its rank is above tier_rank, else \"claim_supported\". rationale is a list of text and number items: first an assumption text when settlement_model was not recognised. It then adds branch texts for the model: challenge window, posting, assertion and challenge timing for \"optimistic_challenge\"; finality delay, commitment, proof, finality and proof cadence for \"validity_proof\"; inclusion, quorum, stake share and consensus text for \"single_slot_bft\". It then adds a tail text when required_tier was not valid for the model, and one when claim_verdict is \"claim_overstated\". Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags are not modelled and were not compared. The result envelope and its hash are not modelled. Testing: Compared with the tool on 6000 distinct inputs and the 5 published examples: 4 differences. The differences are in earliest_final_at only, from rounding: with very large or many-digit times and windows the tool's sum is rounded, so it prints a number where the exact sum is not a whole safe number, or the last digit differs. Alteration test: 29 of 29 altered copies of the model were caught; 16 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T05:49:49Z"
+}
