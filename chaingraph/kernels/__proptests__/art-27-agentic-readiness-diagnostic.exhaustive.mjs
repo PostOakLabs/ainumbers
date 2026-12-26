@@ -156,32 +156,32 @@ const elapsedMs = Date.now() - t0;
 
 // ---- Boundary sweep: missing/invalid answers (outside the literal 3^N declared-answer count) ----
 let boundaryChecked = 0, boundaryFailures = 0;
-// all-missing
-{
-  const { violations } = checkOne({}, new Array(N_QUESTIONS).fill('__missing__'));
+// A missing, null or invalid answer is INDETERMINATE (no grade, no score, missing_answers lists the ids),
+// never an implied "no" and never a grade. Independent of specExpected(): checked directly on the payload.
+function checkIndeterminate(label, pp, expectedMissing) {
+  const r = compute(pp);
+  const o = r.output_payload;
+  const bad = [];
+  if (o.verdict !== 'INDETERMINATE') bad.push('verdict not INDETERMINATE');
+  if (o.score_pct !== null || o.domain_scores !== null) bad.push('score or domain_scores not null');
+  if (JSON.stringify(o.missing_answers) !== JSON.stringify(expectedMissing)) bad.push('missing_answers mismatch');
+  if (o.all_answered !== false || o.is_ready !== false) bad.push('all_answered/is_ready not false');
+  if (r.compliance_flags.includes('AGENT_PAYMENTS_READY')) bad.push('READY flag on an unanswered input');
   boundaryChecked++;
-  if (violations.length) { boundaryFailures++; console.log(`FAIL (all-missing): ${violations.join(', ')}`); }
+  if (bad.length) { boundaryFailures++; console.log('FAIL (' + label + '): ' + bad.join(', ')); }
 }
-// exactly one missing, rest 'yes'
+const allKeys = Array.from({ length: N_QUESTIONS }, (_, i) => qKey(i));
+checkIndeterminate('all-missing', {}, allKeys);
 for (let i = 0; i < N_QUESTIONS; i++) {
-  const answers = new Array(N_QUESTIONS).fill('yes');
   const pp = {};
-  answers.forEach((v, idx) => { if (idx !== i) pp[qKey(idx)] = v; });
-  answers[i] = '__missing__';
-  const { violations } = checkOne(pp, answers);
-  boundaryChecked++;
-  if (violations.length) { boundaryFailures++; console.log(`FAIL (missing ${qKey(i)}): ${violations.join(', ')}`); }
+  allKeys.forEach((k, idx) => { if (idx !== i) pp[k] = 'yes'; });
+  checkIndeterminate('missing ' + qKey(i), pp, [qKey(i)]);
 }
-// invalid string value on q1
-{
-  const answers = new Array(N_QUESTIONS).fill('yes');
+for (const bad of ['maybe', null, true, 7, '']) {
   const pp = {};
-  answers.forEach((v, idx) => { pp[qKey(idx)] = v; });
-  pp.q1 = 'maybe';
-  answers[0] = '__missing__'; // treated as coerced-to-no by specExpected's effective() rule
-  const { violations } = checkOne(pp, answers);
-  boundaryChecked++;
-  if (violations.length) { boundaryFailures++; console.log(`FAIL (invalid q1='maybe'): ${violations.join(', ')}`); }
+  allKeys.forEach((k) => { pp[k] = 'yes'; });
+  pp.q1 = bad;
+  checkIndeterminate('invalid q1=' + JSON.stringify(bad), pp, ['q1']);
 }
 
 // ---- Threshold flip points (empirical, not hand-computed — see spec's boundary_cases) ----
