@@ -97,7 +97,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
 </style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-466-dora-roi-builder.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:32bccaf880b7193ab5430857244909678e38fbe92c16fbd0af6490c1565f0ef6">
+<meta name="kernel-digest" content="sha256:be5a8b47177d25a190c2ba3bfc611bc24d5388e9d10f7e38d2dfdfc395d07ccb">
 </head>
 <body>
 <nav>
@@ -146,7 +146,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <div class="card"><div class="grid" id="form">
     <div class="q"><label>Entity name</label><input type="text" id="entity_name" value="Test Bank NV"></div>
     <div class="q"><label>Entity LEI</label><input type="text" id="entity_lei" value="529900T8BM49AURSDO55"><div class="hint">20-char ISO 17442 LEI.</div></div>
-    <div class="q" style="grid-column:1/-1"><label>Providers (JSON array)</label><textarea id="providers_json">[{"provider_id":"prov-1","name":"CloudCo Ireland Ltd","lei":"529900T8BM49AURSDO55","country":"IE","service_type":"cloud_iaas"}]</textarea><div class="hint">Each: provider_id, name, lei (required), country, service_type (optional).</div></div>
+    <div class="q" style="grid-column:1/-1"><label>Providers (JSON array)</label><textarea id="providers_json">[{"provider_id":"prov-1","name":"CloudCo Ireland Ltd","lei":"529900T8BM49AURSDO55","country":"IE","service_type":"cloud_iaas"}]</textarea><div class="hint">Each: provider_id, name, and a lei or an euid (at least one); optional euid_verified (true once checked against BRIS), country, service_type. An EUID on its own counts only with established_in_union true. For an individual acting in a business capacity set provider_person_type to natural_person and give alternative_id with alternative_id_type (CRN, VAT, PNR or NIN). Not covered: both identifiers where available, Art. 3(6) subcontractors, and an ineligible EUID supplied beside a good LEI.</div></div>
     <div class="q" style="grid-column:1/-1"><label>Functions (JSON array)</label><textarea id="functions_json">[{"function_id":"fn-1","provider_id":"prov-1","name":"Core banking hosting","critical":true,"function_type":"ict_services"}]</textarea><div class="hint">Each: function_id, provider_id, name (required), critical (caller-declared flag), function_type (optional).</div></div>
     <div class="q" style="grid-column:1/-1"><label>Contracts (JSON array)</label><textarea id="contracts_json">[{"contract_id":"ctr-1","function_id":"fn-1","provider_id":"prov-1","contract_reference":"CTR-2026-001","start_date":"2024-01-01","governing_law":"Ireland"}]</textarea><div class="hint">Each: contract_id, function_id, provider_id, contract_reference, start_date, governing_law (required), end_date (optional).</div></div>
   </div><button onclick="run()">Build &amp; validate RoI →</button></div>
@@ -171,7 +171,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <script type="application/json" id="manifest">
 {"tool_id":"art-466-dora-roi-builder","mcp_name":"build_dora_roi_register","mandate_type":"compliance_mandate","chaingraph_version":"0.4.0",
 "spec_version":"0.8.8",
-"inputSchema":{"type":"object","properties":{"entity":{"type":"object","properties":{"entity_name":{"type":"string"},"entity_lei":{"type":"string"}}},"providers":{"type":"array","items":{"type":"object","properties":{"provider_id":{"type":"string"},"name":{"type":"string"},"lei":{"type":"string"},"country":{"type":"string"},"service_type":{"type":"string"}}}},"functions":{"type":"array","items":{"type":"object","properties":{"function_id":{"type":"string"},"provider_id":{"type":"string"},"name":{"type":"string"},"critical":{"type":"boolean"},"function_type":{"type":"string"}}}},"contracts":{"type":"array","items":{"type":"object","properties":{"contract_id":{"type":"string"},"function_id":{"type":"string"},"provider_id":{"type":"string"},"contract_reference":{"type":"string"},"start_date":{"type":"string"},"end_date":{"type":"string"},"governing_law":{"type":"string"}}}}}}}
+"inputSchema":{"type":"object","properties":{"entity":{"type":"object","properties":{"entity_name":{"type":"string"},"entity_lei":{"type":"string"}}},"providers":{"type":"array","items":{"type":"object","properties":{"provider_id":{"type":"string"},"name":{"type":"string"},"lei":{"type":"string"},"euid":{"type":"string"},"euid_verified":{"type":"boolean"},"provider_person_type":{"type":"string","description":"Optional. Use natural_person for an individual acting in a business capacity. Any other value, or none, is treated as a legal person."},"established_in_union":{"type":"boolean"},"alternative_id":{"type":"string"},"alternative_id_type":{"type":"string"},"country":{"type":"string"},"service_type":{"type":"string"}}}},"functions":{"type":"array","items":{"type":"object","properties":{"function_id":{"type":"string"},"provider_id":{"type":"string"},"name":{"type":"string"},"critical":{"type":"boolean"},"function_type":{"type":"string"}}}},"contracts":{"type":"array","items":{"type":"object","properties":{"contract_id":{"type":"string"},"function_id":{"type":"string"},"provider_id":{"type":"string"},"contract_reference":{"type":"string"},"start_date":{"type":"string"},"end_date":{"type":"string"},"governing_law":{"type":"string"}}}}}}}
 </script>
 
 <script>
@@ -180,7 +180,9 @@ function charToDigits(c){const code=c.charCodeAt(0);if(code>=48&&code<=57)return
 function mod97(numStr){let remainder=0;for(let i=0;i<numStr.length;i++)remainder=(remainder*10+Number(numStr[i]))%97;return remainder;}
 function validateLEI(lei){const clean=safeStr(lei).toUpperCase();if(clean.length===0)return{valid:null,error:'Not provided'};if(!/^[A-Z0-9]{20}$/.test(clean))return{valid:false,error:'LEI must be exactly 20 alphanumeric characters (ISO 17442 format). Got '+clean.length+' chars.'};const numericStr=clean.split('').map(charToDigits).join('');const rem=mod97(numericStr);if(rem!==1)return{valid:false,error:'ISO 17442 mod-97 check failed (remainder '+rem+', expected 1). LEI has invalid check digits.'};return{valid:true,error:null};}
 const ENTITY_REQUIRED=['entity_name','entity_lei'];
-const PROVIDER_REQUIRED=['provider_id','name','lei'];
+const PROVIDER_REQUIRED=['provider_id','name','lei_or_euid'];
+const NATURAL_PERSON_REQUIRED=['provider_id','name','alternative_id','alternative_id_type'];
+const ALTERNATIVE_ID_TYPES=['CRN','VAT','PNR','NIN'];
 const FUNCTION_REQUIRED=['function_id','provider_id','name'];
 const CONTRACT_REQUIRED=['contract_id','function_id','provider_id','contract_reference','start_date','governing_law'];
 function checkMandatory(record,requiredFields){const missing=requiredFields.filter(f=>{const v=record[f];return v===undefined||v===null||(typeof v==='string'&&v.trim()==='');});return{complete:missing.length===0,missing};}
@@ -190,7 +192,7 @@ function compute(pp){
   const entityIn=pp.entity&&typeof pp.entity==='object'?pp.entity:{};
   const providersIn=normArray(pp.providers), functionsIn=normArray(pp.functions), contractsIn=normArray(pp.contracts);
   const findings=[]; const compliance_flags=[];
-  const counters={lei_validity:{pass:0,fail:0},referential_integrity:{pass:0,fail:0},mandatory_fields:{pass:0,fail:0}};
+  const counters={lei_validity:{pass:0,fail:0},referential_integrity:{pass:0,fail:0},mandatory_fields:{pass:0,fail:0},euid_verification:{pass:0,fail:0}};
   function record(record_type,record_id,check,status,message){findings.push({record_type,record_id,check,status,message});counters[check][status==='pass'?'pass':'fail']+=1;}
   const entity_name=safeStr(entityIn.entity_name), entity_lei=safeStr(entityIn.entity_lei).toUpperCase();
   const entityMandatory=checkMandatory({entity_name,entity_lei},ENTITY_REQUIRED);
@@ -205,13 +207,25 @@ function compute(pp){
     p=p&&typeof p==='object'?p:{};
     const provider_id=safeStr(p.provider_id)||('provider-'+idx), name=safeStr(p.name), lei=safeStr(p.lei).toUpperCase(), country=safeStr(p.country)||null, service_type=safeStr(p.service_type)||null;
     providerIds.add(provider_id);
-    const mand=checkMandatory({provider_id,name,lei},PROVIDER_REQUIRED);
+    const euid=safeStr(p.euid), euid_verified=p.euid_verified===true;
+    const natural=safeStr(p.provider_person_type)==='natural_person';
+    const alternative_id=safeStr(p.alternative_id);
+    const altType=safeStr(p.alternative_id_type).toUpperCase();
+    const alternative_id_type=ALTERNATIVE_ID_TYPES.includes(altType)?altType:'';
+    const byAlternative=natural&&lei==='';
+    const euidOnlyNotAllowed=!natural&&lei===''&&euid!==''&&p.established_in_union!==true;
+    const mand=byAlternative?checkMandatory({provider_id,name,alternative_id,alternative_id_type},NATURAL_PERSON_REQUIRED):checkMandatory({provider_id,name,lei_or_euid:lei||euid},PROVIDER_REQUIRED);
     record('provider',provider_id,'mandatory_fields',mand.complete?'pass':'fail',mand.complete?'Provider mandatory fields present.':'Provider '+provider_id+' missing: '+mand.missing.join(', ')+'.');
     if(!mand.complete)compliance_flags.push('MANDATORY_FIELD_MISSING');
     const leiResult=validateLEI(lei);
     if(leiResult.valid===true){record('provider',provider_id,'lei_validity','pass','Provider '+provider_id+' LEI passes ISO 17442 format + mod-97 check.');}
-    else{record('provider',provider_id,'lei_validity','fail','Provider '+provider_id+' LEI invalid: '+(leiResult.error||'not provided')+'.');compliance_flags.push('LEI_INVALID');}
-    return{provider_id,name,lei:lei||null,country,service_type};
+    else if(euidOnlyNotAllowed){record('provider',provider_id,'lei_validity','fail','Provider '+provider_id+' needs an LEI: an EUID on its own is accepted only when established_in_union is true.');compliance_flags.push('LEI_INVALID');}
+    else if(leiResult.valid===false||(euid===''&&!byAlternative)){record('provider',provider_id,'lei_validity','fail','Provider '+provider_id+' LEI invalid: '+(leiResult.error||'not provided')+'.');compliance_flags.push('LEI_INVALID');}
+    if(euid!==''){
+      if(euid_verified){record('provider',provider_id,'euid_verification','pass','Provider '+provider_id+' EUID declared as verified against BRIS by the caller.');}
+      else{record('provider',provider_id,'euid_verification','fail','Provider '+provider_id+' EUID present but not declared as verified against BRIS.');compliance_flags.push('EUID_UNVERIFIED');}
+    }
+    return{provider_id,name,lei:lei||null,euid:euid||null,euid_verified:euid!==''?euid_verified:null,country,service_type};
   });
   const functionIds=new Set(); const functionProviderById=new Map();
   const functions=functionsIn.map((f,idx)=>{
@@ -245,10 +259,10 @@ function compute(pp){
     }
     return{contract_id,function_id:function_id||null,provider_id:provider_id||null,contract_reference,start_date,end_date,governing_law};
   });
-  const summary={entity_count:1,provider_count:providers.length,function_count:functions.length,contract_count:contracts.length,checks:{lei_validity:{...counters.lei_validity},referential_integrity:{...counters.referential_integrity},mandatory_fields:{...counters.mandatory_fields}},overall_pass:findings.every(f=>f.status==='pass')};
+  const summary={entity_count:1,provider_count:providers.length,function_count:functions.length,contract_count:contracts.length,checks:{lei_validity:{...counters.lei_validity},referential_integrity:{...counters.referential_integrity},mandatory_fields:{...counters.mandatory_fields},euid_verification:{...counters.euid_verification}},overall_pass:findings.every(f=>f.status==='pass')};
   const seen=new Set(); const flags=[]; for(const f of compliance_flags){if(!seen.has(f)){seen.add(f);flags.push(f);}}
   const validation_report={summary,findings,compliance_flags:flags,table_version:'DORA-ROI-TEMPLATES-STRUCTURAL-2027',table_source:'DORA (EU) 2022/2554 Art. 28/30 (Register of Information); Commission Implementing Regulation (EU) 2024/2956 (OJ L, 2024/2956, 2.12.2024) on standard templates for the register of information, as corrected by OJ L, 2025/90725, 19.9.2025 (in force, no amending act on EUR-Lex as of 2026-11-25); ISO 17442 (2020) + ISO 7064 (2003) Mod 97-10 for LEI check-digit validation.'};
-  const output_payload={entity:{entity_name:entity_name||null,entity_lei:entity_lei||null},providers,functions,contracts,validation_report,note:'Form-shaped internal representation of the DORA Register of Information core template relationships (entity / ICT third-party providers / functions / contractual arrangements), OIM-report-model-shaped. This kernel does NOT emit xBRL-CSV (the RoI\'s official submission format); it validates LEI format, referential integrity across templates, and mandatory-field completeness only. Criticality designation of functions/providers is a caller-supplied input, not computed here, and is not an approval or sign-off record.'};
+  const output_payload={entity:{entity_name:entity_name||null,entity_lei:entity_lei||null},providers,functions,contracts,validation_report,note:'Form-shaped internal representation of the DORA Register of Information core template relationships (entity / ICT third-party providers / functions / contractual arrangements), OIM-report-model-shaped. This kernel does NOT emit xBRL-CSV (the RoI\'s official submission format); it validates LEI format (structure and check digit only, not registration status), a caller-declared BRIS EUID verification, referential integrity across templates, and mandatory-field completeness only. Criticality designation of functions/providers is a caller-supplied input, not computed here, and is not an approval or sign-off record.'};
   return{output_payload,compliance_flags:flags};
 }
 const canon=v=>Array.isArray(v)?v.map(canon):(v&&typeof v==='object'?Object.keys(v).sort().reduce((o,k)=>(o[k]=canon(v[k]),o),{}):v);
@@ -277,18 +291,18 @@ async function run(){
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-466-dora-roi-builder.kernel.mjs">art-466-dora-roi-builder.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:32bccaf880b7193ab5430857244909678e38fbe92c16fbd0af6490c1565f0ef6</li>
+  <li>Kernel digest: sha256:be5a8b47177d25a190c2ba3bfc611bc24d5388e9d10f7e38d2dfdfc395d07ccb</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-466-dora-roi-builder.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-466-dora-roi-builder.proptest.mjs">proptest</a></li>
-  <li>zk receipt: <a href="graph/nodes/art-466-dora-roi-builder.json">art-466-dora-roi-builder.json</a></li>
+  <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-466-dora-roi-builder.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
   <li>Receipt image id: sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</li>
   <li>Proof status: verified</li>
   <li>Formal verification tier: not published</li>
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/32bccaf880b7193ab5430857244909678e38fbe92c16fbd0af6490c1565f0ef6.json">32bccaf880b7193ab5430857244909678e38fbe92c16fbd0af6490c1565f0ef6</a></li>
-  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=4723071c590b20ea685e82c12b5d6d072e6627d58800795efa7898ede3354714">record this example execution hash</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/be5a8b47177d25a190c2ba3bfc611bc24d5388e9d10f7e38d2dfdfc395d07ccb.json">be5a8b47177d25a190c2ba3bfc611bc24d5388e9d10f7e38d2dfdfc395d07ccb</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=ca7c9f66ecfb97fe6c01265ebc689b2506e3bd7e014c0e54576351a9b5e55c4c">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
 </details>
