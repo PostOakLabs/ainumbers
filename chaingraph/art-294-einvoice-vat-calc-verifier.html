@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>E-Invoice VAT Calculation Verifier · ART-294 · OpenChainGraph · AINumbers.co</title>
-<meta name="description" content="Recompute an e-invoice's line VAT, tax subtotals, and grand total from its line items, then compare against the document-asserted amounts. Reverse-charge and zero-rate aware. Middle node of the einvoice-validation-pipeline chain. Zero network.">
+<meta name="description" content="Checks arithmetic on supplied invoice amounts under a selected rounding convention. Per-line rounds calculated VAT for each line before summing. Per-subtotal groups line net amounts by VAT category and rate, rounds each grouped taxable amount to two decimals, applies the rate, rounds that category's VAT to two decimals, then sums the category VAT amounts. For EN 16931/Peppol comparison, use the category/rate subtotal model and account separately for any applicable document-level charges and allowances in the taxable base. This line-only tool does not calculate those adjustments or validate EN 16931/Peppol, national rounding rules or statutory rates. Reverse-charge and zero-rate aware. Middle node of the einvoice-validation-pipeline chain. Zero network.">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-294-einvoice-vat-calc-verifier.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-294-einvoice-vat-calc-verifier.md">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"E-Invoice VAT Calculation Verifier","applicationCategory":"FinanceApplication","description":"Recompute an e-invoice's line VAT, tax subtotals, and grand total from its line items and compare against document-asserted amounts. Middle node of the einvoice-validation-pipeline chain. Zero network.","url":"https://ainumbers.co/chaingraph/art-294-einvoice-vat-calc-verifier.html","publisher":{"@type":"Organization","name":"Post Oak Labs","url":"https://postoaklabs.com"},"license":"https://creativecommons.org/licenses/by/4.0/"}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"E-Invoice VAT Calculation Verifier","applicationCategory":"FinanceApplication","description":"Checks arithmetic on supplied invoice amounts under a selected rounding convention. Per-line rounds calculated VAT for each line before summing. Per-subtotal groups line net amounts by VAT category and rate, rounds each grouped taxable amount to two decimals, applies the rate, rounds that category's VAT to two decimals, then sums the category VAT amounts. For EN 16931/Peppol comparison, use the category/rate subtotal model and account separately for any applicable document-level charges and allowances in the taxable base. This line-only tool does not calculate those adjustments or validate EN 16931/Peppol, national rounding rules or statutory rates. Middle node of the einvoice-validation-pipeline chain. Zero network.","url":"https://ainumbers.co/chaingraph/art-294-einvoice-vat-calc-verifier.html","publisher":{"@type":"Organization","name":"Post Oak Labs","url":"https://postoaklabs.com"},"license":"https://creativecommons.org/licenses/by/4.0/"}
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -111,7 +111,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
 </style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-294-einvoice-vat-calc-verifier.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:986d37866299487054398f63d3e4ea13b3ae3c3ccd2e7c315e21d8269f9696e2">
+<meta name="kernel-digest" content="sha256:1d0abf6fe782b7313caa989378ca873a4e7a0ea6d76a1848a7453ed8173599fe">
 </head>
 <body>
 
@@ -150,7 +150,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <div class="wrap">
   <div class="eyebrow">OpenChainGraph Suite · ART-294 · e-invoicing</div>
   <h1>E-Invoice VAT Calculation Verifier</h1>
-  <p class="sub">Recomputes line VAT, per-category tax subtotals, tax total, and grand total from an invoice's line items under a supplied rounding convention, then compares the result against the document-asserted amounts. Reverse-charge and zero-rate categories are treated as zero VAT regardless of any stated rate. Verifies arithmetic consistency only, not the legal correctness of the underlying rate. Zero network.</p>
+  <p class="sub">Checks arithmetic on supplied invoice amounts under a selected rounding convention. Per-line rounds calculated VAT for each line before summing. Per-subtotal groups line net amounts by VAT category and rate, rounds each grouped taxable amount to two decimals, applies the rate, rounds that category's VAT to two decimals, then sums the category VAT amounts. For EN 16931/Peppol comparison use the category/rate subtotal model, with matching document-level charges and allowances included in the taxable base when applicable. This line-only tool does not calculate those adjustments or validate EN 16931/Peppol, national rounding rules or statutory rates. Reverse-charge and zero-rate categories are treated as zero VAT regardless of any stated rate. Verifies arithmetic consistency only, not the legal correctness of the underlying rate. Zero network.</p>
   <div style="margin-bottom:6px"><span class="flag warn">E-Invoicing</span><span class="flag info">Multi-rate</span><span class="flag gold">Reverse-Charge Aware</span><span class="flag">Zero PII</span><span class="flag purple">W3C VC §13.11</span></div>
 
   <div class="pii-notice">🔒 All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.</div>
@@ -190,6 +190,8 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <label class="form-label" for="rounding_granularity">rounding granularity</label>
       <select id="rounding_granularity"><option value="per-line">per-line</option><option value="per-subtotal">per-subtotal</option></select>
     </div>
+    <p class="fn" style="margin:.2rem 0 .6rem;font-size:.72rem;color:var(--muted)">Half-up in this tool rounds VAT to two decimals with ties toward positive infinity (for example, +0.285 → +0.29 and −0.285 → −0.28). The exact product step uses the normalized JavaScript numbers instead of the original inputs. If either number's normalized text uses exponent notation, multiplication and rounding use floating point. Half-even uses a floating-point tie tolerance. These are tool conventions, not EU-wide VAT rounding mandates. The Peppol category reference rounds the magnitude of the category product, not each line's VAT.</p>
+    <p class="fn" style="margin:.2rem 0 .6rem;font-size:.72rem;color:var(--muted)">An empty-string or absent line net amount, or an absent VAT rate for a category that uses a rate, stops verification. Supply numeric data; do not use whitespace or booleans. The current parser can treat those as zero.</p>
 
     <button class="run-btn" style="margin-top:16px" onclick="run()">Verify VAT Calculation</button>
   </div>
@@ -229,7 +231,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-294-einvoice-vat-calc-verifier.kernel.mjs">art-294-einvoice-vat-calc-verifier.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:986d37866299487054398f63d3e4ea13b3ae3c3ccd2e7c315e21d8269f9696e2</li>
+  <li>Kernel digest: sha256:1d0abf6fe782b7313caa989378ca873a4e7a0ea6d76a1848a7453ed8173599fe</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-294-einvoice-vat-calc-verifier.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-294-einvoice-vat-calc-verifier.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-294-einvoice-vat-calc-verifier.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -239,7 +241,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/986d37866299487054398f63d3e4ea13b3ae3c3ccd2e7c315e21d8269f9696e2.json">986d37866299487054398f63d3e4ea13b3ae3c3ccd2e7c315e21d8269f9696e2</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/1d0abf6fe782b7313caa989378ca873a4e7a0ea6d76a1848a7453ed8173599fe.json">1d0abf6fe782b7313caa989378ca873a4e7a0ea6d76a1848a7453ed8173599fe</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=9d8889af914e0db9148fa90242a719aed431a468b0b79ccd97636833aab15bcb">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -253,7 +255,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     <button type="button" aria-label="Copy the ask-your-agent paragraph" onclick="(function(b){var t=document.getElementById('ask-agent-copy').textContent;function d(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);}if(navigator.clipboard&amp;&amp;navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(d,function(){});}else{var r=document.createRange();r.selectNodeContents(document.getElementById('ask-agent-copy'));var s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();d();}})(this)" style="margin-left:auto;background:none;border:1px solid var(--border-2);border-radius:6px;color:var(--body);font-family:'JetBrains Mono',monospace;font-size:.62rem;padding:.3rem .8rem;cursor:pointer">Copy</button>
   </div>
   <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
-  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `verify_einvoice_vat_calc`. Task: Recompute an e-invoice's line VAT, per-category tax subtotals, tax total, and grand total from its line items under a supplied rounding convention, and compare against the document-asserted amounts.
+  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `verify_einvoice_vat_calc`. Task: Check arithmetic on supplied invoice amounts under a selected rounding convention.
 Call it with arguments: {"policy_parameters":{"document":{"line_items":[{"line_id":1,"net_amount":1000,"vat_category":"S","vat_rate_pct":19},{"line_id":2,"net_amount":500,"vat_category":"Z","vat_rate_pct":0}],"tax_subtotals_asserted":[{"vat_category":"S","vat_rate_pct":19,"taxable_amount":1000,"tax_amount":190},{"vat_category":"Z","vat_rate_pct":0,"taxable_amount":500,"tax_amount":0}],"grand_total_asserted":1690,"tax_total_asserted":190},"rounding":{"method":"half-up","granularity":"per-line"}}}
 Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string.
 Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
@@ -369,7 +371,7 @@ const MANIFEST = {
   "title": "E-Invoice VAT Calculation Verifier",
   "mcp_tool_definition": {
     "name": "verify_einvoice_vat_calc",
-    "description": "Recompute an e-invoice's line VAT, per-category tax subtotals, tax total, and grand total from its line items under a supplied rounding convention, and compare against the document-asserted amounts. Reverse-charge and zero-rate categories are treated as zero VAT. Returns per-category deltas and a consistency verdict. Zero network, zero PII.",
+    "description": "Checks arithmetic on supplied invoice amounts under a selected rounding convention. Per-line rounds calculated VAT for each line before summing. Per-subtotal groups line net amounts by VAT category and rate, rounds each grouped taxable amount to two decimals, applies the rate, rounds that category's VAT to two decimals, then sums the category VAT amounts. For EN 16931/Peppol comparison use the category/rate subtotal model, with matching document-level charges and allowances included in the taxable base when applicable. This line-only tool does not calculate those adjustments or validate EN 16931/Peppol, national rounding rules or statutory rates. Reverse-charge and zero-rate categories are treated as zero VAT. Returns per-category deltas and a consistency verdict. Zero network, zero PII.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -389,12 +391,40 @@ function compute(pp) {
     if (method === 'half-even') { const floor = Math.floor(scaled); const diff = scaled - floor; let r; if (Math.abs(diff - 0.5) < 1e-9) r = (floor % 2 === 0) ? floor : floor + 1; else r = Math.round(scaled); return r / 100; }
     return Math.round(scaled) / 100;
   }
+  function decParts(x) {
+    const t = String(x);
+    if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
+    const neg = t[0] === '-';
+    const parts = (neg ? t.slice(1) : t).split('.');
+    const f = parts[1] || '';
+    const m = BigInt(parts[0] + f);
+    return { m: neg ? -m : m, d: f.length };
+  }
+  function vatHalfUpExact(net, rate) {
+    const a = decParts(net);
+    const b = decParts(rate);
+    if (!a || !b) return null;
+    const num = a.m * b.m;
+    const den = 10n ** BigInt(a.d + b.d);
+    const two = 2n * num + den;
+    const dd = 2n * den;
+    let q = two / dd;
+    if (two % dd !== 0n && two < 0n) q -= 1n;
+    return Number(q) / 100;
+  }
+  function productVat(net, rate, method) {
+    if (method !== 'half-even') {
+      const exact = vatHalfUpExact(net, rate);
+      if (exact !== null) return exact;
+    }
+    return round2(net * rate / 100, method);
+  }
   function computeLineVat(li, method) {
     const net = Number.isFinite(Number(li.net_amount)) ? Number(li.net_amount) : 0;
     const cat = typeof li.vat_category === 'string' ? li.vat_category.trim().toUpperCase() : '';
     const rate = Number.isFinite(Number(li.vat_rate_pct)) ? Number(li.vat_rate_pct) : 0;
     const effective_rate = NO_VAT_CATEGORIES.has(cat) ? 0 : rate;
-    return { net, cat, rate: effective_rate, vat: round2(net * effective_rate / 100, method) };
+    return { net, cat, rate: effective_rate, vat: productVat(net, effective_rate, method) };
   }
   const document = (pp && typeof pp.document === 'object' && pp.document) || {};
   const line_items = Array.isArray(document.line_items) ? document.line_items : [];
@@ -409,6 +439,16 @@ function compute(pp) {
     return { output_payload: { rounding: { method, granularity }, subtotal_deltas: [], tax_total_delta: null, grand_total_delta: null, tax_total_computed: null, grand_total_computed: null, consistent: false, parse_error: 'no_line_items' }, compliance_flags: ['EINVOICE_VAT_NO_LINE_ITEMS'] };
   }
 
+  const present = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v));
+  const incomplete = line_items.some((li) => {
+    const l = li || {};
+    const cat = typeof l.vat_category === 'string' ? l.vat_category.trim().toUpperCase() : '';
+    return !present(l.net_amount) || (!NO_VAT_CATEGORIES.has(cat) && !present(l.vat_rate_pct));
+  });
+  if (incomplete) {
+    return { output_payload: { rounding: { method, granularity }, subtotal_deltas: [], tax_total_delta: null, grand_total_delta: null, tax_total_computed: null, grand_total_computed: null, consistent: false, parse_error: 'line_item_amount_or_rate_missing' }, compliance_flags: ['EINVOICE_VAT_LINE_INPUT_MISSING'] };
+  }
+
   const computed = line_items.map((li) => computeLineVat(li || {}, method));
   const groups = new Map();
   for (const c of computed) { const key = c.cat + '|' + c.rate; if (!groups.has(key)) groups.set(key, { vat_category: c.cat, vat_rate_pct: c.rate, taxable_amount: 0, tax_amount_lines_sum: 0 }); const g = groups.get(key); g.taxable_amount += c.net; g.tax_amount_lines_sum += c.vat; }
@@ -416,7 +456,7 @@ function compute(pp) {
   const subtotal_deltas = []; let tax_total_computed = 0;
   for (const g of groups.values()) {
     const taxable_amount = round2(g.taxable_amount, method);
-    const tax_amount_computed = granularity === 'per-subtotal' ? round2(taxable_amount * g.vat_rate_pct / 100, method) : round2(g.tax_amount_lines_sum, method);
+    const tax_amount_computed = granularity === 'per-subtotal' ? productVat(taxable_amount, g.vat_rate_pct, method) : round2(g.tax_amount_lines_sum, method);
     tax_total_computed += tax_amount_computed;
     const asserted = asserted_subtotals.find((s) => s && String(s.vat_category).trim().toUpperCase() === g.vat_category && Number(s.vat_rate_pct) === g.vat_rate_pct);
     const taxable_amount_delta = asserted ? round2(taxable_amount - Number(asserted.taxable_amount || 0), method) : null;
