@@ -2,7 +2,7 @@
   "tool_id": "art-350-fedwire-address-sweep",
   "version": "1.0.1",
   "title": "Fedwire Payment-File Address Sweep",
-  "description": "Batch-sweeps a Fedwire or CHIPS payment file (CSV, one record per row) through the Fedwire/CHIPS structured-address lint (lint_fedwire_structured_address, art-349) per record. Returns a rejection-risk report -- violation counts by rule and the worst offenders -- and a remediation-worksheet receipt (file digest, per-record findings digest, risk score), so a migration team can triage a whole payment file before the cutover instead of discovering rejections message-by-message in production. Reuses art-349's rule set rather than reimplementing it -- one kernel is the source of truth for Fedwire/CHIPS structured-address rules.",
+  "description": "Screens synthetic CSV or parsed payment address records against the applicable network, message, party or agent, and date rules. Returns counts by rule, records to review and a heuristic screening score, plus a remediation worksheet receipt. The score is not a prediction of payment rejection. The 22 November 2027 Fedwire release adds hybrid support for the covered roles; it does not retire fully unstructured addresses where permitted. CHIPS uses its own message usage guidelines. For one address see lint_fedwire_structured_address (art-349).",
   "category": "onchain-derivatives-and-defi-analytics",
   "tags": [
     "TODO_TAGS_REVIEW",
@@ -76,7 +76,7 @@
   },
   "mcp_tool_definition": {
     "name": "sweep_fedwire_addresses",
-    "description": "Batch-sweeps a Fedwire or CHIPS payment file (CSV, one record per row) through the Fedwire/CHIPS structured-address lint (lint_fedwire_structured_address, art-349) per record. Returns a rejection-risk report -- violation counts by rule and the worst offenders -- and a remediation-worksheet receipt (file digest, per-record findings digest, risk score), so a migration team can triage a whole payment file before the cutover instead of discovering rejections message-by-message in production. Reuses art-349's rule set rather than reimplementing it -- one kernel is the source of truth for Fedwire/CHIPS structured-address rules.",
+    "description": "Screens synthetic CSV or parsed payment address records against the applicable network, message, party or agent, and date rules. Returns counts by rule, records to review and a heuristic screening score, plus a remediation worksheet receipt. The score is not a prediction of payment rejection. The 22 November 2027 Fedwire release adds hybrid support for the covered roles; it does not retire fully unstructured addresses where permitted. CHIPS uses its own message usage guidelines. For one address see lint_fedwire_structured_address (art-349).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -250,16 +250,14 @@
     ]
   },
   "output_example": {
-    "fedwire_chips_deadline": null,
-    "fedwire_chips_deadline_status": "Fedwire accepts unstructured and fully-structured addresses today; hybrid becomes supported with the November 2027 release (FRFS, 2026-08-27); exact date TBA; CHIPS undated (aligned-to-Fedwire cycle, TBC)",
+    "fedwire_chips_deadline": "2027-11-22",
+    "fedwire_chips_deadline_status": "Fedwire's 22 November 2027 release adds hybrid postal addresses for the newly covered parties and agents. Fully structured addresses remain supported. The release does not remove the fully unstructured format where permitted; FRFS has not announced a retirement date.",
     "rejection_risk_report": {
       "total_records": 3,
       "compliant_count": 2,
       "non_compliant_count": 1,
       "compliant_pct": 66.67,
-      "by_rule": {
-        "HYBRID_NOT_YET_SUPPORTED": 1
-      },
+      "by_rule": {},
       "worst_offenders": [
         {
           "index": 2,
@@ -267,22 +265,20 @@
           "structure_type": "HYBRID",
           "compliant": false,
           "error_count": 0,
-          "violation_codes": [
-            "HYBRID_NOT_YET_SUPPORTED"
-          ]
+          "violation_codes": []
         }
       ],
       "worst_offenders_truncated": false,
       "parse_errors": []
     },
     "risk_score": 33.33,
-    "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into a rejection-risk report. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
+    "disambiguation": "sweep_fedwire_addresses batch-sweeps a payment file (CSV or pre-parsed records) through the same rules as lint_fedwire_structured_address (art-349), per record, and rolls the results into an address-format screening report with a heuristic score, not a prediction of payment rejection. The legacy field fedwire_chips_deadline carries the 22 November 2027 Fedwire release date, the date hybrid addresses become available for the newly covered Fedwire parties and agents; it is not an unstructured-address retirement date and not a CHIPS date. For a single-message lint use lint_fedwire_structured_address (art-349) directly.",
     "pii_note": "All fields operate on STRUCTURAL address components only. No real party PII enters this kernel -- use synthetic or anonymised payment-file data.",
-    "table_version": "FEDWIRE-CHIPS-STRUCTURED-ADDRESS-FRFS-2026-08-27-V2",
-    "table_source": "Federal Reserve Financial Services announcement of 27 August 2026: Fedwire Funds Service November 2026 release rescheduled to the November 2027 release, exact date to be announced (unstructured and fully-structured addresses accepted until then); The Clearing House CHIPS ISO 20022 address rules (aligned to Fedwire; CHIPS cycle undated, TBC)",
-    "regulatory_basis": "Federal Reserve Financial Services announcement of 27 August 2026 (Fedwire Funds Service November 2026 release rescheduled to the November 2027 release; unstructured and fully-structured addresses accepted until then, hybrid from the November 2027 release); The Clearing House CHIPS ISO 20022 implementation (aligned to Fedwire address rules; CHIPS cycle undated, TBC)",
+    "table_version": "FEDWIRE-FRFS-NOV2027-SCOPE-V1",
+    "table_source": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17), Q1 and Q8; Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment, 6 November 2026, pages 6 and 8-9; The Clearing House October 2026 CHIPS Public Disclosure, section II; applicable network message usage guidelines",
+    "regulatory_basis": "Federal Reserve Financial Services November 2027 Release FAQ (updated 2026-11-17; release on 22 November 2027) and Fedwire Funds Service ISO 20022 November 2027 Release Scope and Impact Assessment (6 November 2026): the release adds hybrid addresses and does not remove the fully unstructured format; The Clearing House October 2026 CHIPS Public Disclosure, section II, and the applicable CHIPS message usage guidelines for CHIPS",
     "file_digest": "sha256:e43fe437e1713efe693b1d2d1a54b94770de11588f04b2b0ac6d541a4c6d65d8",
-    "per_record_findings_digest": "sha256:73210bbc095a2eaccedb5a38380d50c05c8cffe6341ff192306d36c2190bddf1"
+    "per_record_findings_digest": "sha256:59cbf10721cd5d93909b5b7bc15e5791d29e6e80495b1fd445d225af7934ad69"
   },
-  "example_execution_hash": "577699f3bf3ad75ca5f7f23091a6409bd901b24c552426ff3ab0eaa734ee057c"
+  "example_execution_hash": "dab419233e7bcd0a0069338a5be8879f8f4c8d6ac886762b14079c6fb316c092"
 }

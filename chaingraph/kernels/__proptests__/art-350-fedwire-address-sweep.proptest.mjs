@@ -1,5 +1,5 @@
 // art-350-fedwire-address-sweep.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C14-1).
-// kernel_digest_at_authoring: sha256:b4e82c38e4a19bd506f3a195fb346f9917425ea3e00a285fa12ed91dfbcdfffa
+// kernel_digest_at_authoring: sha256:32c9c63bacf04cc3f38867dfa4829d5eaf7575aec99bfd4581d4fa2c6a0da03d
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -146,35 +146,70 @@ function checkP3_categorical_boundary_forcing() {
   return { name: 'P3_categorical_boundary_forcing_cap_and_risk_tiers', trials: checked, violations };
 }
 
-// ---------- P4: date-honesty + as-of propagation floor (map CBPR-KERNEL-DATE-CONSUMER-MAP-1 section 4) ----------
-// Boundary cases are keyed on the CALLER's as_of_date, never on calendar constants: with no
-// published enforcement date the WARN default holds for every asserted as_of_date value, and
-// the sweep-level as_of_date propagates to records that do not carry their own.
-function checkP4_status_not_date_and_asof_propagation() {
+// ---------- P4: hybrid-availability gate + as-of propagation floor ----------
+// FRFS FAQ Q1 sets the Fedwire release day 2027-11-22. It ADDS hybrid; it never rejects unstructured:
+// unstructured is a WARN-only (0 errors) on every date, hybrid carries HYBRID_NOT_YET_SUPPORTED only
+// on a CONFIRMED pre-release real date and is compliant on/after the release, an absent or invalid
+// date confirms neither side (no warning, not compliant), CHIPS hybrid is never date-gated, and the
+// sweep-level as_of_date propagates to records that do not carry their own.
+function checkP4_release_date_and_asof_propagation() {
   let violations = 0, checked = 0;
   const unstructured = { address_lines: ['123 Main St'] };
   const hybrid = { town_name: 'Springfield', country: 'US', address_lines: ['PO Box 9'] };
-  for (const asOf of ['', '2026-11-16', '2027-11-30', 'not-a-date']) {
+  const isReal = (s) => {
+    const m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(s);
+    if (!m) return false;
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (mo < 1 || mo > 12 || d < 1) return false;
+    const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    return d <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+  };
+  // Expectation re-derived here from the as_of_date, never from the artifact.
+  for (const asOf of ['', '2026-11-16', '2027-11-21', '2027-11-22', '2027-11-23', '2027-11-30', '2027-11-31', '2027-02-29', '2028-02-29', 'not-a-date', 'N/A', '2027-13-45']) {
+    const known = isReal(asOf);
+    const reached = known && asOf >= '2027-11-22';
     const { output_payload, compliance_flags } = compute({ records: [unstructured, hybrid], as_of_date: asOf });
     checked++;
-    if (output_payload.fedwire_chips_deadline !== null) violations++;
-    if (typeof output_payload.fedwire_chips_deadline_status !== 'string' || output_payload.fedwire_chips_deadline_status.length === 0) violations++;
-    if (output_payload.fedwire_chips_deadline_status.indexOf('November 2027') < 0 || output_payload.fedwire_chips_deadline_status.indexOf('TBA') < 0) violations++;
-    const unr = output_payload.rejection_risk_report.worst_offenders.find((r) => r.structure_type === 'UNSTRUCTURED');
-    const hyb = output_payload.rejection_risk_report.worst_offenders.find((r) => r.structure_type === 'HYBRID');
-    if (!unr || !hyb) { violations++; continue; }
-    // WARN classes carry zero ERRORs under the default no-enforcement state, whatever the caller asserts
-    if (unr.error_count !== 0 || hyb.error_count !== 0) violations++;
-    if (unr.compliant !== false || hyb.compliant !== false) violations++;
-    if (!compliance_flags.includes('FEDWIRE_SWEEP_HIGH_RISK')) violations++;
+    if (output_payload.fedwire_chips_deadline !== '2027-11-22') violations++;
+    if (typeof output_payload.fedwire_chips_deadline_status !== 'string' || output_payload.fedwire_chips_deadline_status.indexOf('22 November 2027') < 0 || output_payload.fedwire_chips_deadline_status.indexOf('TBA') >= 0) violations++;
+    const rr = output_payload.rejection_risk_report;
+    const unr = rr.worst_offenders.find((r) => r.structure_type === 'UNSTRUCTURED');
+    const hyb = rr.worst_offenders.find((r) => r.structure_type === 'HYBRID');
+    if (!unr) { violations++; continue; }
+    // unstructured: WARN-only on every date (0 errors, still listed, never an error)
+    if (unr.error_count !== 0 || unr.compliant !== false) violations++;
+    // hybrid: compliant only where released; the pre-release warning needs a confirmed pre-release date
+    if (reached) { if (hyb) violations++; } else if (!hyb || hyb.error_count !== 0 || hyb.compliant !== false) violations++;
+    const warned = (rr.by_rule['HYBRID_NOT_YET_SUPPORTED'] || 0) === 1;
+    if (warned !== (known && !reached)) violations++;
+    if ((rr.by_rule['UNSTRUCTURED_ADDRESS'] || 0) !== 1) violations++;
+    if (!compliance_flags.includes(reached ? 'FEDWIRE_SWEEP_MODERATE_RISK' : 'FEDWIRE_SWEEP_HIGH_RISK')) violations++;
   }
+  // CHIPS hybrid is never gated by the Fedwire release date, with or without a date
+  for (const asOf of ['', '2027-11-21', 'N/A']) {
+    const c = compute({ records: [{ network: 'chips', town_name: 'New York', country: 'US', address_lines: ['Attn Ops'] }], as_of_date: asOf });
+    checked++;
+    if (c.output_payload.rejection_risk_report.compliant_count !== 1) violations++;
+    if (c.output_payload.rejection_risk_report.by_rule['HYBRID_NOT_YET_SUPPORTED']) violations++;
+  }
+  // classification: Town+Country with no AdrLine is fully structured; Country+AdrLine is not unstructured
+  const cls = compute({ records: [{ network: 'fedwire', town_name: 'A', country: 'US' }, { network: 'fedwire', country: 'US', address_lines: ['x'] }, { network: 'fedwire', street_name: 'S', country: 'US' }] }).per_record.map((r) => r.structure_type);
+  checked++;
+  if (JSON.stringify(cls) !== JSON.stringify(['FULLY_STRUCTURED', 'MIXED_INVALID', 'MIXED_INVALID'])) violations++;
   // record-level as_of_date must NOT be overwritten by a sweep-level one; a record carrying
-  // its own keeps it (mutant guard on the sweep-level propagation branch)
+  // its own keeps it (mutant guard on the sweep-level propagation branch), in both directions
   const recOwn = { network: 'fedwire', address_lines: ['x'], as_of_date: '2027-06-01' };
   const r2 = compute({ records: [recOwn], as_of_date: '2020-01-01' });
   checked++;
   const rr2 = r2.output_payload.rejection_risk_report;
   if (rr2.worst_offenders.length !== 1 || rr2.worst_offenders[0].structure_type !== 'UNSTRUCTURED') violations++;
+  const hy = { network: 'fedwire', town_name: 'T', country: 'US', address_lines: ['x'] };
+  const own = compute({ records: [{ ...hy, as_of_date: '2027-11-22' }], as_of_date: '2020-01-01' }).output_payload.rejection_risk_report;
+  checked++;
+  if (own.compliant_count !== 1 || own.by_rule['HYBRID_NOT_YET_SUPPORTED']) violations++; // own on-release date kept over an earlier sweep date
+  const own2 = compute({ records: [{ ...hy, as_of_date: '2020-01-01' }], as_of_date: '2027-11-22' }).output_payload.rejection_risk_report;
+  checked++;
+  if (own2.compliant_count !== 0 || own2.by_rule['HYBRID_NOT_YET_SUPPORTED'] !== 1) violations++; // own earlier date kept over an on-release sweep date
   // CSV header detection: with a recognised header the first data row parses (not a parse error);
   // unknown columns are dropped (mutant guard on the header/filter branch)
   const csv = 'network,street_name,town_name,country,ignored_col\nfedwire,Main St,Springfield,US,junk';
@@ -185,16 +220,21 @@ function checkP4_status_not_date_and_asof_propagation() {
   if (r3.output_payload.rejection_risk_report.compliant_count !== 1) violations++; // FULLY_STRUCTURED is compliant, so it stays OUT of worst_offenders
   // pipe-split AdrLine inside one CSV cell (mutant guard on the split/filter branch)
   const csv2 = 'network,town_name,country,address_lines\nfedwire,Springfield,US,A|B';
-  const r4 = compute({ file_content: csv2 });
+  const r4 = compute({ file_content: csv2, as_of_date: '2027-11-21' });
   checked++;
-  if (r4.output_payload.rejection_risk_report.worst_offenders[0].structure_type !== 'HYBRID') violations++;
+  if (r4.per_record[0].structure_type !== 'HYBRID') violations++;
   if (r4.output_payload.rejection_risk_report.by_rule['HYBRID_NOT_YET_SUPPORTED'] !== 1) violations++;
+  // the same file with no date: hybrid is unconfirmed (no warning, not compliant)
+  const r4b = compute({ file_content: csv2 });
+  checked++;
+  if (r4b.output_payload.rejection_risk_report.by_rule['HYBRID_NOT_YET_SUPPORTED']) violations++;
+  if (r4b.output_payload.rejection_risk_report.compliant_count !== 0) violations++;
   // empty-file risk floor (mutant guard on the total>0 ternary)
   const r5 = compute({ file_content: '' });
   checked++;
   if (r5.output_payload.risk_score !== 0) violations++;
-  if (r5.output_payload.fedwire_chips_deadline !== null) violations++;
-  return { name: 'P4_deadline_null_status_string_asof_propagation_csv_edges', trials: checked, violations };
+  if (r5.output_payload.fedwire_chips_deadline !== '2027-11-22') violations++;
+  return { name: 'P4_release_date_2027_11_22_asof_propagation_csv_edges', trials: checked, violations };
 }
 
 // ---------- P5: aux digest never writes the literal 'sha256:null' ----------
@@ -262,7 +302,7 @@ if (!oracleOk) {
 results.properties.push(checkP1_termination());
 results.properties.push(checkP2_rollup_differential());
 results.properties.push(checkP3_categorical_boundary_forcing());
-results.properties.push(checkP4_status_not_date_and_asof_propagation());
+results.properties.push(checkP4_release_date_and_asof_propagation());
 results.properties.push(await checkP5_aux_digest_null_refusal());
 results.properties.push(await checkP6_buildArtifactNeverThrows());
 
