@@ -1,6 +1,6 @@
 // art-849-deferred-comp-457b — class-K property-test FLOOR (FV-PBT-FLOOR-BUILD-SPEC.md).
 // kernel_digest_at_authoring: sha256:b1e1ed4f8f1f30cdf0918caca02b958d151fd33f71d27f5ac0a2ce6ec22ddc06
-// spec: board/claimed/APEX-T2-44-DEFERRED-COMP-457B-1.md (SPEC.md §12 compute binding, §17 kernel identity)
+// spec: APEX-T2-44-DEFERRED-COMP-457B-1 row (SPEC.md §12 compute binding, §17 kernel identity)
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.

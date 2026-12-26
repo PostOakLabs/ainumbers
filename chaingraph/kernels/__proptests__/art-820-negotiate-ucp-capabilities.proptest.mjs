@@ -3,7 +3,7 @@
 // kernel_digest_at_authoring: sha256:c8d42a8493be23d708e33231041f3d21ab1ee37f76aa996b5f6fbbdcbbb1ab3a
 // spec: UCP Overview (serves release 2026-08-25), Intersection Algorithm + requires
 // bounds + namespace authority binding — pinned digests in the node shard's
-// cited_clause_digest[]; build row board/claimed/UCP-NEGOTIATE-1.md.
+// cited_clause_digest[]; build row UCP-NEGOTIATE-1.
 // human_sign_off: PENDING
 //
 // Properties (class-K floor: deterministic inputs, the row's two mandated properties
