@@ -1,4 +1,4 @@
-// kernel_digest_at_authoring: sha256:43aa657784cbfc8def80627323ed1ef6b23af868e51a9511fa96dd1af23d0610
+// kernel_digest_at_authoring: sha256:a0e9ef20303bc963da080c07569e91062f7a77182f19a4a4d56081061d061c03
 //
 // DORA-CLOCK-REPAIR-1 — property-test floor for art-09-dora-incident-classifier
 // (rewritten with the kernel: art-09 CLASSIFIES per 2024/1772 Art. 8(1) + Art. 9(1)-(6)
