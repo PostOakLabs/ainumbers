@@ -2,6 +2,8 @@
 
 12-question scored diagnostic: graded A–F across tool definitions & schemas, transport & auth, security hygiene, and operations. Single-node ChainGraph (chain_depth: 0). Promoted from guides/mcp-server-deployability-diagnostic.html.
 
+A grade is issued only when all twelve questions carry a valid answer (yes, partial or no). If any answer is missing, null or invalid, the verdict is INDETERMINATE: no grade, no score, and `missing_answers` lists the unanswered question ids.
+
 - Page: https://ainumbers.co/chaingraph/art-28-mcp-server-deployability-diagnostic.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-28-mcp-server-deployability-diagnostic.md
 - MCP tool: run_mcp_deployability_diagnostic (endpoint https://mcp.ainumbers.co/mcp)
