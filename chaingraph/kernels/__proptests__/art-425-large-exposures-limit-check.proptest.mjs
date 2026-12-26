@@ -1,5 +1,5 @@
 // art-425-large-exposures-limit-check.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C19-1).
-// kernel_digest_at_authoring: sha256:eea6976089a31b050d82c8bc25f5fb90f8f7e2b464627acc89bb16e5d58c859e
+// kernel_digest_at_authoring: sha256:0e2b261b2d74a07b9c7dcdad63ccab98074718b00e24b67f5eab9e79026b7e44
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
