@@ -18,7 +18,7 @@ import { executionHash } from './_hash.mjs';
 //
 // DEVIATIONS FROM THE APEX SOURCE (both deliberate, both logged in the porting
 // payload's DIFFERS record):
-//   1. SECTOR_BASELINE_ANNUAL uses the OFFICIAL BLS QCEW Q3 2023 private-sector weekly wage x52,
+//   1. SECTOR_BASELINE_ANNUAL uses the OFFICIAL BLS QCEW Q3 2025 private-sector weekly wage x52,
 //      NOT the Apex page's embedded 12 sector values. The Apex values do not match any QCEW
 //      vintage checked (Q3 2023, 2023 annual, 2022 annual, 2021 annual). Per tasking, the
 //      official value wins.
@@ -82,26 +82,26 @@ const WIOA_TARGETS_APEX_DEFAULTS = {
 };
 
 // ── Sector baseline annual wage ────────────────────────────────────────────────────────────────
-// OFFICIAL BLS QCEW Q3 2023, private ownership (own_code 5), avg_wkly_wage x 52, fetched
-// 2026-10-05 from https://data.bls.gov/cew/data/api/2023/3/area/US000.csv during the porting
-// run. These REPLACE the Apex page's embedded values (apex15.html lines 562-575); each row
+// OFFICIAL BLS QCEW Q3 2025, private ownership (own_code 5), avg_wkly_wage x 52, from
+// https://data.bls.gov/cew/data/api/2025/3/area/US000.csv (refreshed from the Q3 2023
+// vintage used at porting). These REPLACE the Apex page's embedded values (apex15.html lines 562-575); each row
 // differs — see the payload's DIFFERS record. public_admin is government ownership (QCEW
 // "private" excludes it); the value used is NAICS 92 own_code 3 (local government). "other"
 // has no NAICS counterpart; the value used is the all-industries private average (NAICS 10,
 // own_code 5).
 const SECTOR_BASELINE_ANNUAL = {
-  healthcare:     62452,  // NAICS 62, Q3 2023 own 5 wk 1201 x52
-  manufacturing:  77844,  // NAICS 31-33, wk 1497 x52
-  construction:   75036,  // NAICS 23, wk 1443 x52
-  it_tech:       153244,  // NAICS 51, wk 2947 x52
-  retail:         40716,  // NAICS 44-45, wk 783 x52
-  transportation: 62972,  // NAICS 48-49, wk 1211 x52
-  finance:       112476,  // NAICS 52, wk 2163 x52
-  education:      64480,  // NAICS 61, wk 1240 x52
-  hospitality:    28600,  // NAICS 72, wk 550 x52
-  professional:  114400,  // NAICS 54, wk 2200 x52
-  public_admin:   69940,  // NAICS 92, own 3 (local govt), wk 1345 x52 — not a private sector
-  other:          69056,  // NAICS 10 (all industries), own 5 — no NAICS counterpart
+  healthcare:     66196,  // NAICS 62, Q3 2025 own 5 wk 1273 x52
+  manufacturing:  85592,  // NAICS 31-33, wk 1646 x52
+  construction:   82524,  // NAICS 23, wk 1587 x52
+  it_tech:       191568,  // NAICS 51, wk 3684 x52
+  retail:         42900,  // NAICS 44-45, wk 825 x52
+  transportation: 68224,  // NAICS 48-49, wk 1312 x52
+  finance:       126100,  // NAICS 52, wk 2425 x52
+  education:      68692,  // NAICS 61, wk 1321 x52
+  hospitality:    30888,  // NAICS 72, wk 594 x52
+  professional:  128908,  // NAICS 54, wk 2479 x52
+  public_admin:   76908,  // NAICS 92, own 3 (local govt), wk 1479 x52 — not a private sector
+  other:          75608,  // NAICS 10 (all industries), own 5, wk 1454 x52 — no NAICS counterpart
 };
 
 // Sector display labels (Apex apex15.html lines 562-575)
@@ -139,7 +139,7 @@ const BREAKEVEN_MONTH_YEAR_CUTOFF = 36; // display: <=36 -> ceil months, else ye
 
 const SCOPE_NOTE =
   'WIOA performance targets and BLS QCEW sector baselines are inputs to this tool; the sector ' +
-  'baselines here are the official QCEW Q3 2023 private-sector weekly wage x52, and the WIOA ' +
+  'baselines here are the official QCEW Q3 2025 private-sector weekly wage x52, and the WIOA ' +
   'targets are illustrative defaults carried from the Apex page; WIOA levels are negotiated per ' +
   'State (20 CFR 677.190) — supply your State\u2019s negotiated levels via policy_parameters' +
   '.wioa_targets. Tax recapture is a fixed 30% effective-rate assumption, not a statutory rate. ' +
