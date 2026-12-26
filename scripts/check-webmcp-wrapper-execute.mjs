@@ -66,7 +66,7 @@ const EXECUTE_TIMEOUT_MS = 15_000;
 
 function makeElementStub(id, textContent = '') {
   return {
-    id, value: '', checked: false, disabled: false, textContent, innerHTML: '',
+    id, value: '', defaultValue: '', checked: false, defaultChecked: false, disabled: false, textContent, innerHTML: '',
     href: '', download: '', type: '', style: {}, dataset: {},
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},

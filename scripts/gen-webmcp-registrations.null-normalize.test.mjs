@@ -227,6 +227,8 @@ test('DOM-prefill: a null optional is SKIPPED, not stringified into the input; r
   assert.ok(!block.includes('if (params.principal !== undefined'));
   // …and an x_null_distinct optional keeps the write-through (null is a third state there,
   // matching the worker row's opt-out semantics).
-  assert.ok(block.includes("if (params.na !== undefined) document.getElementById('na').value = String(params.na);"));
-  assert.ok(!block.includes("params.na !== undefined && params.na !== null"));
+  // WEBMCP-EXECUTE-OPTIONAL-RESET-2: a plain (non-JSON) control has no written form of null,
+  // so null restores its initial state there; the behavioural cases live in
+  // gen-webmcp-registrations.optional-reset.test.mjs.
+  assert.ok(block.includes("if (params.na !== undefined && params.na !== null) document.getElementById('na').value = String(params.na); else {"));
 });
