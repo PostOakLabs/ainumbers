@@ -62,9 +62,18 @@ permissions:
 
 jobs:
   verify:
-    name: dafny verify (quarantine, non-blocking)
+    # Four parallel parts: part N checks the models whose position in the sorted
+    # list is N modulo 4. Each part asserts its own count against its expected share.
+    name: dafny verify part ${{ matrix.part }} of 4
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    outputs:
+      checked: ${{ steps.run.outputs.checked }}
+      total: ${{ steps.run.outputs.total }}
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
@@ -73,27 +82,51 @@ jobs:
         with:
           dafny-version: 4.11.0
 
-      - name: Verify every published model and recompute its recorded digests
+      - name: Verify this part's published models and recompute their recorded digests
+        id: run
         shell: bash
+        env:
+          PART: ${{ matrix.part }}
         run: |
+          export LC_ALL=C
           mkdir -p /tmp/dafny-verify
           STATUS=0
+          MODELS=(chaingraph/fv/dafny/*/model.dfy)
+          TOTAL=${#MODELS[@]}
+          EXPECTED=$(( (TOTAL - PART + 3) / 4 ))
+          CHECKED=0
+          echo "Free memory at start of part $PART:"
+          free -m
           {
-            echo "### Dafny proof quarantine run"
+            echo "### Dafny proof quarantine run, part $PART of 4"
             echo ""
             echo "| model | verify | recorded digests |"
             echo "|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
-          for MODEL in chaingraph/fv/dafny/*/model.dfy; do
+          for IDX in "${!MODELS[@]}"; do
+            if [ $(( IDX % 4 )) -ne "$PART" ]; then continue; fi
+            MODEL="${MODELS[$IDX]}"
+            CHECKED=$(( CHECKED + 1 ))
             ID=$(basename "$(dirname "$MODEL")")
             # generous budget, never tight (reconciled Dafny CI settings); no
             # --isolate-assertions here (diagnostic-only, banned from gates)
-            if dafny verify --verification-time-limit 120 "$MODEL" > "/tmp/dafny-verify/$ID.txt" 2>&1; then
+            T0=$(date +%s)
+            RC=0
+            dafny verify --verification-time-limit 120 "$MODEL" > "/tmp/dafny-verify/$ID.txt" 2>&1 || RC=$?
+            if [ "$RC" -eq 0 ]; then
               V="0 errors"
             else
+              SECS=$(( $(date +%s) - T0 ))
               V="QUARANTINED (see annotations)"
               STATUS=1
               echo "::warning file=$MODEL,title=Dafny proof quarantined::$ID no longer verifies cleanly on the pinned toolchain (an unchanged proof going red is a quarantine, not a merge blocker)"
+              echo "::group::Dafny output for $ID (exit code $RC, $SECS seconds)"
+              echo "exit code: $RC"
+              echo "run time: $SECS seconds"
+              cat "/tmp/dafny-verify/$ID.txt"
+              echo "::endgroup::"
+              echo "Free memory after failure of $ID:"
+              free -m
             fi
             if node -e "
               const fs = require('fs'), crypto = require('crypto');
@@ -114,4 +147,31 @@ jobs:
           done
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Red rows are quarantines for review, never merge blockers." >> "$GITHUB_STEP_SUMMARY"
+          echo "Part $PART of 4: checked $CHECKED models, expected $EXPECTED, total seen $TOTAL"
+          echo "Part $PART of 4: checked $CHECKED models (expected $EXPECTED) of $TOTAL total." >> "$GITHUB_STEP_SUMMARY"
+          echo "checked=$CHECKED" >> "$GITHUB_OUTPUT"
+          echo "total=$TOTAL" >> "$GITHUB_OUTPUT"
+          if [ "$CHECKED" -ne "$EXPECTED" ]; then
+            echo "::error::Part $PART checked $CHECKED models but its share is $EXPECTED of $TOTAL"
+            STATUS=1
+          fi
           exit $STATUS
+
+  quarantine:
+    # Keeps the old check name. Green only when every part succeeded; a failed,
+    # cancelled or skipped part makes it red.
+    name: dafny verify (quarantine, non-blocking)
+    runs-on: ubuntu-latest
+    needs: [verify]
+    if: always()
+    steps:
+      - name: Require every part to have succeeded
+        shell: bash
+        env:
+          RESULT: ${{ needs.verify.result }}
+        run: |
+          echo "Dafny verify parts result: $RESULT"
+          if [ "$RESULT" != "success" ]; then
+            echo "::error::At least one Dafny part did not succeed (result: $RESULT)"
+            exit 1
+          fi
