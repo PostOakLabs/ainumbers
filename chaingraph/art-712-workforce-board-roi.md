@@ -11,7 +11,7 @@ Workforce program ROI report generator ported from ApexLogics Apex #15 (AL-07). 
 - program_name (string, optional): Display name of the program; defaults to 'Unnamed Program' when blank.
 - program_type (string, required): WIOA Title I-B program type; selects the WIOA target set. Required.
 - program_year (string, optional): Program year label; echoed only.
-- sector (string, required): Target sector key; selects the BLS QCEW Q3 2023 baseline annual wage. Required.
+- sector (string, required): Target sector key; selects the BLS QCEW Q3 2025 baseline annual wage. Required.
 - total_budget (number, required): Total program budget in USD; must be greater than 0. Required.
 - avg_training_weeks (number, optional): Average training duration in weeks; optional, display only.
 - participants_enrolled (integer, required): Participants enrolled; must be >= 1. Required.
