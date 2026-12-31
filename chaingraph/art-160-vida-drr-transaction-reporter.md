@@ -6,6 +6,22 @@ Assess whether an intra-EU B2B transaction falls within the ViDA Digital Reporti
 - Markdown twin: https://ainumbers.co/chaingraph/art-160-vida-drr-transaction-reporter.md
 - MCP tool: assess_vida_drr_reporting_obligation (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- transaction (object, optional)
+
+## Outputs
+
+- drr_in_scope (boolean, optional)
+- intra_eu (boolean, optional)
+- is_b2b (boolean, optional)
+- seller_member_state (string,null, optional)
+- buyer_member_state (string,null, optional)
+- reporting_deadline (string,null, optional)
+- mandatory_from (string, optional)
+- transaction_value (number, optional)
+- data_elements_ok (boolean, optional)
+
 ## Sample
 
 ```json

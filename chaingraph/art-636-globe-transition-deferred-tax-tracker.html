@@ -351,15 +351,23 @@ function evaluateItem(raw,idx,ctx){
   const postCutoff=aKey>ctx.cutoffKey;
   const charKeys=['arises_from_chapter3_excluded_item','arises_from_governmental_arrangement','arises_from_retroactive_election','arises_from_new_cit_basis_step_up','reflectable_under_authorised_accounting_standard'];
   for(let i=0;i<charKeys.length;i++){if(!isBool(item[charKeys[i]])){rec.manual_review_required=true;rec.review_reasons.push('characterization absent: '+charKeys[i]);}}
+  // AG para 8.5(a)-(c): the post-cutoff limbs speak of deferred tax assets only.
+  const isDta=rec.attribute_type==='deferred_tax_asset'||rec.attribute_type==='deferred_tax_asset_from_globe_loss';
+  // AG para 8.5(c): keyed on the ENACTMENT date of the new CIT, not the item's arising date.
+  const citKey=dateKey(item.cit_enactment_date);
+  if(item.arises_from_new_cit_basis_step_up===true&&ctx.enabled.indexOf('EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF')!==-1){
+    if(citKey===null){rec.manual_review_required=true;rec.review_reasons.push('NEW_CIT_ENACTMENT_DATE_MISSING_OR_INVALID');}
+    if(ctx.transitionKey===null){rec.manual_review_required=true;rec.review_reasons.push('NEW_CIT_BASIS_TRANSITION_YEAR_START_MISSING');}
+  }
   for(let i=0;i<EXCLUSION_CODES.length&&rec.exclusion_reason===null;i++){
     const code=EXCLUSION_CODES[i];
     if(ctx.enabled.indexOf(code)===-1)continue;
     let holds=false;
     if(code==='EXCL_NOT_REFLECTABLE_UNDER_AFAS')holds=item.reflectable_under_authorised_accounting_standard===false;
-    else if(code==='EXCL_CH3_ITEM_POST_CUTOFF')holds=item.arises_from_chapter3_excluded_item===true&&postCutoff;
-    else if(code==='EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF')holds=item.arises_from_governmental_arrangement===true&&postCutoff;
-    else if(code==='EXCL_RETROACTIVE_ELECTION_POST_CUTOFF')holds=item.arises_from_retroactive_election===true&&postCutoff;
-    else if(code==='EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF')holds=item.arises_from_new_cit_basis_step_up===true&&postCutoff;
+    else if(code==='EXCL_CH3_ITEM_POST_CUTOFF')holds=isDta&&item.arises_from_chapter3_excluded_item===true&&postCutoff;
+    else if(code==='EXCL_GOVERNMENTAL_ARRANGEMENT_POST_CUTOFF')holds=isDta&&item.arises_from_governmental_arrangement===true&&postCutoff;
+    else if(code==='EXCL_RETROACTIVE_ELECTION_POST_CUTOFF')holds=isDta&&item.arises_from_retroactive_election===true&&postCutoff;
+    else if(code==='EXCL_NEW_CIT_BASIS_STEP_UP_POST_CUTOFF')holds=item.arises_from_new_cit_basis_step_up===true&&citKey!==null&&ctx.transitionKey!==null&&citKey>ctx.cutoffKey&&citKey<ctx.transitionKey;
     if(holds)rec.exclusion_reason=code;
   }
   if(item.arises_under_newly_enacted_cit===true){rec.manual_review_required=true;rec.review_reasons.push('NEWLY_ENACTED_CIT_FIVE_YEAR_TEST_NOT_APPLIED');}
@@ -375,9 +383,9 @@ function evaluateItem(raw,idx,ctx){
     basis=item.carrying_amount_gross_of_valuation_adjustment;basisSource='gross_of_valuation_adjustment';
   }
   if(item.arises_from_intra_group_transfer===true){
-    if(ctx.transitionKey===null){rec.error_code='ERR_TRANSITION_YEAR_START_MISSING';rec.manual_review_required=true;rec.review_reasons.push('Art 9.1.3 window needs transition_year_start_date');return rec;}
+    if(ctx.transitionKey===null){rec.error_code='ERR_TRANSITION_YEAR_START_MISSING';rec.manual_review_required=true;rec.review_reasons.push('intra-group transfer window needs transition_year_start_date');return rec;}
     if(postCutoff&&aKey<ctx.transitionKey){
-      if(!isFiniteNumber(item.disposing_entity_carrying_value)){rec.error_code='ERR_INTRA_GROUP_BASIS_MISSING';rec.manual_review_required=true;rec.review_reasons.push('Art 9.1.3 applies but disposing_entity_carrying_value was not supplied');return rec;}
+      if(!isFiniteNumber(item.disposing_entity_carrying_value)){rec.error_code='ERR_INTRA_GROUP_BASIS_MISSING';rec.manual_review_required=true;rec.review_reasons.push('intra-group transfer rule applies but disposing_entity_carrying_value was not supplied');return rec;}
       basis=item.disposing_entity_carrying_value;basisSource='disposing_entity_carrying_value';
     }
   }else if(!isBool(item.arises_from_intra_group_transfer)){rec.manual_review_required=true;rec.review_reasons.push('characterization absent: arises_from_intra_group_transfer');}

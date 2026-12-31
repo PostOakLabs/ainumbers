@@ -487,73 +487,62 @@ const MANIFEST = {
 // State
 let _lastArtifact = null, _lastPP = null, _lastOP = null, _lastFlags = null;
 
-// Kernel compute() — faithful client-side copy
-// Four RMF functions, each with named sub-controls.
-// Score = (controls_present / controls_total) * 100, rounded to integer.
-// overall_score = average of the four function scores.
-// overall_coverage = 'full' if all 17 present, 'partial' if >0, 'none' if 0.
+// Kernel result shape; flat checkbox values remain supported.
 function compute(pp) {
-  const b = (v) => v === true;
+  const evidence = pp.evidence && typeof pp.evidence === 'object' && !Array.isArray(pp.evidence)
+    ? pp.evidence : pp;
 
-  const functions = {
-    govern: {
-      controls: ['govern_policy','govern_roles','govern_culture','govern_transparency','govern_accountability'],
-    },
-    map: {
-      controls: ['map_context','map_categorization','map_risk_identification','map_stakeholders'],
-    },
-    measure: {
-      controls: ['measure_analysis','measure_monitoring','measure_testing','measure_benchmarking'],
-    },
-    manage: {
-      controls: ['manage_response','manage_prioritization','manage_treatment','manage_residual_risk'],
-    }
+  const FUNCTIONS = {
+    GOVERN: ['govern_policy', 'govern_roles', 'govern_culture', 'govern_transparency', 'govern_accountability'],
+    MAP:     ['map_context', 'map_categorization', 'map_risk_identification', 'map_stakeholders'],
+    MEASURE: ['measure_analysis', 'measure_monitoring', 'measure_testing', 'measure_benchmarking'],
+    MANAGE:  ['manage_response', 'manage_prioritization', 'manage_treatment', 'manage_residual_risk'],
   };
 
-  const fn_scores = {};
-  const fn_gaps = {};
-  let total_controls = 0;
-  let total_present = 0;
+  const function_coverage = {};
+  let score_sum = 0;
 
-  for (const [fn, def] of Object.entries(functions)) {
-    const present = def.controls.filter(c => b(pp[c]));
-    const gaps = def.controls.filter(c => !b(pp[c]));
-    const score = def.controls.length > 0
-      ? Math.round((present.length / def.controls.length) * 100)
-      : 0;
-    fn_scores[fn] = score;
-    fn_gaps[fn] = gaps;
-    total_controls += def.controls.length;
-    total_present += present.length;
+  for (const [fn, fields] of Object.entries(FUNCTIONS)) {
+    const total = fields.length;
+    const present_fields = fields.filter((f) => evidence[f] === true);
+    const present = present_fields.length;
+    const gaps = fields.filter((f) => evidence[f] !== true);
+    const raw_score = total > 0 ? (present / total) * 100 : 0;
+    const score = Number.isFinite(raw_score) ? Math.round(raw_score) : 0;
+    function_coverage[fn] = { score, gaps, total, present };
+    score_sum += score;
   }
 
-  const fn_score_values = Object.values(fn_scores);
-  const overall_score = fn_score_values.length > 0
-    ? Math.round(fn_score_values.reduce((a, b) => a + b, 0) / fn_score_values.length)
-    : 0;
+  const fn_count = Object.keys(FUNCTIONS).length; // 4
+  const raw_overall = fn_count > 0 ? score_sum / fn_count : 0;
+  const overall_coverage = Number.isFinite(raw_overall) ? Math.round(raw_overall) : 0;
 
-  const overall_coverage =
-    total_present === total_controls ? 'full' :
-    total_present > 0 ? 'partial' : 'none';
+  let coverage_band;
+  if (overall_coverage < 25)       coverage_band = 'Minimal';
+  else if (overall_coverage < 50)  coverage_band = 'Partial';
+  else if (overall_coverage < 75)  coverage_band = 'Substantial';
+  else                             coverage_band = 'Comprehensive';
 
-  const all_gaps = Object.values(fn_gaps).flat();
+  const all_gaps = Object.values(function_coverage).flatMap((fc) => fc.gaps);
 
-  const compliance_flags = ['NIST_AI_RMF_ASSESSED'];
-  if (fn_scores.govern === 100) compliance_flags.push('NIST_AI_RMF_GOVERN_COMPLETE');
-  if (fn_scores.map === 100) compliance_flags.push('NIST_AI_RMF_MAP_COMPLETE');
-  if (fn_scores.measure === 100) compliance_flags.push('NIST_AI_RMF_MEASURE_COMPLETE');
-  if (fn_scores.manage === 100) compliance_flags.push('NIST_AI_RMF_MANAGE_COMPLETE');
-  if (overall_coverage === 'full') compliance_flags.push('NIST_AI_RMF_FULL_COVERAGE');
+  const compliance_flags = ['NIST_RMF_MAPPED'];
+  if (overall_coverage >= 75) {
+    compliance_flags.push('NIST_RMF_SUBSTANTIAL');
+  } else {
+    compliance_flags.push('NIST_RMF_GAP_IDENTIFIED');
+  }
+
+  const total_controls = 17;
+  const controls_present = total_controls - all_gaps.length;
 
   return {
     output_payload: {
-      overall_score,
       overall_coverage,
-      controls_checked: total_controls,
-      controls_present: total_present,
-      fn_scores,
-      fn_gaps,
+      coverage_band,
+      function_coverage,
       all_gaps,
+      total_controls,
+      controls_present,
     },
     compliance_flags,
   };
@@ -657,15 +646,17 @@ function scoreColor(score) {
 }
 
 function renderResults(op, flags, rawHash, artifact) {
-  const coverageLabel = op.overall_coverage === 'full' ? 'Full' :
-    op.overall_coverage === 'partial' ? 'Partial' : 'None';
-  const coverageColor = op.overall_coverage === 'full' ? 'var(--green)' :
-    op.overall_coverage === 'partial' ? 'var(--gold)' : 'var(--red)';
+  const coverage = op.controls_present === op.total_controls ? 'full' :
+    op.controls_present > 0 ? 'partial' : 'none';
+  const coverageLabel = coverage === 'full' ? 'Full' :
+    coverage === 'partial' ? 'Partial' : 'None';
+  const coverageColor = coverage === 'full' ? 'var(--green)' :
+    coverage === 'partial' ? 'var(--gold)' : 'var(--red)';
 
   // Hero stats
   document.getElementById('heroRow').innerHTML = `
     <div class="hero-stat">
-      <div class="hero-val" style="color:${scoreColor(op.overall_score)}">${op.overall_score}</div>
+      <div class="hero-val" style="color:${scoreColor(op.overall_coverage)}">${op.overall_coverage}</div>
       <div class="hero-lbl">Overall Score</div>
     </div>
     <div class="hero-stat">
@@ -673,8 +664,8 @@ function renderResults(op, flags, rawHash, artifact) {
       <div class="hero-lbl">Coverage</div>
     </div>
     <div class="hero-stat">
-      <div class="hero-val" style="color:${op.controls_present===op.controls_checked?'var(--green)':'var(--gold)'}">
-        ${op.controls_present}/${op.controls_checked}
+      <div class="hero-val" style="color:${op.controls_present===op.total_controls?'var(--green)':'var(--gold)'}">
+        ${op.controls_present}/${op.total_controls}
       </div>
       <div class="hero-lbl">Controls Present</div>
     </div>
@@ -687,21 +678,19 @@ function renderResults(op, flags, rawHash, artifact) {
   `;
 
   // Verdict
-  const vClass = op.overall_coverage === 'full' ? 'pass' : op.overall_coverage === 'partial' ? 'partial' : 'fail';
-  const vIcon = op.overall_coverage === 'full' ? '✓' : op.overall_coverage === 'partial' ? '⚠' : '✗';
-  const vMsg = op.overall_coverage === 'full'
+  const vClass = coverage === 'full' ? 'pass' : coverage === 'partial' ? 'partial' : 'fail';
+  const vIcon = coverage === 'full' ? '✓' : coverage === 'partial' ? '⚠' : '✗';
+  const vMsg = coverage === 'full'
     ? 'All 17 NIST AI RMF controls are present. Full coverage across GOVERN, MAP, MEASURE, and MANAGE.'
-    : op.overall_coverage === 'partial'
-      ? `${op.controls_present} of ${op.controls_checked} controls present. ${op.all_gaps.length} gap(s) identified across RMF functions.`
+    : coverage === 'partial'
+      ? `${op.controls_present} of ${op.total_controls} controls present. ${op.all_gaps.length} gap(s) identified across RMF functions.`
       : 'No controls present. NIST AI RMF coverage is absent across all four functions.';
   document.getElementById('verdictBox').innerHTML = `<div class="verdict ${vClass}">${vIcon} ${vMsg}</div>`;
 
   // Function score bars
-  const FN_LABELS = { govern: 'GOVERN', map: 'MAP', measure: 'MEASURE', manage: 'MANAGE' };
   let barsHtml = '<div class="section-head" style="margin-top:14px">Per-Function Coverage</div>';
-  for (const [fn, label] of Object.entries(FN_LABELS)) {
-    const score = op.fn_scores[fn];
-    const gaps = op.fn_gaps[fn];
+  for (const label of ['GOVERN', 'MAP', 'MEASURE', 'MANAGE']) {
+    const { score, gaps } = op.function_coverage[label];
     const col = scoreColor(score);
     barsHtml += `
       <div class="fn-bar">

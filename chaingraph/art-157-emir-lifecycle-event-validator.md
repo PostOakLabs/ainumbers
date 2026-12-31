@@ -6,6 +6,19 @@ Validate an EMIR Refit action type against the prior reported state of the UTI: 
 - Markdown twin: https://ainumbers.co/chaingraph/art-157-emir-lifecycle-event-validator.md
 - MCP tool: validate_emir_lifecycle_event (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- action_type (string, required): Proposed EMIR action type: New, Modify, Correct, Terminate, Valuation, Error, Position, Revive
+- prior_state (string, required): Prior reported state of the UTI: none, open, terminated
+
+## Outputs
+
+- valid (boolean, optional)
+- action_type (string, optional)
+- prior_state (string, optional)
+- allowed_actions (array, optional)
+- rejection_reason (string, optional)
+
 ## Sample
 
 ```json

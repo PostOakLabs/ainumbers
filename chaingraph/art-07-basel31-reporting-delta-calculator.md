@@ -1,6 +1,6 @@
 # Basel 3.1 Reporting Delta Calculator
 
-Per-asset-class RWA delta (current vs Basel 3.1), output-floor binding analysis (72.5%), CET1 before/after, capital shortfall vs 12.5% total requirement. Six asset classes. Tornado chart. UK PRA PS1/26 go-live Jan 1, 2027.
+Simulates RWA changes across six synthetic credit asset classes and reports CET1 before and after. The kernel tests a single floor on the modeled total using a caller-declared factor or the selected year and EU CRR3, BCBS or UK PRA schedule. It does not model PRA OF-ADJ, the EU/BCBS transitional caps or full regulatory TREA. The capital estimate is 8% of any modeled RWA increase, not a regulatory capital shortfall. UK PRA PS1/26 takes effect on 1 January 2027.
 
 - Page: https://ainumbers.co/chaingraph/art-07-basel31-reporting-delta-calculator.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-07-basel31-reporting-delta-calculator.md
@@ -13,6 +13,9 @@ Per-asset-class RWA delta (current vs Basel 3.1), output-floor binding analysis 
 - approach (any, optional)
 - cet1_ratio (any, optional)
 - mix (any, optional)
+- output_floor_factor (number, optional)
+- output_floor_jurisdiction (string, optional)
+- reporting_year (integer, optional)
 
 ## Outputs
 
@@ -23,10 +26,14 @@ Per-asset-class RWA delta (current vs Basel 3.1), output-floor binding analysis 
 - cet1_ratio_current_pct (number, required)
 - compliance_flags (array, required)
 - current_rwa_bn (number, required)
-- floor_rwa_bn (number, required)
+- floor_rwa_bn (null,number, required)
 - output_floor_binding (boolean, required)
+- output_floor_factor (null,number, required)
+- output_floor_source (null,string, required)
 - rwa_delta_bn (number, required)
 - rwa_delta_pct (number, required)
+- standardised_rwa_bn (number, required)
+- unfloored_rwa_bn (number, required)
 - verdict (string, required)
 
 ## Sample

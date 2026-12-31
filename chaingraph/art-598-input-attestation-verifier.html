@@ -162,7 +162,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 <div class="wrap">
   <div class="eyebrow">OpenChainGraph Suite · ART-598 · SPEC.md §23</div>
   <h1>Input Attestation Verifier</h1>
-  <p class="sub">Verifies SPEC.md §23 <code>input_attestations</code> entries against a target artifact's <code>policy_parameters</code>: <code>vc-2.0</code>, <code>c2pa-manifest</code>, <code>rfc3161-snapshot</code>, and <code>zktls</code>, all four types in one report. Each pointer is resolved by RFC 6901 and its digest bound to the attested value; per-entry results carry <code>{pointer, type, structural, verifiable}</code> plus a <code>zero_attestation_caveat_shown</code> marker. This page performs structural pointer/digest checks only; full cryptographic verification (RFC 3161 CMS chain, Data Integrity signatures) runs server-side via the MCP tool.</p>
+  <p class="sub">Verifies SPEC.md §23 <code>input_attestations</code> entries against a target artifact's <code>policy_parameters</code>: <code>vc-2.0</code>, <code>c2pa-manifest</code>, <code>rfc3161-snapshot</code>, and <code>zktls</code>, all four types in one report. Each pointer is resolved by RFC 6901 and its digest bound to the attested value; per-entry results carry <code>{pointer, type, structural, verifiable}</code> plus a <code>zero_attestation_caveat_shown</code> marker. This page performs structural pointer/digest checks for every type and verifies vc-2.0 eddsa-jcs-2022 Data Integrity signatures client-side with WebCrypto Ed25519; the RFC 3161 CMS/X.509 chain check still runs server-side via the MCP tool (verifiable stays n/a there).</p>
   <div style="margin-bottom:6px"><span class="flag info">SPEC §23</span><span class="flag info">RFC 6901</span><span class="flag info">RFC 3161 reuse</span><span class="flag">Zero PII</span><span class="flag">Client-side structural</span></div>
 
   <div class="pii-notice">🔒 All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.</div>
@@ -382,6 +382,33 @@ const MANIFEST = {
 function cgCanon(v){if(v===null||typeof v!=='object')return v;if(Array.isArray(v))return v.map(cgCanon);const o={};for(const k of Object.keys(v).sort())o[k]=cgCanon(v[k]);return o;}
 async function canonicalDigestHex(value){const bytes=new TextEncoder().encode(JSON.stringify(cgCanon(value)));const d=await crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(d)).map(b=>b.toString(16).padStart(2,'0')).join('');}
 
+// did:key (z-form, multicodec 0xed01) -> raw 32-byte Ed25519 public key, decoded with the same
+// pure-JS base58 routine the kernel carries, so the vc-2.0 eddsa-jcs-2022 Data Integrity check
+// below can run the real signature verify with WebCrypto instead of reporting 'n/a'.
+const B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function b58decode(str){
+  let zeros=0;while(zeros<str.length&&str[zeros]==='1')zeros++;
+  const bytes=[0];
+  for(let i=zeros;i<str.length;i++){
+    const c=B58.indexOf(str[i]);
+    if(c<0)throw new Error('bad base58 character');
+    let carry=c;
+    for(let j=0;j<bytes.length;j++){carry+=bytes[j]*58;bytes[j]=carry&0xff;carry>>=8;}
+    while(carry){bytes.push(carry&0xff);carry>>=8;}
+  }
+  const out=new Uint8Array(zeros+bytes.length);
+  for(let k=0;k<bytes.length;k++)out[zeros+bytes.length-1-k]=bytes[k];
+  return out;
+}
+function didKeyToEd25519PublicKey(did){
+  if(typeof did!=='string'||did.indexOf('did:key:z')!==0)throw new Error('not a did:key z-form');
+  const prefixed=b58decode(did.slice('did:key:z'.length));
+  if(prefixed[0]!==0xed||prefixed[1]!==0x01)throw new Error('did:key is not Ed25519');
+  const raw=prefixed.subarray(2);
+  if(raw.length!==32)throw new Error('Ed25519 public key must be 32 bytes');
+  return raw;
+}
+
 function resolvePointer(doc,pointer){
   if(typeof pointer!=='string'||pointer===''||pointer[0]!=='/')throw new Error('bad pointer');
   const parts=pointer.split('/').slice(1).map(p=>p.replace(/~1/g,'/').replace(/~0/g,'~'));
@@ -397,9 +424,11 @@ function freshnessStatus(freshness,verificationTime){
   return 'fresh';
 }
 
-// Structural-only, browser-side (§23.1): full crypto (RFC 3161 CMS chain, eddsa-jcs-2022 DI
-// signature) runs server-side via the MCP tool — this mirrors what a client CAN check offline
-// with WebCrypto alone, and is honest about the gap (verifiable stays 'n/a' where it can't).
+// Browser-side (§23.1): the vc-2.0 eddsa-jcs-2022 Data Integrity signature is verified here
+// with WebCrypto Ed25519 over the did:key's raw public key (verified/failed, same verdicts as the
+// kernel's vendored noble verify); the RFC 3161 CMS chain still needs node:crypto server-side —
+// this mirrors what a client CAN check offline with WebCrypto alone, and is honest about the gap
+// (verifiable stays 'n/a' where it can't).
 async function checkEntryStructural(entry,resolvedDigestHex){
   const type=entry&&entry.type;
   if(type==='rfc3161-snapshot'){
@@ -419,10 +448,25 @@ async function checkEntryStructural(entry,resolvedDigestHex){
     return {structural:(claimWellFormed&&hasHardBinding&&sigRefPresent&&digestBound)?'pass':'fail',verifiable:'n/a'};
   }
   if(type==='vc-2.0'){
-    const c=entry&&entry.proof;
-    const proofWellFormed=c&&c.proof&&c.proof.type==='DataIntegrityProof'&&c.proof.cryptosuite==='eddsa-jcs-2022'&&typeof c.proof.proofValue==='string';
-    const digestBound=!!(c&&c.credentialSubject&&c.credentialSubject.digest===resolvedDigestHex);
-    return {structural:(proofWellFormed&&digestBound)?'pass':'fail',verifiable:'n/a'};
+    const credential=entry&&entry.proof;
+    if(!credential||typeof credential!=='object'||!credential.proof)return {structural:'fail',verifiable:'failed'};
+    const {proof,...bare}=credential;
+    const digestBound=!!(credential.credentialSubject&&credential.credentialSubject.digest===resolvedDigestHex);
+    const proofWellFormed=proof&&proof.type==='DataIntegrityProof'&&proof.cryptosuite==='eddsa-jcs-2022'&&proof.proofPurpose==='assertionMethod'&&typeof proof.verificationMethod==='string'&&typeof proof.proofValue==='string'&&proof.proofValue[0]==='z';
+    const structural=(proofWellFormed&&digestBound)?'pass':'fail';
+    if(structural!=='pass')return {structural,verifiable:'failed'};
+    try{
+      const pub=didKeyToEd25519PublicKey(proof.verificationMethod);
+      const {proofValue,...proofOpts}=proof;
+      const optHash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(cgCanon(proofOpts)))));
+      const docHash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(cgCanon(bare)))));
+      const toSign=new Uint8Array(optHash.length+docHash.length);
+      toSign.set(optHash,0);toSign.set(docHash,optHash.length);
+      const sig=b58decode(proofValue.slice(1));
+      const key=await crypto.subtle.importKey('raw',pub,'Ed25519',false,['verify']);
+      const ok=await crypto.subtle.verify('Ed25519',key,sig,toSign)===true;
+      return {structural,verifiable:ok?'verified':'failed'};
+    }catch(e){return {structural,verifiable:'failed'};}
   }
   if(type==='zktls'){
     const ok=typeof entry.source_ref==='string'&&entry.source_ref.length>0&&(typeof entry.proof==='string'||(entry.proof&&typeof entry.proof==='object'));
@@ -448,12 +492,13 @@ async function compute(pp){
     const verdict=await checkEntryStructural(entry,resolvedDigestHex);
     attestations.push({pointer,type,structural:verdict.structural,verifiable:verdict.verifiable,freshness_status});
   }
-  const compliance_flags={INPUT_ATTESTATIONS_ASSESSED:true};
-  if(attestations.length===0){compliance_flags.ZERO_ATTESTATIONS=true;}
+  const compliance_flags=['INPUT_ATTESTATIONS_ASSESSED'];
+  if(attestations.length===0){compliance_flags.push('ZERO_ATTESTATIONS');}
   else{
     const allPass=attestations.every(a=>a.structural==='pass');
-    compliance_flags[allPass?'ALL_ATTESTATIONS_STRUCTURAL_PASS':'ATTESTATION_STRUCTURAL_FAILURE_PRESENT']=true;
-    if(attestations.some(a=>a.verifiable==='external'))compliance_flags.ATTESTATION_EXTERNAL_VERIFICATION_ONLY=true;
+    compliance_flags.push(allPass?'ALL_ATTESTATIONS_STRUCTURAL_PASS':'ATTESTATION_STRUCTURAL_FAILURE_PRESENT');
+    if(attestations.some(a=>a.verifiable==='failed'))compliance_flags.push('ATTESTATION_CRYPTO_VERIFICATION_FAILED');
+    if(attestations.some(a=>a.verifiable==='external'))compliance_flags.push('ATTESTATION_EXTERNAL_VERIFICATION_ONLY');
   }
   const output_payload={zero_attestation_caveat_shown:true,attestation_count:attestations.length,attestations};
   return {output_payload,compliance_flags};
@@ -498,7 +543,7 @@ function renderResults(op,flags,execHash,artifact){
     '<div class="hero-stat"><div class="hero-val" style="color:var(--teal-lt)">'+op.attestation_count+'</div><div class="hero-lbl">attestation_count</div></div>'+
     '<div class="hero-stat"><div class="hero-val" style="color:var(--green)">'+passCount+'</div><div class="hero-lbl">structural pass</div></div>'+
     '<div class="hero-stat"><div class="hero-val" style="color:var(--gold);font-size:1rem;padding-top:6px">SHOWN</div><div class="hero-lbl">zero_attestation_caveat</div></div>';
-  const flagKeys=Object.keys(flags);
+  const flagKeys=flags;
   document.getElementById('verdictDiv').innerHTML=
     '<div class="verdict '+(op.attestation_count===0?'info':(passCount===op.attestation_count?'pass':'warn'))+'">'+
     (op.attestation_count===0?'No input_attestations present — artifact remains fully conformant (SPEC.md §23).':passCount+' / '+op.attestation_count+' entries pass structural checks.')+

@@ -22,6 +22,7 @@ Flagship importer tool. Computes embedded emissions (direct + indirect, tCO2e) f
 ## Outputs
 
 - basis (string, optional)
+- caveats (array, optional)
 - cn_code (string, optional)
 - country_of_origin (string, optional)
 - data_quality_flag (string, optional)
@@ -34,7 +35,7 @@ Flagship importer tool. Computes embedded emissions (direct + indirect, tCO2e) f
 - see_direct (number, optional)
 - see_indirect (number, optional)
 - see_total (number, optional)
-- total_embedded_emissions_tco2e (integer, optional)
+- total_embedded_emissions_tco2e (number, optional)
 
 ## Sample
 

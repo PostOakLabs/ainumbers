@@ -1,7 +1,7 @@
 ---
 type: DecisionTool
 title: "Basel 3.1 Reporting Delta Calculator"
-description: "Per-asset-class RWA delta (current vs Basel 3.1), output-floor binding analysis (72.5%), CET1 before/after, capital shortfall vs 12.5% total requirement. Six asset classes. Tornado chart. UK PRA PS1/26 go-live Jan 1, 2027."
+description: "Simulates RWA changes across six synthetic credit asset classes and reports CET1 before and after. The kernel tests a single floor on the modeled total using a caller-declared factor or the selected year and EU CRR3, BCBS or UK PRA schedule. It does not model PRA OF-ADJ, the EU/BCBS transitional caps or full regulatory TREA. The capital estimate is 8% of any modeled RWA increase, not a regulatory capital shortfall. UK PRA PS1/26 takes effect on 1 January 2027."
 resource: https://ainumbers.co/chaingraph/art-07-basel31-reporting-delta-calculator.html
 tags: ["capital_assessment", "wave-2", "mcp:compute_basel31_delta"]
 timestamp: 2026-07-14

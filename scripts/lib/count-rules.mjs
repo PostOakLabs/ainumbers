@@ -275,9 +275,10 @@ export const ATTR_RULES = [
   // client-side fintech tools" is the CATALOG ENTRY count — regen_catalog.py
   // builds n = len(entries) from manifests/*.manifest.json (its `tool_count`
   // field is the same n), NOT the browser-tool count. Decision recorded on the
-  // row: pin to the `manifests` key (== catalog tool_count; measured equal,
-  // 1185 == 1185 on origin/main @ 69f8622d).
-  { file: 'mcp/catalog.json', key: 'manifests', label: 'description',
+  // row: pin to the `catalog.entries` key (CATALOG-DESC-COUNT-ALIGN-1: raw
+  // `manifests` includes manifests whose node shard is deprecated, which
+  // regen_catalog.py skips, so only `catalog.entries` equals tool_count).
+  { file: 'mcp/catalog.json', key: 'catalog.entries', label: 'description',
     regex: /(\"description\": \")(\d+)( client-side fintech tools covering)/,
   },
   { file: '.well-known/mcp.json', key: 'tools.browser', label: 'ainumbers-fintech-suite tool_count',

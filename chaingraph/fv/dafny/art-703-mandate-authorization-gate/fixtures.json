@@ -1,0 +1,979 @@
+{
+  "tool_id": "art-703-mandate-authorization-gate",
+  "note": "Golden vectors taken from the kernel. compliance_flags are what the kernel returns and are not compared with the model.",
+  "vectors": [
+    {
+      "name": "f1-clean-authorize-seal",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 60,
+        "mandate": {
+          "mandate_id": "m-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T00:00:00Z",
+          "expires_at": "2026-10-08T00:00:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "total_budget_minor": 100000,
+          "spent_minor": 72000,
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "verified_payees": [
+            "merchant:42"
+          ],
+          "revoked_at": null
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24999,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "authorize",
+        "primary_reason": null,
+        "reasons": [],
+        "domain_errors": [],
+        "authorization": {
+          "authorization_id": "8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58",
+          "operation": "pay",
+          "request_digest": "2d699e0a83ec1fcb5878a800abb38d0273587b51a3fb035fe29c13186c917970",
+          "mandate_digest": "3af9b6954e75e5b550739808f1b2eabd78de7a85d8b4377c9e9ea0af663d083e",
+          "not_before": "2026-10-01T15:00:00Z",
+          "not_after": "2026-10-01T15:01:00Z",
+          "nonce_hint": "0x8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58"
+        },
+        "remaining_budget_minor": 3001,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_ISSUED"
+      ]
+    },
+    {
+      "name": "f2-amount-invalid",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 60,
+        "mandate": {
+          "mandate_id": "m-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T00:00:00Z",
+          "expires_at": "2026-10-08T00:00:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "total_budget_minor": 100000,
+          "spent_minor": 72000,
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "verified_payees": [
+            "merchant:42"
+          ],
+          "revoked_at": null
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 0,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "reject",
+        "primary_reason": "AMOUNT_INVALID",
+        "reasons": [
+          {
+            "code": "AMOUNT_INVALID",
+            "text": "request.amount_minor must be an integer greater than zero."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "AMOUNT_INVALID",
+            "text": "request.amount_minor must be an integer greater than zero."
+          }
+        ],
+        "authorization": null,
+        "remaining_budget_minor": null,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_REFUSED"
+      ]
+    },
+    {
+      "name": "f3-mandate-revoked",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 60,
+        "mandate": {
+          "mandate_id": "m-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T00:00:00Z",
+          "expires_at": "2026-10-08T00:00:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "total_budget_minor": 100000,
+          "spent_minor": 72000,
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "verified_payees": [
+            "merchant:42"
+          ],
+          "revoked_at": "2026-10-01T12:00:00Z"
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24999,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "reject",
+        "primary_reason": "MANDATE_REVOKED",
+        "reasons": [
+          {
+            "code": "MANDATE_REVOKED",
+            "text": "the mandate carries a revocation timestamp at or before as_of."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "MANDATE_REVOKED",
+            "text": "the mandate carries a revocation timestamp at or before as_of."
+          }
+        ],
+        "authorization": null,
+        "remaining_budget_minor": null,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_REFUSED"
+      ]
+    },
+    {
+      "name": "f4-not-yet-valid",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 60,
+        "mandate": {
+          "mandate_id": "m-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T16:00:00Z",
+          "expires_at": "2026-10-08T00:00:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "total_budget_minor": 100000,
+          "spent_minor": 72000,
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "verified_payees": [
+            "merchant:42"
+          ],
+          "revoked_at": null
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24999,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "reject",
+        "primary_reason": "NOT_YET_VALID",
+        "reasons": [
+          {
+            "code": "NOT_YET_VALID",
+            "text": "as_of is before the mandate issue time."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "NOT_YET_VALID",
+            "text": "as_of is before the mandate issue time."
+          }
+        ],
+        "authorization": null,
+        "remaining_budget_minor": null,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_REFUSED"
+      ]
+    },
+    {
+      "name": "f5-expired-at-boundary",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 60,
+        "mandate": {
+          "mandate_id": "m-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T00:00:00Z",
+          "expires_at": "2026-10-01T15:00:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "total_budget_minor": 100000,
+          "spent_minor": 72000,
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "verified_payees": [
+            "merchant:42"
+          ],
+          "revoked_at": null
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24999,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "reject",
+        "primary_reason": "EXPIRED",
+        "reasons": [
+          {
+            "code": "EXPIRED",
+            "text": "as_of is at or after the mandate expiry."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "EXPIRED",
+            "text": "as_of is at or after the mandate expiry."
+          }
+        ],
+        "authorization": null,
+        "remaining_budget_minor": null,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_REFUSED"
+      ]
+    },
+    {
+      "name": "f6-currency-mismatch",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 60,
+        "mandate": {
+          "mandate_id": "m-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T00:00:00Z",
+          "expires_at": "2026-10-08T00:00:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "total_budget_minor": 100000,
+          "spent_minor": 72000,
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "verified_payees": [
+            "merchant:42"
+          ],
+          "revoked_at": null
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24999,
+          "currency": "EUR",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "reject",
+        "primary_reason": "CURRENCY_MISMATCH",
+        "reasons": [
+          {
+            "code": "CURRENCY_MISMATCH",
+            "text": "the mandate currency and the request currency differ."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "CURRENCY_MISMATCH",
+            "text": "the mandate currency and the request currency differ."
+          }
+        ],
+        "authorization": null,
+        "remaining_budget_minor": null,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_REFUSED"
+      ]
+    },
+    {
+      "name": "f7-payer-mismatch",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 60,
+        "mandate": {
+          "mandate_id": "m-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T00:00:00Z",
+          "expires_at": "2026-10-08T00:00:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "total_budget_minor": 100000,
+          "spent_minor": 72000,
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "verified_payees": [
+            "merchant:42"
+          ],
+          "revoked_at": null
+        },
+        "request": {
+          "payer_ref": "acct:bob",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24999,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "reject",
+        "primary_reason": "PAYER_MISMATCH",
+        "reasons": [
+          {
+            "code": "PAYER_MISMATCH",
+            "text": "the request payer differs from the payer the mandate names."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "PAYER_MISMATCH",
+            "text": "the request payer differs from the payer the mandate names."
+          }
+        ],
+        "authorization": null,
+        "remaining_budget_minor": null,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_REFUSED"
+      ]
+    },
+    {
+      "name": "f8-payee-not-covered",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 60,
+        "mandate": {
+          "mandate_id": "m-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T00:00:00Z",
+          "expires_at": "2026-10-08T00:00:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "total_budget_minor": 100000,
+          "spent_minor": 72000,
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "verified_payees": [
+            "merchant:42"
+          ],
+          "revoked_at": null
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:99",
+          "amount_minor": 24999,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "reject",
+        "primary_reason": "PAYEE_NOT_COVERED",
+        "reasons": [
+          {
+            "code": "PAYEE_NOT_COVERED",
+            "text": "the request payee is not covered by the mandate payee and the verified payee list."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "PAYEE_NOT_COVERED",
+            "text": "the request payee is not covered by the mandate payee and the verified payee list."
+          }
+        ],
+        "authorization": null,
+        "remaining_budget_minor": null,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_REFUSED"
+      ]
+    },
+    {
+      "name": "f9-over-per-payment-cap",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 60,
+        "mandate": {
+          "mandate_id": "m-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T00:00:00Z",
+          "expires_at": "2026-10-08T00:00:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "total_budget_minor": 100000,
+          "spent_minor": 72000,
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "verified_payees": [
+            "merchant:42"
+          ],
+          "revoked_at": null
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 25001,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "reject",
+        "primary_reason": "OVER_PER_PAYMENT_CAP",
+        "reasons": [
+          {
+            "code": "OVER_PER_PAYMENT_CAP",
+            "text": "the requested amount exceeds the per-payment cap."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "OVER_PER_PAYMENT_CAP",
+            "text": "the requested amount exceeds the per-payment cap."
+          }
+        ],
+        "authorization": null,
+        "remaining_budget_minor": null,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_REFUSED"
+      ]
+    },
+    {
+      "name": "f10-over-budget",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 60,
+        "mandate": {
+          "mandate_id": "m-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T00:00:00Z",
+          "expires_at": "2026-10-08T00:00:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "total_budget_minor": 100000,
+          "spent_minor": 77000,
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "verified_payees": [
+            "merchant:42"
+          ],
+          "revoked_at": null
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24000,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "reject",
+        "primary_reason": "OVER_BUDGET",
+        "reasons": [
+          {
+            "code": "OVER_BUDGET",
+            "text": "spent plus the requested amount exceeds the declared total budget."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "OVER_BUDGET",
+            "text": "spent plus the requested amount exceeds the declared total budget."
+          }
+        ],
+        "authorization": null,
+        "remaining_budget_minor": null,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_REFUSED"
+      ]
+    },
+    {
+      "name": "f11-rail-not-allowed",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 60,
+        "mandate": {
+          "mandate_id": "m-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T00:00:00Z",
+          "expires_at": "2026-10-08T00:00:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "total_budget_minor": 100000,
+          "spent_minor": 72000,
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "verified_payees": [
+            "merchant:42"
+          ],
+          "revoked_at": null
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24999,
+          "currency": "USD",
+          "rail": "sepa-credit-transfer",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "reject",
+        "primary_reason": "RAIL_NOT_ALLOWED",
+        "reasons": [
+          {
+            "code": "RAIL_NOT_ALLOWED",
+            "text": "the request rail is not in the allowed rail list."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "RAIL_NOT_ALLOWED",
+            "text": "the request rail is not in the allowed rail list."
+          }
+        ],
+        "authorization": null,
+        "remaining_budget_minor": null,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_REFUSED"
+      ]
+    },
+    {
+      "name": "f12-ttl-clipped-by-expiry",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 900,
+        "mandate": {
+          "mandate_id": "m-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T00:00:00Z",
+          "expires_at": "2026-10-01T15:05:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "total_budget_minor": 100000,
+          "spent_minor": 72000,
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "verified_payees": [
+            "merchant:42"
+          ],
+          "revoked_at": null
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24999,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "authorize",
+        "primary_reason": null,
+        "reasons": [],
+        "domain_errors": [],
+        "authorization": {
+          "authorization_id": "4c154d84e65802115619178a8032016252170a826f0c93130db5de850b0c5198",
+          "operation": "pay",
+          "request_digest": "2d699e0a83ec1fcb5878a800abb38d0273587b51a3fb035fe29c13186c917970",
+          "mandate_digest": "a252e5fd0b9d0dab1f528c250217d6a4b2142473bf5a87cfc44c2bbd80d3a525",
+          "not_before": "2026-10-01T15:00:00Z",
+          "not_after": "2026-10-01T15:05:00Z",
+          "nonce_hint": "0x4c154d84e65802115619178a8032016252170a826f0c93130db5de850b0c5198"
+        },
+        "remaining_budget_minor": 3001,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_ISSUED"
+      ]
+    },
+    {
+      "name": "f13-verify-commit-ok",
+      "policy_parameters": {
+        "mode": "verify_commit",
+        "as_of": "2026-10-01T15:00:30Z",
+        "authorization": {
+          "authorization_id": "8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58",
+          "operation": "pay",
+          "request_digest": "2d699e0a83ec1fcb5878a800abb38d0273587b51a3fb035fe29c13186c917970",
+          "mandate_digest": "3af9b6954e75e5b550739808f1b2eabd78de7a85d8b4377c9e9ea0af663d083e",
+          "not_before": "2026-10-01T15:00:00Z",
+          "not_after": "2026-10-01T15:01:00Z",
+          "nonce_hint": "0x8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58"
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24999,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "verify_commit",
+        "decision": "commit_ok",
+        "reasons": [],
+        "domain_errors": [],
+        "authorization_id": "8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58"
+      },
+      "compliance_flags": [
+        "COMMIT_VERIFIED"
+      ]
+    },
+    {
+      "name": "f14-verify-commit-amount-off-by-one",
+      "policy_parameters": {
+        "mode": "verify_commit",
+        "as_of": "2026-10-01T15:00:30Z",
+        "authorization": {
+          "authorization_id": "8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58",
+          "operation": "pay",
+          "request_digest": "2d699e0a83ec1fcb5878a800abb38d0273587b51a3fb035fe29c13186c917970",
+          "mandate_digest": "3af9b6954e75e5b550739808f1b2eabd78de7a85d8b4377c9e9ea0af663d083e",
+          "not_before": "2026-10-01T15:00:00Z",
+          "not_after": "2026-10-01T15:01:00Z",
+          "nonce_hint": "0x8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58"
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 25000,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "verify_commit",
+        "decision": "reject",
+        "reasons": [
+          {
+            "code": "DIGEST_MISMATCH",
+            "text": "the committed request differs from the authorized request."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "DIGEST_MISMATCH",
+            "text": "the committed request differs from the authorized request."
+          }
+        ],
+        "authorization_id": "8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58"
+      },
+      "compliance_flags": [
+        "COMMIT_REJECTED"
+      ]
+    },
+    {
+      "name": "f15-verify-commit-one-second-after-window",
+      "policy_parameters": {
+        "mode": "verify_commit",
+        "as_of": "2026-10-01T15:01:01Z",
+        "authorization": {
+          "authorization_id": "8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58",
+          "operation": "pay",
+          "request_digest": "2d699e0a83ec1fcb5878a800abb38d0273587b51a3fb035fe29c13186c917970",
+          "mandate_digest": "3af9b6954e75e5b550739808f1b2eabd78de7a85d8b4377c9e9ea0af663d083e",
+          "not_before": "2026-10-01T15:00:00Z",
+          "not_after": "2026-10-01T15:01:00Z",
+          "nonce_hint": "0x8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58"
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24999,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "verify_commit",
+        "decision": "reject",
+        "reasons": [
+          {
+            "code": "AUTHORIZATION_EXPIRED",
+            "text": "as_of is at or after the authorization window closes."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "AUTHORIZATION_EXPIRED",
+            "text": "as_of is at or after the authorization window closes."
+          }
+        ],
+        "authorization_id": "8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58"
+      },
+      "compliance_flags": [
+        "COMMIT_REJECTED"
+      ]
+    },
+    {
+      "name": "f16-tampered-authorization-id",
+      "policy_parameters": {
+        "mode": "verify_commit",
+        "as_of": "2026-10-01T15:00:30Z",
+        "authorization": {
+          "authorization_id": "8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f59",
+          "operation": "pay",
+          "request_digest": "2d699e0a83ec1fcb5878a800abb38d0273587b51a3fb035fe29c13186c917970",
+          "mandate_digest": "3af9b6954e75e5b550739808f1b2eabd78de7a85d8b4377c9e9ea0af663d083e",
+          "not_before": "2026-10-01T15:00:00Z",
+          "not_after": "2026-10-01T15:01:00Z",
+          "nonce_hint": "0x8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58"
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24999,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "verify_commit",
+        "decision": "reject",
+        "reasons": [
+          {
+            "code": "AUTHORIZATION_ID_MISMATCH",
+            "text": "the authorization id does not match a recomputation from the presented authorization fields."
+          }
+        ],
+        "domain_errors": [
+          {
+            "code": "AUTHORIZATION_ID_MISMATCH",
+            "text": "the authorization id does not match a recomputation from the presented authorization fields."
+          }
+        ],
+        "authorization_id": "8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f59"
+      },
+      "compliance_flags": [
+        "COMMIT_REJECTED"
+      ]
+    },
+    {
+      "name": "f17-x402-canonical-pivot",
+      "policy_parameters": {
+        "mode": "authorize",
+        "as_of": "2026-10-01T15:00:00Z",
+        "ttl_seconds": 60,
+        "mandate": {
+          "mandate_id": "x402-nonce-1",
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "currency": "USD",
+          "max_amount": "250.00",
+          "issued_at": "2026-10-01T00:00:00Z",
+          "expires_at": "2026-10-08T00:00:00Z",
+          "purpose": "groceries"
+        },
+        "extensions": {
+          "allowed_rails": [
+            "x402-exact-evm"
+          ],
+          "revoked_at": null
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 24999,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": "authorize",
+        "decision": "authorize",
+        "primary_reason": null,
+        "reasons": [],
+        "domain_errors": [],
+        "authorization": {
+          "authorization_id": "38103040704766ab4991b8c62c2c7b2cbe68ac6a1c05dbd61c4e8ccf3fc1a0bc",
+          "operation": "pay",
+          "request_digest": "2d699e0a83ec1fcb5878a800abb38d0273587b51a3fb035fe29c13186c917970",
+          "mandate_digest": "5ae5d8c2ed6cc65b2c41f0b18300df74491d38d00387863b94ccd018d228b6c5",
+          "not_before": "2026-10-01T15:00:00Z",
+          "not_after": "2026-10-01T15:01:00Z",
+          "nonce_hint": "0x38103040704766ab4991b8c62c2c7b2cbe68ac6a1c05dbd61c4e8ccf3fc1a0bc"
+        },
+        "remaining_budget_minor": null,
+        "scope_note": "The authorization is bound to the exact request digest and mandate digest and is single-use by design: the payment rail enforces single use through the nonce (pass authorization_id as the rail nonce, 0x-prefixed 32-byte hex), not this stateless node. Budget state is caller-supplied (spent_minor). The mandate signature is not verified here."
+      },
+      "compliance_flags": [
+        "AUTHORIZATION_ISSUED"
+      ]
+    },
+    {
+      "name": "added-error",
+      "policy_parameters": {
+        "mode": true,
+        "as_of": "2026-10-01T15:00:30Z",
+        "authorization": {
+          "authorization_id": "8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58",
+          "operation": "pay",
+          "request_digest": "2d699e0a83ec1fcb5878a800abb38d0273587b51a3fb035fe29c13186c917970",
+          "mandate_digest": "",
+          "not_before": "2026-10-01T15:00:00Z",
+          "not_after": -1,
+          "nonce_hint": "0x8efafa210ff675c0f7be1929afa3395e07bc6ce4c0ffec7ff622e11ea8e92f58"
+        },
+        "request": {
+          "payer_ref": "acct:alice",
+          "payee_ref": "merchant:42",
+          "amount_minor": 25000,
+          "currency": "USD",
+          "rail": "x402-exact-evm",
+          "purpose": "groceries"
+        }
+      },
+      "output_payload": {
+        "mode": true,
+        "error": "unknown_mode",
+        "detail": "mode must be 'authorize' or 'verify_commit'.",
+        "domain_errors": [
+          {
+            "code": "unknown_mode",
+            "text": "mode must be 'authorize' or 'verify_commit'."
+          }
+        ]
+      },
+      "compliance_flags": [
+        "ART703_INPUT_REFUSED"
+      ]
+    }
+  ]
+}

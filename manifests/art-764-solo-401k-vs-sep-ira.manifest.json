@@ -2,7 +2,7 @@
   "tool_id": "art-764-solo-401k-vs-sep-ira",
   "version": "1.0.0",
   "title": "Solo 401(k) vs. SEP-IRA Optimizer",
-  "description": "Self-employed retirement-contribution comparator: the maximum Solo 401(k), SEP-IRA and SIMPLE IRA contribution under one dated set of IRS limits, each plan's binding cap, a winner ranked by maximum contribution with a declared tie order, and the estimated tax saving at a caller-supplied marginal rate. The tax year is an explicit as_of input, never a clock. Money is integer cents with floor division. No Date, no floats, no network.",
+  "description": "Estimates contributions for a self-employed person comparing a Solo 401(k), an ordinary employer-funded SEP-IRA, and a SIMPLE IRA using the selected 2026 or 2027 dollar limits. The SEP estimate uses 20% of net self-employment profit after the estimated deductible half of self-employment tax, up to the annual SEP dollar cap. The Solo 401(k) estimate excludes modeled eligible catch-up from the section 415(c) dollar calculation. The SIMPLE estimate uses the general salary-reduction limit and a 2% nonelective employer contribution. Outputs name the largest modeled amount and the modeled binding limits. This is not a contribution or deduction limit determination: the model uses a flat SE-tax rate, does not apply the Social Security wage base or the $400 SE-tax floor, and does not implement the reduced Solo employer rate, the section 415(c) compensation test, the annual compensation cap, full outside-plan coordination, Roth catch-up rules, or SARSEP rules. Tax savings are illustrative at the rate entered, not a deduction calculation. Amounts use floor-rounded integer cents.",
   "category": "chaingraph",
   "tags": [
     "compensation_assessment",
@@ -55,7 +55,7 @@
   },
   "mcp_tool_definition": {
     "name": "compare_solo401k_sep_simple",
-    "description": "Self-employed retirement-contribution comparator: the maximum Solo 401(k), SEP-IRA and SIMPLE IRA contribution under one dated set of IRS limits, each plan's binding cap, a winner ranked by maximum contribution with a declared tie order, and the estimated tax saving at a caller-supplied marginal rate. The tax year is an explicit as_of input, never a clock. Money is integer cents with floor division. No Date, no floats, no network.",
+    "description": "Estimates contributions for a self-employed person comparing a Solo 401(k), an ordinary employer-funded SEP-IRA, and a SIMPLE IRA using the selected 2026 or 2027 dollar limits. The SEP estimate uses 20% of net self-employment profit after the estimated deductible half of self-employment tax, up to the annual SEP dollar cap. The Solo 401(k) estimate excludes modeled eligible catch-up from the section 415(c) dollar calculation. The SIMPLE estimate uses the general salary-reduction limit and a 2% nonelective employer contribution. Outputs name the largest modeled amount and the modeled binding limits. This is not a contribution or deduction limit determination: the model uses a flat SE-tax rate, does not apply the Social Security wage base or the $400 SE-tax floor, and does not implement the reduced Solo employer rate, the section 415(c) compensation test, the annual compensation cap, full outside-plan coordination, Roth catch-up rules, or SARSEP rules. Tax savings are illustrative at the rate entered, not a deduction calculation. Amounts use floor-rounded integer cents.",
     "inputSchema": {
       "type": "object",
       "required": [
@@ -109,7 +109,7 @@
   "ap2_export": true,
   "output_schema": {
     "type": "object",
-    "description": "output_payload: tax_year, net_income_usd_cents, self_employment_tax_base_usd_cents, self_employment_tax_usd_cents, half_se_tax_deduction_usd_cents, net_earnings_after_half_deduction_usd_cents, age, marginal_rate_bp, catchup_eligible, super_catchup_band, existing_employer_plan, existing_deferrals_cents, solo_401k{employee_deferral_usd_cents, catchup_usd_cents, employer_contribution_usd_cents, max_total_usd_cents, tax_savings_usd_cents, binding_caps{employee_deferral, employer_contribution, total}}, sep_ira{max_total_usd_cents, tax_savings_usd_cents, binding_caps{contribution}}, simple_ira{employee_usd_cents, employer_nonelective_usd_cents, max_total_usd_cents, tax_savings_usd_cents, binding_caps{employee}}, ranking[{plan, max_total_usd_cents}], winner, winner_tied, winner_tie_order, refusal_reason, domain_errors[], scope_note."
+    "description": "output_payload: tax_year, net_income_usd_cents, self_employment_tax_base_usd_cents, self_employment_tax_usd_cents, half_se_tax_deduction_usd_cents, net_earnings_after_half_deduction_usd_cents, age, marginal_rate_bp, catchup_eligible, super_catchup_band, existing_employer_plan, existing_deferrals_cents, solo_401k{employee_deferral_usd_cents, catchup_usd_cents, employer_contribution_usd_cents, max_total_usd_cents, tax_savings_usd_cents, binding_caps{employee_deferral, employer_contribution, total}}, sep_ira{max_total_usd_cents, tax_savings_usd_cents, binding_caps{contribution}}, simple_ira{employee_usd_cents, employer_nonelective_usd_cents, max_total_usd_cents, tax_savings_usd_cents, binding_caps{employee}}, ranking[{plan, max_total_usd_cents}], winner, winner_tied, winner_tie_order, refusal_reason, domain_errors[], scope_note. Plan totals in fixed order; winner selected by largest modeled total. solo_401k.catchup_usd_cents: Modeled age-band dollar limit before compensation and prior-deferral constraints; not the amount contributed or still available. sep_ira.binding_caps.contribution: the wire value sep_25pct_of_net_earnings is a legacy code for the 20% result (20% of net earnings after the estimated deductible half of SE tax)."
   },
   "source": "chaingraph/kernels/art-764-solo-401k-vs-sep-ira.kernel.mjs",
   "input_schema_provenance": "Top-level properties are exactly the policy_parameters members the kernel reads, one per read, every one of them unconditionally dereferenced after validation: tax_year (LIMITS_BY_TAX_YEAR lookup plus SUPPORTED_TAX_YEAR gate), net_income_usd_cents (seBase, seTax, halfDeduction, netEarnings, and the SIMPLE employee clamp), age (both catch-up band tests), marginal_rate_bp (all three tax_savings terms), existing_employer_plan (echoed and flagged, deliberately outside the arithmetic), existing_deferrals_cents (deferralRoom). No property carries a placeholder type; no kernel read is missing a schema entry.",
@@ -139,18 +139,18 @@
     "solo_401k": {
       "employee_deferral_usd_cents": 2250000,
       "catchup_usd_cents": 800000,
-      "employer_contribution_usd_cents": 4950000,
-      "max_total_usd_cents": 7200000,
-      "tax_savings_usd_cents": 2304000,
+      "employer_contribution_usd_cents": 5576113,
+      "max_total_usd_cents": 7826113,
+      "tax_savings_usd_cents": 2504356,
       "binding_caps": {
         "employee_deferral": "deferral_limit_less_existing_deferrals",
-        "employer_contribution": "section415c_less_employee_deferral",
+        "employer_contribution": "employer_25pct_of_net_earnings",
         "total": "not_capped"
       }
     },
     "sep_ira": {
-      "max_total_usd_cents": 5576113,
-      "tax_savings_usd_cents": 1784356,
+      "max_total_usd_cents": 4460890,
+      "tax_savings_usd_cents": 1427484,
       "binding_caps": {
         "contribution": "sep_25pct_of_net_earnings"
       }
@@ -167,11 +167,11 @@
     "ranking": [
       {
         "plan": "solo_401k",
-        "max_total_usd_cents": 7200000
+        "max_total_usd_cents": 7826113
       },
       {
         "plan": "sep_ira",
-        "max_total_usd_cents": 5576113
+        "max_total_usd_cents": 4460890
       },
       {
         "plan": "simple_ira",
@@ -189,5 +189,5 @@
     "domain_errors": [],
     "scope_note": "Estimates maximum CONTRIBUTION ceilings, not after-tax wealth. The marginal rate is a caller input, so tax_savings are a rate-times-contribution identity, not a projection. Not modelled: the Social Security wage base (Pub 505 2026 Worksheet 2-3 caps the 12.4% portion at $184,500, so the true SE rate falls below 15.3% above that base); the employer 25% ceiling measured on compensation net of the employee deferral; SIMPLE $18,100 small-employer limits and the 402(g) aggregation across an outside employer plan; the $400 net-earnings SE-tax floor; Roth catch-up wage thresholds; and plan administration, actuarial or audit cost. Amounts are integer cents with floor division; the Apex source page used IEEE-754 doubles and rounded for display, so sub-cent intermediates differ by construction."
   },
-  "example_execution_hash": "83dfead274aed30980033b3b3d074968f00f6f0240976fef41326709c86ab718"
+  "example_execution_hash": "47e499feb5099d898b7a84b15729dc6d3812e44eed6895e837a2a90e88159b63"
 }

@@ -1,0 +1,67 @@
+{
+  "tool_id": "art-335-compute-dti-ratios",
+  "kernel_path": "chaingraph/kernels/art-335-compute-dti-ratios.kernel.mjs",
+  "kernel_digest": "sha256:2e686160add3cada6ff0482be86c0e368cd1680f7566f8deac31974459f9dc69",
+  "model_path": "chaingraph/fv/dafny/art-335-compute-dti-ratios/model.dfy",
+  "model_digest": "sha256:25046353ee11cf72436e74a52a10a12a92ca424e9bf744495857b97324e7a318",
+  "spec_digest": "sha256:eba0ac03d5ec861e6a2c12a4a464515a1795ae20561a3a7e7911ea31704b07d0",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "15 verified, 0 errors",
+    "z3_seconds": 1.041
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 3
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 15,
+    "executed": 15,
+    "kill_rate": 1.0,
+    "by_family": {
+      "S1": [
+        7,
+        7
+      ],
+      "S2": [
+        5,
+        5
+      ],
+      "S3": [
+        3,
+        3
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 2,
+    "excluded_wrapper_or_lemma": 23,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "3/3",
+    "max_divergence": 1e-06,
+    "tolerance": "exact match on every compared output_payload field; numeric fields within the compare tolerance"
+  },
+  "properties": [
+    "gross_monthly_income, housing_payment_pitia and other_monthly_debts are the inputs rounded to two decimal places, with halves rounded up.",
+    "total_monthly_debt is the housing payment plus other monthly debts, added before rounding the sum to two decimal places.",
+    "When gross monthly income is zero or less, front_end_dti_pct and back_end_dti_pct are both 0.",
+    "Otherwise front_end_dti_pct is the housing payment divided by gross monthly income, times 100, rounded to two places.",
+    "Otherwise back_end_dti_pct is total_monthly_debt divided by gross monthly income, times 100, rounded to two places.",
+    "dti_tier is \"invalid_income\" for income of zero or less; otherwise \"standard_manual\" when back_end_dti_pct is 36 or less.",
+    "Above 36 and up to 45 it is \"extended_manual_compensating_factors\", above 45 and up to 50 it is \"du_lpa_only\", and above 50 it is \"exceeds_max_dti\".",
+    "max_dti_pct is 45 for \"manual\" underwriting and 50 for \"du\" or \"lpa\".",
+    "within_max is true only when gross monthly income is above zero and back_end_dti_pct is at or below max_dti_pct plus a 0.000000001 tolerance.",
+    "underwriting_type is returned as used in the calculation."
+  ],
+  "claim": "Partial proof. Rounding note: the tool rounds binary numbers, so a ratio exactly halfway can round the other way, and very large amounts lose their last digits. This can affect front_end_dti_pct, back_end_dti_pct, gross_monthly_income, housing_payment_pitia, other_monthly_debts, total_monthly_debt and dti_tier. Example: with income 1200, housing 259.23 and other debts 172.83, the tool gives 36 and standard_manual and the model gives 36.01 and extended_manual_compensating_factors. Another example: a ratio of 0.57 in the tool is 0.58 in the model. It does not cover these output fields: note, regulatory_basis. It covers only inputs where the underwriting type is du, lpa or manual. Most of its properties state that an output equals a rule written in the same model. This tool computes debt-to-income ratios from the amounts the caller supplies. It is not a lending decision or an eligibility determination. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: gross_monthly_income, housing_payment_pitia and other_monthly_debts are the inputs rounded to two decimal places, with halves rounded up. total_monthly_debt is the housing payment plus other monthly debts, added before rounding the sum to two decimal places. When gross monthly income is zero or less, front_end_dti_pct and back_end_dti_pct are both 0. Otherwise front_end_dti_pct is the housing payment divided by gross monthly income, times 100, rounded to two places. Otherwise back_end_dti_pct is total_monthly_debt divided by gross monthly income, times 100, rounded to two places. dti_tier is \"invalid_income\" for income of zero or less; otherwise \"standard_manual\" when back_end_dti_pct is 36 or less. Above 36 and up to 45 it is \"extended_manual_compensating_factors\", above 45 and up to 50 it is \"du_lpa_only\", and above 50 it is \"exceeds_max_dti\". max_dti_pct is 45 for \"manual\" underwriting and 50 for \"du\" or \"lpa\". within_max is true only when gross monthly income is above zero and back_end_dti_pct is at or below max_dti_pct plus a 0.000000001 tolerance. underwriting_type is returned as used in the calculation. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags are not modelled and were not compared. The result envelope and its hash are not modelled. Testing: Compared with the tool on 2000 distinct inputs and the 3 published examples: 2000 differences. Every compared answer differs in fields the model does not return, listed above. In the compared fields the differences are rounding in front_end_dti_pct, back_end_dti_pct, gross_monthly_income, housing_payment_pitia, other_monthly_debts, total_monthly_debt and dti_tier. The near-limit check used only inputs with debts exactly at the maximum ratio and 0.01 either side of that amount: 4170 such inputs gave the same within_max and tier in both. Alteration test: 15 of 15 altered copies of the model were caught; 2 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T06:07:35Z"
+}

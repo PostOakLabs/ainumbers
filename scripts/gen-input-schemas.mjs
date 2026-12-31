@@ -105,6 +105,11 @@ const UNIT_SUFFIX_DESCRIPTIONS = [
   ['_usd_mm', 'Amount in millions of US dollars'],
   ['_usd', 'Amount in US dollars'],
   ['_pctile', 'Percentile value'],
+  // MANIFEST-SCHEMA-GEN-STUB-CURE-1: this stub is known to be unreliable (the suffix does
+  // not evidence the unit; several kernels read a fraction from a `_pct` field). It is
+  // left byte-identical on purpose: rewording it re-derives every owned manifest with a
+  // `_pct` field (50+ published tool definitions). The unit is corrected per manifest
+  // through x_schema_overrides; a generator-wide reword is a separate, Tim-released row.
   ['_pct', 'Percentage value'],
   ['_bps', 'Amount in basis points'],
   ['_bn', 'Amount in billions'],
@@ -508,8 +513,134 @@ export function foldXNullDistinct(schema, paths) {
   return out;
 }
 
-/** Fold a manifest's home into a freshly derived schema (no-op without a home). */
+// ── x_schema_overrides fold (MANIFEST-SCHEMA-GEN-STUB-CURE-1) ────────────────
+// A reviewed correction to a derived schema (a unit label, a range, a stronger
+// type, a `required` the kernel needs) used to be impossible: a hand edit of an
+// owned block went red in --check and the next --refresh-owned regen overwrote
+// it. The top-level manifest sibling `x_schema_overrides` is the hand-curated
+// home (same doctrine as x_null_distinct): this generator folds it into both
+// schema slots, and --check byte-matches disk against derivation-plus-fold.
+//   { "properties": { "<read field>": { "description": "...", "minimum": 0, ... } },
+//     "required_add": ["<read field>", ...] }
+// Honesty fences: a home may only NAME fields in the kernel-evidenced read set
+// (never add a property); `required` may only GROW (never trimmed below what the
+// derivation computed); a property override is a shallow key merge and never
+// carries `required` or `properties` (no structural rewrites).
+const OVERRIDE_FORBIDDEN_KEYS = new Set(['required', 'properties']);
+
+// Value-type check per known JSON-Schema keyword (unknown keywords pass through unchanged).
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isNonNegInt = (v) => Number.isInteger(v) && v >= 0;
+const isStr = (v) => typeof v === 'string';
+const isRegex = (v) => { if (typeof v !== 'string') return false; try { new RegExp(v, 'u'); return true; } catch { return false; } };
+// Zero-dependency table mirroring the Draft 2020-12 meta-schema value rules
+// (applicator / validation / meta-data / content vocabularies). Sub-schema
+// positions recurse, so a malformed value nested at any depth fails the fold.
+const isBool = (v) => typeof v === 'boolean';
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const JSON_TYPES = ['array', 'boolean', 'integer', 'null', 'number', 'object', 'string'];
+const isSchema = (v) => isBool(v) || (isObj(v) && Object.entries(v).every(([k, x]) => { const r = OVERRIDE_KEYWORD_TYPES[k]; return !r || r(x); }));
+const isSchemaArray = (v) => Array.isArray(v) && v.length > 0 && v.every(isSchema);
+const isSchemaMap = (v) => isObj(v) && Object.values(v).every(isSchema);
+const isStrArray = (v) => Array.isArray(v) && v.every(isStr);
+const isUniqueStrArray = (v) => isStrArray(v) && new Set(v).size === v.length;
+const OVERRIDE_KEYWORD_TYPES = {
+  // validation vocabulary
+  minimum: isNum, maximum: isNum, exclusiveMinimum: isNum, exclusiveMaximum: isNum,
+  multipleOf: (v) => isNum(v) && v > 0,
+  minLength: isNonNegInt, maxLength: isNonNegInt, minItems: isNonNegInt, maxItems: isNonNegInt,
+  minProperties: isNonNegInt, maxProperties: isNonNegInt, minContains: isNonNegInt, maxContains: isNonNegInt,
+  pattern: isRegex,
+  uniqueItems: isBool,
+  type: (v) => (isStr(v) ? JSON_TYPES.includes(v) : Array.isArray(v) && v.length > 0 && v.every((t) => JSON_TYPES.includes(t)) && new Set(v).size === v.length),
+  enum: Array.isArray,
+  required: isUniqueStrArray,
+  dependentRequired: (v) => isObj(v) && Object.values(v).every(isUniqueStrArray),
+  // applicator vocabulary
+  items: isSchema, additionalProperties: isSchema, contains: isSchema, propertyNames: isSchema,
+  unevaluatedItems: isSchema, unevaluatedProperties: isSchema, not: isSchema,
+  if: isSchema, then: isSchema, else: isSchema,
+  prefixItems: isSchemaArray, allOf: isSchemaArray, anyOf: isSchemaArray, oneOf: isSchemaArray,
+  properties: isSchemaMap, patternProperties: isSchemaMap, dependentSchemas: isSchemaMap, $defs: isSchemaMap,
+  // meta-data / format / content / core
+  format: isStr, description: isStr, title: isStr, $comment: isStr,
+  contentEncoding: isStr, contentMediaType: isStr, contentSchema: isSchema,
+  $id: isStr, $ref: isStr, $schema: isStr, $anchor: isStr, $dynamicRef: isStr, $dynamicAnchor: isStr,
+  deprecated: isBool, readOnly: isBool, writeOnly: isBool,
+  examples: Array.isArray,
+};
+const OVERRIDE_KEYWORD_EXPECT = {
+  minimum: 'a finite number', maximum: 'a finite number', exclusiveMinimum: 'a finite number', exclusiveMaximum: 'a finite number',
+  multipleOf: 'a number > 0', minLength: 'a non-negative integer', maxLength: 'a non-negative integer',
+  minItems: 'a non-negative integer', maxItems: 'a non-negative integer', minProperties: 'a non-negative integer', maxProperties: 'a non-negative integer',
+  minContains: 'a non-negative integer', maxContains: 'a non-negative integer',
+  pattern: 'a valid regex string', format: 'a string', description: 'a string', title: 'a string', $comment: 'a string',
+  uniqueItems: 'a boolean', examples: 'an array', enum: 'an array',
+  type: 'a JSON type name or non-empty array of unique type names', required: 'an array of unique strings',
+  dependentRequired: 'an object of arrays of unique strings',
+  items: 'a schema object or boolean', additionalProperties: 'a schema object or boolean', contains: 'a schema object or boolean',
+  propertyNames: 'a schema object or boolean', unevaluatedItems: 'a schema object or boolean', unevaluatedProperties: 'a schema object or boolean',
+  not: 'a schema object or boolean', if: 'a schema object or boolean', then: 'a schema object or boolean', else: 'a schema object or boolean',
+  contentSchema: 'a schema object or boolean',
+  prefixItems: 'a non-empty array of schemas', allOf: 'a non-empty array of schemas', anyOf: 'a non-empty array of schemas', oneOf: 'a non-empty array of schemas',
+  properties: 'an object of schemas', patternProperties: 'an object of schemas', dependentSchemas: 'an object of schemas', $defs: 'an object of schemas',
+  contentEncoding: 'a string', contentMediaType: 'a string', $id: 'a string', $ref: 'a string', $schema: 'a string', $anchor: 'a string',
+  $dynamicRef: 'a string', $dynamicAnchor: 'a string', deprecated: 'a boolean', readOnly: 'a boolean', writeOnly: 'a boolean',
+};
+
+export function schemaOverridesHome(manifest) {
+  const h = manifest?.x_schema_overrides;
+  if (h === undefined) return null;
+  const bad = (m) => new Error(`x_schema_overrides invalid (tool ${manifest?.tool_id}): ${m}`);
+  if (!h || typeof h !== 'object' || Array.isArray(h)) throw bad('must be an object');
+  for (const k of Object.keys(h)) if (k !== 'properties' && k !== 'required_add') throw bad(`unknown key "${k}" (allowed: properties, required_add)`);
+  if (h.properties !== undefined) {
+    if (!h.properties || typeof h.properties !== 'object' || Array.isArray(h.properties)) throw bad('properties must be an object');
+    for (const [f, o] of Object.entries(h.properties)) {
+      if (!o || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).length === 0) throw bad(`properties.${f} must be a non-empty object`);
+      for (const k of Object.keys(o)) if (OVERRIDE_FORBIDDEN_KEYS.has(k)) throw bad(`properties.${f}.${k} is not overridable`);
+    }
+  }
+  if (h.required_add !== undefined && (!Array.isArray(h.required_add) || !h.required_add.every((x) => typeof x === 'string' && x.length > 0))) throw bad('required_add must be an array of field names');
+  return h;
+}
+
+/** Apply the overrides home onto a freshly derived schema (mutates + returns it). */
+export function applySchemaOverrides(manifest, schema) {
+  const h = schemaOverridesHome(manifest);
+  if (!h) return schema;
+  const bad = (m) => new Error(`x_schema_overrides invalid (tool ${manifest?.tool_id}): ${m}`);
+  const typeSet = (t) => (Array.isArray(t) ? t : [t]);
+  for (const [f, o] of Object.entries(h.properties || {})) {
+    if (!Object.hasOwn(schema.properties, f)) throw new Error(`x_schema_overrides names "${f}", which is not in the kernel-evidenced read set (tool ${manifest?.tool_id}) — a home may only name derived properties`);
+    const d = schema.properties[f];
+    // Non-widening: a derived type may only be kept or narrowed; a derived enum may only shrink.
+    if (Object.hasOwn(o, 'type')) {
+      const ot = typeSet(o.type);
+      if (!ot.length || !ot.every((x) => typeof x === 'string')) throw bad(`properties.${f}.type must be a type name or non-empty array of names`);
+      if (d.type !== undefined && !ot.every((x) => typeSet(d.type).includes(x))) throw bad(`properties.${f}.type widens the derived type ${JSON.stringify(d.type)}`);
+    }
+    if (Object.hasOwn(o, 'enum')) {
+      if (!Array.isArray(o.enum) || o.enum.length === 0) throw bad(`properties.${f}.enum must be a non-empty array`);
+      if (Array.isArray(d.enum) && !o.enum.every((v) => d.enum.some((x) => JSON.stringify(x) === JSON.stringify(v)))) throw bad(`properties.${f}.enum widens the derived enum`);
+    }
+    // Keyword-value validation: every known JSON-Schema keyword must carry a value of its own type.
+    for (const [k, v] of Object.entries(o)) {
+      const rule = OVERRIDE_KEYWORD_TYPES[k];
+      if (rule && !rule(v)) throw bad(`properties.${f}.${k} has an invalid value ${JSON.stringify(v)} (expected ${OVERRIDE_KEYWORD_EXPECT[k]})`);
+    }
+    schema.properties[f] = { ...d, ...JSON.parse(JSON.stringify(o)) };
+  }
+  for (const f of h.required_add || []) {
+    if (!Object.hasOwn(schema.properties, f)) throw new Error(`x_schema_overrides.required_add names "${f}", which is not in the kernel-evidenced read set (tool ${manifest?.tool_id})`);
+    if (!schema.required.includes(f)) schema.required = [...schema.required, f].sort();
+  }
+  return schema;
+}
+
+/** Fold a manifest's homes into a freshly derived schema (no-op without a home). */
 export function foldHomeIntoInputSchema(manifest, inputSchema) {
+  applySchemaOverrides(manifest, inputSchema);
   const paths = nullDistinctHome(manifest);
   return paths.length ? foldXNullDistinct(inputSchema, paths) : inputSchema;
 }
@@ -631,14 +762,14 @@ export async function foldOwnedManifest(repoRoot, item, opts = {}) {
   const home = nullDistinctHome(onDisk);
   // --refresh-owned (explicit, with --only): a manifest with no x_null_distinct
   // home is refreshed from the fresh derivation alone; every other key is kept.
-  if (!home.length && !opts.refreshOwned) return { error: `${mf}: no top-level x_null_distinct home — owned manifests are only redrafted through the fold landing path` };
+  if (!home.length && !onDisk.x_schema_overrides && !opts.refreshOwned) return { error: `${mf}: no top-level x_null_distinct home (or x_schema_overrides) — owned manifests are only redrafted through the fold landing path` };
   if (!onDisk.input_schema?.properties || !isOwnedMark(provenanceMark(onDisk))) {
     return { error: `${mf}: not a provenance-marked derived schema — refusing to redraft` };
   }
   if (!onDisk.mcp_tool_definition) return { error: `${mf} lacks mcp_tool_definition — cannot keep the two schema writers in parity` };
   const { inputSchema } = deriveInputSchema(repoRoot, item.kernelFile);
   const folded = JSON.parse(JSON.stringify(inputSchema));
-  foldXNullDistinct(folded, home);
+  foldHomeIntoInputSchema(onDisk, folded);
   onDisk.input_schema = folded;
   onDisk.mcp_tool_definition.inputSchema = JSON.parse(JSON.stringify(folded));
   onDisk.input_schema_provenance = PROVENANCE; // re-stamp: the mark's date is the shape's, unchanged by the fold

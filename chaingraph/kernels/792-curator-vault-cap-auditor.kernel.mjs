@@ -3,7 +3,7 @@ import { executionHash } from './_hash.mjs';
 // 792-curator-vault-cap-auditor — audit a vault curator's allocation snapshot against
 // per-market caps and a declared mandate.
 //
-// Primary text (SO #38), pinned 2026-10-30 — research/CURATOR-VAULT-CAP-PIN-2026-10-30.md,
+// Primary text (SO #38), pinned 2026-10-30 — https://docs.morpho.org/curate/concepts/liquidity/ (sha256 e7b67e7064ef64eb747e2a2eef6a4c48337ed2a0598d7561d32aa3e8c7decbc7),
 // snapshots + sha256 under research/clause-snapshots/curator-vault-caps/:
 //   Morpho docs, "Liquidity curation" concepts page (pinned edition):
 //     - Absolute Cap: "A fixed maximum amount of assets" per id/market.
@@ -328,7 +328,7 @@ export function compute(rawPp) {
       verdict,
       warnings: [...compliance_flags],
       scope_note: SCOPE_NOTE,
-      primary_text: 'Morpho docs, Liquidity curation concepts page, pinned edition 2026-10-30 (sha256 in research/CURATOR-VAULT-CAP-PIN-2026-10-30.md)',
+      primary_text: 'Morpho docs, Liquidity curation concepts page, https://docs.morpho.org/curate/concepts/liquidity/, pinned edition 2026-10-30, sha256 e7b67e7064ef64eb747e2a2eef6a4c48337ed2a0598d7561d32aa3e8c7decbc7',
     },
     compliance_flags,
   };

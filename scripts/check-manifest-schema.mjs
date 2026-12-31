@@ -37,7 +37,7 @@ const BASELINE_PATH = resolve(REPO, 'scripts', 'manifest-schema-baseline.json');
 // Mirrors chaingraph/standard/schema-validate.mjs's validate() — kept as a
 // separate small copy here rather than a shared import, since that script is
 // a standalone CLI entry point, not a library module.
-function validate(schema, data, root, path, errs) {
+export function validate(schema, data, root, path, errs) {
   if (schema.$ref) {
     const def = resolveRef(schema.$ref, root);
     if (!def) { errs.push(`${path}: unresolved $ref ${schema.$ref}`); return; }

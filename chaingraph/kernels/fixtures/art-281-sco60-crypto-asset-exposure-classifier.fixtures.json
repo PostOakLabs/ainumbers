@@ -1,6 +1,6 @@
 {
   "tool_id": "art-281-sco60-crypto-asset-exposure-classifier",
-  "note": "golden_hash filled by `node golden-parity.test.mjs --update`.",
+  "note": "golden_hash filled by `node golden-parity.test.mjs --update`. Expected values derived by hand from Basel SCO60.117-118 (quoted in the kernel header), not from kernel output: 1% threshold -> only the excess over 1% of Tier 1 gets Group 2b; above 2% -> ALL Group 2 exposures get Group 2b (RW 1250); missing/non-positive Tier 1 with a non-zero Group 2 exposure -> INDETERMINATE.",
   "vectors": [
     {
       "name": "group1a-infra-addon-capped",
@@ -23,15 +23,19 @@
         "risk_weight_applied_pct": 250,
         "group2_exposure_pct_tier1": 0,
         "group2_limit_breached": false,
+        "group2_hard_limit_breached": false,
+        "group2b_treated_amount": 0,
+        "group2_limit_indeterminate": false,
         "pillar3_precheck_pass": true,
         "gaps": [
           "INFRA_ADDON_CAPPED_AT_LOCAL_MAX"
         ]
       },
-      "golden_hash": "ff1cd7b0fb0150c31d7221fceea99f460e60812723c2d817cbca8bce397172b8"
+      "golden_hash": "f1fb4df820e6fffd90f7ddd364aad31112420c0a0bdc6ed1f216ff4e01d22cac"
     },
     {
-      "name": "group2b-limit-breached",
+      "name": "group2b-exactly-2pct-excess-only",
+      "note": "20000/1000000 = 2% exactly. SCO60.117 'must not exceed 2%' so 2% is not a hard breach; SCO60.118 above 1% only the excess (20000 - 1% x 1000000 = 10000) gets Group 2b.",
       "policy_parameters": {
         "position": {
           "classification": "unbacked_crypto",
@@ -49,15 +53,19 @@
         "risk_weight_applied_pct": 1250,
         "group2_exposure_pct_tier1": 2,
         "group2_limit_breached": true,
+        "group2_hard_limit_breached": false,
+        "group2b_treated_amount": 10000,
+        "group2_limit_indeterminate": false,
         "pillar3_precheck_pass": false,
         "gaps": [
           "GROUP2_EXPOSURE_LIMIT_BREACHED"
         ]
       },
-      "golden_hash": "29f6dfa8d08ee2bbcc11ef3ec0d40c469b6fdaa81f68737fb92ed335840ee4fc"
+      "golden_hash": "072bbaae57efb82ded9aaad423d9f3176aec17ba542ba461cb4b261a0d7a2458"
     },
     {
-      "name": "empty-input",
+      "name": "empty-input-no-group2-exposure",
+      "note": "No Group 2 exposure: 0 of any Tier 1 is 0%, so the limit is assessable and not breached. Position defaults to 2b.",
       "policy_parameters": {},
       "output_payload": {
         "classification": "unbacked_crypto",
@@ -69,10 +77,135 @@
         "risk_weight_applied_pct": 1250,
         "group2_exposure_pct_tier1": 0,
         "group2_limit_breached": false,
+        "group2_hard_limit_breached": false,
+        "group2b_treated_amount": 0,
+        "group2_limit_indeterminate": false,
         "pillar3_precheck_pass": true,
         "gaps": []
       },
-      "golden_hash": "d92ac1fe8a62846db9744350b6ced83db993fa3f75a82091c84d160a92598ddd"
+      "golden_hash": "97aeb3ef18cdf6c98157f55ab81677c961c66f23dfcf6e277939bcc95c366dcb"
+    },
+    {
+      "name": "hedged-2a-at-2-5pct-all-group2-becomes-2b",
+      "note": "The vet's reproducing input: 25000/1000000 = 2.5% > 2%. SCO60.118: all Group 2 exposures take Group 2b, so a hedged 2a position is 2b at RW 1250 (was 2a, 100) and the 2b-treated amount is all 25000.",
+      "policy_parameters": {
+        "position": {
+          "classification": "hedged_position",
+          "hedge_effective": true,
+          "group2_exposure_amount": 25000,
+          "bank_tier1_capital": 1000000
+        }
+      },
+      "output_payload": {
+        "classification": "hedged_position",
+        "group": "2b",
+        "base_risk_weight_pct": 1250,
+        "infra_addon_pct_input": 0,
+        "infra_addon_pct_applied": 0,
+        "infra_addon_capped": false,
+        "risk_weight_applied_pct": 1250,
+        "group2_exposure_pct_tier1": 2.5,
+        "group2_limit_breached": true,
+        "group2_hard_limit_breached": true,
+        "group2b_treated_amount": 25000,
+        "group2_limit_indeterminate": false,
+        "pillar3_precheck_pass": false,
+        "gaps": [
+          "GROUP2_EXPOSURE_LIMIT_BREACHED",
+          "GROUP2_EXPOSURE_OVER_2PCT_ALL_GROUP2B"
+        ]
+      },
+      "golden_hash": "5c6c36e14bc431efaca0715507173a20b38ad7c3062acfbf0655c1125b321515"
+    },
+    {
+      "name": "hedged-2a-at-0-5pct-stays-2a",
+      "note": "5000/1000000 = 0.5% <= 1%: no Group 2b treatment from the limit; hedged position stays Group 2a at RW 100.",
+      "policy_parameters": {
+        "position": {
+          "classification": "hedged_position",
+          "hedge_effective": true,
+          "group2_exposure_amount": 5000,
+          "bank_tier1_capital": 1000000
+        }
+      },
+      "output_payload": {
+        "classification": "hedged_position",
+        "group": "2a",
+        "base_risk_weight_pct": 100,
+        "infra_addon_pct_input": 0,
+        "infra_addon_pct_applied": 0,
+        "infra_addon_capped": false,
+        "risk_weight_applied_pct": 100,
+        "group2_exposure_pct_tier1": 0.5,
+        "group2_limit_breached": false,
+        "group2_hard_limit_breached": false,
+        "group2b_treated_amount": 0,
+        "group2_limit_indeterminate": false,
+        "pillar3_precheck_pass": true,
+        "gaps": []
+      },
+      "golden_hash": "0d53925e4ebce135895686aeb4f0f2de0aa0e9a2bcd6d81f94fd02ee1aa9d64e"
+    },
+    {
+      "name": "hedged-2a-at-1-5pct-excess-only",
+      "note": "15000/1000000 = 1.5%: between 1% and 2%, only the excess (15000 - 10000 = 5000) gets Group 2b; not a hard breach.",
+      "policy_parameters": {
+        "position": {
+          "classification": "hedged_position",
+          "hedge_effective": true,
+          "group2_exposure_amount": 15000,
+          "bank_tier1_capital": 1000000
+        }
+      },
+      "output_payload": {
+        "classification": "hedged_position",
+        "group": "2a",
+        "base_risk_weight_pct": 100,
+        "infra_addon_pct_input": 0,
+        "infra_addon_pct_applied": 0,
+        "infra_addon_capped": false,
+        "risk_weight_applied_pct": 100,
+        "group2_exposure_pct_tier1": 1.5,
+        "group2_limit_breached": true,
+        "group2_hard_limit_breached": false,
+        "group2b_treated_amount": 5000,
+        "group2_limit_indeterminate": false,
+        "pillar3_precheck_pass": false,
+        "gaps": [
+          "GROUP2_EXPOSURE_LIMIT_BREACHED"
+        ]
+      },
+      "golden_hash": "8004c0e3073a5e950db44a6b0caf6e3f36ef1d80d87f7b0de8a5dfff5cae7dd0"
+    },
+    {
+      "name": "missing-tier1-is-indeterminate",
+      "note": "Group 2 exposure 5000 with no Tier 1: the limit cannot be assessed, so INDETERMINATE (null), never 0% and never a pass.",
+      "policy_parameters": {
+        "position": {
+          "classification": "hedged_position",
+          "hedge_effective": true,
+          "group2_exposure_amount": 5000
+        }
+      },
+      "output_payload": {
+        "classification": "hedged_position",
+        "group": "2a",
+        "base_risk_weight_pct": 100,
+        "infra_addon_pct_input": 0,
+        "infra_addon_pct_applied": 0,
+        "infra_addon_capped": false,
+        "risk_weight_applied_pct": 100,
+        "group2_exposure_pct_tier1": 0,
+        "group2_limit_breached": null,
+        "group2_hard_limit_breached": null,
+        "group2b_treated_amount": null,
+        "group2_limit_indeterminate": true,
+        "pillar3_precheck_pass": false,
+        "gaps": [
+          "TIER1_CAPITAL_MISSING_LIMIT_INDETERMINATE"
+        ]
+      },
+      "golden_hash": "4d2c25d4349f4b147739840850d33d3947c16ec7d9a918c95c741d98e762c80a"
     }
   ]
 }

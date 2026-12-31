@@ -10,15 +10,19 @@ import { executionHash } from './_hash.mjs';
 // u64 little-endian cumulative amount against the trusted deposit ceiling and
 // the settled watermark, i64 little-endian expiry against a supplied clock,
 // and an optional supersession comparison against a second voucher message.
-// It reproduces the program's own pre-signature check sequence (the same
-// order the on-chain validator applies after the Ed25519 precompile has
-// proven the signature) so a funder, merchant or auditor can see every
-// non-cryptographic reason a voucher would settle or fail, with no RPC, no
+// It reproduces the program's own check sequence for the checks it can run
+// from the voucher message and trusted terms, in the upstream order (magic,
+// channel, expiry, deposit, watermark; upstream voucher.rs verify_parsed at
+// payment-channels main ab36e9b4), so a funder, merchant or auditor can see
+// the value-level reasons a voucher would settle or fail, with no RPC, no
 // key and no signature library.
 //
 // OUT OF SCOPE, stated in every output: the Ed25519 signature itself is NOT
-// verified here (the caller asserts the authorized signer as claimed), and
-// nothing is read from chain — every channel term is a trusted input.
+// verified here, and the upstream last check (the signing pubkey from the
+// Ed25519 instruction against the channel's authorized signer) is NOT run:
+// the voucher message carries no pubkey and this kernel takes no pubkey
+// input, so authorized_signer stays a trusted claim. Nothing is read from
+// chain — every channel term is a trusted input.
 //
 // DETERMINISM: compute() is a PURE function of pp — no Date.now()/Math.random(),
 // no network, no filesystem. It runs unmodified inside the QuickJS-ng zkVM
@@ -195,9 +199,9 @@ export function compute(pp) {
     length_is_50: voucherBytes.length === VOUCHER_LEN,
     magic_is_56_01: false,
     channel_id_matches_pda: false,
+    not_expired: false,
     cumulative_within_deposit_ceiling: false,
     cumulative_above_settled_watermark: false,
-    not_expired: false,
   };
 
   const lenOk = checks.length_is_50;
@@ -206,11 +210,12 @@ export function compute(pp) {
     v = parseVoucher(voucherBytes);
     checks.magic_is_56_01 = v.magic_ok;
     checks.channel_id_matches_pda = v.channel_id_hex === bytesToHex(channelBytes);
+    // Expiry is the third check, as in the program (0 disables it).
+    checks.not_expired = v.expires_at === 0n || now < v.expires_at;
     checks.cumulative_within_deposit_ceiling = v.cumulative <= deposit;
     // Strictly monotonic watermark, mirroring the program's own check: a
     // cumulative amount at or below the settled watermark is stale.
     checks.cumulative_above_settled_watermark = v.cumulative > settled;
-    checks.not_expired = v.expires_at === 0n || now < v.expires_at;
   }
 
   const allPass = Object.values(checks).every(Boolean);
@@ -218,9 +223,9 @@ export function compute(pp) {
     if (!checks.length_is_50) compliance_flags.push('VOUCHER_BAD_LENGTH');
     if (checks.length_is_50 && !checks.magic_is_56_01) compliance_flags.push('VOUCHER_BAD_MAGIC');
     if (checks.length_is_50 && checks.magic_is_56_01 && !checks.channel_id_matches_pda) compliance_flags.push('CHANNEL_MISMATCH');
-    if (checks.length_is_50 && checks.magic_is_56_01 && checks.channel_id_matches_pda && !checks.cumulative_within_deposit_ceiling) compliance_flags.push('OVER_DEPOSIT');
-    if (checks.length_is_50 && checks.magic_is_56_01 && checks.channel_id_matches_pda && checks.cumulative_within_deposit_ceiling && !checks.cumulative_above_settled_watermark) compliance_flags.push('STALE_WATERMARK');
-    if (checks.length_is_50 && checks.magic_is_56_01 && checks.channel_id_matches_pda && checks.cumulative_within_deposit_ceiling && checks.cumulative_above_settled_watermark && !checks.not_expired) compliance_flags.push('VOUCHER_EXPIRED');
+    if (checks.length_is_50 && checks.magic_is_56_01 && checks.channel_id_matches_pda && !checks.not_expired) compliance_flags.push('VOUCHER_EXPIRED');
+    if (checks.length_is_50 && checks.magic_is_56_01 && checks.channel_id_matches_pda && checks.not_expired && !checks.cumulative_within_deposit_ceiling) compliance_flags.push('OVER_DEPOSIT');
+    if (checks.length_is_50 && checks.magic_is_56_01 && checks.channel_id_matches_pda && checks.not_expired && checks.cumulative_within_deposit_ceiling && !checks.cumulative_above_settled_watermark) compliance_flags.push('STALE_WATERMARK');
   }
 
   const settleDelta = lenOk && checks.cumulative_above_settled_watermark ? v.cumulative - settled : null;
@@ -244,6 +249,10 @@ export function compute(pp) {
       } else if (sv.channel_id_hex !== bytesToHex(channelBytes)) {
         compliance_flags.push('SECOND_VOUCHER_CHANNEL_MISMATCH');
         second = { well_formed: false, superseded_by_first: null, cumulative_amount: dec(sv.cumulative), note: 'second voucher binds a different channel; not comparable.' };
+      } else if (!lenOk) {
+        // The first voucher is not 50 bytes, so there is no first cumulative amount to compare against.
+        compliance_flags.push('SECOND_VOUCHER_NOT_COMPARABLE');
+        second = { well_formed: true, superseded_by_first: null, cumulative_amount: dec(sv.cumulative), note: 'the first voucher is not 50 bytes, so there is no first cumulative amount to compare; not comparable.' };
       } else {
         const superseded = sv.cumulative <= v.cumulative;
         second = {
@@ -283,7 +292,7 @@ export function compute(pp) {
       authorized_signer: typeof pp.authorized_signer === 'string' ? pp.authorized_signer : null,
     },
     out_of_scope: 'the Ed25519 signature is NOT verified here (the authorized signer is a trusted claim) and nothing is read from chain',
-    note: 'Checks mirror the program validator in its own order after the Ed25519 precompile has proven the signature: exact 50-byte layout, magic tag/version, channel-address binding, deposit cap, strictly monotonic watermark, expiry (0 disables). settle_delta is the amount a settle of this voucher would add to the channel.',
+    note: 'Checks mirror the program validator in its own order after the Ed25519 precompile has proven the signature: exact 50-byte layout, magic tag/version, channel-address binding, expiry (0 disables), deposit cap, strictly monotonic watermark. The program\'s final signer-pubkey comparison is not run here (no pubkey input). settle_delta is the amount a settle of this voucher would add to the channel.',
   };
 
   return { output_payload, compliance_flags };

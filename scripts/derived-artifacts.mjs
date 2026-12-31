@@ -275,6 +275,21 @@ export const COVERED = [
     share: 'n/a (new 2026-11-12, VERIFYBINDING-DIGEST-DEFAULT-1)',
   },
   {
+    // WAVE0-I60-GEN-TIEOUT-1 (2026-12-18): the two VENDORED copies of the published kernel-digest
+    // list that the tie-out surfaces read offline -- chaingraph/kernel-digests-snapshot.mjs
+    // (whole-file generated module) and the __TIEOUT_SNAPSHOT region of
+    // tools/848-tieout-workbench.html (an authored tool page; the writer splices only inside the
+    // marker pair). Source: registry/kernel. The stamp is the last first-parent commit that
+    // touched registry/kernel, so the regen commit cannot drift it. Advisory on a PR, hard on
+    // main, as kernel-digests (SO #35: a PR does not commit the regenerated outputs).
+    id: 'tieout-digests',
+    regen: 'node scripts/gen-tieout-digests.mjs --write',
+    gate: 'node scripts/gen-tieout-digests.mjs --check',
+    writes: ['chaingraph/kernel-digests-snapshot.mjs', 'tools/848-tieout-workbench.html'],
+    artifacts: ['chaingraph/kernel-digests-snapshot.mjs', 'tools/848-tieout-workbench.html'],
+    share: 'n/a (new 2026-12-18, WAVE0-I60-GEN-TIEOUT-1)',
+  },
+  {
     // KERNEL-ERRATA-READER-1 (2026-11-16), entry 1 of 2: the whole-file ERRATA SNAPSHOT
     // MODULE chaingraph/verify.html imports for the kernel-errata reader
     // (chaingraph/errata-check.mjs). Baked from registry/errata/checkpoint's verbatim
@@ -947,6 +962,9 @@ export const COVERED = [
     // command for both artifacts, so static resolution attributes BOTH paths to
     // EACH entry — declare the single path each entry owns.
     writes: ['.well-known/ai-catalog.json', '.well-known/ard.json'],
+    // AGENT-SKILLS-DISCOVERY-INDEX-1: the catalog links skills/index.json behind an
+    // existence probe, so it must run after 'agent-skills' writes that file.
+    after: 'agent-skills',
     share: 'n/a (new 2026-09-05, AI-CATALOG-1)',
   },
   {
@@ -959,12 +977,11 @@ export const COVERED = [
     share: 'n/a (new 2026-09-05, AI-CATALOG-1)',
   },
   {
-    // A2A-CARD-SIGN-1 (AGENT-REACH-BUILD-SPEC §3.8): public key of the A2A Signed
-    // Agent Card, emitted by the SAME generator as ai-catalog/api-catalog (third
+    // WEBMCP-SIGNED-SNAPSHOT-1: public key of the signed WebMCP snapshot, emitted by the SAME generator as ai-catalog/api-catalog (third
     // write of one regen command — same no-op-second-pass determinism argument).
-    // Its INPUT is .well-known/agent-card.json's committed signatures[] (public
+    // Its INPUT is .well-known/webmcp-signed.json's committed signatures[] (public
     // material only; the PRIVATE key never touches any runner — see the EXCLUDED
-    // entry for scripts/sign-agent-card.mjs). ORDERED AFTER 'counts' like its
+    // entry for scripts/sign-webmcp-snapshot.mjs). ORDERED AFTER 'counts' like its
     // siblings; it consumes nothing from chaingraph.json.
     id: 'jwks',
     regen: 'node scripts/gen-wellknown-catalogs.mjs',
@@ -1899,19 +1916,6 @@ export const EXCLUDED = [
        + 'live source." `--check` (read-only recompute-and-verify against the currently-published checkpoint, no '
        + 'network call) is wired into scripts/preflight.mjs directly, same as lineage\'s. Publishing a new entry '
        + 'set stays a manual/generated run: `node scripts/gen-registry-errata.mjs`.',
-  },
-  {
-    what: '.well-known/agent-card.json signatures[] (via scripts/sign-agent-card.mjs — A2A-CARD-SIGN-1)',
-    script: 'scripts/sign-agent-card.mjs',
-    share: 'n/a',
-    why: 'SIGNING NEEDS THE PRIVATE KEY (AGENT-REACH-BUILD-SPEC §3.8). The A2A Signed Agent Card\'s detached '
-       + 'JWS is produced by the estate\'s §16 signer (the worker\'s key.pem), which exists only on Tim\'s '
-       + 'machine — it is never present on the main-regen runner, by the same law that keeps it out of the '
-       + 'site repo entirely. So the card + signature CANNOT be a regen-on-main artifact: the single writer '
-       + 'is sign-agent-card.mjs run LOCALLY, and the signed card is committed by the signing row\'s PR. '
-       + 'Drift is guarded instead by scripts/check-agent-card-sig.mjs (wired into preflight): any later '
-       + 'card content edit without a local re-sign goes RED. Only PUBLIC material (the signatures[] block '
-       + 'and .well-known/jwks.json, COVERED id jwks) ever touches main-side generation.',
   },
   {
     what: '.well-known/webmcp-signed.json (via scripts/sign-webmcp-snapshot.mjs, WEBMCP-SIGNED-SNAPSHOT-1)',

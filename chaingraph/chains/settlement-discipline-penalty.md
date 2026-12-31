@@ -1,13 +1,13 @@
 # CSDR Penalty Calculation & Exposure
 
-W-A flagship. CSDR cash-penalty calculation incl. the Oct-2025 RTS rate increases (ART-78) -> settlement-efficiency / penalty-cost aggregation (ART-84) -> audit receipt (cry-05). Computes per-fail penalties and forward book exposure. Decision-support draft.
+ART-78 estimates CSDR cash penalties at the rates in the Annex to Delegated Regulation (EU) 2017/389. ART-84 aggregates settlement efficiency and modeled penalty costs; cry-05 provides the audit receipt. Estimates use caller-supplied fail inputs and durations and are not regulatory notices.
 
 - Page: https://ainumbers.co/chaingraph/chains/settlement-discipline-penalty.html
 - Markdown twin: https://ainumbers.co/chaingraph/chains/settlement-discipline-penalty.md
 
 ## Workflow chain: CSDR Penalty Calculation & Exposure
 
-W-A flagship. CSDR cash-penalty calculation incl. the Oct-2025 RTS rate increases (ART-78) -> settlement-efficiency / penalty-cost aggregation (ART-84) -> audit receipt (cry-05). Computes per-fail penalties and forward book exposure. Decision-support draft.
+ART-78 estimates CSDR cash penalties at the rates in the Annex to Delegated Regulation (EU) 2017/389. ART-84 aggregates settlement efficiency and modeled penalty costs; cry-05 provides the audit receipt. Estimates use caller-supplied fail inputs and durations and are not regulatory notices.
 
 Domain: Settlement Discipline
 

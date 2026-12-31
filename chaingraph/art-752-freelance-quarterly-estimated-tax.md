@@ -11,10 +11,12 @@ Quarterly IRS estimated-tax calculator for self-employed income, ported from Ape
 - gross_income (number, required): Annual gross freelance / self-employment income in USD (Apex input grossIncome, default 120000, min 1000, max 2000000).
 - business_expenses (number, required): Business expenses in USD (Apex input expenses, default 15000, min 0, max 500000). Software, home office, equipment, professional fees, etc.
 - other_income (number, required): Other income in USD - W-2 wages, interest, dividends (Apex input otherIncome, default 0, min 0).
-- filing_status (string, required): Filing status (Apex select filingStatus). 'single' = Single / Married Filing Separately; 'mfj' = Married Filing Jointly.
+- filing_status (string, required): Filing status; mfs is priced on the single schedule and uses the $75,000 prior-year AGI test for the 110% safe harbor.
 - state (string, required): State tax bucket (Apex select state). Illustrative elective rates: none=0, low=0.03, mid=0.05, high=0.093. An assumption, not a jurisdiction lookup.
-- prior_year_tax (number, required): Prior-year federal tax in USD (Form 1040 line 24; Apex priorYearTax, default 0). Drives the safe harbor; 0 selects the 90%-of-current fallback.
+- prior_year_tax (number, required): Prior-year federal tax (USD), figured per Form 1040-ES line 12b instructions before the 100%/110% step. Do not copy Form 1040 line 24 unadjusted.
 - ytd_paid (number, required): Year-to-date estimated payments already made in USD (Apex input ytdPaid, default 0, min 0).
+- prior_year_agi (number, optional): Optional preceding-year AGI in USD; above 150000 (75000 for mfs) the prior-year leg is 110%. Absent: 100%, flagged unevaluated.
+- prior_year_full_year_return (boolean, optional): Optional. False: preceding year was short or unfiled, so 90% of current-year tax applies, flagged. True with prior_year_tax 0: safe harbor 0.
 
 ## Outputs
 

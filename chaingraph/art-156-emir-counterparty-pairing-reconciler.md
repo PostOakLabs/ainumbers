@@ -6,6 +6,22 @@ Pair two counterparties EMIR Refit reports by UTI and reconcile the caller-suppl
 - Markdown twin: https://ainumbers.co/chaingraph/art-156-emir-counterparty-pairing-reconciler.md
 - MCP tool: reconcile_emir_pairing (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- report_a (object, required): Counterparty A trade report fields (must include uti)
+- report_b (object, required): Counterparty B trade report fields (must include uti)
+- matching_fields (array, required): Field names to reconcile (max 148)
+- numeric_tolerance_pct (number, optional): Percentage tolerance for numeric fields
+
+## Outputs
+
+- paired (boolean, optional)
+- uti_match (boolean, optional)
+- fields_checked (number, optional)
+- fields_matched (number, optional)
+- breaks (array, optional)
+- reconciled (boolean, optional)
+
 ## Sample
 
 ```json

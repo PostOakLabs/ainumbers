@@ -86,10 +86,13 @@ assert(
   filesHit('scripts-verify', ['data/bank-fact-freshness.json', 'data/reg-deadlines.json', 'deadline-wall.html']) === true,
   'incident replay: PR #3244 exact file list → scripts-verify hit=true',
 );
-// ── Fixture 5 control: an unrelated data/ file stays irrelevant ─────────────
-// The derived regen owns data/suite-map.json's consumers, so its gates are
-// advisory on a PR and main's regen heals; skipping stays correct for it.
-assert(filesHit('scripts-verify', ['data/suite-map.json']) === false, 'regen-owned data/ file → scripts-verify hit=false (control)');
+// ── Fixture 5 control: a regen-owned file no glob reaches stays irrelevant ──
+// The derived regen owns guides/index.html, so its gates are advisory on a PR
+// and main's regen heals; skipping stays correct for it. (The control pinned
+// data/suite-map.json until PUBLIC-RESEARCH-PATH-GUARD-1 (#3578, 2026-12-06)
+// added data/*.json to scripts-verify on purpose — every top-level data JSON
+// is relevant now — so the control moved to a regen-owned page no glob reaches.)
+assert(filesHit('scripts-verify', ['guides/index.html']) === false, 'regen-owned generated page → scripts-verify hit=false (control)');
 
 if (failures) {
   console.log(`check-ci-relevant test: ${failures} failure(s)`);

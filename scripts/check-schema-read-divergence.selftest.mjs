@@ -50,21 +50,24 @@ const manifestIndex = loadManifestIndex(REPO);
 // declared — and the original exact-set expectations (7 declared-never-read
 // schema lies, 11 unmatched reads) have described no live state since. The
 // ART09-CLASS detection power is kept by MUTATION (SO #34): one canonical read
-// flipped back to its pre-cure legacy twin (`classification_dt`) in a TEMP copy
-// of the kernel must surface as exactly that alias pair — the mechanism the
-// original finding was made of. Zero kernel bytes edited on disk.
+// flipped to a legacy-spelling twin in a TEMP copy of the kernel must surface as
+// exactly that alias pair — the mechanism the original finding was made of. Zero
+// kernel bytes edited on disk. (The original twin `classification_dt` left the
+// kernel in #3507's DORA clock repair, which also grew the schema to 21 fields;
+// the mutation now flips transactions_affected_value_pct to its lexicon twin
+// transactions_affected_val_pct — val→value in TOKEN_LEXICON.)
 console.log('── Control 1 (cured truth + mutation RED): art-09-dora-incident-classifier ──');
 {
   const rec = sweepKernel(REPO, 'chaingraph/kernels/art-09-dora-incident-classifier.kernel.mjs', manifestIndex);
   check('cured truth: live verdict is CLEARED (kernel reads its published names since #1598)', rec.verdict === 'CLEARED', rec.verdict + ' ' + JSON.stringify(rec.read_not_declared) + JSON.stringify(rec.declared_not_read));
-  check('cured truth: reads == declared (14 fields)', rec.declared.length === 14 && setEq(rec.reads, rec.declared), JSON.stringify({ reads: rec.reads, declared: rec.declared }));
+  check('cured truth: reads == declared (21 fields)', rec.declared.length === 21 && setEq(rec.reads, rec.declared), JSON.stringify({ reads: rec.reads, declared: rec.declared }));
   check('cured truth: declared source is the manifest file (primary)', rec.declared_source === 'manifests/art-09-dora-incident-classifier.manifest.json', String(rec.declared_source));
 
   const tmpMut = fs.mkdtempSync(path.join(os.tmpdir(), 'srd-mut-'));
   try {
     const src = fs.readFileSync(path.join(REPO, 'chaingraph/kernels/art-09-dora-incident-classifier.kernel.mjs'), 'utf8');
-    const mutated = src.replaceAll('pp.classification_datetime', 'pp.classification_dt');
-    check('mutation applied (one canonical read flipped to the legacy twin)', mutated !== src);
+    const mutated = src.replaceAll('pp.transactions_affected_value_pct', 'pp.transactions_affected_val_pct');
+    check('mutation applied (one canonical read flipped to a legacy-spelling twin)', mutated !== src);
     fs.mkdirSync(path.join(tmpMut, 'kernels'), { recursive: true });
     fs.writeFileSync(path.join(tmpMut, 'kernels', 'art-09-mut.kernel.mjs'), mutated);
     const mrec = sweepKernel(tmpMut, 'kernels/art-09-mut.kernel.mjs', manifestIndex);
@@ -72,10 +75,10 @@ console.log('── Control 1 (cured truth + mutation RED): art-09-dora-incident
     check('mutation RED: triage class is ART09-CLASS', mrec.triage?.class === 'ART09-CLASS', JSON.stringify(mrec.triage));
     check('mutation RED: exactly the flipped alias pair is detected',
       mrec.triage?.alias_pairs?.length === 1
-      && mrec.triage.alias_pairs[0].read === 'classification_dt'
-      && mrec.triage.alias_pairs[0].declared_counterpart === 'classification_datetime',
+      && mrec.triage.alias_pairs[0].read === 'transactions_affected_val_pct'
+      && mrec.triage.alias_pairs[0].declared_counterpart === 'transactions_affected_value_pct',
       JSON.stringify(mrec.triage));
-    check('mutation RED: the canonical twin is surfaced declared-never-read', setEq(mrec.declared_not_read, ['classification_datetime']), JSON.stringify(mrec.declared_not_read));
+    check('mutation RED: the canonical twin is surfaced declared-never-read', setEq(mrec.declared_not_read, ['transactions_affected_value_pct']), JSON.stringify(mrec.declared_not_read));
   } finally {
     fs.rmSync(tmpMut, { recursive: true, force: true });
   }

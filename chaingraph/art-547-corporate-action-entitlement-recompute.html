@@ -94,7 +94,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
 
 </style>
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-547-corporate-action-entitlement-recompute.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:426290aa93af154925c8418526e40ce47f1ccab54eb19febae4774c50041c1b3">
+<meta name="kernel-digest" content="sha256:72492e7b84407ac2a7ca764b94c455492bcde430629399205be5f1419f8319f5">
 </head>
 <body>
 <nav>
@@ -211,7 +211,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-547-corporate-action-entitlement-recompute.kernel.mjs">art-547-corporate-action-entitlement-recompute.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:426290aa93af154925c8418526e40ce47f1ccab54eb19febae4774c50041c1b3</li>
+  <li>Kernel digest: sha256:72492e7b84407ac2a7ca764b94c455492bcde430629399205be5f1419f8319f5</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-547-corporate-action-entitlement-recompute.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-547-corporate-action-entitlement-recompute.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-547-corporate-action-entitlement-recompute.json">art-547-corporate-action-entitlement-recompute.json</a></li>
@@ -221,7 +221,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/426290aa93af154925c8418526e40ce47f1ccab54eb19febae4774c50041c1b3.json">426290aa93af154925c8418526e40ce47f1ccab54eb19febae4774c50041c1b3</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/72492e7b84407ac2a7ca764b94c455492bcde430629399205be5f1419f8319f5.json">72492e7b84407ac2a7ca764b94c455492bcde430629399205be5f1419f8319f5</a></li>
   <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=f8c735bc3b0e08cd6552f87402390b9f6dfe25a9feae6ed2d3309087b4b555e5">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
@@ -375,6 +375,22 @@ var _lastResult = null;
 function safeStr(v){ return typeof v === 'string' ? v.trim() : ''; }
 function isIsoDate(v){ return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v); }
 function finiteNum(v){ var n = Number(v); return (isFinite(n) && !isNaN(n)) ? n : null; }
+// Splits a finite non-negative JS number into exact decimal digits + scale, from its
+// shortest round-trip string (expands exponent form), so products can be taken in BigInt.
+function decimalParts(n){
+  var s = String(n);
+  var m = /^([0-9]*)\.?([0-9]*)[eE]([+-]?[0-9]+)$/.exec(s);
+  if (m) {
+    var digits = m[1] + m[2];
+    var point = m[1].length + parseInt(m[3], 10);
+    if (point <= 0) { digits = '0'.repeat(1 - point) + digits; point = 1; }
+    else if (point > digits.length) digits = digits.padEnd(point, '0');
+    s = digits.slice(0, point) + '.' + digits.slice(point);
+  }
+  var parts = s.split('.');
+  var fp = parts[1] || '';
+  return { digits: BigInt(parts[0] + fp), scale: fp.length };
+}
 function round2(n){ return Math.round((n + Number.EPSILON) * 100) / 100; }
 
 var CASH_RATE_TYPES = ['DVCA'];
@@ -443,9 +459,16 @@ function runCompute(){
       cash_entitlement = round2(qty * rate);
     } else {
       entitlement_mode = 'SHARES';
-      var raw_shares = qty * rate;
-      whole_shares = Math.floor(raw_shares);
-      fractional_shares = round2(raw_shares - whole_shares);
+      // Exact decimal product (BigInt): a binary-float product such as 100 * 0.29
+      // (28.999999999999996) must not lose a whole share to Math.floor.
+      var a = decimalParts(qty);
+      var b = decimalParts(rate);
+      var prod = a.digits * b.digits;
+      var den = 10n ** BigInt(a.scale + b.scale);
+      whole_shares = Number(prod / den);
+      var rem = prod % den;
+      // fraction rounded half-up to 2 decimals, as before
+      fractional_shares = Number((rem * 100n * 2n + den) / (den * 2n)) / 100;
       fractional_shares_present = fractional_shares > 0;
     }
   }

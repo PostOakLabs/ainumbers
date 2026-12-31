@@ -4,7 +4,7 @@
   "kernel_digest": "sha256:0188afefdc40d10dd5d1058b02fdf32126f50994c6cdfc0389f7e1cf93cfe295",
   "model_path": "chaingraph/fv/dafny/art-224-fha-mip-eligibility/model.dfy",
   "model_digest": "sha256:5ac4d802864b51a4457bb86d58c5896f140f4a56da3ce4cc10b454c64697ae5c",
-  "spec_digest": "sha256:6079d9a81b0d7913a06308a5bb3680e27bb0b5b6e7567103eb0f020cafd28c51",
+  "spec_digest": "sha256:c3bde15431b68087ff3092d20507780f8033741dc1574f59073519173890d189",
   "toolchain": {
     "dafny": "4.11.0",
     "z3": "4.12.1"
@@ -57,10 +57,10 @@
     "The model guarantees `o.fha_eligible == (o.fico_eligible && o.ltv_eligible)`. Pins output_payload.fha_eligible, the eligible_base conjunction.",
     "The model guarantees `o.ufmip_amount == r2(base * 0.0175)`. Pins output_payload.ufmip.amount.",
     "The model guarantees `o.ufmip_rate_pct == 1.75`. Pins output_payload.ufmip.rate_pct, r4(0.0175*100).",
-    "The model guarantees `o.rate == annualRate(base, ltv, term)`. Pins the 0.15-0.75 pct annual MIP grid by term/LTV/base threshold.",
-    "The model guarantees `o.annual_rate_pct == r4(o.rate * 100.0)`. Pins output_payload.annual_mip.rate_pct.",
-    "The model guarantees `o.annual_amount == r2(base * o.rate)`. Pins output_payload.annual_mip.annual_amount.",
-    "The model guarantees `o.monthly_amount == r4(o.annual_amount / 12.0)`. Pins output_payload.annual_mip.monthly_amount over the rounded annual amount.",
+    "The model guarantees `o.rate == annualRate(base, ltv, term)`. This uses the model's own rate table, which can differ from the tool (see the claim).",
+    "The model guarantees `o.annual_rate_pct == r4(o.rate * 100.0)`. This uses the model's rate table and is not guaranteed to match the tool.",
+    "The model guarantees `o.annual_amount == r2(base * o.rate)`. This uses the model's rate table and is not guaranteed to match the tool.",
+    "The model guarantees `o.monthly_amount == r4(o.annual_amount / 12.0)`. This uses the model's rate table and is not guaranteed to match the tool.",
     "The model guarantees `o.duration == (if ltv <= 90.0 then \"11_years\" else \"life_of_loan\")`. Pins output_payload.annual_mip.duration.",
     "The model guarantees `o.front_ok == ((front == 0.0 || front <= 31.0) || (front > 31.0 && front <= 40.0))`. Pins output_payload.dti.front_dti_ok, guideline or compensating factor.",
     "The model guarantees `o.back_ok == ((back == 0.0 || back <= 43.0) || (back > 43.0 && back <= 57.0))`. Pins output_payload.dti.back_dti_ok.",
@@ -72,6 +72,6 @@
     "The model guarantees `o.term == term`. Pins the resolved term_years echo.",
     "The model guarantees `o.fico == fico`. Pins the resolved fico_score echo."
   ],
-  "claim": "Proved over exact reals for the Dafny model. The model's agreement with the shipped JavaScript is measured, not proved: maximum divergence 0 over 2 golden vectors.",
+  "claim": "Proved over exact reals for the Dafny model. The model selects annual MIP from its own term, LTV and base-loan table. For loans of 15 years or less above $726,200, the model uses 0.40% throughout the LTV band up to 90%, so it does not match the current tool's 0.15% when LTV is at or below 78%. The model's agreement with the shipped JavaScript is measured, not proved, and was measured against an earlier version of the kernel (the recorded kernel digest is that earlier version): maximum divergence 0 over 2 golden vectors. On the kernel as of 22 December 2026, both vectors differ in table_version and table_source, and the explanatory note is worded differently.",
   "produced_at": "2026-12-02T01:36:27Z"
 }

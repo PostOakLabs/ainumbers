@@ -2,7 +2,7 @@
 type: MandateTypeGroup
 title: "attestation_mandate"
 description: "OpenChainGraph tools whose decisions carry mandate_type \"attestation_mandate\"."
-tags: ["attestation_mandate", "count-39"]
+tags: ["attestation_mandate", "count-40"]
 timestamp: 2026-07-14
 generated: { by: "ainumbers/generate-okf", at: "2026-07-14" }
 status: stable
@@ -10,7 +10,7 @@ status: stable
 
 # attestation_mandate
 
-39 tool(s) in this mandate-type group:
+40 tool(s) in this mandate-type group:
 
 - [On-Chain Cash-Leg Finality Checker](../tools/506-onchain-cash-leg-finality-checker.md)
 - [GENIUS Act Reserve Attestation Pre-Check](../tools/art-06-genius-act-reserve-attestation.md)
@@ -51,3 +51,4 @@ status: stable
 - [Publish Index Head](../tools/art-658-publish-index-head.md)
 - [Publish Fund NAV Head](../tools/art-659-publish-fund-nav-head.md)
 - [Recompute Book MTM](../tools/art-862-recompute-book-mtm.md)
+- [Stripe Payout to GL and Bank Tie-Out](../tools/art-865-stripe-payout-gl-recon.md)

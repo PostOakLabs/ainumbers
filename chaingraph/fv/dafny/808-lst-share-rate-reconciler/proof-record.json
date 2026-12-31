@@ -1,0 +1,64 @@
+{
+  "tool_id": "808-lst-share-rate-reconciler",
+  "kernel_path": "chaingraph/kernels/808-lst-share-rate-reconciler.kernel.mjs",
+  "kernel_digest": "sha256:1c1817fd2937bc5d5c88588ea12359d0265927fe6ae39f891874191732500c98",
+  "model_path": "chaingraph/fv/dafny/808-lst-share-rate-reconciler/model.dfy",
+  "model_digest": "sha256:048eeafde1743f7e2d1cc18f9f9e5adf1a8222e279eb71fe3f7ff7f8abd32198",
+  "spec_digest": "sha256:294163f7f16d2705339ce187369e4a91e5c3cac5ff55c30934a71fb3baa4852f",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "61 verified, 0 errors",
+    "z3_seconds": 8.593
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 18
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 125,
+    "executed": 148,
+    "kill_rate": 0.845,
+    "by_family": {
+      "S1": [
+        55,
+        75
+      ],
+      "S2": [
+        18,
+        20
+      ],
+      "S3": [
+        52,
+        53
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 55,
+    "excluded_wrapper_or_lemma": 174,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "15/15",
+    "max_divergence": 0,
+    "tolerance": "all compared fields exact (no numeric tolerance)"
+  },
+  "properties": [
+    "Pins the refusal path of TwinCompute: reasons equals the model's ordered Reasons(r) list (holder check, per-snapshot field checks, duplicate snapshot ids, wrap and unwrap array and per-operation checks); when any reason is present the payload carries no network label and empty snapshots, fee_accrual_between_snapshots, wraps and unwraps.",
+    "Pins the accepted path shape: with no reasons, the output has one snapshot row per input snapshot, one accrual row per adjacent pair, one wrap row per wrap operation and one unwrap row per unwrap operation, with the fixed scope note and issues equal to the computed reasons list.",
+    "Pins each snapshot row over exact integers: balance = floor(holder_shares * internal_ether / internal_shares), balance_remainder is the matching remainder, cost_to_deposit_round_up = balance + 1 when the remainder is non-zero, total_shares = internal_shares + external_shares, external_ether = floor(external_shares * internal_ether / internal_shares), and total_pooled_ether = internal_ether + external_ether.",
+    "Pins the cross-check residuals (declared totals minus computed totals, absent when no total is declared) and the optional fee block (nofee_balance = floor(holder_shares * internal_ether / (internal_shares - shares_minted_as_fees)), net_balance = balance, fee_dilution = nofee_balance - net_balance).",
+    "Pins accrual rows: balance_delta is the next balance minus the previous balance, rebase_direction follows the sign of the delta, and fee_dilution_at_to is the fee dilution of the later snapshot when present.",
+    "Pins wrap and unwrap rows: shares out and ether out use floor division against the referenced snapshot, remainders and the round-trip loss and its bound are computed in the model, and floors_to_zero holds exactly when the converted amount is zero.",
+    "Pins raw-slot handling in TwinComputeFull, which is the single call the twin driver makes: validation, ordered reasons, refusal and both rounding directions live in the model, and the driver only tags JSON values."
+  ],
+  "claim": "Proved over the Dafny model; measured twin divergence at most 0 on 15 vectors. Model provenance: model-written, text-only. The model's agreement with the shipped JavaScript is measured, not proved. Scope note: The twin driver converts JSON values into tagged raw slots and calls TwinComputeFull once; validation, ordered reasons and the rounding arithmetic live in the model. Mutation scores TwinCompute and function bodies only. 17 mutants timed out at verification and count as not killed.",
+  "produced_at": "2026-12-22T02:17:24Z"
+}

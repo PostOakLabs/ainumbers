@@ -40,7 +40,7 @@ const ASSET_TYPES = [
 ];
 const ASSET_MAP = Object.fromEntries(ASSET_TYPES.map(a => [a.value, a]));
 
-function analyzeAssets(assets, issuerType) {
+function analyzeAssets(assets) {
   // Exact cents: integer-cent sum so float drift (0.1+0.1+0.7 = 0.8999999999999999) never decides coverage.
   const totalReserveCents = assets.reduce((s, a) => s + Math.round(Number(a.usd ?? 0) * 100), 0);
   const totalReserve = totalReserveCents / 100;
@@ -50,18 +50,18 @@ function analyzeAssets(assets, issuerType) {
     if (def.eligibility === 'prohibited') {
       issues.push(`${def.label} is not a permitted reserve asset under GENIUS Act, Pub. L. 119-27 (S.1582) §4(a)`);
     } else if (def.eligibility === 'conditional') {
-      if (a.type === 'agency_mbs' && issuerType !== 'bank') {
-        issues.push('Agency/GSE securities are only permitted for insured depository institution issuers');
-      } else if (a.type !== 'agency_mbs') {
-        issues.push(`${def.label}: verify eligibility with counsel — classified as conditional`);
-      }
+      issues.push(`${def.label}: statutory eligibility not established; excluded from counted reserves`);
     }
     if (def.maturityRequired && def.maxMaturityDays != null) {
-      const mat = a.maturity != null ? Number(a.maturity) : null;
+      const mat = a.maturity != null && a.maturity !== '' ? Number(a.maturity) : null;
       if (mat === null) {
         issues.push(`Maturity not specified — ${def.label} requires maturity ≤ ${def.maxMaturityDays} days`);
+      } else if (!Number.isFinite(mat) || mat < 0) {
+        issues.push(`Invalid maturity for ${def.label}: expected a finite, nonnegative number of days`);
       } else if (mat > def.maxMaturityDays) {
         issues.push(`Maturity ${mat} days exceeds ${def.maxMaturityDays}-day limit for ${def.label}`);
+      } else if (a.type === 'repo_treasury' && mat !== 1) {
+        issues.push(`Maturity ${mat} days is not overnight for ${def.label}`);
       }
     }
     const pct = totalReserve > 0 ? (Number(a.usd ?? 0) / totalReserve * 100) : 0;
@@ -71,7 +71,8 @@ function analyzeAssets(assets, issuerType) {
       pct: parseFloat(pct.toFixed(2)),
     };
   });
-  return { totalReserve, totalReserveCents, assetResults };
+  const countedReserveCents = assetResults.reduce((s, a) => s + (a.has_fail ? 0 : Math.round(a.usd * 100)), 0);
+  return { totalReserve, countedReserveCents, assetResults };
 }
 
 /**
@@ -80,7 +81,6 @@ function analyzeAssets(assets, issuerType) {
  *   report_month?:              string,   // e.g. '2027-02'
  *   outstanding_tokens_reported: number,
  *   token_price?:                number,   // USD par value, default 1.00
- *   issuer_type?:                'bank' | 'nonbank_federal' | 'nonbank_state',
  *   assets?:                     Array<{ type, usd, maturity?, custodian? }>,
  *   certifying_officers?:        Array<{ role: 'CEO'|'CFO', identity_id: string }>,
  *                                // OCG SPEC.md §27.3 dual_control(2): satisfied only when a
@@ -99,7 +99,6 @@ export function compute(pp) {
   const reportMonth  = pp.report_month ?? '';
   const tokens        = Number(pp.outstanding_tokens_reported ?? 0);
   const price         = Number(pp.token_price ?? 1);
-  const issuerType     = pp.issuer_type ?? 'nonbank_state';
   const assets         = pp.assets ?? [];
   const certifyingOfficers = pp.certifying_officers ?? [];
   const ceoCert        = certifyingOfficers.find(o => o?.role === 'CEO' && o?.identity_id) ?? null;
@@ -112,8 +111,10 @@ export function compute(pp) {
 
   const totalLiabCents = Math.round(tokens * price * 100);
   const totalLiab = totalLiabCents / 100;
-  const { totalReserve, totalReserveCents, assetResults } = analyzeAssets(assets, issuerType);
-  const coverageRatio = totalLiabCents > 0 ? totalReserveCents / totalLiabCents : 0;
+  const { totalReserve, countedReserveCents, assetResults } = analyzeAssets(assets);
+  const coverageRatio = totalLiabCents > 0 ? countedReserveCents / totalLiabCents : 0;
+  const countedReserve = countedReserveCents / 100;
+  const hardAssetFail = assetResults.some(a => a.has_fail && a.def.eligibility !== 'conditional');
 
   const prohibitedTotal  = assetResults.filter(a => a.def.eligibility === 'prohibited').reduce((s, a) => s + a.usd, 0);
   const conditionalTotal = assetResults.filter(a => a.def.eligibility === 'conditional' && a.has_fail).reduce((s, a) => s + a.usd, 0);
@@ -180,7 +181,7 @@ export function compute(pp) {
   if (coverageRatio < 1) {
     failingDimensions.push({
       dim: 'Coverage ratio < 100%',
-      detail: `Reserves (${totalReserve.toFixed(2)}) cover only ${(coverageRatio * 100).toFixed(2)}% of outstanding tokens. Shortfall: ${(totalLiab - totalReserve).toFixed(2)}.`,
+      detail: `Reserves (${countedReserve.toFixed(2)}) cover only ${(coverageRatio * 100).toFixed(2)}% of outstanding tokens. Shortfall: ${(totalLiab - countedReserve).toFixed(2)}.`,
       ref: 'GENIUS Act, Pub. L. 119-27 (S.1582) §4(a)',
     });
   }
@@ -216,7 +217,7 @@ export function compute(pp) {
 
   // Determination
   let determination;
-  const hardFail = coverageRatio < 1 || prohibitedTotal > 0 || !dualControlSatisfied || (onchain_supply_check.provided && onchain_supply_check.match === false);
+  const hardFail = coverageRatio < 1 || hardAssetFail || !dualControlSatisfied || (onchain_supply_check.provided && onchain_supply_check.match === false);
   const softWarn = conditionalTotal > 0 || !examinerNamed || !custodyDisclosed || (mom_diff && mom_diff.large_swing_flag);
   if (hardFail) determination = 'FAIL';
   else if (softWarn) determination = 'WARN';
@@ -237,9 +238,9 @@ export function compute(pp) {
     monthly_disclosure_determination: determination,
     report_month: reportMonth,
     coverage_ratio_pct: parseFloat((coverageRatio * 100).toFixed(4)),
-    total_reserves_usd: totalReserve,
+    total_reserves_usd: countedReserve,
     total_liabilities_usd: totalLiab,
-    reserve_shortfall_usd: parseFloat(Math.max(0, totalLiab - totalReserve).toFixed(2)),
+    reserve_shortfall_usd: parseFloat(Math.max(0, totalLiab - countedReserve).toFixed(2)),
     prohibited_assets_usd: prohibitedTotal,
     conditional_assets_usd: conditionalTotal,
     custody_locations: custodyLocations,

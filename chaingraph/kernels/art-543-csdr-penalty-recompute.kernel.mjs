@@ -16,11 +16,13 @@
  * versioned RTS rate-schedule constant (`rate_table_version`) -- never a fetched or
  * invented per-venue table, the art-506 discipline (TRADFI-OPS-BUILD-SPEC.md §0).
  *
- * RTS rate schedule (CSDR-RTS-2025-10, ESMA Final Report 13 Oct 2025, ESMA74-2119945926-
- * 3430): a closed, versioned, enumerated table -- shipped as a constant, unlike the
- * ISIN->asset-class mapping and reference price, which stay caller-supplied. Only the
- * 2025-10-13 ESMA Final Report date is corroborated; no further provision date is
- * written here (TRADFI-OPS-BUILD-SPEC.md §1 date-discipline warning).
+ * Rate schedule (CSDR-DR-2017-389-ANNEX): the Annex "Penalty rates applicable to
+ * settlement fails" of Commission Delegated Regulation (EU) 2017/389, original OJ text
+ * (no amending act in force at the 2026-12-11 capture), a closed, versioned, enumerated
+ * table -- shipped as a constant, unlike the ISIN->asset-class mapping and reference
+ * price, which stay caller-supplied. The Annex sets ONE rate per instrument category;
+ * it does not differ by penalty type. The cash-fail row (central bank overnight rate,
+ * floor 0) is not a fixed bp rate and is not modelled.
  *
  * SPEC.md §25 PRIVATE-INPUT PROFILE (optional per artifact, kernel MUST implement the
  * path): ISIN and counterparty_id are enumerable/re-identifiable inputs. Each fail MAY
@@ -49,14 +51,22 @@ const TOOL_ID = 'art-543-csdr-penalty-recompute';
 const TOOL_VERSION = '1.0.0';
 export const meta = { tool_id: TOOL_ID, tool_version: TOOL_VERSION, mcp_name: 'recompute_csdr_penalty', mandate_type: 'compliance_mandate', gpu: false };
 
-const RATE_TABLE_VERSION = 'CSDR-RTS-2025-10';
-// bps/day per asset_class x penalty_type, ESMA Final Report 13 Oct 2025 (ESMA74-2119945926-3430).
+const RATE_TABLE_VERSION = 'CSDR-DR-2017-389-ANNEX';
+// bps/day per asset_class (1 bp = 0.0001), Annex of Delegated Regulation (EU) 2017/389,
+// https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32017R0389
+// Annex rows: 1 liquid shares, 2 illiquid shares, 3 SME-growth non-debt, 4 sovereign-type
+// debt, 5 other debt, 6 SME-growth debt, 7 all other instruments (ETFs sit here).
 const RATE_TABLE = {
-  equity: { sefp: 1.0, lmfp: 0.5, csdp: 0.5 },
-  ssa_bond: { sefp: 0.5, lmfp: 0.25, csdp: 0.25 },
-  non_ssa_bond: { sefp: 0.5, lmfp: 0.25, csdp: 0.25 },
-  other: { sefp: 0.5, lmfp: 0.5, csdp: 0.5 },
+  equity: 1.0,
+  illiquid: 0.5,
+  sme_growth_equity: 0.25,
+  ssa_bond: 0.1,
+  non_ssa_bond: 0.2,
+  sme_growth_bond: 0.15,
+  etf: 0.5,
+  other: 0.5,
 };
+const PENALTY_TYPES = ['sefp', 'lmfp', 'csdp'];
 
 const SHA256_SALTED_SCHEME = 'sha256-salted@1';
 const SHA256_COMMITMENT_RE = /^sha256:[0-9a-f]{64}$/;
@@ -65,7 +75,7 @@ function isNonEmptyString(v) { return typeof v === 'string' && v.trim().length >
 function isFiniteNum(v) { return typeof v === 'number' && Number.isFinite(v); }
 function isCommitment(v) { return typeof v === 'string' && SHA256_COMMITMENT_RE.test(v); }
 
-const NOTE = 'DECISION-SUPPORT DRAFT -- not a regulatory penalty notice. Deterministic per-ISIN/day cash-penalty recompute against a versioned RTS rate schedule; verify against current CSDR Delegated Reg. (RTS) (EU) 2018/1229 as amended and ESMA RTS (Final Report 13 Oct 2025). Partial-settlement credit applies proportionally. reference_price is caller-supplied per fail -- never derived from notional (fixes art-78-csdr-penalty-calculator\'s reachability defect; art-78 itself is unchanged).';
+const NOTE = 'DECISION-SUPPORT DRAFT -- not a regulatory penalty notice. Deterministic per-ISIN/day cash-penalty recompute against the versioned rate schedule in the Annex of Commission Delegated Reg. (EU) 2017/389 (original text; the cash-fail row is not modelled). Partial-settlement credit applies proportionally. reference_price is caller-supplied per fail -- never derived from notional (fixes art-78-csdr-penalty-calculator\'s reachability defect; art-78 itself is unchanged).';
 
 function emptyResult(reason, extra, flags) {
   return {
@@ -91,7 +101,7 @@ export function compute(pp) {
 
   const declaredVersion = isNonEmptyString(pp.rate_table_version) ? pp.rate_table_version.trim() : null;
   if (declaredVersion !== RATE_TABLE_VERSION) {
-    rejected_inputs.push({ where: 'rate_table_version', reason: `must be exactly "${RATE_TABLE_VERSION}" -- the RTS rate schedule is a closed, versioned, enumerated table (TRADFI-OPS-BUILD-SPEC.md §0) and cannot be silently substituted`, supplied: declaredVersion });
+    rejected_inputs.push({ where: 'rate_table_version', reason: `must be exactly "${RATE_TABLE_VERSION}" -- the Annex rate schedule is a closed, versioned, enumerated table (TRADFI-OPS-BUILD-SPEC.md §0) and cannot be silently substituted`, supplied: declaredVersion });
     return emptyResult('rate_table_version_missing_or_mismatched', { recompute_id, rate_table_version: declaredVersion, rejected_inputs }, ['CSDR_PENALTY_KILL_CONDITION_RATE_TABLE_VERSION_INVALID']);
   }
 
@@ -137,10 +147,10 @@ export function compute(pp) {
 
     const asset_class = isNonEmptyString(f.asset_class) ? f.asset_class.trim() : null;
     const penalty_type = isNonEmptyString(f.penalty_type) ? f.penalty_type.trim() : null;
-    const rateRow = asset_class ? RATE_TABLE[asset_class] : null;
-    const daily_rate_bps = rateRow && penalty_type ? rateRow[penalty_type] : undefined;
+    const classKnown = asset_class !== null && Object.prototype.hasOwnProperty.call(RATE_TABLE, asset_class);
+    const daily_rate_bps = classKnown && PENALTY_TYPES.includes(penalty_type) ? RATE_TABLE[asset_class] : undefined;
     if (daily_rate_bps === undefined) {
-      rejected_inputs.push({ where: `open_fails[${i}]`, reason: `no RTS rate for asset_class="${asset_class}" / penalty_type="${penalty_type}"`, supplied: { asset_class, penalty_type } });
+      rejected_inputs.push({ where: `open_fails[${i}]`, reason: `no Annex rate for asset_class="${asset_class}" / penalty_type="${penalty_type}"; allowed asset_class: ${Object.keys(RATE_TABLE).join(', ')}`, supplied: { asset_class, penalty_type } });
       return;
     }
 

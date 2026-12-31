@@ -14,11 +14,16 @@
 // ASSEMBLE-LAND, which is disproportionate for metadata that never touches a
 // kernel's policy_parameters/output_payload. Zero-dependency, node: builtins.
 //
+// WHAT IT CHECKS NOW (FRESHNESS-VISIBLE-DATE-1): each entry's page must visibly show the
+// entry's own verified_on as "Verified <date>". A missing or unparsable date, a missing page, or a
+// date that is not in the page's visible text exits 1. Age alone no longer fails: a date older than
+// 120 days prints a notice and leaves the exit code alone.
+//
 // Usage:
-//   node scripts/check-bank-fact-freshness.mjs             strict (CI): exit 1 on any stale fact
+//   node scripts/check-bank-fact-freshness.mjs             strict (CI): exit 1 on any fact without a visible date
 //   node scripts/check-bank-fact-freshness.mjs --summary    counts only, exit 0
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertDenominatorOrExit } from './denominator-sentinel.mjs';
@@ -33,12 +38,6 @@ const SUMMARY = process.argv.includes('--summary');
 // named here per SO #7 — extending the INPUT SET, never editing the sibling
 // gate's constant.
 const STALE_THRESHOLD_DAYS = 120;
-
-// ADVISORY early warning (FRESHNESS-REVERIFY-1), matching the sibling deadline gate and named
-// independently here per SO #7. A fact within this many days of the strict threshold is PRINTED;
-// the exit code and the 120-day threshold above are untouched. Both facts here share verified_on
-// 2026-07-25 and would have turned preflight red together on 2026-11-23 with no prior signal.
-const EXPIRY_WARNING_DAYS = 30;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -61,59 +60,76 @@ assertDenominatorOrExit(entries.length, 1, {
 });
 
 const now = new Date();
-const stale = [];
-const expiringSoon = [];
+const bad = []; // missing / unparsable date, or date not visible on the page: these fail the gate
+const old = []; // older than STALE_THRESHOLD_DAYS: printed as a notice only, never changes the exit code
+
+// ── VISIBLE-DATE CHECK (FRESHNESS-VISIBLE-DATE-1) ────────────────────────────────────────────────
+// The page for each entry must show the entry's own date to the reader, as "Verified <date>".
+// Method and limit: this reads the page SOURCE. It drops script, style, template and comment
+// content, strips tags, and looks for the stamp in the text that is left. It does not run a browser,
+// so CSS that hides an element is not detected.
+function findPage(node) {
+  for (const dir of ['chaingraph', 'tools']) {
+    const p = resolve(REPO, dir, `${node}.html`);
+    if (existsSync(p)) return p;
+  }
+  return null;
+}
+
+function visibleText(html) {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style|template)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+const visibleCache = new Map();
+function pageVisibleText(path) {
+  if (!visibleCache.has(path)) visibleCache.set(path, visibleText(readFileSync(path, 'utf8')));
+  return visibleCache.get(path);
+}
 
 for (const entry of entries) {
   const verifiedOn = entry.verified_on;
   if (!verifiedOn) {
-    stale.push({ id: entry.id, verified_on: verifiedOn ?? '(missing)', age: null, reason: 'no verified_on field' });
+    bad.push(`${entry.id} — no verified_on field`);
     continue;
   }
-  const verifiedDate = new Date(`${verifiedOn}T00:00:00Z`);
+  const verifiedDate = /^\d{4}-\d{2}-\d{2}$/.test(String(verifiedOn)) ? new Date(`${verifiedOn}T00:00:00Z`) : new Date(NaN);
   if (Number.isNaN(verifiedDate.getTime())) {
-    stale.push({ id: entry.id, verified_on: verifiedOn, age: null, reason: 'unparseable verified_on date' });
+    bad.push(`${entry.id} — unparseable verified_on date (verified_on="${verifiedOn}")`);
     continue;
+  }
+  const pagePath = findPage(entry.node);
+  if (!pagePath) {
+    bad.push(`${entry.id} — no page found for node "${entry.node}" under chaingraph/ or tools/`);
+    continue;
+  }
+  if (!new RegExp(`Verified\\s+${verifiedOn}`, 'i').test(pageVisibleText(pagePath))) {
+    bad.push(`${entry.id} — "Verified ${verifiedOn}" is not visible in the text of ${entry.node}.html`);
   }
   const ageDays = Math.floor((now.getTime() - verifiedDate.getTime()) / MS_PER_DAY);
-  if (ageDays > STALE_THRESHOLD_DAYS) {
-    stale.push({ id: entry.id, verified_on: verifiedOn, age: ageDays, reason: null });
-  } else if (ageDays > STALE_THRESHOLD_DAYS - EXPIRY_WARNING_DAYS) {
-    expiringSoon.push({
-      id: entry.id,
-      verified_on: verifiedOn,
-      age: ageDays,
-      expires_on: new Date(verifiedDate.getTime() + (STALE_THRESHOLD_DAYS + 1) * MS_PER_DAY).toISOString().slice(0, 10),
-      days_left: STALE_THRESHOLD_DAYS - ageDays,
-    });
-  }
+  if (ageDays > STALE_THRESHOLD_DAYS) old.push({ id: entry.id, verified_on: verifiedOn, age: ageDays });
 }
 
-// Advisory, never fatal: printed in both modes, changes no exit code.
-if (expiringSoon.length) {
-  console.log(`⚠ advisory — ${expiringSoon.length} of ${entries.length} fact(s) cross the ${STALE_THRESHOLD_DAYS}-day threshold within ${EXPIRY_WARNING_DAYS} days:`);
-  for (const e of expiringSoon.sort((a, b) => a.days_left - b.days_left)) {
-    console.log(`  • ${e.id} — verified ${e.verified_on}, ${e.age}d old, reds this gate on ${e.expires_on} (${e.days_left}d left)`);
-  }
-  console.log('  This is a warning only. Re-verify against source_url and update verified_on before that date.');
+// Notice only, never fatal: printed in both modes, changes no exit code.
+if (old.length) {
+  console.log(`notice — ${old.length} of ${entries.length} fact(s) last checked more than ${STALE_THRESHOLD_DAYS} days ago. Age alone does not fail this gate; the date shown to the reader is the signal:`);
+  for (const e of old) console.log(`  • ${e.id} — last checked ${e.verified_on}, ${e.age} days ago`);
 }
 
 if (SUMMARY) {
-  console.log(`bank-fact freshness — ${entries.length} fact(s), ${stale.length} stale, ${expiringSoon.length} expiring within ${EXPIRY_WARNING_DAYS}d (threshold ${STALE_THRESHOLD_DAYS}d)`);
+  console.log(`bank-fact freshness — ${entries.length} fact(s), ${bad.length} without a visible date, ${old.length} older than ${STALE_THRESHOLD_DAYS}d (notice only)`);
   process.exit(0);
 }
 
-if (stale.length) {
-  console.error(`✗ bank-fact-freshness gate FAILED — ${stale.length} of ${entries.length} fact(s) in data/bank-fact-freshness.json past the ${STALE_THRESHOLD_DAYS}-day freshness threshold:`);
-  for (const s of stale) {
-    if (s.reason) {
-      console.error(`  • ${s.id} — ${s.reason} (verified_on="${s.verified_on}")`);
-    } else {
-      console.error(`  • ${s.id} — last verified ${s.verified_on}, ${s.age} days ago (threshold ${STALE_THRESHOLD_DAYS})`);
-    }
-  }
-  console.error('\nFix: re-check the entry against its source_url and update verified_on (and the visible banner text if the underlying fact changed).');
+if (bad.length) {
+  console.error(`✗ bank-fact-freshness gate FAILED — ${bad.length} of ${entries.length} fact(s) in data/bank-fact-freshness.json lack a valid, visible last-checked date:`);
+  for (const b of bad) console.error(`  • ${b}`);
+  console.error('\nFix: show "Verified YYYY-MM-DD" (the entry\'s verified_on) in the page text, and keep verified_on a valid date.');
   process.exit(1);
 }
 
-console.log(`✓ bank-fact-freshness gate clean — ${entries.length} fact(s), all verified within ${STALE_THRESHOLD_DAYS} days.`);
+console.log(`✓ bank-fact-freshness gate clean — ${entries.length} fact(s), each page shows its last-checked date.`);

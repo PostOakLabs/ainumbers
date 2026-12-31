@@ -6,6 +6,20 @@ Validate a structured e-invoice against EN 16931-1:2026 mandatory field requirem
 - Markdown twin: https://ainumbers.co/chaingraph/art-159-vida-einvoice-en16931-conformance-validator.md
 - MCP tool: validate_vida_einvoice_conformance (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- invoice (object, optional)
+
+## Outputs
+
+- conformant (boolean, optional)
+- vida_ready (boolean, optional)
+- syntax_id_valid (boolean, optional)
+- mandatory_fields_checked (number, optional)
+- missing_fields (array, optional)
+- currency_code (string,null, optional)
+- total_with_vat (number, optional)
+
 ## Sample
 
 ```json

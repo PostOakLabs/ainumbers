@@ -3,7 +3,7 @@
 // (kernel + fixtures + VECTORS/DIFFERS/CITES records, GRADES PASS-PENDING-XV
 // 2026-10-18T01:23Z, Builder-verifies-at-land 30/30: every payload fixture vector
 // re-executed through compute() matching the stored outputs, APEX-PORT-112-LAND-1).
-// kernel_digest_at_authoring: sha256:2206f091ed716f4356c49f8eebb4258cd9d530b7a48109acdd54aa0c4274be10
+// kernel_digest_at_authoring: sha256:b726ea9e0105e48e924eab52f6d95830c76ec4ed2446c123ee25d6da387785cf
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.

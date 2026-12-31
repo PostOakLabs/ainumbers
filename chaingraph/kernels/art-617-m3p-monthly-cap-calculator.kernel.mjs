@@ -54,6 +54,11 @@ const PLAN_YEAR_PARAMS = {
     source: 'CMS Final CY 2026 Part D Redesign Program Instructions fact sheet',
     source_digest: 'sha256:6eb8797d77cf892afb41f9fb5be0889ccc7504e770f323f7295c66f3ee49ac2d',
   },
+  2027: {
+    annual_oop_threshold_cents: 240000,
+    source: 'CMS Announcement of CY 2027 MA Capitation Rates and Part C and Part D Payment Policies (final Rate Announcement, April 6 2026), Attachment V Table V-2: Out-of-Pocket Threshold $2,400',
+    source_digest: 'sha256:8bb37a0969062c57600f5cea9a0f2f281ee1377d91444afc36554f58ad0d8504',
+  },
 };
 const DEFAULT_PLAN_YEAR = 2026;
 

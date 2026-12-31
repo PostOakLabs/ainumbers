@@ -58,7 +58,10 @@ export function validateIds(ids) {
 }
 
 export function winPathToWsl(winPath) {
-  const resolved = path.resolve(winPath);
+  // Resolve only on a Windows host: POSIX path.resolve would prepend the cwd to an
+  // already-absolute Windows path (C:\dev\x -> /home/u/repo/C:\dev\x) and the
+  // drive-letter match below could never hold cross-OS.
+  const resolved = process.platform === 'win32' ? path.resolve(winPath) : String(winPath);
   const m = /^([A-Za-z]):[\\/](.*)$/.exec(resolved);
   if (!m) throw new Error(`cannot map to a WSL path (need a drive-letter absolute path): ${resolved}`);
   return `/mnt/${m[1].toLowerCase()}/${m[2].split(/[\\/]+/).join('/')}`;

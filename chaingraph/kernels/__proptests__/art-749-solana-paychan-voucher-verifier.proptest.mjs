@@ -1,6 +1,6 @@
 // art-749-solana-paychan-voucher-verifier — class-A property-test floor
 // (SOLANA-PAYCHAN-VOUCHER-VERIFIER-1). REPLACE-of-scaffold per KERNEL-SCAFFOLD-1.
-// kernel_digest_at_authoring: sha256:6264bf5f2da03bba7b4b978a27f112253e00955c788b4a28213e38838029744c
+// kernel_digest_at_authoring: sha256:9abddf4ed1ffd6fe7b750a2b9e33283960824903d9892be03619e6e36ba8d4c2
 // spec: workspace-root research/solana-dvp-hook-in-2026-10-15.md Addendum C items 2-5,
 // behaviour ported from the pinned payment-channels clauses @3ffa4d67
 // (clause-snapshot-registry.json entries "payment-channels README voucher wire format",
@@ -124,6 +124,24 @@ function p2Boundaries() {
     deposit_ceiling: '5000', settled_watermark: '400', current_time: '500' });
     return { checks: out.output_payload.checks, all: out.output_payload.all_pass, flags: out.compliance_flags }; })();
   if (r.checks.magic_is_56_01 || r.flags[0] !== 'VOUCHER_BAD_MAGIC') violations++; checked++;
+  // Upstream check order (voucher.rs verify_parsed @ab36e9b4): magic, channel, EXPIRY, deposit, watermark.
+  // Expired + over-deposit -> EXPIRED; expired + stale watermark -> EXPIRED; first flag only.
+  r = run(6000n, 499n, 500n, 5000n, 400n);
+  if (r.flags.length !== 1 || r.flags[0] !== 'VOUCHER_EXPIRED') violations++; checked++;
+  r = run(300n, 499n, 500n, 5000n, 400n);
+  if (r.flags.length !== 1 || r.flags[0] !== 'VOUCHER_EXPIRED') violations++; checked++;
+  r = run(6000n, 0n, 500n, 5000n, 6000n);
+  if (r.flags.length !== 1 || r.flags[0] !== 'OVER_DEPOSIT') violations++; checked++;
+  // A first voucher that is not 50 bytes plus a valid second voucher returns flags, never throws.
+  try {
+    const out = compute({
+      voucher_hex: '56014f6c64', channel_pda: pda, deposit_ceiling: '5000', settled_watermark: '400', current_time: '500',
+      second_voucher_hex: toHex(encodeVoucher(channel, 900n, 0n)),
+    });
+    if (out.compliance_flags[0] !== 'VOUCHER_BAD_LENGTH' || !out.compliance_flags.includes('SECOND_VOUCHER_NOT_COMPARABLE')) violations++;
+    if (out.output_payload.second_voucher.superseded_by_first !== null) violations++;
+  } catch (e) { violations++; }
+  checked++;
   return { name: 'P2 boundary pins (deposit cap, strict watermark, expiry, channel, magic)', checked, violations };
 }
 

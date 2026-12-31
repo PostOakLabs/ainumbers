@@ -71,14 +71,14 @@ const SCHEMA_809 = {
   },
 };
 
-// The live art-809 page has TWO zero-arg readers of _lastArtifact (verifyHash and
-// exportArtifact, whose download goes through a saveJson helper the render finder
-// does not follow), so direct mode's pre-existing render condition refuses it before
-// any private check runs. `oneRender` makes exportArtifact take a parameter in the
-// tmp copy only, so the private-profile probe itself is exercised end to end.
+// The live art-809 page paints from _lastArtifact through ONE zero-arg reader,
+// renderResults (WEBMCP-ART809-REGISTER-1 gave verifyHash and exportArtifact
+// defaulted parameters, so the render finder no longer counts them), and direct
+// mode admits it through that painter. `noRender` makes renderResults take a
+// parameter in the tmp copy only, so the pre-existing render refusal still runs.
 // `markers: false` strips every "x-private" marker: the witness split then comes from the
 // golden vectors alone, and the worker (which only excludes MARKED keys) accepts them.
-function build809(withShard, oneRender = false, tag = withShard ? '809-live' : '809-absent', { markers = true } = {}) {
+function build809(withShard, noRender = false, tag = withShard ? '809-live' : '809-absent', { markers = true } = {}) {
   const r = newRoot(tag);
   const live = JSON.parse(readFileSync(join(REPO, 'manifests', `${A809}.manifest.json`), 'utf8'));
   const m = structuredClone(live);
@@ -91,7 +91,7 @@ function build809(withShard, oneRender = false, tag = withShard ? '809-live' : '
   m.execution.function_name = 'computeReservesCover';
   writeFileSync(join(r, 'manifests', `${A809}.manifest.json`), JSON.stringify(m, null, 2));
   const page = readFileSync(join(REPO, 'chaingraph', `${A809}.html`), 'utf8');
-  writeFileSync(join(r, 'chaingraph', `${A809}.html`), oneRender ? page.replace('function exportArtifact() {', 'function exportArtifact(_testOnly) {') : page);
+  writeFileSync(join(r, 'chaingraph', `${A809}.html`), noRender ? page.replace('function renderResults() {', 'function renderResults(_testOnly) {') : page);
   copyFileSync(join(REPO, 'chaingraph', 'kernels', `${A809}.kernel.mjs`), join(r, 'chaingraph', 'kernels', `${A809}.kernel.mjs`));
   copyFileSync(join(REPO, 'chaingraph', 'kernels', '_hash.mjs'), join(r, 'chaingraph', 'kernels', '_hash.mjs'));
   for (const s of ['fixtures', 'disclosure']) {
@@ -107,7 +107,7 @@ function build809(withShard, oneRender = false, tag = withShard ? '809-live' : '
 const live809 = build809(true);
 const live809Unmarked = build809(true, false, '809-live-unmarked', { markers: false });
 const absent809 = build809(false);
-const absent809OneRender = build809(false, true, '809-absent-one-render');
+const absent809NoRender = build809(false, true, '809-absent-no-render');
 
 test('(a) art-809 with the private schema is not sweep-CLEARED (compute() is the §18.3 decoy)', () => {
   const mi = loadManifestIndex(live809);
@@ -143,7 +143,7 @@ test('(a) live worker registration, same manifest WITHOUT the markers: art-809 s
   assert.ok(!t.cleared.includes(A809) && !t.manifestFallback.includes(A809), 'a private kernel never rides cleared or the fallback');
 });
 
-test('(a) no worker registration: art-809 admitted at G6, direct only; the live page then stops at the pre-existing render condition', async () => {
+test('(a) no worker registration: art-809 admitted at G6, direct only; the live page is direct-eligible through its one zero-arg painter', async () => {
   const mi = loadManifestIndex(absent809);
   const mn = loadMcpNameIndex(absent809);
   const d = adjudicateTool(A809, absent809, mi, mn);
@@ -153,19 +153,19 @@ test('(a) no worker registration: art-809 admitted at G6, direct only; the live 
   assert.equal(d.private_profile.worker, 'absent');
   assert.deepEqual(d.private_profile.public_fields, ['as_of', 'unit']);
   const v = await directAdjudication(A809, mi, mn, absent809, { privateProfile: d.private_profile });
-  assert.equal(v.eligible, false);
-  assert.equal(v.code, 'render', v.reason);
-});
-
-test('(a) no worker registration + one render reader: art-809 direct-eligible, all 5 vectors byte-check from the disclosure witness', async () => {
-  const mi = loadManifestIndex(absent809OneRender);
-  const mn = loadMcpNameIndex(absent809OneRender);
-  const d = adjudicateTool(A809, absent809OneRender, mi, mn);
-  assert.equal(d.private_direct_only, true, d.reason);
-  const v = await directAdjudication(A809, mi, mn, absent809OneRender, { privateProfile: d.private_profile });
   assert.equal(v.eligible, true, v.reason);
   assert.equal(v.detail.private_profile, true);
-  assert.equal(v.detail.render, 'verifyHash');
+  assert.equal(v.detail.render, 'renderResults');
+});
+
+test('(a) no worker registration + no zero-arg render reader: the pre-existing render condition still refuses', async () => {
+  const mi = loadManifestIndex(absent809NoRender);
+  const mn = loadMcpNameIndex(absent809NoRender);
+  const d = adjudicateTool(A809, absent809NoRender, mi, mn);
+  assert.equal(d.private_direct_only, true, d.reason);
+  const v = await directAdjudication(A809, mi, mn, absent809NoRender, { privateProfile: d.private_profile });
+  assert.equal(v.eligible, false);
+  assert.equal(v.code, 'render', v.reason);
 });
 
 test('byte check: computeReservesCover on each disclosure witness reproduces output_payload and execution_hash, with zero egress', async () => {

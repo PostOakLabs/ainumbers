@@ -1,6 +1,6 @@
 # CSDR Cash-Penalty Calculator
 
-Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate from the Annex of Commission Delegated Regulation (EU) 2017/389 as in force (liquid shares 1 bp/day, illiquid shares 0.5, SME growth market instruments excluding debt 0.25, sovereign-type debt 0.10, other debt 0.20, SME growth market debt 0.15, all other instruments 0.5; the cash-fail row is not covered), applies fail duration and reference price/notional, credits partial settlement, and projects forward penalty exposure over an open-fails set.
+Decision-support estimate for CSDR settlement fails. Applies a caller-selected rate from the Annex to Delegated Regulation (EU) 2017/389 to caller-supplied Article 7 market values on chargeable business days. For lack of cash, supply the settlement-currency central bank's official overnight credit rate and applicable day-count convention. Assumes unchanged values, partial fraction and cash rate where a single value is reused. Optional open fails are summed for the supplied durations; the tool does not forecast exposure, verify eligibility or issue a penalty notice.
 
 - Page: https://ainumbers.co/chaingraph/art-78-csdr-penalty-calculator.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-78-csdr-penalty-calculator.md
@@ -16,18 +16,20 @@ Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asse
 
 - asset_class (string, optional)
 - batch_detail (string, optional)
-- batch_total_exposure (integer, optional)
-- daily_rate_bps (integer, optional)
-- fail_days (integer, optional)
+- batch_items (array,null, optional)
+- batch_total_exposure (number, optional)
+- daily_rate_bps (number, optional)
+- fail_days (number, optional)
 - note (string, optional)
-- notional (integer, optional)
-- partial_credit (integer, optional)
-- partial_settled_pct (integer, optional)
-- penalty_amount (integer, optional)
+- notional (number, optional)
+- partial_credit (number, optional)
+- partial_settled_pct (number, optional)
+- penalty_amount (number, optional)
 - penalty_type (string, optional)
 - rate_table_version (string, optional)
 - reference (object, optional)
-- reference_price (integer, optional)
+- reference_price (number, optional)
+- warnings (array, optional)
 
 ## Sample
 

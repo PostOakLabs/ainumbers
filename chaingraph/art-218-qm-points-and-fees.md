@@ -1,6 +1,6 @@
 # QM Points and Fees Test
 
-Qualified Mortgage points-and-fees test per Reg Z §1026.43(e)(3). Applies version-pinned 2021-2026 tier table with Federal Register citations. Covers five tiers: 3% for loans over tier-1 minimum, fixed dollar amounts for mid-range loans, 5% and 8% for smaller loans. Agents hallucinate current-year thresholds; this node supplies authoritative version-pinned values.
+Qualified Mortgage points-and-fees test per Reg Z §1026.43(e)(3). Applies version-pinned 2021-2027 tier table with Federal Register citations. Points and fees are compared exactly against the cap (do not exceed), with no cent rounding of the cap and no tolerance. Covers five tiers: 3% for loans over tier-1 minimum, fixed dollar amounts for mid-range loans, 5% and 8% for smaller loans. Agents hallucinate current-year thresholds; this node supplies authoritative version-pinned values.
 
 - Page: https://ainumbers.co/chaingraph/art-218-qm-points-and-fees.html
 - Markdown twin: https://ainumbers.co/chaingraph/art-218-qm-points-and-fees.md

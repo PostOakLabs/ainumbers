@@ -27,8 +27,8 @@ export const meta = {
 
 // VERSION-PINNED QM POINTS-AND-FEES TIER TABLE
 // Source: CFPB annual threshold updates under §1026.43(e)(3)(ii), published in
-// the Federal Register each January. Thresholds indexed to CPI-W.
-// History includes 2021-2026; update in a new yearly session.
+// the Federal Register each January. Thresholds indexed to CPI-U.
+// History includes 2021-2027; update in a new yearly session.
 //
 // CONVERGED (REGZ-ART218-TABLE-CONVERGE-1, rides PR #1679): this table is the
 // same regulatory schedule art-220-reg-z-threshold-lookup vendors (flat
@@ -106,6 +106,17 @@ const QM_TIERS_BY_YEAR = {
       { threshold_max: 17244.99, limit_type: 'pct', limit_pct: 8.0, label: '< $17,245: 8%' },
     ],
   },
+  2027: {
+    fr_citation: 'FR 2026-25165, 91 FR 80837',
+    effective: '2027-01-01',
+    tiers: [
+      { threshold_min: 143215, limit_type: 'pct', limit_pct: 3.0, label: '>= $143,215: 3%' },
+      { threshold_min: 85929, threshold_max: 143214.99, limit_type: 'fixed', limit_fixed: 4296, label: '$85,929 - $143,214.99: $4,296' },
+      { threshold_min: 28643, threshold_max: 85928.99, limit_type: 'pct', limit_pct: 5.0, label: '$28,643 - $85,928.99: 5%' },
+      { threshold_min: 17902, threshold_max: 28642.99, limit_type: 'fixed', limit_fixed: 1432, label: '$17,902 - $28,642.99: $1,432' },
+      { threshold_max: 17901.99, limit_type: 'pct', limit_pct: 8.0, label: '< $17,902: 8%' },
+    ],
+  },
 };
 
 // Single-writer export (REGZ-TABLE-SINGLE-WRITER-3): the node page's QM_TABLES block is
@@ -119,6 +130,33 @@ function isNumeric(v) {
   return typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v));
 }
 function r2(v) { return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0; }
+
+// Exact "do not exceed" comparison in scaled integers (BigInt), immune to binary-float
+// noise: each amount is read as its decimal value to 10 places (toFixed removes the
+// ~1e-13 representation error of a value such as 4140.01) and scaled by 1e10.
+//   pct tier:   fees <= loan * pct / 100   <=>   fees_s * 10000 <= loan_s * (pct * 100)
+//   fixed tier: fees <= limit_fixed
+// Amounts too large for toFixed to print positionally fall back to the plain float compare.
+const SCALE_DIGITS = 10;
+function scaled(v) {
+  if (!Number.isFinite(v) || Math.abs(v) >= 1e15) return null;
+  const s = v.toFixed(SCALE_DIGITS);
+  const neg = s.startsWith('-');
+  const [ip, fp] = (neg ? s.slice(1) : s).split('.');
+  const n = BigInt(ip + fp);
+  return neg ? -n : n;
+}
+function withinCapExactly(points_and_fees, loan_amount, tier) {
+  const feesS = scaled(points_and_fees);
+  if (tier.limit_type === 'pct') {
+    const loanS = scaled(loan_amount);
+    if (feesS === null || loanS === null) return points_and_fees <= loan_amount * tier.limit_pct / 100;
+    return feesS * 10000n <= loanS * BigInt(Math.round(tier.limit_pct * 100));
+  }
+  const capS = scaled(tier.limit_fixed);
+  if (feesS === null || capS === null) return points_and_fees <= tier.limit_fixed;
+  return feesS <= capS;
+}
 
 function findTier(loan_amount, tiers) {
   for (const tier of tiers) {
@@ -179,11 +217,15 @@ export function compute(pp) {
     };
   }
 
+  // A covered transaction is not a qualified mortgage unless total points and fees
+  // "do not exceed" the cap (see the node metadata for the rule). The cap is compared EXACTLY: no
+  // nearest-cent rounding of the cap and no half-cent slack. `limit` below is the
+  // cent-rounded DISPLAY of the cap only; it never decides pass.
   const limit = tier.limit_type === 'pct'
     ? r2(loan_amount * tier.limit_pct / 100)
     : tier.limit_fixed;
 
-  const pass = points_and_fees <= limit + 0.005; // 0.5-cent rounding tolerance
+  const pass = withinCapExactly(points_and_fees, loan_amount, tier);
   const headroom = r2(limit - points_and_fees);
 
   const compliance_flags = [];

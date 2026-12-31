@@ -157,7 +157,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
           <option value="denied" selected>Credit denied</option>
           <option value="counteroffer">Counteroffer (different terms)</option>
           <option value="incomplete">Application incomplete</option>
-          <option value="approved">Credit approved (no notice needed)</option>
+          <option value="approved">Credit approved</option>
         </select>
       </div>
       <div class="q">
@@ -414,101 +414,131 @@ var PROHIBITED_VAGUE_CODES = ['z_other','other','z9','z099','z9_other','unable_t
 function safeStr(v) { return typeof v === 'string' ? v.trim().toLowerCase() : ''; }
 
 function computeValidate(pp) {
+  // Kernel parity: same verdict semantics as
+  // chaingraph/kernels/art-227-validate-adverse-action-notice.kernel.mjs compute().
+  // Missing required fields yield verdict 'INDETERMINATE' with compliant null, never a
+  // scored notice; helpers are local so the page's display-oriented safeStr (lowercasing)
+  // cannot skew the kernel's exact output strings.
+  function kSafeStr(v) { return typeof v === 'string' ? v.trim() : ''; }
+  function kSafeBool(v, def) { return typeof v === 'boolean' ? v : def; }
+  function kSafeArr(v) { return Array.isArray(v) ? v : []; }
+  function kR4(v) { return Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : 0; }
+  function kIsFilled(v) { return v != null && !(typeof v === 'string' && v.trim() === ''); }
+  var VALID_REASON_CODE_SOURCES = ['fico', 'vantagescore', 'ecoa_regulatory', 'proprietary_documented'];
+
   pp = pp || {};
-  var action_taken = safeStr(pp.action_taken || 'denied');
-  var reason_code_source = safeStr(pp.reason_code_source || 'fico');
-  var reasons = Array.isArray(pp.reasons) ? pp.reasons : [];
-  var credit_score_used = Boolean(pp.credit_score_used);
-  var notice_includes_creditor_name = Boolean(pp.notice_includes_creditor_name);
-  var notice_includes_action_taken = Boolean(pp.notice_includes_action_taken);
-  var notice_includes_date = Boolean(pp.notice_includes_date);
-  var notice_includes_fcra_rights = Boolean(pp.notice_includes_fcra_rights);
-  var notice_includes_credit_bureau_info = Boolean(pp.notice_includes_credit_bureau_info);
-  var notice_includes_right_to_copy = Boolean(pp.notice_includes_right_to_copy);
-  var notice_includes_dispute_right = Boolean(pp.notice_includes_dispute_right);
+
+  var reasons = kSafeArr(pp.reasons).slice(0, 8);
+  var action_taken = kSafeStr(pp.action_taken || 'denied');
+  var reason_code_source = kSafeStr(pp.reason_code_source || 'fico');
+  var credit_score_used = kSafeBool(pp.credit_score_used, false);
+  var notice_includes_creditor_name = kSafeBool(pp.notice_includes_creditor_name, false);
+  var notice_includes_action_taken = kSafeBool(pp.notice_includes_action_taken, false);
+  var notice_includes_date = kSafeBool(pp.notice_includes_date, false);
+  var notice_includes_fcra_rights = kSafeBool(pp.notice_includes_fcra_rights, false);
+  var notice_includes_credit_bureau_info = kSafeBool(pp.notice_includes_credit_bureau_info, false);
+  var notice_includes_right_to_copy = kSafeBool(pp.notice_includes_right_to_copy, false);
+  var notice_includes_dispute_right = kSafeBool(pp.notice_includes_dispute_right, false);
 
   var violations = [];
-  var checks = {};
-
-  // Approved action: no notice required
-  if (action_taken === 'approved') {
-    return {
-      output_payload: {
-        compliance_score: 100,
-        notice_required: false,
-        violations: [],
-        checks: { notice_required: false },
-        reason_count: 0,
-        regulatory_basis: 'Reg B §1002.9(a)(2)(i) (12 CFR Part 1002); ECOA 15 USC §1691(d); FCRA §615(a) 15 USC §1681m(a); CFPB Circular 2022-03; CFPB Circular 2023-03',
-        table_version: 'REG-B-ADVERSE-ACTION-2024-CFPB-CIRC-2023-03',
-        pii_note: 'All inputs are processed locally in your browser. No data is transmitted.'
-      },
-      compliance_flags: []
-    };
-  }
-
-  // Check: reason count
-  var reason_count = reasons.length;
-  checks.reason_count_ok = reason_count >= 1 && reason_count <= 4;
-  if (reason_count === 0) violations.push({ code: 'REG_B_NO_REASONS', message: 'At least one principal reason required per Reg B §1002.9(b)(2)' });
-  // Official comment 9(b)(2)-1: no mandated number of reasons; more than four is not likely to be helpful. Warning only.
   var warnings = [];
-  if (reason_count > 4) warnings.push({ code: 'REG_B_TOO_MANY_REASONS', message: 'Official comment 9(b)(2)-1: no specific number of reasons is mandated, but more than four is not likely to be helpful to the applicant; ' + reason_count + ' provided' });
 
-  // Check: vague codes
-  var vague_codes_found = [];
-  reasons.forEach(function(r) {
-    var code = safeStr(r.code || '');
-    if (PROHIBITED_VAGUE_CODES.indexOf(code) !== -1) vague_codes_found.push(code);
-  });
-  checks.no_vague_codes = vague_codes_found.length === 0;
-  if (vague_codes_found.length > 0) violations.push({ code: 'CFPB_CIRC_2023_03_VAGUE_CODE', message: 'Prohibited vague code(s) per CFPB Circular 2023-03: ' + vague_codes_found.join(', ') });
-
-  // Check: required fields
-  checks.includes_creditor_name = notice_includes_creditor_name;
-  if (!notice_includes_creditor_name) violations.push({ code: 'REG_B_MISSING_CREDITOR_NAME', message: 'Creditor name required per Reg B §1002.9(b)(1)' });
-  checks.includes_action_taken = notice_includes_action_taken;
-  if (!notice_includes_action_taken) violations.push({ code: 'REG_B_MISSING_ACTION_TAKEN', message: 'Action taken statement required per Reg B §1002.9(b)(1)' });
-  checks.includes_date = notice_includes_date;
-  if (!notice_includes_date) violations.push({ code: 'REG_B_MISSING_DATE', message: 'Date of action required per Reg B §1002.9(b)(1)' });
-
-  // FCRA §615(a) checks (only when credit report used)
-  if (credit_score_used) {
-    checks.includes_fcra_rights = notice_includes_fcra_rights;
-    if (!notice_includes_fcra_rights) violations.push({ code: 'FCRA_615A_MISSING_RIGHTS', message: 'FCRA §615(a) rights statement required when credit report used in decision' });
-    checks.includes_credit_bureau_info = notice_includes_credit_bureau_info;
-    if (!notice_includes_credit_bureau_info) violations.push({ code: 'FCRA_615A_MISSING_CRA_INFO', message: 'Credit bureau name/address required per FCRA §615(a)' });
-    checks.includes_right_to_copy = notice_includes_right_to_copy;
-    if (!notice_includes_right_to_copy) violations.push({ code: 'FCRA_615A_MISSING_RIGHT_TO_COPY', message: 'Right to free copy of report required per FCRA §615(a)' });
-    checks.includes_dispute_right = notice_includes_dispute_right;
-    if (!notice_includes_dispute_right) violations.push({ code: 'FCRA_615A_MISSING_DISPUTE_RIGHT', message: 'Right to dispute report accuracy required per FCRA §615(a)' });
+  // -- Reg B §1002.9(a)(2) reason-count check --
+  var reason_count = reasons.length;
+  if (reason_count === 0) {
+    violations.push({ code: 'REGB_NO_REASONS', rule: 'Reg B §1002.9(a)(2)', message: 'Notice must state specific reasons for adverse action.' });
+  }
+  if (reason_count > 4) {
+    // Official comment 9(b)(2)-1: guidance, not a violation; compliant is unaffected.
+    warnings.push({ code: 'REGB_REASON_COUNT_EXCEEDED', rule: 'Reg B §1002.9(b)(2), comment 9(b)(2)-1', message: 'Official comment 9(b)(2)-1: the regulation does not mandate a specific number of reasons, but disclosure of more than four reasons is not likely to be helpful to the applicant; notice lists ' + reason_count + '.' });
   }
 
-  var total_checks = Object.keys(checks).length;
-  var passed_checks = Object.keys(checks).filter(function(k){ return checks[k] === true; }).length;
-  var compliance_score = total_checks > 0 ? Math.round((passed_checks / total_checks) * 100) : 100;
+  // -- Reg B + CFPB Circular 2023-03 vague-reason check --
+  reasons.forEach(function(r, i) {
+    var code = kSafeStr(r.code || r).toLowerCase();
+    if (PROHIBITED_VAGUE_CODES.indexOf(code) >= 0) {
+      violations.push({ code: 'CFPB_CIRC_2023_03_VAGUE_REASON', rule: 'CFPB Circular 2023-03', message: 'Reason code \'' + code + '\' at position ' + (i + 1) + ' is a prohibited vague/checklist code under CFPB Circular 2023-03.' });
+    }
+    var src = kSafeStr(r.source || reason_code_source).toLowerCase();
+    if (VALID_REASON_CODE_SOURCES.indexOf(src) < 0) {
+      warnings.push({ code: 'REASON_SOURCE_UNKNOWN', message: 'Reason at position ' + (i + 1) + ' has unrecognized source \'' + src + '\'; confirm it maps to a public reason-code registry.' });
+    }
+  });
 
-  var compliance_flags = violations.map(function(v){ return v.code; });
+  // -- Required content checks (Reg B §1002.9(a)(2)(i)) --
+  if (!notice_includes_creditor_name) {
+    violations.push({ code: 'REGB_MISSING_CREDITOR_NAME', rule: 'Reg B §1002.9(a)(2)(i)', message: 'Notice must include creditor name and address.' });
+  }
+  if (!notice_includes_action_taken) {
+    violations.push({ code: 'REGB_MISSING_ACTION_TAKEN', rule: 'Reg B §1002.9(a)(2)(i)', message: 'Notice must state the action taken.' });
+  }
+  if (!notice_includes_date) {
+    violations.push({ code: 'REGB_MISSING_DATE', rule: 'Reg B §1002.9(a)(2)(i)', message: 'Notice must include the date of the action.' });
+  }
 
-  return {
-    output_payload: {
-      compliance_score: compliance_score,
-      notice_required: true,
-      violation_count: violations.length,
-      violations: violations,
-      warnings: warnings,
-      checks: checks,
-      reason_count: reason_count,
-      vague_codes_found: vague_codes_found,
-      credit_score_used: credit_score_used,
-      action_taken: action_taken,
-      reason_code_source: reason_code_source,
-      regulatory_basis: 'Reg B §1002.9(a)(2)(i) (12 CFR Part 1002); ECOA 15 USC §1691(d); FCRA §615(a) 15 USC §1681m(a); CFPB Circular 2022-03; CFPB Circular 2023-03',
-      table_version: 'REG-B-ADVERSE-ACTION-2024-CFPB-CIRC-2023-03',
-      pii_note: 'All inputs are processed locally in your browser. No data is transmitted.'
-    },
-    compliance_flags: compliance_flags
+  // -- FCRA §615(a) checks (if credit report used) --
+  var fcra_required = credit_score_used;
+  var fcra_violations = 0;
+  if (fcra_required) {
+    if (!notice_includes_credit_bureau_info) {
+      violations.push({ code: 'FCRA_615A_MISSING_CRA_INFO', rule: 'FCRA §615(a)', message: 'Credit report was used; notice must include CRA name, address, and phone number.' });
+      fcra_violations++;
+    }
+    if (!notice_includes_right_to_copy) {
+      violations.push({ code: 'FCRA_615A_MISSING_FREE_COPY_RIGHT', rule: 'FCRA §615(a)', message: 'Credit report was used; notice must state right to free copy within 60 days.' });
+      fcra_violations++;
+    }
+    if (!notice_includes_dispute_right) {
+      violations.push({ code: 'FCRA_615A_MISSING_DISPUTE_RIGHT', rule: 'FCRA §615(a)', message: 'Credit report was used; notice must state right to dispute inaccurate information with CRA.' });
+      fcra_violations++;
+    }
+  }
+
+  // Required inputs per the manifest inputSchema.required, read literally. A missing, null
+  // or blank one yields INDETERMINATE, never compliant true.
+  var missing_required_fields = [];
+  if (!kIsFilled(pp.action_taken)) missing_required_fields.push('action_taken');
+  if (!kIsFilled(pp.credit_score_used)) missing_required_fields.push('credit_score_used');
+  if (!kIsFilled(pp.notice_includes_action_taken)) missing_required_fields.push('notice_includes_action_taken');
+  if (!kIsFilled(pp.notice_includes_credit_bureau_info)) missing_required_fields.push('notice_includes_credit_bureau_info');
+  if (!kIsFilled(pp.notice_includes_creditor_name)) missing_required_fields.push('notice_includes_creditor_name');
+  if (!kIsFilled(pp.notice_includes_date)) missing_required_fields.push('notice_includes_date');
+  if (!kIsFilled(pp.notice_includes_dispute_right)) missing_required_fields.push('notice_includes_dispute_right');
+  if (!kIsFilled(pp.notice_includes_fcra_rights)) missing_required_fields.push('notice_includes_fcra_rights');
+  if (!kIsFilled(pp.notice_includes_right_to_copy)) missing_required_fields.push('notice_includes_right_to_copy');
+  if (!kIsFilled(pp.reason_code_source)) missing_required_fields.push('reason_code_source');
+  if (!kIsFilled(pp.reasons)) missing_required_fields.push('reasons');
+  var indeterminate = missing_required_fields.length > 0 && violations.length === 0;
+  var compliant = indeterminate ? null : violations.length === 0;
+  var compliance_score = reason_count > 0
+    ? kR4(1 - violations.length / Math.max(1, violations.length + 3))
+    : 0;
+
+  var output_payload = {
+    compliant: compliant,
+    violation_count: violations.length,
+    warning_count: warnings.length,
+    violations: violations,
+    warnings: warnings,
+    reason_count: reason_count,
+    reason_count_valid: reason_count >= 1 && reason_count <= 4,
+    fcra_required: fcra_required,
+    fcra_violations: fcra_violations,
+    action_taken: action_taken,
+    credit_score_used: credit_score_used,
+    compliance_score: compliance_score,
+    regulatory_basis: 'Reg B §1002.9(a)(2)(i) (12 CFR Part 1002); ECOA 15 USC §1691(d); FCRA §615(a) 15 USC §1681m(a); CFPB Circular 2022-03; CFPB Circular 2023-03',
+    table_version: 'REG-B-ADVERSE-ACTION-2024-CFPB-CIRC-2023-03',
+    table_source: 'CFPB Circular 2022-03 (Aug 2022); CFPB Circular 2023-03 (Sep 2023); 12 CFR §1002.9; 15 USC §1681m',
+    pii_note: 'All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data.'
   };
+
+  if (indeterminate) {
+    output_payload.verdict = 'INDETERMINATE';
+    output_payload.missing_required_fields = missing_required_fields;
+  }
+
+  return { output_payload: output_payload, compliance_flags: violations };
 }
 
 function cgCanon(v) {
@@ -542,20 +572,25 @@ function runCompute() {
   };
   var result = computeValidate(pp);
   var op = result.output_payload;
-  _lastResult = { pp: pp, output_payload: op };
+  _lastResult = { pp: pp, output_payload: op, compliance_flags: result.compliance_flags };
 
-  var score = op.compliance_score;
+  // Kernel compliance_score is a 0..1 fraction; display as a percentage.
+  var score = Math.round(op.compliance_score * 100);
   var scoreColor = score === 100 ? 'var(--green)' : score >= 80 ? 'var(--warn)' : 'var(--red)';
   var summaryHtml = '<div class="rc-title">Compliance Score</div>';
   summaryHtml += '<div style="font-size:2rem;font-family:JetBrains Mono,monospace;color:' + scoreColor + ';margin:6px 0">' + score + '/100</div>';
-  if (op.violation_count === 0) {
+  if (op.compliant === null) {
+    summaryHtml += '<span class="badge badge-red">? INDETERMINATE, missing required input:</span>';
+    summaryHtml += '<div class="kv"><span class="kv-k">Missing fields</span><span class="kv-v">' + op.missing_required_fields.join(', ') + '</span></div>';
+  } else if (op.violation_count === 0) {
     summaryHtml += '<span class="badge badge-green">&#10003; Notice Compliant</span>';
   } else {
     summaryHtml += '<span class="badge badge-red">&#10007; ' + op.violation_count + ' violation' + (op.violation_count !== 1 ? 's' : '') + '</span>';
   }
   summaryHtml += '<div class="kv"><span class="kv-k">Action taken</span><span class="kv-v">' + op.action_taken + '</span></div>';
   summaryHtml += '<div class="kv"><span class="kv-k">Reason codes on notice</span><span class="kv-v">' + op.reason_count + '</span></div>';
-  summaryHtml += '<div class="kv"><span class="kv-k">Vague codes found</span><span class="kv-v">' + (op.vague_codes_found.length > 0 ? op.vague_codes_found.join(', ') : 'none') + '</span></div>';
+  var vagueCount = op.violations.filter(function(v){ return v.code === 'CFPB_CIRC_2023_03_VAGUE_REASON'; }).length;
+  summaryHtml += '<div class="kv"><span class="kv-k">Vague codes found</span><span class="kv-v">' + (vagueCount > 0 ? vagueCount : 'none') + '</span></div>';
   summaryHtml += '<div class="kv"><span class="kv-k">Credit report used</span><span class="kv-v">' + op.credit_score_used + '</span></div>';
   summaryHtml += '<div class="kv"><span class="kv-k">Table version</span><span class="kv-v">' + op.table_version + '</span></div>';
   document.getElementById('summaryCard').innerHTML = summaryHtml;
@@ -606,7 +641,7 @@ function exportArtifact() {
     chain: { parent_hashes: [], parent_tool_ids: [], chain_depth: 0 },
     policy_parameters: _lastResult.pp,
     output_payload: _lastResult.output_payload,
-    compliance_flags: _lastResult.output_payload.compliance_flags || [],
+    compliance_flags: _lastResult.compliance_flags || [],
     compute_mode: 'browser',
     audit_signature: { payloadType: 'application/vnd.openchain.graph+json;version=0.4', payload: '', signatures: [], client_side_executed: true, zero_pii_verified: true }
   };

@@ -6,6 +6,20 @@ Validate the /.well-known/http-message-signatures-directory JWKS: well-formed, k
 - Markdown twin: https://ainumbers.co/chaingraph/art-130-signature-directory-validator.md
 - MCP tool: validate_signature_directory (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- well_known_path (string, required)
+- keyid (string, required)
+- directory_jwks (object, required)
+
+## Outputs
+
+- path_ok (boolean, optional)
+- all_keys_ok (boolean, optional)
+- keyid_resolved (boolean, optional)
+- verdict (string, optional)
+- errors (array, optional)
+
 ## Sample
 
 ```json

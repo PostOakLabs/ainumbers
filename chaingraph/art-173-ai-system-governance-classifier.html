@@ -451,154 +451,89 @@ const MANIFEST = {
 let _lastArtifact = null, _lastPP = null, _lastOP = null, _lastFlags = null;
 
 // ── EU AI Act tier constants ────────────────────────────────────────────
-// Prohibited contexts under Art. 5
-const PROHIBITED_CONTEXTS = ['public_space_law_enforcement'];
-// High-risk deployment contexts under Annex III
-const HIGH_RISK_CONTEXTS = ['credit','employment','education','medical','law_enforcement','migration','justice'];
-
 // ── Kernel compute() — faithful client-side copy ───────────────────────
+// Mirrors chaingraph/kernels/art-173-ai-system-governance-classifier.kernel.mjs:
+// input is read from pp.system, tiers use the kernel's underscore values, and the
+// payload/flags are the kernel's (prohibited requires biometrics in a public-space
+// law-enforcement context, or emotion recognition in workplace/education).
 function compute(pp) {
-  const {
-    use_case = '',
-    deployment_context = 'general',
-    is_gpai = false,
-    has_systemic_risk = false,
-    is_autonomous = false,
-    processes_biometrics = false,
-    affects_critical_infrastructure = false,
-    is_emotion_recognition = false,
-  } = pp;
+  const { system = {} } = pp;
 
-  // ── EU AI Act risk tier classification ─────────────────────────────
-  let eu_ai_act_tier = 'minimal-risk';
-  let prohibited_reason = null;
-  let high_risk_reasons = [];
+  const use_case = typeof system.use_case === 'string' ? system.use_case : null;
+  const deployment_context = typeof system.deployment_context === 'string' ? system.deployment_context : null;
+  const is_gpai = system.is_gpai === true;
+  const has_systemic_risk = system.has_systemic_risk === true;
+  const is_autonomous = system.is_autonomous === true;
+  const processes_biometrics = system.processes_biometrics === true;
+  const affects_critical_infrastructure = system.affects_critical_infrastructure === true;
+  const is_emotion_recognition = system.is_emotion_recognition === true;
 
-  // Prohibited systems (Art. 5)
-  if (PROHIBITED_CONTEXTS.includes(deployment_context)) {
+  // EU AI Act tier classification
+  const HIGH_RISK_CONTEXTS = ['employment', 'credit', 'education', 'medical', 'law_enforcement', 'migration', 'justice'];
+
+  let eu_ai_act_tier;
+  if (
+    (processes_biometrics && deployment_context === 'public_space_law_enforcement') ||
+    (is_emotion_recognition && (deployment_context === 'workplace' || deployment_context === 'education'))
+  ) {
     eu_ai_act_tier = 'prohibited';
-    prohibited_reason = 'Real-time remote biometric identification in publicly accessible spaces (Art. 5)';
-  } else if (is_emotion_recognition && (deployment_context === 'employment' || deployment_context === 'education')) {
-    eu_ai_act_tier = 'prohibited';
-    prohibited_reason = 'Emotion recognition in workplace or educational institution (Art. 5(1)(f))';
+  } else if (
+    affects_critical_infrastructure ||
+    (typeof deployment_context === 'string' && HIGH_RISK_CONTEXTS.includes(deployment_context))
+  ) {
+    eu_ai_act_tier = 'high_risk';
+  } else if (is_autonomous) {
+    eu_ai_act_tier = 'limited_risk';
   } else {
-    // High-risk checks (Annex III)
-    if (HIGH_RISK_CONTEXTS.includes(deployment_context)) {
-      high_risk_reasons.push('High-risk deployment context: ' + deployment_context + ' (Annex III)');
-    }
-    if (processes_biometrics && deployment_context !== 'general') {
-      high_risk_reasons.push('Biometric data processing in non-general context (Annex III §1)');
-    }
-    if (affects_critical_infrastructure) {
-      high_risk_reasons.push('Critical infrastructure safety component (Annex III §2)');
-    }
-    if (high_risk_reasons.length > 0) {
-      eu_ai_act_tier = 'high-risk';
-    } else if (is_autonomous) {
-      // Limited-risk: transparency obligation (Art. 50)
-      eu_ai_act_tier = 'limited-risk';
-    }
-    // else minimal-risk
+    eu_ai_act_tier = 'minimal_risk';
   }
 
-  // GPAI obligations (Title VIII — applies regardless of tier)
-  const gpai_obligations = [];
-  if (is_gpai) {
-    gpai_obligations.push('Technical documentation & copyright summary (Art. 53)');
-    gpai_obligations.push('Transparency information to downstream providers (Art. 53)');
-    if (has_systemic_risk) {
-      gpai_obligations.push('Adversarial testing / red-teaming (Art. 55)');
-      gpai_obligations.push('Serious incident reporting to Commission (Art. 55)');
-      gpai_obligations.push('Cybersecurity measures proportionate to risk (Art. 55)');
-    }
+  // NIST RMF profile
+  let nist_rmf_profile;
+  if (eu_ai_act_tier === 'prohibited' || eu_ai_act_tier === 'high_risk') {
+    nist_rmf_profile = 'T3_enhanced';
+  } else if (eu_ai_act_tier === 'limited_risk') {
+    nist_rmf_profile = 'T2_standard';
+  } else {
+    nist_rmf_profile = 'T1_basic';
   }
 
-  // ── NIST AI RMF profile ────────────────────────────────────────────
-  // T1: basic MAP+MEASURE, T2: full GOVERN+MAP+MEASURE+MANAGE, T3: enhanced with external review
-  let nist_profile = 'T1';
-  if (eu_ai_act_tier === 'high-risk' || eu_ai_act_tier === 'prohibited' || (is_gpai && has_systemic_risk)) {
-    nist_profile = 'T3';
-  } else if (eu_ai_act_tier === 'limited-risk' || is_gpai || affects_critical_infrastructure) {
-    nist_profile = 'T2';
+  // ISO 42001 control set
+  let iso42001_control_set;
+  if (eu_ai_act_tier === 'prohibited' || eu_ai_act_tier === 'high_risk') {
+    iso42001_control_set = 'enhanced';
+  } else if (eu_ai_act_tier === 'limited_risk') {
+    iso42001_control_set = 'standard';
+  } else {
+    iso42001_control_set = 'light';
   }
 
-  const NIST_PROFILE_LABELS = {
-    T1: 'T1 — Basic (MAP + MEASURE)',
-    T2: 'T2 — Standard (GOVERN + MAP + MEASURE + MANAGE)',
-    T3: 'T3 — Enhanced (full RMF + external audit)',
+  // GPAI obligations
+  const gpai_obligations = {
+    applies: is_gpai,
+    systemic_risk: is_gpai && has_systemic_risk,
   };
 
-  // ── ISO 42001 control set ──────────────────────────────────────────
-  // light: clauses 4-6 only; standard: clauses 4-9; enhanced: clauses 4-10 + all Annex A
-  let iso_42001_controls = 'light';
-  if (eu_ai_act_tier === 'high-risk' || eu_ai_act_tier === 'prohibited' || (is_gpai && has_systemic_risk)) {
-    iso_42001_controls = 'enhanced';
-  } else if (eu_ai_act_tier === 'limited-risk' || is_gpai || affects_critical_infrastructure) {
-    iso_42001_controls = 'standard';
-  }
+  // Categorical values (already exposed via output_payload) as discrete string flags.
+  const compliance_flags = [
+    'GOVERNANCE_CLASSIFIED',
+    `EU_AI_ACT_TIER_${String(eu_ai_act_tier).toUpperCase()}`,
+    `NIST_PROFILE_${String(nist_rmf_profile).toUpperCase()}`,
+    `ISO42001_CONTROL_SET_${String(iso42001_control_set).toUpperCase()}`,
+  ];
 
-  const ISO_CONTROL_LABELS = {
-    light: 'light (clauses 4–6: context, leadership, planning)',
-    standard: 'standard (clauses 4–9: + support, operation, performance evaluation)',
-    enhanced: 'enhanced (clauses 4–10 + all Annex A controls)',
+  const output_payload = {
+    eu_ai_act_tier,
+    nist_rmf_profile,
+    iso42001_control_set,
+    gpai_obligations,
+    use_case,
+    deployment_context,
   };
 
-  // ── Key obligations by tier ────────────────────────────────────────
-  const tier_obligations = {
-    prohibited: [
-      'System must be withdrawn from the EU market (Art. 5)',
-      'No derogations available except narrow law enforcement exceptions',
-    ],
-    'high-risk': [
-      'Conformity assessment before market placement (Art. 43)',
-      'Technical documentation (Annex IV)',
-      'Automatic event logging (Art. 12)',
-      'Human oversight measures (Art. 14)',
-      'Accuracy, robustness & cybersecurity (Art. 15)',
-      'Registration in EU database (Art. 49)',
-      'Declaration of conformity + CE marking',
-    ],
-    'limited-risk': [
-      'Transparency obligation: disclose AI interaction to users (Art. 50)',
-      'Synthetic content labelling if generating deepfakes (Art. 50)',
-    ],
-    'minimal-risk': [
-      'No mandatory obligations — voluntary codes of conduct recommended',
-    ],
-  };
-
-  const obligations = tier_obligations[eu_ai_act_tier] || tier_obligations['minimal-risk'];
-
-  // ── Compliance flags ───────────────────────────────────────────────
-  const compliance_flags = ['EU_AI_ACT_CLASSIFIED', 'NIST_RMF_PROFILED', 'ISO_42001_SCOPED'];
-  if (eu_ai_act_tier === 'prohibited') compliance_flags.push('EU_AI_ACT_PROHIBITED');
-  if (eu_ai_act_tier === 'high-risk') compliance_flags.push('EU_AI_ACT_HIGH_RISK');
-  if (eu_ai_act_tier === 'limited-risk') compliance_flags.push('EU_AI_ACT_LIMITED_RISK');
-  if (eu_ai_act_tier === 'minimal-risk') compliance_flags.push('EU_AI_ACT_MINIMAL_RISK');
-  if (is_gpai) compliance_flags.push('GPAI_PROVIDER_OBLIGATIONS');
-  if (has_systemic_risk) compliance_flags.push('GPAI_SYSTEMIC_RISK');
-  if (nist_profile === 'T3') compliance_flags.push('NIST_RMF_T3_ENHANCED');
-  if (iso_42001_controls === 'enhanced') compliance_flags.push('ISO_42001_ENHANCED');
-
-  return {
-    output_payload: {
-      eu_ai_act_tier,
-      prohibited_reason,
-      high_risk_reasons,
-      gpai_obligations,
-      nist_profile,
-      nist_profile_label: NIST_PROFILE_LABELS[nist_profile],
-      iso_42001_controls,
-      iso_42001_controls_label: ISO_CONTROL_LABELS[iso_42001_controls],
-      obligations,
-      use_case: use_case.trim() || null,
-      deployment_context,
-      is_gpai: Boolean(is_gpai),
-      has_systemic_risk: Boolean(has_systemic_risk),
-    },
-    compliance_flags,
-  };
+  return { output_payload, compliance_flags };
 }
+
 
 // ── Hash helpers ───────────────────────────────────────────────────────
 async function cgHash(pp, op) {
@@ -674,7 +609,7 @@ function loadPreset(key) {
 // ── Main run ───────────────────────────────────────────────────────────
 async function runClassification() {
   const generatedAt = new Date().toISOString();
-  const pp = getParams();
+  const pp = { system: getParams() };
   const { output_payload, compliance_flags } = compute(pp);
   const rawHash = await cgHash(pp, output_payload);
 
@@ -709,13 +644,13 @@ async function runClassification() {
 // ── Render ─────────────────────────────────────────────────────────────
 const TIER_META = {
   prohibited:    { color: 'var(--red)',    cls: 'tier-prohibited', label: 'PROHIBITED',    badge: 'err' },
-  'high-risk':   { color: 'var(--warn)',   cls: 'tier-high',       label: 'HIGH-RISK',     badge: 'warn' },
-  'limited-risk':{ color: 'var(--teal-lt)', cls: 'tier-limited',   label: 'LIMITED-RISK',  badge: 'info' },
-  'minimal-risk':{ color: 'var(--green)',  cls: 'tier-minimal',    label: 'MINIMAL-RISK',  badge: 'ok' },
+  high_risk:     { color: 'var(--warn)',   cls: 'tier-high',       label: 'HIGH-RISK',     badge: 'warn' },
+  limited_risk:  { color: 'var(--teal-lt)', cls: 'tier-limited',   label: 'LIMITED-RISK',  badge: 'info' },
+  minimal_risk:  { color: 'var(--green)',  cls: 'tier-minimal',    label: 'MINIMAL-RISK',  badge: 'ok' },
 };
 
 function renderResults(op, flags, rawHash, artifact) {
-  const tm = TIER_META[op.eu_ai_act_tier] || TIER_META['minimal-risk'];
+  const tm = TIER_META[op.eu_ai_act_tier] || TIER_META.minimal_risk;
 
   // Hero stats
   document.getElementById('heroRow').innerHTML = `
@@ -724,15 +659,15 @@ function renderResults(op, flags, rawHash, artifact) {
       <div class="hero-lbl">EU AI Act Tier</div>
     </div>
     <div class="hero-stat">
-      <div class="hero-val" style="color:var(--teal-lt)">${op.nist_profile}</div>
+      <div class="hero-val" style="color:var(--teal-lt)">${op.nist_rmf_profile}</div>
       <div class="hero-lbl">NIST RMF Profile</div>
     </div>
     <div class="hero-stat">
-      <div class="hero-val" style="color:var(--text);font-size:1rem;text-transform:capitalize">${op.iso_42001_controls}</div>
+      <div class="hero-val" style="color:var(--text);font-size:1rem;text-transform:capitalize">${op.iso42001_control_set}</div>
       <div class="hero-lbl">ISO 42001 Controls</div>
     </div>
     <div class="hero-stat">
-      <div class="hero-val" style="color:${op.is_gpai ? 'var(--gold)' : 'var(--muted)'}">${op.is_gpai ? 'GPAI' : 'n/a'}</div>
+      <div class="hero-val" style="color:${op.gpai_obligations.applies ? 'var(--gold)' : 'var(--muted)'}">${op.gpai_obligations.applies ? 'GPAI' : 'n/a'}</div>
       <div class="hero-lbl">GPAI Status</div>
     </div>
   `;
@@ -752,14 +687,14 @@ function renderResults(op, flags, rawHash, artifact) {
 
   // Verdict
   const verdictClass = op.eu_ai_act_tier === 'prohibited' ? 'fail'
-    : op.eu_ai_act_tier === 'high-risk' ? 'warn'
-    : op.eu_ai_act_tier === 'limited-risk' ? 'info'
+    : op.eu_ai_act_tier === 'high_risk' ? 'warn'
+    : op.eu_ai_act_tier === 'limited_risk' ? 'info'
     : 'pass';
   const verdictMsg = {
     prohibited: '✗ PROHIBITED — this system cannot be placed on the EU market without withdrawal or narrow law enforcement derogation.',
-    'high-risk': '⚠ HIGH-RISK — mandatory conformity assessment, CE marking, and EU database registration required before deployment.',
-    'limited-risk': 'ℹ LIMITED-RISK — transparency obligations apply: users must be informed they are interacting with an AI system.',
-    'minimal-risk': '✓ MINIMAL-RISK — no mandatory obligations under EU AI Act; voluntary codes of conduct recommended.',
+    high_risk: '⚠ HIGH-RISK — mandatory conformity assessment, CE marking, and EU database registration required before deployment.',
+    limited_risk: 'ℹ LIMITED-RISK — transparency obligations apply: users must be informed they are interacting with an AI system.',
+    minimal_risk: '✓ MINIMAL-RISK — no mandatory obligations under EU AI Act; voluntary codes of conduct recommended.',
   };
   document.getElementById('verdictBox').innerHTML =
     `<div class="verdict ${verdictClass}">${verdictMsg[op.eu_ai_act_tier]}</div>`;
@@ -769,22 +704,54 @@ function renderResults(op, flags, rawHash, artifact) {
     <div class="form-label" style="margin-bottom:6px">Framework mapping:</div>
     <div style="margin-bottom:6px">
       <span class="badge warn">NIST AI RMF</span>
-      <span class="badge info">${op.nist_profile_label}</span>
+      <span class="badge info">${op.nist_rmf_profile}</span>
     </div>
     <div style="margin-bottom:6px">
       <span class="badge info">ISO/IEC 42001</span>
-      <span class="badge info">${op.iso_42001_controls_label}</span>
+      <span class="badge info">${op.iso42001_control_set}</span>
     </div>
   </div>`;
   document.getElementById('frameworksBox').innerHTML = fwHtml;
 
-  // Obligations
+  // Obligations (render-only derivations; the payload itself carries the kernel fields only)
+  const TIER_OBLIGATIONS = {
+    prohibited: [
+      'System must be withdrawn from the EU market (Art. 5)',
+      'No derogations available except narrow law enforcement exceptions',
+    ],
+    high_risk: [
+      'Conformity assessment before market placement (Art. 43)',
+      'Technical documentation (Annex IV)',
+      'Automatic event logging (Art. 12)',
+      'Human oversight measures (Art. 14)',
+      'Accuracy, robustness & cybersecurity (Art. 15)',
+      'Registration in EU database (Art. 49)',
+      'Declaration of conformity + CE marking',
+    ],
+    limited_risk: [
+      'Transparency obligation: disclose AI interaction to users (Art. 50)',
+      'Synthetic content labelling if generating deepfakes (Art. 50)',
+    ],
+    minimal_risk: [
+      'No mandatory obligations — voluntary codes of conduct recommended',
+    ],
+  };
+  const obligations = TIER_OBLIGATIONS[op.eu_ai_act_tier] || TIER_OBLIGATIONS.minimal_risk;
   let oblHtml = `<div style="margin:10px 0">
     <div class="form-label" style="margin-bottom:6px">Key obligations (${tm.label}):</div>
-    <ul class="obligation-list">${op.obligations.map(o => `<li>${o}</li>`).join('')}</ul>`;
-  if (op.gpai_obligations && op.gpai_obligations.length > 0) {
+    <ul class="obligation-list">${obligations.map(o => `<li>${o}</li>`).join('')}</ul>`;
+  if (op.gpai_obligations && op.gpai_obligations.applies) {
+    const gpaiList = [
+      'Technical documentation & copyright summary (Art. 53)',
+      'Transparency information to downstream providers (Art. 53)',
+    ];
+    if (op.gpai_obligations.systemic_risk) {
+      gpaiList.push('Adversarial testing / red-teaming (Art. 55)');
+      gpaiList.push('Serious incident reporting to Commission (Art. 55)');
+      gpaiList.push('Cybersecurity measures proportionate to risk (Art. 55)');
+    }
     oblHtml += `<div class="form-label" style="margin:8px 0 4px">GPAI provider obligations (Title VIII):</div>
-      <ul class="obligation-list" style="color:var(--gold)">${op.gpai_obligations.map(o => `<li>${o}</li>`).join('')}</ul>`;
+      <ul class="obligation-list" style="color:var(--gold)">${gpaiList.map(o => `<li>${o}</li>`).join('')}</ul>`;
   }
   oblHtml += `</div>`;
   document.getElementById('obligationsBox').innerHTML = oblHtml;

@@ -6,6 +6,21 @@ Given up to 16 (id, balance) leaf entries, deterministically builds a SHA-256 Me
 - Markdown twin: https://ainumbers.co/chaingraph/art-621-summa-mst-liability-aggregator.md
 - MCP tool: aggregate_summa_mst_liabilities (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- leaves (array, required): Array of {id, balance} (balance as a decimal string), 1-16 entries.
+- max_balance (string, optional): Optional declared MAX_BALANCE decimal-string bound.
+
+## Outputs
+
+- valid (boolean, optional)
+- error (string,null, optional)
+- leaf_count (number, optional)
+- tree_depth (number, optional)
+- max_balance (string, optional)
+- root (object,null, optional)
+- proofs (array, optional)
+
 ## Sample
 
 ```json

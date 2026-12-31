@@ -25,7 +25,7 @@ proof, when attached to an artifact this kernel produced, carries these receipt 
 
 ## Attester
 
-Kernel identity: `sha256:c8bd009b480838215fafa652ee90ae0e5439c003a08ca20fc0d5c97819232151` (SPEC.md §17.1 `compute_images`) — a
+Kernel identity: `sha256:e3bcf66e1ade4113a47727077c5b6c5bb4a19fdfe99163e898a5aeea23d76557` (SPEC.md §17.1 `compute_images`) — a
 content-addressed digest of this node's deployed kernel source, already published in the
 Graph Index. Static and dereferenceable; nothing in OpenChainGraph verification depends on
 this OKF bundle, and this concept asserts no execution event or `verified:` status.

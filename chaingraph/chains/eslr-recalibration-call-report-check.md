@@ -14,7 +14,7 @@ Domain: Bank Capital & Credit Risk
 ### Steps
 
 1. art-364-compute-lcr-nsfr-leverage
-   Leverage run over caller-supplied positions. Cited outputs: leverage.leverage_ratio_pct, leverage.total_exposure_musd, leverage.gsib_leverage_buffer_pct in percentage points (gsib_bucket x 0.5, kernel line 118). Its execution hash is cited in the session receipt.
+   Leverage run over caller-supplied positions. Cited outputs: leverage.leverage_ratio_pct, leverage.total_exposure_musd, leverage.gsib_leverage_buffer_pct in percentage points (the buffer is 50% of the G-SIB bucket HLA rate: HLA_RATE_PCT[bucket] x 0.5). Its execution hash is cited in the session receipt.
 2. art-432-call-report-rc-balance-sheet
    Schedule RC run over caller-declared FFIEC 031 line items. Cited outputs: total_assets_usd (RCON2170), total_liabilities_usd (RCON2948), total_equity_capital_usd (RCON3210), with the balance-sheet identity check. Its execution hash is cited in the session receipt.
 3. art-433-call-report-rcr-capital

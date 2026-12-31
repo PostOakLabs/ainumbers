@@ -1,0 +1,86 @@
+{
+  "tool_id": "art-271-defi-lending-health",
+  "kernel_path": "chaingraph/kernels/art-271-defi-lending-health.kernel.mjs",
+  "kernel_digest": "sha256:49f4ca16e07b64152890ad0db1fe9b6bd52fd1c42e01b5113844e0dac0f424a1",
+  "model_path": "chaingraph/fv/dafny/art-271-defi-lending-health/model.dfy",
+  "model_digest": "sha256:c40dbdf490073f5978caa817b5dc8426be0509c421e6dfffef6d0a84094dd090",
+  "spec_digest": "sha256:3c09708fab52a555be19e9e2f9c2f9336c0b376d439c12e1cd5244bab78bf2b6",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "18 verified, 0 errors",
+    "z3_seconds": 13.891
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 3
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 25,
+    "executed": 25,
+    "kill_rate": 1.0,
+    "by_family": {
+      "S1": [
+        21,
+        21
+      ],
+      "S2": [
+        0,
+        0
+      ],
+      "S3": [
+        4,
+        4
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 28,
+    "excluded_wrapper_or_lemma": 18,
+    "excluded_vacuous": 4
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "4/4",
+    "max_divergence": 0,
+    "tolerance": "exact match on every compared output_payload field"
+  },
+  "properties": [
+    "Raw inputs carry kind, truthiness, lowercased string and a Number conversion result; ConversionError marks a numeric conversion that fails.",
+    "TypeError is true when protocol is truthy and not a string, or when any of the six numeric fields collateral_value_usd, debt_value_usd, collateral_price_usd, liquidation_threshold_pct, liquidation_bonus_pct, collateral_amount fails number conversion.",
+    "Outside is true when TypeError is false and some raw number has finite magnitude above 9007199254740991.0, or a computed ratio, health factor, LTV, liquidation base or distance base overflows beyond Max64.",
+    "Payload is true exactly when TypeError is false and Outside is false.",
+    "In Payload, protocol is the lowercased protocol string when protocol is truthy, else \"aave\".",
+    "Protocol rows give threshold, bonus, ratio mode and mechanism: morpho 86.0 and 3.5 with mev_auction, fluid 90.0 and 2.0 with continuous, both non-ratio.",
+    "sky is 170.0 and 13.0 with dutch_auction in ratio mode; liquity_v2 is 110.0 and 10.0 with dutch_auction in ratio mode; aave is 83.0 and 5.0 with fixed_bonus.",
+    "constructor or __proto__ gives NonNumeric threshold and bonus, non-ratio mode, and Absent mechanism and note.",
+    "liquidation_threshold_pct is clamped between 1.0 and 500.0 and liquidation_bonus_pct to at least 0.0; non-finite values become NonNumeric; defaults come from the protocol row.",
+    "collateral_price_usd p is max(0.000001, value or 0.0), where a non-finite or absent input uses the default 2000.0.",
+    "collateral_amount a is max(0.0, value or 0.0), where a non-finite or absent input uses the default collateral divided by price.",
+    "In Payload, collateral_value_usd is the input value, or 10000.0 when absent or non-finite, clamped at 0.0, rounded half up to two decimals as floor(v * 100 + 0.5) / 100; debt_value_usd does the same with default 5000.0.",
+    "In Payload, health_factor is 9999.0 when debt is 0.0 or less, else 0.0 when threshold is non-numeric, else the health formula rounded half up to six decimals twice.",
+    "The Aave-style formula is collateral times threshold divided by 100.0 then divided by debt; ratio mode is collateral divided by debt times 100.0 then divided by threshold.",
+    "health_status is \"SAFE\" when Hf is at least 2.0, \"WATCH\" when at least 1.25, \"WARNING\" when at least 1.0, else \"LIQUIDATABLE\".",
+    "current_ltv_pct is debt divided by collateral times 100.0 rounded half up to four decimals when both are positive, else 0.0.",
+    "liquidation_threshold_pct is the threshold value rounded half up to four decimals when finite, else 0.0.",
+    "liquidation_bonus_pct is the bonus value rounded half up to four decimals when finite, else 0.0.",
+    "liquidation_price_usd is NonNumeric when amount or debt is 0.0 or less; else Finite of the liquidation price formula rounded half up to six decimals, using 0.0 when threshold is non-numeric.",
+    "The liquidation price is debt times threshold divided by 100.0 then divided by amount in ratio mode, else debt divided by amount times threshold divided by 100.0.",
+    "distance_to_liquidation_pct is NonNumeric when amount or debt is 0.0 or less; else Finite of price minus liquidation price divided by price times 100.0, rounded half up to four decimals.",
+    "buffer_to_liquidation_pct is max(0.0, (Hf - 1.0) / max(0.001, Hf) * 100.0) rounded half up to four decimals.",
+    "borrow_capacity_usd is 0.0 when threshold is non-numeric; else the larger of 0.0 and collateral times threshold over 100.0 minus debt (or collateral divided by threshold over 100.0 in ratio mode), rounded half up to two decimals.",
+    "liquidation_penalty_usd is debt times bonus divided by 100.0 rounded half up to two decimals.",
+    "liquidation_mechanism and liquidation_mechanism_note are the mechanism and note texts of the protocol row, which are Absent for constructor or __proto__.",
+    "table_version is \"DEFI-LENDING-PROTOCOLS-2024\".",
+    "table_source, regulatory_basis, pii_note and not_financial_advice equal their fixed constant texts.",
+    "flags starts with LIQUIDATABLE when Hf is under 1.0, CRITICAL_RISK under 1.1, HIGH_LIQUIDATION_RISK under 1.25, ELEVATED_RISK under 1.5, else empty.",
+    "flags then adds ABOVE_LIQ_THRESHOLD when threshold is finite, ratio mode is off, and current_ltv_pct is above the threshold value."
+  ],
+  "claim": "Partial proof. It covers only inputs where no numeric field has a magnitude above 9007199254740991 and no computed ratio overflows. This proof covers the tool's logic in exact arithmetic. The tool itself uses ordinary computer arithmetic, which rounds. When a value lands almost exactly on a limit, the tool can give a different result from the one proved here. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: Raw inputs carry kind, truthiness, lowercased string and a Number conversion result; ConversionError marks a numeric conversion that fails. TypeError is true when protocol is truthy and not a string, or when any of the six numeric fields collateral_value_usd, debt_value_usd, collateral_price_usd, liquidation_threshold_pct, liquidation_bonus_pct, collateral_amount fails number conversion. Outside is true when TypeError is false and some raw number has finite magnitude above 9007199254740991.0, or a computed ratio, health factor, LTV, liquidation base or distance base overflows beyond Max64. Payload is true exactly when TypeError is false and Outside is false. In Payload, protocol is the lowercased protocol string when protocol is truthy, else \"aave\". Protocol rows give threshold, bonus, ratio mode and mechanism: morpho 86.0 and 3.5 with mev_auction, fluid 90.0 and 2.0 with continuous, both non-ratio. sky is 170.0 and 13.0 with dutch_auction in ratio mode; liquity_v2 is 110.0 and 10.0 with dutch_auction in ratio mode; aave is 83.0 and 5.0 with fixed_bonus. constructor or __proto__ gives NonNumeric threshold and bonus, non-ratio mode, and Absent mechanism and note. liquidation_threshold_pct is clamped between 1.0 and 500.0 and liquidation_bonus_pct to at least 0.0; non-finite values become NonNumeric; defaults come from the protocol row. collateral_price_usd p is max(0.000001, value or 0.0), where a non-finite or absent input uses the default 2000.0. collateral_amount a is max(0.0, value or 0.0), where a non-finite or absent input uses the default collateral divided by price. In Payload, collateral_value_usd is the input value, or 10000.0 when absent or non-finite, clamped at 0.0, rounded half up to two decimals as floor(v * 100 + 0.5) / 100; debt_value_usd does the same with default 5000.0. In Payload, health_factor is 9999.0 when debt is 0.0 or less, else 0.0 when threshold is non-numeric, else the health formula rounded half up to six decimals twice. The Aave-style formula is collateral times threshold divided by 100.0 then divided by debt; ratio mode is collateral divided by debt times 100.0 then divided by threshold. health_status is \"SAFE\" when Hf is at least 2.0, \"WATCH\" when at least 1.25, \"WARNING\" when at least 1.0, else \"LIQUIDATABLE\". current_ltv_pct is debt divided by collateral times 100.0 rounded half up to four decimals when both are positive, else 0.0. liquidation_threshold_pct is the threshold value rounded half up to four decimals when finite, else 0.0. liquidation_bonus_pct is the bonus value rounded half up to four decimals when finite, else 0.0. liquidation_price_usd is NonNumeric when amount or debt is 0.0 or less; else Finite of the liquidation price formula rounded half up to six decimals, using 0.0 when threshold is non-numeric. The liquidation price is debt times threshold divided by 100.0 then divided by amount in ratio mode, else debt divided by amount times threshold divided by 100.0. distance_to_liquidation_pct is NonNumeric when amount or debt is 0.0 or less; else Finite of price minus liquidation price divided by price times 100.0, rounded half up to four decimals. buffer_to_liquidation_pct is max(0.0, (Hf - 1.0) / max(0.001, Hf) * 100.0) rounded half up to four decimals. borrow_capacity_usd is 0.0 when threshold is non-numeric; else the larger of 0.0 and collateral times threshold over 100.0 minus debt (or collateral divided by threshold over 100.0 in ratio mode), rounded half up to two decimals. liquidation_penalty_usd is debt times bonus divided by 100.0 rounded half up to two decimals. liquidation_mechanism and liquidation_mechanism_note are the mechanism and note texts of the protocol row, which are Absent for constructor or __proto__. table_version is \"DEFI-LENDING-PROTOCOLS-2024\". table_source, regulatory_basis, pii_note and not_financial_advice equal their fixed constant texts. flags starts with LIQUIDATABLE when Hf is under 1.0, CRITICAL_RISK under 1.1, HIGH_LIQUIDATION_RISK under 1.25, ELEVATED_RISK under 1.5, else empty. flags then adds ABOVE_LIQ_THRESHOLD when threshold is finite, ratio mode is off, and current_ltv_pct is above the threshold value. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags were not compared. The result envelope and its hash are not modelled. Testing: Compared with the tool on 6000 distinct inputs and the 4 published examples: 82 differences. All differences are the same number up to one step in its last decimal, from rounding, in health_factor, current_ltv_pct, liquidation_bonus_pct, liquidation_price_usd, distance_to_liquidation_pct, borrow_capacity_usd and liquidation_penalty_usd; no text field differed. 50 further generated inputs fall outside the model and were not compared. A further test of 4,200 inputs built to put the health factor at 1, 1.1, 1.25, 1.5 and 2 found last-decimal differences in health_factor, distance_to_liquidation_pct, buffer_to_liquidation_pct and borrow_capacity_usd, and no difference in health_status. Alteration test: 25 of 25 altered copies of the model were caught; 28 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T05:48:35Z"
+}

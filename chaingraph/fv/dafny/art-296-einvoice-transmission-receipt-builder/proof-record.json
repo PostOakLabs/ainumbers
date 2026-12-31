@@ -1,0 +1,80 @@
+{
+  "tool_id": "art-296-einvoice-transmission-receipt-builder",
+  "kernel_path": "chaingraph/kernels/art-296-einvoice-transmission-receipt-builder.kernel.mjs",
+  "kernel_digest": "sha256:efd9144454c833bea1da03c8c2003da04d8d3b21f33bd1e5e963a512bf21278c",
+  "model_path": "chaingraph/fv/dafny/art-296-einvoice-transmission-receipt-builder/model.dfy",
+  "model_digest": "sha256:db3f9723a26560638a217730cb0f690a3e92d36d05415e0aca1cc9a413512630",
+  "spec_digest": "sha256:183db4d725e6d231eabd5c9a5301c45ef9b5b319a8bdb9ddff8aae85993d0f65",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "8 verified, 0 errors",
+    "z3_seconds": 1.166
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 4
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 21,
+    "executed": 22,
+    "kill_rate": 0.955,
+    "by_family": {
+      "S1": [
+        16,
+        16
+      ],
+      "S2": [
+        5,
+        6
+      ],
+      "S3": [
+        0,
+        0
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 19,
+    "excluded_wrapper_or_lemma": 24,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "3/3",
+    "max_divergence": 0,
+    "tolerance": "all compared fields exact"
+  },
+  "properties": [
+    "document_sha256 is the as-transmitted digest string when the supplied document field is a string, otherwise null. Dafny: ensures o.document_sha256 == docOut",
+    "embedded_xml_sha256 is the embedded XML digest string when the supplied document field is a string, otherwise null. Dafny: ensures o.embedded_xml_sha256 == xmlOut",
+    "format passes through the supplied format string when it is a string, otherwise null. Dafny: ensures o.format == fmtOut",
+    "parsed_ok is true only when both the document digest and the format are non-empty strings. Dafny: ensures o.parsed_ok == parsed",
+    "format_gate_passed is true only when format_validation is an object whose structural_completeness field is exactly true. Dafny: ensures o.format_gate_passed == fmtGate",
+    "vat_gate_passed is true only when vat_verification is an object whose consistent field is exactly true. Dafny: ensures o.vat_gate_passed == vatGate",
+    "validated is the conjunction of parsed_ok, format_gate_passed and vat_gate_passed. Dafny: ensures o.validated == (parsed && fmtGate && vatGate)",
+    "claim_strength is the fixed verified string when validated, otherwise the fixed unverified string. Dafny: ensures o.claim_strength == (if o.validated then CLAIM_VERIFIED else CLAIM_UNVERIFIED)",
+    "the first step entry reports the format-validation gate result. Dafny: ensures o.step0_passed == fmtGate",
+    "the second step entry reports the VAT-calculation gate result. Dafny: ensures o.step1_passed == vatGate",
+    "the third step entry is always passed, since the mandate router is recorded unconditionally. Dafny: ensures o.step2_passed == true",
+    "routed_mandate is the supplied mandate object or null, with no transformation of its fields. Dafny: ensures o.routed_mandate == mandate",
+    "a verified claim implies validated. Dafny: ensures o.validated ==> o.claim_strength == CLAIM_VERIFIED",
+    "an unverified claim implies not validated. Dafny: ensures !o.validated ==> o.claim_strength == CLAIM_UNVERIFIED",
+    "validated implies all three underlying decisions passed. Dafny: ensures o.validated ==> (o.format_gate_passed && o.vat_gate_passed && o.parsed_ok)",
+    "a failed format gate forces the verdict unverified. Dafny: ensures !o.format_gate_passed ==> !o.validated",
+    "a failed VAT gate forces the verdict unverified. Dafny: ensures !o.vat_gate_passed ==> !o.validated",
+    "a missing digest or format forces the verdict unverified. Dafny: ensures !o.parsed_ok ==> !o.validated",
+    "release_gate_policy is the constant review_required. Dafny: ensures o.ha_release_policy == RELEASE_POLICY",
+    "release_gate_role is the constant reviewer. Dafny: ensures o.ha_release_role == RELEASE_ROLE",
+    "override_gate_policy is the constant emergency_override. Dafny: ensures o.ha_override_policy == OVERRIDE_POLICY",
+    "enforcement is the constant schema_only_pending_HA-RETRO-1. Dafny: ensures o.ha_enforcement == ENFORCEMENT",
+    "the honesty disclaimer is a fixed string, never a claim of legal validity or tax compliance. Dafny: ensures o.not_legal_advice == NOT_LEGAL_ADVICE"
+  ],
+  "claim": "Proved over the Dafny model; measured twin divergence at most 0 on 3 vectors. Model provenance: model-written, text-only. The model's agreement with the shipped JavaScript is measured, not proved. Scope note: the twin driver calls TwinComputeFull; routed_mandate members are read as string slots (non-string members become null, so only string members are twinned). The compare config omits parsed_ok because the kernel computes it internally and does not emit it (the model proves it; validated is compared). Driver steps tool_id and mcp_name strings are static output shaping. The mutation scorer scores TwinCompute and function bodies only. Twin note: 3 vectors (thin); max divergence 0 on the current main kernel.",
+  "produced_at": "2026-12-21T19:02:00Z"
+}

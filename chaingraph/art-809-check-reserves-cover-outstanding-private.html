@@ -622,7 +622,7 @@ async function runCompute() {
     witness = { reserves: reserves, outstanding: outstanding, reserves_salt: document.getElementById('saltR').value, outstanding_salt: document.getElementById('saltO').value, unit: document.getElementById('unit').value.trim(), as_of: document.getElementById('asOf').value.trim() };
     art = await computeReservesCover(witness);
   } catch (e) {
-    err.textContent = 'Refused: ' + (e && e.message ? e.message : e);
+    err.textContent = 'Refused: the inputs could not be computed.';
     return;
   }
   _lastArtifact = art;
@@ -843,12 +843,16 @@ if (mc) {
     annotations: { readOnlyHint: true },
     execute: async function(params) {
       try {
-      if (!Array.isArray(params.reserves)) throw new Error('reserves must be an array; received ' + JSON.stringify(params.reserves) + '.');
-      if (params.outstanding === null || typeof params.outstanding !== 'object' || Array.isArray(params.outstanding)) throw new Error('outstanding must be a JSON object; received ' + JSON.stringify(params.outstanding) + '.');
-      if (typeof params.reserves_salt !== 'string') throw new Error('reserves_salt must be a string; received ' + JSON.stringify(params.reserves_salt) + '.');
-      if (typeof params.outstanding_salt !== 'string') throw new Error('outstanding_salt must be a string; received ' + JSON.stringify(params.outstanding_salt) + '.');
+      if (!Array.isArray(params.reserves)) throw new Error('reserves must be an array; received ' + (params.reserves === null ? 'null' : Array.isArray(params.reserves) ? 'array' : typeof params.reserves) + '.');
+      if (params.outstanding === null || typeof params.outstanding !== 'object' || Array.isArray(params.outstanding)) throw new Error('outstanding must be a JSON object; received ' + (params.outstanding === null ? 'null' : Array.isArray(params.outstanding) ? 'array' : typeof params.outstanding) + '.');
+      if (typeof params.reserves_salt !== 'string') throw new Error('reserves_salt must be a string; received ' + (params.reserves_salt === null ? 'null' : Array.isArray(params.reserves_salt) ? 'array' : typeof params.reserves_salt) + '.');
+      if (typeof params.outstanding_salt !== 'string') throw new Error('outstanding_salt must be a string; received ' + (params.outstanding_salt === null ? 'null' : Array.isArray(params.outstanding_salt) ? 'array' : typeof params.outstanding_salt) + '.');
       if (typeof params.unit !== 'string') throw new Error('unit must be a string; received ' + JSON.stringify(params.unit) + '.');
       if (typeof params.as_of !== 'string') throw new Error('as_of must be a string; received ' + JSON.stringify(params.as_of) + '.');
+      if (params.reserves_salt.length < 64) throw new Error('reserves_salt is shorter than the 64-character minimum.');
+      if (!new RegExp("^[0-9a-fA-F]+$").test(params.reserves_salt)) throw new Error('reserves_salt does not match the required format.');
+      if (params.outstanding_salt.length < 64) throw new Error('outstanding_salt is shorter than the 64-character minimum.');
+      if (!new RegExp("^[0-9a-fA-F]+$").test(params.outstanding_salt)) throw new Error('outstanding_salt does not match the required format.');
       var echo = document.getElementById('webmcp-inputs-echo');
       if (!echo) {
         echo = document.createElement('pre');
@@ -859,7 +863,8 @@ if (mc) {
       }
       var __witnessFields = ["reserves","outstanding","reserves_salt","outstanding_salt"];
       var __shown = {};
-      Object.keys(params).forEach(function(k) { __shown[k] = __witnessFields.indexOf(k) >= 0 ? '[redacted: private witness]' : params[k]; });
+      var __declared = ["reserves","outstanding","reserves_salt","outstanding_salt","unit","as_of"];
+      Object.keys(params).forEach(function(k) { __shown[k] = __witnessFields.indexOf(k) >= 0 ? '[redacted: private witness]' : (__declared.indexOf(k) >= 0 ? params[k] : '[redacted: undeclared field]'); });
       echo.textContent = 'Inputs used by the agent: ' + JSON.stringify(__shown, null, 2);
       var __normalizeNullMembers = function __normalizeNullMembers(value, schema) {
         if (Array.isArray(value)) {
@@ -900,7 +905,7 @@ if (mc) {
       await renderResults();
       return _lastArtifact;
       } catch (err) {
-        return { error: 'compute_failed', detail: String((err && err.message) || err) };
+        return { error: 'compute_failed', detail: 'compute failed; detail withheld.' };
       }
     }
   })).catch(() => {});

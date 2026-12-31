@@ -1,6 +1,6 @@
 // 792-curator-vault-cap-auditor — class-K property-test FLOOR.
-// kernel_digest_at_authoring: sha256:4acc868648ee3b4a2e474aa09cced8aa966e36dbc2500a40698f3218d4498a72
-// spec: CURATOR-VAULT-CAP-AUDIT-1 row; primary text pinned in research/CURATOR-VAULT-CAP-PIN-2026-10-30.md
+// kernel_digest_at_authoring: sha256:cffaed7123d31faf16559b75a0b97014d72f4438592b4abd0f4097e2371bdc6f
+// spec: CURATOR-VAULT-CAP-AUDIT-1 row; primary text pinned at https://docs.morpho.org/curate/concepts/liquidity/ (edition 2026-10-30)
 // human_sign_off: PENDING
 //
 // ZERO external dependencies — Node built-ins plus the in-repo _pbt-common.mjs helpers only.

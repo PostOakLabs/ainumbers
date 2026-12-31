@@ -1,0 +1,65 @@
+{
+  "tool_id": "art-61-x402-batch-settlement-reconciler",
+  "kernel_path": "chaingraph/kernels/art-61-x402-batch-settlement-reconciler.kernel.mjs",
+  "kernel_digest": "sha256:93f57377ae56edc40fdb3e1381a0bc126350b4fa9584d9b59a931175ef17d054",
+  "model_path": "chaingraph/fv/dafny/art-61-x402-batch-settlement-reconciler/model.dfy",
+  "model_digest": "sha256:ca404241f9eb3fde9d55167e87e4356e2c78240f92b769e1a7979a8c58ade636",
+  "spec_digest": "sha256:1770c5a1e60affcd98b068759c7293a028ced78b416a8b9a2870347ec0939e52",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "15 verified, 0 errors",
+    "z3_seconds": 4.61
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 3
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 21,
+    "executed": 24,
+    "kill_rate": 0.875,
+    "by_family": {
+      "S1": [
+        9,
+        10
+      ],
+      "S2": [
+        5,
+        7
+      ],
+      "S3": [
+        0,
+        0
+      ],
+      "B": [
+        7,
+        7
+      ]
+    },
+    "excluded_malformed": 17,
+    "excluded_wrapper_or_lemma": 25,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "1/1",
+    "max_divergence": 0,
+    "tolerance": "exact match on every compared output_payload field"
+  },
+  "properties": [
+    "voucher_count is the number of vouchers and redeemed_count the number marked redeemed.",
+    "redeemed_total and unredeemed_value add the amounts of the redeemed and the other vouchers, counting an unreadable amount as zero; settlement_risk_window equals unredeemed_value.",
+    "batch_delta_minor_units is redeemed_total minus the on-chain total, and within_tolerance is true when its size is at most the tolerance.",
+    "recon_verdict is empty when there are no vouchers and the on-chain total is missing or zero; otherwise matched within tolerance, short below it, over above it, and at-risk in any other case.",
+    "merkle_root_preimage is the voucher identifiers sorted and joined with a bar, or empty when there are no vouchers.",
+    "batch_id and settlement_asset are returned as supplied, with an empty text and USDC when absent; escrow_address is null when nothing is supplied.",
+    "voucher_findings lists, in voucher order, an unredeemed finding for each voucher not redeemed and a missing-signature finding for each without signed_at.",
+    "note and status_asof are fixed texts."
+  ],
+  "claim": "Partial proof. Most of its properties state that an output equals a rule written in the same model. When the difference between redeemed vouchers and the on-chain total exactly equals the tolerance, the tool can report it as outside tolerance, because it adds with ordinary computer arithmetic: one voucher of 3.26 against a total of 3.28 with tolerance 0.02 is within tolerance exactly, and the tool says it is not. For a batch identifier, asset, escrow address, voucher identifier or currency that is not text, the model can give a different answer from the tool. The driver turns amounts into numbers and the signed and redeemed fields into true or false the way the tool does; this is done outside the model. This is technical documentation, not settlement or legal advice. The reconciler reads the declared vouchers and batch; it checks nothing on any chain. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: voucher_count is the number of vouchers and redeemed_count the number marked redeemed. redeemed_total and unredeemed_value add the amounts of the redeemed and the other vouchers, counting an unreadable amount as zero; settlement_risk_window equals unredeemed_value. batch_delta_minor_units is redeemed_total minus the on-chain total, and within_tolerance is true when its size is at most the tolerance. recon_verdict is empty when there are no vouchers and the on-chain total is missing or zero; otherwise matched within tolerance, short below it, over above it, and at-risk in any other case. merkle_root_preimage is the voucher identifiers sorted and joined with a bar, or empty when there are no vouchers. batch_id and settlement_asset are returned as supplied, with an empty text and USDC when absent; escrow_address is null when nothing is supplied. voucher_findings lists, in voucher order, an unredeemed finding for each voucher not redeemed and a missing-signature finding for each without signed_at. note and status_asof are fixed texts. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags are not modelled and were not compared. The result envelope and its hash are not modelled. Testing: Compared with the tool on 6000 distinct inputs and the 1 published examples: 85 differences. All 85 differences are rounding in sums or a value that is not text in one of the fields named above. The single published example is empty, so the comparison also varied three further filled-in starting inputs. A further run of 100000 boundary inputs found the tool outside tolerance and the model within it on 10722, and never the reverse. On 219 further generated inputs the tool stops with an error while the model returns a result. Alteration test: 21 of 24 altered copies of the model were caught; 17 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T05:34:13Z"
+}

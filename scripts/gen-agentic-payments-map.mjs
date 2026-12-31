@@ -537,7 +537,7 @@ ${buildNav('Agentic Payments Cookbook Map')}
       <ul class="src-list">
         ${sourceListHtml(data.sources)}
       </ul>
-      <p class="sec-note" style="margin-top:.8rem">Full index with sha256, retrieval date, and section refs: <code>research/${esc(data.snapshot_index.split('/').pop())}</code> (workspace-root, not published).</p>
+      <p class="sec-note" style="margin-top:.8rem">Full index with sha256, retrieval date, and section refs: <code>Agentic Payments source index (2026-08-17)</code>.</p>
     </div>
   </div>
 

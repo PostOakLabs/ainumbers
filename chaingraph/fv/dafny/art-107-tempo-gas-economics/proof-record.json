@@ -1,0 +1,66 @@
+{
+  "tool_id": "art-107-tempo-gas-economics",
+  "kernel_path": "chaingraph/kernels/art-107-tempo-gas-economics.kernel.mjs",
+  "kernel_digest": "sha256:73a3fb7dd9a7cccfa836d175216241be5000575c71fbea673621cf661401b806",
+  "model_path": "chaingraph/fv/dafny/art-107-tempo-gas-economics/model.dfy",
+  "model_digest": "sha256:14127dc9e54d61bdb581ce23d4150b066bdc97d14f85b90b77b4f3d6c33e675c",
+  "spec_digest": "sha256:5d5dcef367cd3dd12bb11a6c42582b607212235c8437380bf061abf1422af106",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "49 verified, 0 errors",
+    "z3_seconds": 13.46
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 2
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 10,
+    "executed": 11,
+    "kill_rate": 0.909,
+    "by_family": {
+      "S1": [
+        9,
+        9
+      ],
+      "S2": [
+        0,
+        0
+      ],
+      "S3": [
+        1,
+        1
+      ],
+      "B": [
+        0,
+        1
+      ]
+    },
+    "excluded_malformed": 11,
+    "excluded_wrapper_or_lemma": 57,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "2/2",
+    "max_divergence": 0,
+    "tolerance": "exact match on every compared output_payload field"
+  },
+  "properties": [
+    "amm_slippage_bps is the sum over the fee mix tokens of share times slippage, rounded to 4 decimals.",
+    "blended_gas_cost is 0.0003 times one plus that slippage over 10000, rounded to 8 decimals.",
+    "server_paid_pct is the supplied figure, or 0 when it is absent or cannot be read.",
+    "effective_cost is one minus server_paid_pct, times blended_gas_cost, rounded to 8 decimals.",
+    "baseline_fee is the fixed fee of the rail plus the transaction amount times its percentage, rounded to 6 decimals: swift 18 and 0.1 percent, card 0.10 and 1.5 percent, ach 0.26 and nothing; an unknown rail uses the swift figures, and the amount is 1000 when absent.",
+    "per_tx_saving is baseline_fee minus effective_cost, rounded to 6 decimals.",
+    "annual_saving is per_tx_saving times the monthly volume (100000 when absent) times 12, rounded to 2 decimals.",
+    "sponsorship_breakeven_tx is the implementation months (3 when absent or zero) times 15000, divided by the rounded sponsored amount per transaction and rounded to a whole number; it is null when nothing is sponsored.",
+    "cfo_memo is the fixed wording filled with these figures."
+  ],
+  "claim": "Partial proof. It covers only inputs where fee_mix is an object or absent; amm_slippage is an object or absent (or null with an empty fee mix); no share or slippage value is a non-empty text or other value that cannot be read as a number; no fee token is named like a built-in object member without its own slippage entry; baseline_rail is absent or plain ASCII text that is not a built-in object member name; the monthly volume is not a non-zero figure within one millionth of zero; and all figures are finite and within the range the model can express. Most of its properties state that an output equals a rule written in the same model. This proof covers the tool's logic in exact arithmetic. The tool itself uses ordinary computer arithmetic, which rounds. When a value lands on a half unit of its rounded place, the tool can give a different result from the one proved here: blended_gas_cost, effective_cost, per_tx_saving, annual_saving, sponsorship_breakeven_tx and cfo_memo can differ. For example, a card payment of 133.75 dollars shows a saving of 2.1059 dollars per transaction in the tool's memo and 2.1060 in the model. This is technical documentation, not financial advice. The fee figures are the tool's fixed assumptions. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: amm_slippage_bps is the sum over the fee mix tokens of share times slippage, rounded to 4 decimals. blended_gas_cost is 0.0003 times one plus that slippage over 10000, rounded to 8 decimals. server_paid_pct is the supplied figure, or 0 when it is absent or cannot be read. effective_cost is one minus server_paid_pct, times blended_gas_cost, rounded to 8 decimals. baseline_fee is the fixed fee of the rail plus the transaction amount times its percentage, rounded to 6 decimals: swift 18 and 0.1 percent, card 0.10 and 1.5 percent, ach 0.26 and nothing; an unknown rail uses the swift figures, and the amount is 1000 when absent. per_tx_saving is baseline_fee minus effective_cost, rounded to 6 decimals. annual_saving is per_tx_saving times the monthly volume (100000 when absent) times 12, rounded to 2 decimals. sponsorship_breakeven_tx is the implementation months (3 when absent or zero) times 15000, divided by the rounded sponsored amount per transaction and rounded to a whole number; it is null when nothing is sponsored. cfo_memo is the fixed wording filled with these figures. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags are not modelled and were not compared. The result envelope and its hash are not modelled. Testing: Compared with the tool on 6000 distinct inputs and the 2 published examples: 556 differences. For every differing input the model equals the same rules worked in exact arithmetic, so the difference comes from the tool's rounding at a half unit. Later figures multiply that step, so annual_saving and sponsorship_breakeven_tx can differ by much more than one unit (for example 555555556 against 555486977 transactions). No published example differs. 670 further generated inputs fall outside the model and were not compared: the model or its driver refuses them as outside the covered inputs above; the tool answers on them. On 224 further generated inputs the tool itself stops with an error; they were not compared. Alteration test: 10 of 11 altered copies of the model were caught; 11 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T03:01:07Z"
+}

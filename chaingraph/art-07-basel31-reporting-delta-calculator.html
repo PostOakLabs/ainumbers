@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'none';">
 <title>Basel 3.1 Reporting Delta Calculator · OpenChainGraph · AINumbers.co</title>
-<meta name="description" content="Compute the RWA delta between current Basel 2.5/3 and Basel 3.1 output-floor rules against a synthetic credit book. SA-CR vs IRB comparison, output-floor impact at 72.5%. UK PRA PS1/26 go-live Jan 1, 2027. Client-side. Zero PII.">
+<meta name="description" content="Educational simulation of RWA and CET1 changes for a synthetic credit book. The kernel applies a single modeled total-RWA output floor when a valid override or supported schedule factor is available. This is not a full regulatory calculation. UK PRA PS1/26 takes effect on 1 January 2027. Client-side. Zero PII.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://ainumbers.co/chaingraph/art-07-basel31-reporting-delta-calculator.html">
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-07-basel31-reporting-delta-calculator.md">
@@ -15,13 +15,13 @@
   "tool_id": "art-07-basel31-reporting-delta-calculator",
   "version": "1.0.0",
   "title": "Basel 3.1 Reporting Delta Calculator",
-  "description": "Computes the RWA and capital delta between current Basel 2.5/3 and Basel 3.1 output-floor rules (72.5% of SA-CR). Covers SA-CR revised risk weights (CRR3/PS1/26) and IRB output-floor impact across a user-configured or synthetic credit book. JS-chunked portfolio loop. Hard deadline: UK PRA PS1/26 go-live Jan 1, 2027.",
+  "description": "Educational simulation of RWA and CET1 changes for a synthetic credit book. The kernel applies a single modeled total-RWA output floor when a valid override or supported schedule factor is available. This is not a full regulatory calculation.",
   "category": "chaingraph",
   "tags": ["Basel 3.1","Basel IV","output floor","SA-CR","IRB","RWA","capital","CRR3","PRA PS1/26","CET1"],
   "audience": ["risk_committee","regulator","quant","board"],
-  "input_schema": {"type":"object","properties":{"portfolio_preset":{"type":"string","enum":["retail_bank","wholesale_bank","universal_bank","custom"]},"total_exposure_bn":{"type":"number","minimum":0.1,"maximum":2000},"tier1_capital_pct":{"type":"number","minimum":4,"maximum":30},"irb_coverage_pct":{"type":"number","minimum":0,"maximum":100}},"required":["portfolio_preset"]},
+  "input_schema": {"type":"object","properties":{"portfolio_preset":{"type":"string","enum":["retail_bank","wholesale_bank","universal_bank","custom"]},"total_exposure_bn":{"type":"number","minimum":0.1,"maximum":2000},"tier1_capital_pct":{"type":"number","minimum":4,"maximum":30},"irb_coverage_pct":{"type":"number","minimum":0,"maximum":100},"output_floor_factor":{"type":"number","exclusiveMinimum":0,"maximum":1},"output_floor_jurisdiction":{"type":"string","enum":["eu_crr3","bcbs","uk_pra"]},"reporting_year":{"type":"integer"}},"required":["portfolio_preset"]},
   "output_schema": {"type":"object","properties":{"current_rwa_bn":{"type":"number"},"basel31_rwa_bn":{"type":"number"},"rwa_delta_bn":{"type":"number"},"rwa_delta_pct":{"type":"number"},"output_floor_binding":{"type":"boolean"},"capital_shortfall_bn":{"type":"number"},"cet1_ratio_current_pct":{"type":"number"},"cet1_ratio_basel31_pct":{"type":"number"}}},
-  "mcp_tool_definition": {"name":"compute_basel31_delta","description":"Computes the RWA and capital delta between current Basel 2.5/3 and Basel 3.1 output-floor rules across a synthetic credit book. Returns SA-CR RWA, IRB RWA, output-floor-constrained RWA, CET1 ratio before/after, and the floor-binding determination. Hard deadline: UK PRA PS1/26 Jan 1, 2027; EU CRR3 expected 2029-30.","inputSchema":{"type":"object","properties":{"portfolio_preset":{"type":"string","enum":["retail_bank","wholesale_bank","universal_bank","custom"],"description":"Credit book composition preset"},"total_exposure_bn":{"type":"number","minimum":0.1,"maximum":2000,"description":"Total credit exposure (£/€ billions)"},"tier1_capital_pct":{"type":"number","minimum":4,"maximum":30,"description":"Current Tier 1 capital as % of total exposure"},"irb_coverage_pct":{"type":"number","minimum":0,"maximum":100,"description":"Fraction of portfolio on IRB (vs SA-CR), percent"}},"required":["portfolio_preset"]}},
+  "mcp_tool_definition": {"name":"compute_basel31_delta","description":"Educational simulation of RWA and CET1 changes for a synthetic credit book. The kernel applies a single modeled total-RWA output floor when a valid override or supported schedule factor is available. This is not a full regulatory calculation.","inputSchema":{"type":"object","properties":{"portfolio_preset":{"type":"string","enum":["retail_bank","wholesale_bank","universal_bank","custom"],"description":"Credit book composition preset"},"total_exposure_bn":{"type":"number","minimum":0.1,"maximum":2000,"description":"Total credit exposure (£/€ billions)"},"tier1_capital_pct":{"type":"number","minimum":4,"maximum":30,"description":"Current Tier 1 capital as % of total exposure"},"irb_coverage_pct":{"type":"number","minimum":0,"maximum":100,"description":"Fraction of portfolio on IRB (vs SA-CR), percent"},"output_floor_factor":{"type":"number","exclusiveMinimum":0,"maximum":1},"output_floor_jurisdiction":{"type":"string","enum":["eu_crr3","bcbs","uk_pra"]},"reporting_year":{"type":"integer"}},"required":["portfolio_preset"]}},
   "execution": {"type":"browser-javascript","entry":"chaingraph/art-07-basel31-reporting-delta-calculator.html","function_name":"computeBaselDelta","timeout_ms":5000},
   "ap2_export": true,
   "chaingraph": true,
@@ -238,12 +238,12 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <div class="hero-eyebrow">OpenChainGraph Suite · ART-07 · Basel 3.1 Delta Calculator</div>
   <span class="badge badge-muted" style="display:inline-flex;margin-bottom:.6rem"><span>v1.0.0</span></span>
   <h1>Basel 3.1 Reporting Delta Calculator</h1>
-  <p class="hero-desc">Compute the RWA and CET1 delta between your current Basel 2.5/3 framework and Basel 3.1 rules — SA-CR revised risk weights, IRB output-floor constraint at 72.5%, and per-asset-class impact breakdown. Configure a synthetic credit book by portfolio preset and see exactly where the floor bites and by how much. UK PRA PS1/26 go-live: January 1, 2027. Chains into SIM-03 for full scenario modelling. Client-side. Zero PII.</p>
+  <p class="hero-desc">Educational simulation of RWA and CET1 changes for a synthetic credit book. The browser applies one modeled floor to total RWA when it has a valid caller-declared factor or a factor from a supported schedule. The browser and kernel use different synthetic credit-book inputs. This is not a full regulatory calculation. UK PRA PS1/26 takes effect on 1 January 2027. Chains into SIM-03 for full scenario modelling. Client-side. Zero PII.</p>
   <div class="hero-meta">
     <span class="badge badge-teal">AP2 Export</span>
     <span class="badge badge-teal">Chains: SIM-03</span>
     <span class="badge badge-red">UK PRA Jan 1, 2027</span>
-    <span class="badge badge-warn">Basel 3.1 · Output Floor 72.5%</span>
+    <span class="badge badge-warn">Basel 3.1 · Dated output-floor factors</span>
     <span class="badge badge-gold">JS Parallel</span>
     <span class="badge badge-green">Zero PII</span>
   </div>
@@ -254,7 +254,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <div class="pii-notice">🔒 All portfolio data is synthetic — no real loan book or customer data is used. Inputs generate a parameterised synthetic credit portfolio computed entirely in your browser. No data is transmitted.</div>
 
   <div class="disclaimer">
-    ⚠ <strong style="color:var(--warn);font-family:'JetBrains Mono',monospace;font-size:.62rem">Educational/simulation only.</strong> Risk-weight calculations are based on the Basel Committee on Banking Supervision's final Basel III framework (December 2017), UK PRA Policy Statement PS1/26 (January 2026), and CRR3 Regulation (EU) 2024/1623. The output floor at 72.5% is as specified in BCBS d424. SA-CR risk weights follow revised Basel 3.1 tables. IRB inputs are indicative. All numbers are for planning and pre-validation purposes — not for regulatory reporting. Verify with your Pillar 1 capital team.
+    ⚠ <strong style="color:var(--warn);font-family:'JetBrains Mono',monospace;font-size:.62rem">Educational/simulation only.</strong> Risk-weight calculations are based on the Basel Committee on Banking Supervision's final Basel III framework (December 2017), UK PRA Policy Statement PS1/26 (January 2026), and CRR3 Regulation (EU) 2024/1623. The output floor is applied once to total RWA, as in BCBS RBC20.4 and .11–.13; UK PRA calculation and scope are defined in PS1/26 Appendix 1, Art. 92(2A) and (5). The browser uses a separate synthetic mixed-book model and mirrors the kernel's aggregate-floor method, not its asset weights, inputs, complete result or CET1 flags. SA-CR risk weights follow revised Basel 3.1 tables. IRB inputs are indicative. All numbers are for planning and pre-validation purposes — not for regulatory reporting. Verify with your Pillar 1 capital team.
   </div>
 
   <!-- PORTFOLIO CONFIGURATION -->
@@ -300,6 +300,28 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
           <span class="slider-val" id="irbDensVal">22%</span>
         </div>
         <span class="field-hint">Average IRB RW density before output floor. Typical range: 15–45%.</span>
+      </div>
+    </div>
+    <div class="panel-row three-col">
+      <div class="field-group">
+        <label class="field-label" for="floorFactor">Output floor factor (optional)</label>
+        <input type="number" id="floorFactor" max="1" step="any" placeholder="e.g. 0.725">
+        <span class="field-hint">Floor factor: optional decimal greater than 0 and at most 1. A valid factor overrides the schedule; an invalid factor is ignored.</span>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="floorJurisdiction">Output floor schedule (optional)</label>
+        <select id="floorJurisdiction">
+          <option value="">None selected</option>
+          <option value="eu_crr3">EU CRR3 (eu_crr3)</option>
+          <option value="bcbs">BCBS (bcbs)</option>
+          <option value="uk_pra">UK PRA (uk_pra)</option>
+        </select>
+        <span class="field-hint">Schedule: EU CRR3 (eu_crr3), BCBS (bcbs) or UK PRA (uk_pra).</span>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="reportingYear">Reporting year (optional)</label>
+        <input type="number" id="reportingYear" step="1" placeholder="e.g. 2028">
+        <span class="field-hint">Reporting year: optional integer used with the selected schedule. A missing year or a year before that schedule starts does not supply a factor.</span>
       </div>
     </div>
   </div>
@@ -367,9 +389,8 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
             <th>Current RW</th>
             <th>SA-CR 3.1 RW</th>
             <th>Current RWA (£bn)</th>
-            <th>SA-CR 3.1 RWA (£bn)</th>
-            <th>Floor delta (£bn)</th>
-            <th>Floor binding?</th>
+            <th>Asset-class RWA before aggregate floor (£bn)</th>
+            <th>Delta before aggregate floor (£bn)</th>
           </tr></thead>
           <tbody id="expTableBody"></tbody>
         </table>
@@ -432,7 +453,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-07-basel31-reporting-delta-calculator.kernel.mjs">art-07-basel31-reporting-delta-calculator.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:bb655f6f08ccd299198d1eff963940525ec31c073ef296bfce08503620cb28c7</li>
+  <li>Kernel digest: sha256:5e28f80b2b32e7a57ac4db060a4ca3443e79349960c375fe3ffae2207aa79449</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-07-basel31-reporting-delta-calculator.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-07-basel31-reporting-delta-calculator.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="graph/nodes/art-07-basel31-reporting-delta-calculator.json">art-07-basel31-reporting-delta-calculator.json</a></li>
@@ -443,7 +464,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
   <li>On-chain registry record: not published</li>
-  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=9b0448f2076a7b72af0d2722dd22ce526d96fbe1877b064644ae5e88d2059320">record this example execution hash</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=2ecc3fd6f5b1705678e4c384a2e74978f583ca475c572653d04ac206fa5ec428">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
 </details>
@@ -456,7 +477,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     <button type="button" aria-label="Copy the ask-your-agent paragraph" onclick="(function(b){var t=document.getElementById('ask-agent-copy').textContent;function d(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);}if(navigator.clipboard&amp;&amp;navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(d,function(){});}else{var r=document.createRange();r.selectNodeContents(document.getElementById('ask-agent-copy'));var s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();d();}})(this)" style="margin-left:auto;background:none;border:1px solid var(--border-2);border-radius:6px;color:var(--body);font-family:'JetBrains Mono',monospace;font-size:.62rem;padding:.3rem .8rem;cursor:pointer">Copy</button>
   </div>
   <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
-  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `compute_basel31_delta`. Task: Compute the RWA and capital delta between current Basel 2.5/3 and Basel 3.1 output-floor rules across a synthetic credit book.
+  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `compute_basel31_delta`. Task: Educational simulation of RWA and CET1 changes for a synthetic credit book.
 Call it with arguments: {"policy_parameters":{}}
 Verify before trusting: this node computes in your browser, so the MCP endpoint returns no execution_hash. Run the tool in the page, export the Policy Mandate artifact it produces, and call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with that artifact.
 Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
@@ -577,18 +598,21 @@ const MANIFEST = {
   tool_id: 'art-07-basel31-reporting-delta-calculator',
   version: '1.0.0',
   title: 'Basel 3.1 Reporting Delta Calculator',
-  description: 'Computes RWA and CET1 delta between current Basel 2.5/3 and Basel 3.1 output-floor rules. SA-CR revised risk weights, IRB floor at 72.5%, per-asset-class breakdown. UK PRA PS1/26 Jan 1, 2027.',
+  description: 'Educational simulation of RWA and CET1 changes for a synthetic credit book. The kernel applies a single modeled total-RWA output floor when a valid override or supported schedule factor is available. This is not a full regulatory calculation.',
   category: 'chaingraph',
   mcp_tool_definition: {
     name: 'compute_basel31_delta',
-    description: 'Computes the RWA and capital delta between current Basel 2.5/3 and Basel 3.1 output-floor rules across a synthetic credit book.',
+    description: 'Educational simulation of RWA and CET1 changes for a synthetic credit book. The kernel applies a single modeled total-RWA output floor when a valid override or supported schedule factor is available. This is not a full regulatory calculation.',
     inputSchema: {
       type: 'object',
       properties: {
         portfolio_preset: {type:'string', enum:['retail_bank','wholesale_bank','universal_bank','custom']},
         total_exposure_bn: {type:'number', minimum:0.1, maximum:2000},
         tier1_capital_pct: {type:'number', minimum:4, maximum:30},
-        irb_coverage_pct: {type:'number', minimum:0, maximum:100}
+        irb_coverage_pct: {type:'number', minimum:0, maximum:100},
+        output_floor_factor: {type:'number', exclusiveMinimum:0, maximum:1},
+        output_floor_jurisdiction: {type:'string', enum:['eu_crr3','bcbs','uk_pra']},
+        reporting_year: {type:'integer'}
       },
       required: ['portfolio_preset']
     }
@@ -598,6 +622,7 @@ const MANIFEST = {
   chaingraph: true
 };
 
+/* PARITY-CORE:BEGIN */
 /* ─────────────────────────────────────────────────────────────────
    BASEL 3.1 RISK WEIGHT TABLES
    Source: BCBS d424 (December 2017 final Basel III);
@@ -618,7 +643,7 @@ const ASSET_CLASSES = [
     basel31_sa_rw: 0.30,
     /* Typical IRB RW density for mortgage book: 10–18% */
     irb_rw: 0.14,
-    note: 'Basel 3.1 introduces LTV-banded SA-CR weights. Low-LTV books benefit; high-LTV books may see uplift. IRB floor at 72.5% × SA-CR.',
+    note: 'Basel 3.1 introduces LTV-banded SA-CR weights. Low-LTV books benefit; high-LTV books may see uplift. The output floor applies once to total RWA, not to this class.',
     article: 'BCBS d424 §CRE20.45-50; PRA PS1/26 §7; CRR3 Art. 125'
   },
   {
@@ -629,7 +654,7 @@ const ASSET_CLASSES = [
     /* Basel 3.1 SA-CR: SME retail 75% (unchanged), SME corporate 85% */
     basel31_sa_rw: 0.85,
     irb_rw: 0.52,
-    note: 'SME risk weights broadly unchanged in SA-CR. IRB benefit preserved for banks with robust PD/LGD models; floor applies.',
+    note: 'SME risk weights broadly unchanged in SA-CR. IRB benefit preserved for banks with robust PD/LGD models; the output floor is tested on total RWA.',
     article: 'BCBS d424 §CRE20; PRA PS1/26 §9; CRR3 Art. 122'
   },
   {
@@ -692,8 +717,90 @@ const PRESETS = {
   custom:         {residential_mortgage:0.30, sme_corporate:0.25, large_corporate:0.20, consumer_retail:0.10, sovereign:0.10, equity_other:0.05}
 };
 
-/* Output floor: 72.5% per BCBS d424 §CAP30 */
-const OUTPUT_FLOOR = 0.725;
+/* Output floor factor x: same dated schedules as the kernel (one floor, applied once to total RWA).
+   A caller-declared factor wins; else (jurisdiction, year) on a schedule; else null (no floor applied).
+   Never defaults to 72.5%. */
+const OUTPUT_FLOOR_SCHEDULES = {
+  eu_crr3: [
+    [2025, 0.50, 'CRR3 Art 465(1)(a)'],
+    [2026, 0.55, 'CRR3 Art 465(1)(b)'],
+    [2027, 0.60, 'CRR3 Art 465(1)(c)'],
+    [2028, 0.65, 'CRR3 Art 465(1)(d)'],
+    [2029, 0.70, 'CRR3 Art 465(1)(e)'],
+    [2030, 0.725, 'CRR3 Art 92(3)']
+  ],
+  bcbs: [
+    [2023, 0.50, 'BCBS RBC90.1'],
+    [2024, 0.55, 'BCBS RBC90.1'],
+    [2025, 0.60, 'BCBS RBC90.1'],
+    [2026, 0.65, 'BCBS RBC90.1'],
+    [2027, 0.70, 'BCBS RBC90.1'],
+    [2028, 0.725, 'BCBS RBC90.1; RBC20.4(2)']
+  ],
+  uk_pra: [
+    [2027, 0.60, 'PRA PS1/26 Art 92(5)(a)'],
+    [2028, 0.65, 'PRA PS1/26 Art 92(5)(b)'],
+    [2029, 0.70, 'PRA PS1/26 Art 92(5)(c)'],
+    [2030, 0.725, 'PRA PS1/26 Art 92(2A)']
+  ]
+};
+
+function resolveOutputFloor(declared, jurisdiction, year) {
+  if (typeof declared === 'number' && Number.isFinite(declared) && declared > 0 && declared <= 1) {
+    return { factor: declared, source: 'caller_declared' };
+  }
+  const sched = OUTPUT_FLOOR_SCHEDULES[jurisdiction];
+  if (sched && Number.isInteger(year) && year >= sched[0][0]) {
+    let row = sched[0];
+    for (const r of sched) if (year >= r[0]) row = r;
+    return { factor: row[1], source: row[2] };
+  }
+  return { factor: null, source: null };
+}
+
+/* Pure core: no DOM. U = un-floored total, S = standardised total; ONE floor on the total:
+   final = max(U, x * S) when x resolves and any IRB is in use; else final = U. */
+function baselCore(p) {
+  const weights = p.weights;
+  const irbCovPct = p.irbCovPct, irbDensity = p.irbDensity;
+  const assetResults = [];
+  let totalCurrentRWA = 0, unfloored = 0, standardised = 0;
+  for (const ac of ASSET_CLASSES) {
+    const ead = p.totalExposureBn * (weights[ac.id] || 0);
+    const irbEAD = ead * irbCovPct;
+    const saEAD  = ead * (1 - irbCovPct);
+    const currentRWA = saEAD * ac.current_sa_rw + irbEAD * irbDensity * (ac.irb_rw / 0.22);
+    const irbRWA = irbEAD * irbDensity * (ac.irb_rw / 0.22);
+    const basel31SA_RWA = ead * ac.basel31_sa_rw;
+    const preFloorRWA = saEAD * ac.basel31_sa_rw + irbRWA;
+    assetResults.push({ ...ac, ead, currentRWA, basel31SA_RWA, preFloorRWA, delta: preFloorRWA - currentRWA });
+    totalCurrentRWA += currentRWA;
+    unfloored += preFloorRWA;
+    standardised += basel31SA_RWA;
+  }
+  const fl = resolveOutputFloor(p.floorFactor, p.floorJurisdiction, p.reportingYear);
+  const usesIrb = irbCovPct > 0;
+  const floorRWA = fl.factor === null ? null : standardised * fl.factor;
+  const floorBinds = usesIrb && floorRWA !== null && unfloored < floorRWA;
+  const finalRWA = floorBinds ? floorRWA : unfloored;
+  const tier1CapBn = p.totalExposureBn * p.tier1CapPct;
+  const cet1Current = (tier1CapBn / totalCurrentRWA) * 100;
+  const cet1Basel31 = (tier1CapBn / finalRWA) * 100;
+  const rwaUpliftBn = finalRWA - totalCurrentRWA;
+  const rwaUpliftPct = (rwaUpliftBn / totalCurrentRWA) * 100;
+  /* Illustrative capital on increased RWA: 8% of any modeled RWA increase (as the kernel) */
+  const capitalShortfall = Math.max(0, rwaUpliftBn * 0.08);
+  let floorFlag = 'OUTPUT_FLOOR_NOT_BINDING';
+  if (floorBinds) floorFlag = 'OUTPUT_FLOOR_BINDING';
+  else if (usesIrb && floorRWA === null) floorFlag = 'OUTPUT_FLOOR_FACTOR_NOT_DECLARED';
+  return {
+    assetResults, totalCurrentRWA, unfloored, standardised, floorRWA,
+    floorFactor: fl.factor, floorSource: fl.source, floorBinds, floorFlag,
+    finalRWA, totalBasel31SA_RWA: finalRWA, tier1CapBn, cet1Current, cet1Basel31,
+    rwaUpliftBn, rwaUpliftPct, capitalShortfall
+  };
+}
+/* PARITY-CORE:END */
 
 /* ─────────────────────────────────────────────────────────────────
    STATE
@@ -708,7 +815,8 @@ async function computeBaselDelta() {
   const preset = document.getElementById('portfolioPreset').value;
   const totalExposureBn = parseFloat(document.getElementById('totalExposure').value) || 50;
   const tier1CapPct = parseFloat(document.getElementById('tier1CapPct').value) / 100 || 0.045;
-  const irbCovPct = parseFloat(document.getElementById('irbCoverage').value) / 100 || 0.65;
+  const coverage = document.getElementById('irbCoverage').valueAsNumber;
+  const irbCovPct = Number.isFinite(coverage) ? coverage / 100 : 0.65;
   const irbDensity = parseFloat(document.getElementById('irbDensity').value) || 0.22;
   const statusEl = document.getElementById('runStatus');
   statusEl.textContent = 'Computing…';
@@ -732,58 +840,27 @@ async function computeBaselDelta() {
     weights = PRESETS[preset];
   }
 
-  /* Compute per asset class */
-  const assetResults = [];
-  let totalCurrentRWA = 0, totalBasel31SA_RWA = 0;
+  /* Optional output-floor inputs (blank = not declared) */
+  const factorRaw = document.getElementById('floorFactor').valueAsNumber;
+  const floorFactor = (Number.isFinite(factorRaw) && factorRaw > 0 && factorRaw <= 1) ? factorRaw : null;
+  const floorJurisdiction = document.getElementById('floorJurisdiction').value || null;
+  const year = document.getElementById('reportingYear').valueAsNumber;
+  const reportingYear = Number.isInteger(year) ? year : null;
 
-  for (const ac of ASSET_CLASSES) {
-    const ead = totalExposureBn * (weights[ac.id] || 0);
-    const irbEAD = ead * irbCovPct;
-    const saEAD  = ead * (1 - irbCovPct);
-
-    /* Current RWA = SA portion × current SA RW + IRB portion × IRB density */
-    const currentRWA = saEAD * ac.current_sa_rw + irbEAD * irbDensity * (ac.irb_rw / 0.22); // scale by relative IRB RW
-
-    /* Basel 3.1 SA-CR RWA on full EAD */
-    const basel31SA_RWA = ead * ac.basel31_sa_rw;
-
-    /* Output-floor-constrained IRB RWA */
-    const irbRWA_pre_floor = irbEAD * irbDensity * (ac.irb_rw / 0.22);
-    const irbRWA_floor = irbEAD * ac.basel31_sa_rw * OUTPUT_FLOOR;
-    const irbRWA_floored = Math.max(irbRWA_pre_floor, irbRWA_floor);
-    const floorBinding = irbRWA_floored > irbRWA_pre_floor;
-
-    const basel31_total_RWA = saEAD * ac.basel31_sa_rw + irbRWA_floored;
-    const floorDelta = Math.max(0, irbRWA_floor - irbRWA_pre_floor);
-
-    assetResults.push({
-      ...ac, ead, currentRWA, basel31SA_RWA, irbRWA_pre_floor, irbRWA_floor, irbRWA_floored,
-      floorBinding, floorDelta, basel31_total_RWA,
-      delta: basel31_total_RWA - currentRWA
-    });
-
-    totalCurrentRWA    += currentRWA;
-    totalBasel31SA_RWA += basel31_total_RWA;
-  }
-
-  const tier1CapBn = totalExposureBn * tier1CapPct;
-  const cet1Current = (tier1CapBn / totalCurrentRWA) * 100;
-  const cet1Basel31 = (tier1CapBn / totalBasel31SA_RWA) * 100;
-  const rwaUpliftBn  = totalBasel31SA_RWA - totalCurrentRWA;
-  const rwaUpliftPct = (rwaUpliftBn / totalCurrentRWA) * 100;
-
-  /* Capital shortfall vs 12.5% total capital requirement (indicative combined buffer) */
-  const requiredCapital = totalBasel31SA_RWA * 0.125;
-  const capitalShortfall = Math.max(0, requiredCapital - tier1CapBn);
-
-  /* Output floor aggregate check */
-  const aggregateFloorRWA = totalBasel31SA_RWA * OUTPUT_FLOOR;
-  const floorBindsAggregate = totalCurrentRWA < aggregateFloorRWA;
+  /* Compute: per asset class, then ONE floor on the total (mirrors the kernel) */
+  const core = baselCore({
+    weights, totalExposureBn, tier1CapPct, irbCovPct, irbDensity,
+    floorFactor, floorJurisdiction, reportingYear
+  });
+  const { assetResults, totalCurrentRWA, totalBasel31SA_RWA, rwaUpliftBn, rwaUpliftPct,
+          tier1CapBn, cet1Current, cet1Basel31, capitalShortfall, floorBinds } = core;
 
   _calcResult = {
     preset, totalExposureBn, tier1CapPct, irbCovPct, irbDensity,
+    floorFactor: core.floorFactor, floorSource: core.floorSource, floorRWA: core.floorRWA,
+    unfloored: core.unfloored, standardised: core.standardised, floorFlag: core.floorFlag,
     totalCurrentRWA, totalBasel31SA_RWA, rwaUpliftBn, rwaUpliftPct,
-    tier1CapBn, cet1Current, cet1Basel31, capitalShortfall, floorBindsAggregate,
+    tier1CapBn, cet1Current, cet1Basel31, capitalShortfall, floorBinds,
     assetResults
   };
 
@@ -792,22 +869,23 @@ async function computeBaselDelta() {
   /* Hash */
   const policyParams = {
     execution_backend: 'js',
-    input_parameters: {portfolio_preset: preset, total_exposure_bn: totalExposureBn, tier1_capital_pct: tier1CapPct * 100, irb_coverage_pct: irbCovPct * 100, irb_density_pct: irbDensity * 100}
+    input_parameters: {portfolio_preset: preset, total_exposure_bn: totalExposureBn, tier1_capital_pct: tier1CapPct * 100, irb_coverage_pct: irbCovPct * 100, irb_density_pct: irbDensity * 100,
+      ...(floorFactor === null ? {} : {output_floor_factor: floorFactor}),
+      ...(floorJurisdiction === null ? {} : {output_floor_jurisdiction: floorJurisdiction}),
+      ...(reportingYear === null ? {} : {reporting_year: reportingYear})}
   };
-  const complianceFlags = floorBindsAggregate
-    ? ['BASEL31_OUTPUT_FLOOR_BINDING','CAPITAL_PLANNING_REQUIRED']
-    : ['BASEL31_COMPLIANT_CAPITAL_ADEQUATE'];
+  const complianceFlags = [core.floorFlag];
   const outputPayload = {
     current_rwa_bn: round2(totalCurrentRWA), basel31_rwa_bn: round2(totalBasel31SA_RWA),
     rwa_delta_bn: round2(rwaUpliftBn), rwa_delta_pct: round2(rwaUpliftPct),
-    output_floor_binding: floorBindsAggregate,
+    output_floor_binding: floorBinds,
     capital_shortfall_bn: round2(capitalShortfall),
     cet1_ratio_current_pct: round2(cet1Current), cet1_ratio_basel31_pct: round2(cet1Basel31),
     portfolio_preset: preset,
-    output_floor_rate: OUTPUT_FLOOR,
+    output_floor_rate: core.floorFactor,
     asset_class_summary: assetResults.map(r => ({
       asset_class: r.id, ead_bn: round2(r.ead), current_rwa_bn: round2(r.currentRWA),
-      basel31_rwa_bn: round2(r.basel31_total_RWA), floor_binding: r.floorBinding
+      basel31_rwa_bn: round2(r.preFloorRWA)
     })),
     compliance_flags: complianceFlags
   };
@@ -851,13 +929,13 @@ async function computeBaselDelta() {
 function renderResults(r) {
   /* Verdict */
   const vc = document.getElementById('verdictCard');
-  const floorLabel = r.floorBindsAggregate ? 'Output floor is binding' : 'Output floor not binding';
-  const vClass = r.floorBindsAggregate ? 'binding' : 'no-bind';
+  const floorLabel = r.floorBinds ? 'Modeled aggregate output floor: binding' : (r.floorFactor === null && r.irbCovPct > 0 ? 'Modeled aggregate output floor: not applied, no valid factor' : 'Modeled aggregate output floor: not binding');
+  const vClass = r.floorBinds ? 'binding' : 'no-bind';
   vc.innerHTML = `<div class="verdict-card ${vClass}">
-    <div class="verdict-icon">${r.floorBindsAggregate ? '⚠️' : '✅'}</div>
+    <div class="verdict-icon">${r.floorBinds ? '⚠️' : '✅'}</div>
     <div>
-      <div class="verdict-title">${floorLabel} — RWA uplift ${r.floorBindsAggregate ? `+${r.rwaUpliftPct.toFixed(1)}% (£${r.rwaUpliftBn.toFixed(1)}bn)` : 'minimal'}</div>
-      <div class="verdict-sub">Total EAD: £${r.totalExposureBn.toFixed(1)}bn · Current RWA: £${r.totalCurrentRWA.toFixed(1)}bn → Basel 3.1 RWA: £${r.totalBasel31SA_RWA.toFixed(1)}bn · CET1 ratio: ${r.cet1Current.toFixed(1)}% → ${r.cet1Basel31.toFixed(1)}% · UK PRA PS1/26 go-live: January 1, 2027</div>
+      <div class="verdict-title">${floorLabel} — modeled RWA change ${r.rwaUpliftPct>=0?'+':'-'}${Math.abs(r.rwaUpliftPct).toFixed(1)}% (${r.rwaUpliftBn>=0?'':'-'}£${Math.abs(r.rwaUpliftBn).toFixed(1)}bn)</div>
+      <div class="verdict-sub">Total EAD: £${r.totalExposureBn.toFixed(1)}bn · Current RWA: £${r.totalCurrentRWA.toFixed(1)}bn → Final modeled RWA: £${r.totalBasel31SA_RWA.toFixed(3)}bn (U £${r.unfloored.toFixed(3)}bn, S £${r.standardised.toFixed(3)}bn, factor ${r.floorFactor===null?'none':r.floorFactor+' '+r.floorSource}) · CET1 ratio: ${r.cet1Current.toFixed(1)}% → ${r.cet1Basel31.toFixed(1)}% · UK PRA PS1/26 go-live: January 1, 2027</div>
     </div>
   </div>`;
 
@@ -866,11 +944,11 @@ function renderResults(r) {
   const cet1Color = r.cet1Basel31 >= 12 ? 'green' : r.cet1Basel31 >= 8 ? 'warn' : 'red';
   sc.innerHTML = `
     <div class="score-cell highlight"><div class="val">£${r.totalCurrentRWA.toFixed(1)}bn</div><div class="lbl">Current RWA</div></div>
-    <div class="score-cell highlight"><div class="val ${r.floorBindsAggregate?'red':'green'}">£${r.totalBasel31SA_RWA.toFixed(1)}bn</div><div class="lbl">Basel 3.1 RWA</div></div>
-    <div class="score-cell"><div class="val ${r.rwaUpliftBn>0?'red':'green'}">+£${r.rwaUpliftBn.toFixed(1)}bn</div><div class="lbl">RWA Delta</div><div class="sub">+${r.rwaUpliftPct.toFixed(1)}%</div></div>
+    <div class="score-cell highlight"><div class="val ${r.floorBinds?'red':'green'}">£${r.totalBasel31SA_RWA.toFixed(3)}bn</div><div class="lbl">Final modeled RWA</div></div>
+    <div class="score-cell"><div class="val ${r.rwaUpliftBn>0?'red':'green'}">${r.rwaUpliftBn>=0?'+':'-'}£${Math.abs(r.rwaUpliftBn).toFixed(1)}bn</div><div class="lbl">RWA Delta</div><div class="sub">${r.rwaUpliftPct>=0?'+':'-'}${Math.abs(r.rwaUpliftPct).toFixed(1)}%</div></div>
     <div class="score-cell"><div class="val">${r.cet1Current.toFixed(1)}%</div><div class="lbl">CET1 Current</div></div>
     <div class="score-cell"><div class="val ${cet1Color}">${r.cet1Basel31.toFixed(1)}%</div><div class="lbl">CET1 Basel 3.1</div></div>
-    <div class="score-cell"><div class="val ${r.capitalShortfall>0?'red':'green'}">${r.capitalShortfall>0?'£'+r.capitalShortfall.toFixed(1)+'bn':'None'}</div><div class="lbl">Capital Shortfall</div><div class="sub">vs 12.5% total req.</div></div>
+    <div class="score-cell"><div class="val ${r.capitalShortfall>0?'red':'green'}">${r.capitalShortfall>0?'£'+r.capitalShortfall.toFixed(3)+'bn':'None'}</div><div class="lbl">Illustrative capital on increased RWA (8%)</div></div>
   `;
 
   /* Asset class table */
@@ -882,9 +960,8 @@ function renderResults(r) {
       <td>${(ac.current_sa_rw*100).toFixed(0)}%</td>
       <td>${(ac.basel31_sa_rw*100).toFixed(0)}%</td>
       <td>£${ac.currentRWA.toFixed(1)}bn</td>
-      <td>£${ac.basel31_total_RWA.toFixed(1)}bn</td>
-      <td class="${deltaColor}">+£${Math.max(0,ac.delta).toFixed(2)}bn</td>
-      <td class="${ac.floorBinding?'floor-binding':''}">${ac.floorBinding?'⚠ YES':'—'}</td>
+      <td>£${ac.preFloorRWA.toFixed(1)}bn</td>
+      <td class="${deltaColor}">${ac.delta>=0?'+':'-'}£${Math.abs(ac.delta).toFixed(2)}bn</td>
     </tr>`;
   }).join('');
 
@@ -907,10 +984,10 @@ function renderResults(r) {
 
   /* Timeline */
   document.getElementById('timelineSection').innerHTML = `
-    <div style="margin-bottom:.6rem"><strong style="color:var(--red)">January 1, 2027 — UK PRA PS1/26 go-live.</strong> Full Basel 3.1 implementation including output floor at 72.5% and revised SA-CR risk weights. Transitional: 5-year phase-in for output floor (50% → 72.5% by 2032 under BCBS; UK PRA applies full floor from day 1 per PS1/26).</div>
-    <div style="margin-bottom:.6rem"><strong style="color:var(--warn)">~2029–2030 — EU CRR3 application.</strong> CRR3 Regulation (EU) 2024/1623 published; application date ~2025 for reporting, full capital requirements phased. The EU delays provide relief for European banks not subject to PRA.</div>
-    <div style="margin-bottom:.6rem"><strong style="color:var(--muted)">Note on FRTB-IMA:</strong> The FRTB Internal Models Approach (market risk) is deferred to January 2028 in the UK (PRA CP17/25) and ~2029–30 in the EU. RCA-01 (wave 3) covers the FRTB IMA pre-validation tool.</div>
-    <div><strong style="color:var(--muted)">BCBS Output Floor (CAP30):</strong> Floor = max(IRB RWA, 72.5% × SA-CR RWA). For institutions below the floor, RWA is replaced with floor RWA. Applies at consolidated group level in the UK (PS1/26 §5).</div>
+    <div style="margin-bottom:.6rem"><strong style="color:var(--red)">1 January 2027: UK PRA Basel 3.1 rules take effect.</strong> The UK Basel 3.1 rules introduce the output floor and revised standardised credit-risk rules, with transitional provisions. For entities in scope under PS1/26 Appendix 1, Art. 92(2A)(a), Art. 92(5) permits 60% in 2027, 65% in 2028 and 70% in 2029. The standard factor of 72.5% applies from 1 January 2030. EU CRR3 and the BCBS standard follow different schedules.</div>
+    <div style="margin-bottom:.6rem"><strong style="color:var(--warn)">1 January 2025: CRR3 generally applies.</strong> Its optional output-floor factors phase in through 2029 under Art. 465(1), with the standard 72.5% factor applying from 1 January 2030 under Art. 92(3).</div>
+    <div style="margin-bottom:.6rem"><strong style="color:var(--muted)">Market-risk timing is separate from the output floor.</strong> The UK FRTB internal models approach starts on 1 January 2028. EU FRTB market-risk requirements apply from 1 January 2027, with temporary adjustments through 31 December 2029.</div>
+    <div><strong style="color:var(--muted)">Output floor:</strong> BCBS RBC20.4 and .11–.13: compare total RWA under the nominated approaches with the applicable factor times the total output-floor base. Apply the floor once to the total, not to any asset class. UK PRA calculation and scope are defined in PS1/26 Appendix 1, Art. 92(2A) and (5).</div>
   `;
 }
 
@@ -967,20 +1044,21 @@ function exportMarkdown() {
     `## Key Results`,
     `| Metric | Current | Basel 3.1 | Delta |`,
     `|---|---|---|---|`,
-    `| Total RWA | £${r.totalCurrentRWA.toFixed(1)}bn | £${r.totalBasel31SA_RWA.toFixed(1)}bn | +£${r.rwaUpliftBn.toFixed(1)}bn (+${r.rwaUpliftPct.toFixed(1)}%) |`,
+    `| Final modeled RWA | £${r.totalCurrentRWA.toFixed(1)}bn | £${r.totalBasel31SA_RWA.toFixed(3)}bn | ${r.rwaUpliftBn>=0?'+':'-'}£${Math.abs(r.rwaUpliftBn).toFixed(1)}bn (${r.rwaUpliftPct>=0?'+':''}${r.rwaUpliftPct.toFixed(1)}%) |`,
     `| CET1 ratio | ${r.cet1Current.toFixed(1)}% | ${r.cet1Basel31.toFixed(1)}% | ${(r.cet1Basel31-r.cet1Current).toFixed(1)}pp |`,
-    `| Output floor binding | — | ${r.floorBindsAggregate?'YES':'NO'} | — |`,
-    `| Capital shortfall (vs 12.5% req) | — | £${r.capitalShortfall.toFixed(1)}bn | — |`,
+    `| Modeled aggregate output floor | — | ${r.floorBinds?'binding':(r.floorFactor===null&&r.irbCovPct>0?'not applied: no valid factor':'not binding')} (U £${r.unfloored.toFixed(3)}bn, S £${r.standardised.toFixed(3)}bn, factor ${r.floorFactor===null?'none':r.floorFactor+' '+r.floorSource}) | — |`,
+    `| Illustrative capital on increased RWA (8%) | — | £${r.capitalShortfall.toFixed(3)}bn | — |`,
     '',
     '## Asset Class Breakdown',
     '',
     ...r.assetResults.map(ac =>
-      `### ${ac.name}\n- EAD: £${ac.ead.toFixed(1)}bn | Current RWA: £${ac.currentRWA.toFixed(1)}bn | Basel 3.1 RWA: £${ac.basel31_total_RWA.toFixed(1)}bn | Delta: +£${Math.max(0,ac.delta).toFixed(2)}bn\n- Floor binding: ${ac.floorBinding?'⚠ YES':'NO'} · *${ac.article}*\n- ${ac.note}\n`
+      `### ${ac.name}\n- EAD: £${ac.ead.toFixed(1)}bn | Current RWA: £${ac.currentRWA.toFixed(1)}bn | RWA before aggregate floor: £${ac.preFloorRWA.toFixed(1)}bn | Delta before aggregate floor: ${ac.delta>=0?'+':'-'}£${Math.abs(ac.delta).toFixed(2)}bn\n- *${ac.article}*\n- ${ac.note}\n`
     ),
-    '## UK Implementation Timeline',
-    '- **Jan 1, 2027**: UK PRA PS1/26 go-live — full output floor at 72.5%',
-    '- **~2029–30**: EU CRR3 full application',
-    '- **Jan 2028**: UK FRTB-IMA (deferred from 2025)',
+    '## Implementation timeline and transitional arrangements',
+    '- **1 January 2027**: UK PRA Basel 3.1 rules take effect.',
+    '- For entities in scope under PS1/26 Appendix 1, Art. 92(2A)(a), Art. 92(5) permits 60% in 2027, 65% in 2028 and 70% in 2029. The standard factor of 72.5% applies from 1 January 2030. EU CRR3 and the BCBS standard follow different schedules.',
+    '- **1 January 2025**: CRR3 generally applies. Its optional output-floor factors phase in through 2029 under Art. 465(1), with the standard 72.5% factor applying from 1 January 2030 under Art. 92(3).',
+    '- Market-risk timing is separate from the output floor. The UK FRTB internal models approach starts on 1 January 2028. EU FRTB market-risk requirements apply from 1 January 2027, with temporary adjustments through 31 December 2029.',
     '',
     '---',
     '> **Educational/simulation only.** Risk weights per BCBS d424, UK PRA PS1/26, CRR3 (EU) 2024/1623. Verify with Pillar 1 capital team before regulatory reporting.',

@@ -97,6 +97,8 @@ function runWaterfallOverEvents(events, prefRateFixed, compoundingBasis, dayCoun
   let unreturnedCapital = 0n; // contributed, not yet returned as ROC
   let accruedPref = 0n;       // preferred return accrued, not yet paid
   let lastEventDays = null;
+  let compoundedPref = 0n;    // part of accruedPref compounded at an anniversary (annual basis)
+  let yearClock = 0;          // days since the last compounding anniversary
 
   const tierTotals = { return_of_capital: 0n, preferred_return: 0n, gp_catchup: 0n, carry_residual: 0n };
   const tierTotalsGP = { return_of_capital: 0n, preferred_return: 0n, gp_catchup: 0n, carry_residual: 0n };
@@ -104,12 +106,22 @@ function runWaterfallOverEvents(events, prefRateFixed, compoundingBasis, dayCoun
 
   for (const ev of events) {
     if (lastEventDays !== null && unreturnedCapital > 0n) {
-      const elapsedDays = Math.max(0, ev.days_from_first - lastEventDays);
-      const elapsedFixed = toFixed(elapsedDays);
-      const periodFraction = divFixed(elapsedFixed, yearDaysFixed);
-      const periodInterest = mulFixed(mulFixed(unreturnedCapital, prefRateFixed), periodFraction);
-      accruedPref += periodInterest;
-      if (compoundingBasis === 'annual') unreturnedCapital += periodInterest; // compound: interest joins principal base
+      let elapsedDays = Math.max(0, ev.days_from_first - lastEventDays);
+      // Interest accrues on the unreturned capital; under 'annual' compounding the
+      // pref already accrued at the last anniversary also earns interest (it joins the
+      // accrual base only, never the capital to be returned), and compounds once per
+      // year, not at every cashflow date.
+      while (elapsedDays > 0) {
+        const seg = compoundingBasis === 'annual' ? Math.min(elapsedDays, yearDays - yearClock) : elapsedDays;
+        const periodFraction = divFixed(toFixed(seg), yearDaysFixed);
+        const base = compoundingBasis === 'annual' ? unreturnedCapital + compoundedPref : unreturnedCapital;
+        accruedPref += mulFixed(mulFixed(base, prefRateFixed), periodFraction);
+        elapsedDays -= seg;
+        if (compoundingBasis === 'annual') {
+          yearClock += seg;
+          if (yearClock >= yearDays) { compoundedPref = accruedPref; yearClock = 0; }
+        }
+      }
     }
     lastEventDays = ev.days_from_first;
 
@@ -133,6 +145,7 @@ function runWaterfallOverEvents(events, prefRateFixed, compoundingBasis, dayCoun
       const pref = remaining < accruedPref ? remaining : accruedPref;
       alloc.preferred_return = pref;
       accruedPref -= pref;
+      if (compoundedPref > accruedPref) compoundedPref = accruedPref;
       remaining -= pref;
     }
     ev.__prefPaidThisEvent = alloc.preferred_return;

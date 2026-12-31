@@ -1,7 +1,7 @@
 ---
 type: DecisionTool
 title: "CSDR Cash-Penalty Calculator"
-description: "Flagship. Computes the CSDR cash penalty for a settlement fail: selects the asset-class daily rate from the Annex of Commission Delegated Regulation (EU) 2017/389 as in force (liquid shares 1 bp/day, illiquid shares 0.5, SME growth market instruments excluding debt 0.25, sovereign-type debt 0.10, other debt 0.20, SME growth market debt 0.15, all other instruments 0.5; the cash-fail row is not covered), applies fail duration and reference price/notional, credits partial settlement, and projects forward penalty exposure over an open-fails set."
+description: "Decision-support estimate for CSDR settlement fails. Applies a caller-selected rate from the Annex to Delegated Regulation (EU) 2017/389 to caller-supplied Article 7 market values on chargeable business days. For lack of cash, supply the settlement-currency central bank's official overnight credit rate and applicable day-count convention. Assumes unchanged values, partial fraction and cash rate where a single value is reused. Optional open fails are summed for the supplied durations; the tool does not forecast exposure, verify eligibility or issue a penalty notice."
 resource: https://ainumbers.co/chaingraph/art-78-csdr-penalty-calculator.html
 tags: ["compliance_mandate", "wave-17", "mcp:calculate_csdr_penalty"]
 timestamp: 2026-07-14

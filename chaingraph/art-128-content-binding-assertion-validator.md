@@ -6,6 +6,21 @@ Validate hard-binding (c2pa.hash.data/bmff, tamper-evident) vs soft-binding (wat
 - Markdown twin: https://ainumbers.co/chaingraph/art-128-content-binding-assertion-validator.md
 - MCP tool: validate_content_binding_assertion (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- binding_type (string, required)
+- asset_bytes_hash (string, optional)
+- claimed_hard_binding_hash (string, optional)
+- soft_binding_identifier_present (boolean, optional)
+
+## Outputs
+
+- binding_type (string,null, optional)
+- hard_binding_matches (boolean, optional)
+- tamper_evident (boolean, optional)
+- soft_binding_present (boolean, optional)
+- verdict (string, optional)
+
 ## Sample
 
 ```json

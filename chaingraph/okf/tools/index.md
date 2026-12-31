@@ -762,6 +762,7 @@ status: stable
 - [TLS / X.509 PKI Migration Planner](./art-86-tls-pki-migration-planner.md) — `plan_tls_pki_migration`
 - [Recompute Book MTM](./art-862-recompute-book-mtm.md) — `recompute_book_mtm`
 - [UK Crypto Application Clock](./art-864-uk-crypto-application-clock.md) — `compute_uk_crypto_app_clock`
+- [Stripe Payout to GL and Bank Tie-Out](./art-865-stripe-payout-gl-recon.md) — `reconcile_stripe_payout_gl`
 - [SWIFT / ISO 20022 PQC Readiness Checker](./art-87-iso20022-pqc-readiness-checker.md) — `check_iso20022_pqc_readiness`
 - [FIDO2 / WebAuthn PQC Conformance Checker](./art-88-fido-pqc-conformance-checker.md) — `check_fido_pqc_conformance`
 - [Blockchain / Stablecoin Quantum-Risk Classifier](./art-89-blockchain-quantum-risk-classifier.md) — `classify_blockchain_quantum_risk`

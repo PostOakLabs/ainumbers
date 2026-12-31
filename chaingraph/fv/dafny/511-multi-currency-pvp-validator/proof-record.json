@@ -1,0 +1,70 @@
+{
+  "tool_id": "511-multi-currency-pvp-validator",
+  "kernel_path": "chaingraph/kernels/511-multi-currency-pvp-validator.kernel.mjs",
+  "kernel_digest": "sha256:2675f0d22096ace35e1dfb500c6f332c77fc66bba78a1e3878575bb466267925",
+  "model_path": "chaingraph/fv/dafny/511-multi-currency-pvp-validator/model.dfy",
+  "model_digest": "sha256:d8ecc5df5eed55bc82517178f226251fafd6e53bb67f33c85b95e49aa2a37ca4",
+  "spec_digest": "sha256:19b9e4e8a647f698938f6e76b19d4a7df46845616431d144971aca77cdb66849",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "20 verified, 0 errors",
+    "z3_seconds": 8.291
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 6
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 46,
+    "executed": 48,
+    "kill_rate": 0.958,
+    "by_family": {
+      "S1": [
+        23,
+        23
+      ],
+      "S2": [
+        21,
+        23
+      ],
+      "S3": [
+        1,
+        1
+      ],
+      "B": [
+        1,
+        1
+      ]
+    },
+    "excluded_malformed": 8,
+    "excluded_wrapper_or_lemma": 67,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "1/1",
+    "max_divergence": 0,
+    "tolerance": "exact match on every compared output_payload field"
+  },
+  "properties": [
+    "leg_count is the number of output legs, and is between 0 and 4.",
+    "total_notional_usd is the sum of notional_usd over the output legs.",
+    "saccr_fx_addon_usd is total_notional_usd multiplied by 0.04, rounded to 2 decimal places with halves rounded up.",
+    "atomicity_type, has_unwind_procedure and has_canton_leg are passed through from the values given to the model.",
+    "pfmi_p12_status is \"PFMI_P12_COMPLIANT\" when atomicity_type is \"atomic_pvp\" and has_canton_leg is true, \"CONDITIONAL\" when atomicity_type is \"atomic_pvp\" and has_canton_leg is false or \"sequential_pvp\", otherwise \"NON_COMPLIANT\".",
+    "herstatt_risk_status is \"HERSTATT_RISK_ELIMINATED\" when atomicity_type is \"atomic_pvp\" and has_canton_leg is true, \"HERSTATT_RISK_REDUCED\" when it is \"atomic_pvp\" and has_canton_leg is false, \"HERSTATT_RISK_RESIDUAL\" when it is \"sequential_pvp\", otherwise \"HERSTATT_RISK_PRESENT\".",
+    "finality_status is \"FINALITY_CONFIRMED\" when finality_type is \"irrevocable_realtime\", \"FINALITY_EOD\" when it is \"irrevocable_eod\", \"FINALITY_PROVISIONAL\" when it is \"provisional\", and empty otherwise.",
+    "When atomicity_type is \"free_payment\", verdict is \"FAIL\".",
+    "When atomicity_type is \"atomic_pvp\", has_canton_leg is true, finality_type is \"irrevocable_realtime\", has_unwind_procedure is true and no leg has rate_flag \"PVP_RATE_IMPLAUSIBLE\", verdict is \"PASS\".",
+    "verdict is \"PASS\", \"CONDITIONAL\" or \"FAIL\".",
+    "verdict is \"PASS\" only when finality_type is \"irrevocable_realtime\" and has_unwind_procedure is true.",
+    "verdict is \"FAIL\" only when pfmi_p12_status is \"NON_COMPLIANT\" and herstatt_risk_status is \"HERSTATT_RISK_PRESENT\".",
+    "pfmi_p12_status is \"PFMI_P12_COMPLIANT\" exactly when herstatt_risk_status is \"HERSTATT_RISK_ELIMINATED\"."
+  ],
+  "claim": "Partial proof. It does not cover these output fields: atomicity_type (the default and lower-casing are done by the driver), legs (their values are not fixed by a proved property). This proof covers the tool's logic in exact arithmetic. The tool itself uses ordinary computer arithmetic, which rounds. When a value lands almost exactly on a limit, the tool can give a different result from the one proved here. The values of each leg (converted amount, reference rate and rate flag) are not fixed by any proved property; they are checked by comparison and at a few example values only. Found in testing: when the implied rate is exactly 20 percent away from the reference rate, the tool can raise the rate flag and answer CONDITIONAL where exact arithmetic answers PASS. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: leg_count is the number of output legs, and is between 0 and 4. total_notional_usd is the sum of notional_usd over the output legs. saccr_fx_addon_usd is total_notional_usd multiplied by 0.04, rounded to 2 decimal places with halves rounded up. atomicity_type, has_unwind_procedure and has_canton_leg are passed through from the values given to the model. pfmi_p12_status is \"PFMI_P12_COMPLIANT\" when atomicity_type is \"atomic_pvp\" and has_canton_leg is true, \"CONDITIONAL\" when atomicity_type is \"atomic_pvp\" and has_canton_leg is false or \"sequential_pvp\", otherwise \"NON_COMPLIANT\". herstatt_risk_status is \"HERSTATT_RISK_ELIMINATED\" when atomicity_type is \"atomic_pvp\" and has_canton_leg is true, \"HERSTATT_RISK_REDUCED\" when it is \"atomic_pvp\" and has_canton_leg is false, \"HERSTATT_RISK_RESIDUAL\" when it is \"sequential_pvp\", otherwise \"HERSTATT_RISK_PRESENT\". finality_status is \"FINALITY_CONFIRMED\" when finality_type is \"irrevocable_realtime\", \"FINALITY_EOD\" when it is \"irrevocable_eod\", \"FINALITY_PROVISIONAL\" when it is \"provisional\", and empty otherwise. When atomicity_type is \"free_payment\", verdict is \"FAIL\". When atomicity_type is \"atomic_pvp\", has_canton_leg is true, finality_type is \"irrevocable_realtime\", has_unwind_procedure is true and no leg has rate_flag \"PVP_RATE_IMPLAUSIBLE\", verdict is \"PASS\". verdict is \"PASS\", \"CONDITIONAL\" or \"FAIL\". verdict is \"PASS\" only when finality_type is \"irrevocable_realtime\" and has_unwind_procedure is true. verdict is \"FAIL\" only when pfmi_p12_status is \"NON_COMPLIANT\" and herstatt_risk_status is \"HERSTATT_RISK_PRESENT\". pfmi_p12_status is \"PFMI_P12_COMPLIANT\" exactly when herstatt_risk_status is \"HERSTATT_RISK_ELIMINATED\". Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags are not modelled and were not compared. The result envelope and its hash are not modelled. The CONDITIONAL verdict is not fully fixed by the proved properties. The currency codes, their defaults, upper-casing, number reading and the four-leg cut-off are handled by the driver. Testing: Compared with the tool on 6000 distinct inputs and the 1 published examples: 17 differences. On every difference the driver could not take the input, a number that has to be written with an exponent (below 0.000001 or at least 1e21), so those inputs are not checked (field reported: driver threw). No other difference was found on the generated inputs. A further test of about 6,200 inputs built to sit at the 20 percent rate limit and on half cents found differences in verdict, legs (rate_flag and rounded amounts), total_notional_usd and saccr_fx_addon_usd, from rounding in the tool; all 63 verdict differences were the tool answering CONDITIONAL where exact arithmetic answers PASS. On 426 generated inputs the tool itself stops with an error (no input at all, an empty leg entry, or an atomicity or finality type that is not text) while the model gives an answer; these are not covered. Alteration test: 46 of 48 altered copies of the model were caught; 8 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T05:51:34Z"
+}

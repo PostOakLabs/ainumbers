@@ -1,0 +1,69 @@
+{
+  "tool_id": "art-225-va-funding-fee-residual",
+  "kernel_path": "chaingraph/kernels/art-225-va-funding-fee-residual.kernel.mjs",
+  "kernel_digest": "sha256:37cc65906a251dbe05afca06655f94f9b0833bc9434d82c8462ac79e715d3995",
+  "model_path": "chaingraph/fv/dafny/art-225-va-funding-fee-residual/model.dfy",
+  "model_digest": "sha256:72c1782a194c3c73b90b7e45f6a066a8b2a07c559003e8f59a3b0130f766f6b0",
+  "spec_digest": "sha256:ba06efbf695d5aa0277d9a26e0332360913d63f5c812a5c6b4ccd3c8d313b784",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "35 verified, 0 errors",
+    "z3_seconds": 16.979
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 17
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 46,
+    "executed": 46,
+    "kill_rate": 1.0,
+    "by_family": {
+      "S1": [
+        25,
+        25
+      ],
+      "S2": [
+        18,
+        18
+      ],
+      "S3": [
+        3,
+        3
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 8,
+    "excluded_wrapper_or_lemma": 96,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "3/3",
+    "max_divergence": 0,
+    "tolerance": "exact match on every compared output_payload field"
+  },
+  "properties": [
+    "The funding fee rate is 0 when exempt and 0.5 percent for an IRRRL; a cash-out refinance is 3.3 percent for subsequent use and 2.15 percent otherwise.",
+    "A purchase with down payment below 5 pays 3.3 percent for subsequent use and 2.15 percent otherwise; from 5 to below 10 it pays 1.5 percent, and 1.25 percent at 10 or more.",
+    "funding_fee.amount is the base loan times that rate, rounded to cents, and financed_loan_amount is the base loan plus the fee, rounded to cents.",
+    "funding_fee.basis records exemption, IRRRL, or cash-out or purchase with the use type and, for purchases, the down payment tier; exempt is returned as read.",
+    "family_size is the given size rounded to a whole number, and at least 1.",
+    "region comes from the state, and is South when the state is not listed; state_code is the state in capitals without surrounding spaces.",
+    "required_monthly is the table amount for the family size and region; above five members it is the five-member amount plus 80 for each further member.",
+    "actual_monthly is income minus expenses, rounded to cents, or 0 when income is not above 0, and margin is actual_monthly minus required_monthly.",
+    "meets_requirement is true exactly when income is 0 or actual_monthly is at least required_monthly.",
+    "dti.actual_pct is the debt ratio rounded to two places against a benchmark of 41; ok is true when the ratio is 0 or at most 41.",
+    "residual_review_triggered is true exactly when the debt ratio is above 41.",
+    "The table versions, table sources, regulatory basis and privacy note are fixed texts."
+  ],
+  "claim": "Partial proof. It covers only inputs where loan_purpose, va_use_type and state are plain ASCII text or absent, and no number is so small or so large that it prints with an exponent. The tool can show a funding fee one cent lower than the proved result, because ordinary computer arithmetic rounds. Example: funding_fee.amount can be 4262.56 in the tool and 4262.57 in the proved result, and financed_loan_amount differs with it. dti.actual_pct can differ by 0.01 the same way. In testing, the residual income and debt ratio verdicts never differed. What is not checked: veteran eligibility or exemption, whether the built-in VA rates and tables are correct or current, or any income or expense figure. This is not a loan decision or tax or legal advice. Known limit: a monthly income of 0 or missing is reported as meeting the residual income requirement, and a debt ratio of 0 or missing as passing. Known limit: any funding_fee_exempt value that is not empty, 0 or false counts as exempt, including the text false. The residual table for loans of 80000 or more is used for every loan amount. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: The funding fee rate is 0 when exempt and 0.5 percent for an IRRRL; a cash-out refinance is 3.3 percent for subsequent use and 2.15 percent otherwise. A purchase with down payment below 5 pays 3.3 percent for subsequent use and 2.15 percent otherwise; from 5 to below 10 it pays 1.5 percent, and 1.25 percent at 10 or more. funding_fee.amount is the base loan times that rate, rounded to cents, and financed_loan_amount is the base loan plus the fee, rounded to cents. funding_fee.basis records exemption, IRRRL, or cash-out or purchase with the use type and, for purchases, the down payment tier; exempt is returned as read. family_size is the given size rounded to a whole number, and at least 1. region comes from the state, and is South when the state is not listed; state_code is the state in capitals without surrounding spaces. required_monthly is the table amount for the family size and region; above five members it is the five-member amount plus 80 for each further member. actual_monthly is income minus expenses, rounded to cents, or 0 when income is not above 0, and margin is actual_monthly minus required_monthly. meets_requirement is true exactly when income is 0 or actual_monthly is at least required_monthly. dti.actual_pct is the debt ratio rounded to two places against a benchmark of 41; ok is true when the ratio is 0 or at most 41. residual_review_triggered is true exactly when the debt ratio is above 41. The table versions, table sources, regulatory basis and privacy note are fixed texts. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags were not compared. The result envelope and its hash are not modelled. The reading of values as numbers and the value 0 used for missing numbers are handled outside the model. Testing: Compared with the tool on 8000 distinct inputs and the 3 published examples: 2 differences. All are rounding: each differing number is off by at most 0.01. A script checked every one. A further run on 2000 inputs with missing or odd values had 41 differences: the same 0.01 kind, and 9 in funding_fee.basis where va_use_type was not text, which is outside this proof. Alteration test: 46 of 46 altered copies of the model were caught; 8 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T06:47:02Z"
+}

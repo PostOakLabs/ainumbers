@@ -379,16 +379,45 @@ function gv(id, d) { var el = document.getElementById(id); return el ? Math.max(
 
 function computeCollateral(positions) {
   var lendableValue = 0, totalParValue = 0;
-  positions.forEach(function(p) {
-    lendableValue += p.par_value_musd * p.margin_pct / 100;
-    totalParValue += p.par_value_musd;
+  (Array.isArray(positions) ? positions : []).forEach(function(p) {
+    var par = Math.max(0, safe(p && p.par_value_musd, 0));
+    var margin = Math.min(100, Math.max(0, safe(p && p.margin_pct, 0)));
+    lendableValue += par * margin / 100;
+    totalParValue += par;
   });
   return { lendableValue: lendableValue, totalParValue: totalParValue };
 }
 function computeRunnable(liabilities) {
   var total = 0;
-  liabilities.forEach(function(l) { total += l.balance_musd; });
+  (Array.isArray(liabilities) ? liabilities : []).forEach(function(l) { total += Math.max(0, safe(l && l.balance_musd, 0)); });
   return total;
+}
+
+function compute(pp) {
+  pp = pp || {};
+  var target = Math.max(0, safe(pp.coverage_target_pct, 100));
+  var col = computeCollateral(pp.collateral_positions);
+  var runnableTotal = computeRunnable(pp.runnable_liabilities);
+  var coveragePct = runnableTotal > 0 ? (col.lendableValue / runnableTotal) * 100 : null;
+  var compliant = coveragePct === null ? true : coveragePct >= target;
+
+  var flags = [];
+  if (compliant === false) flags.push('DW_CAPACITY_COVERAGE_BELOW_TARGET_DEFICIENT');
+  else flags.push('DW_CAPACITY_COVERAGE_ADEQUATE');
+
+  var op = {
+    margin_table_version: (typeof pp.margin_table_version === 'string' && pp.margin_table_version) || null,
+    collateral_par_value_musd: r2(col.totalParValue),
+    lendable_value_musd: r2(col.lendableValue),
+    runnable_liabilities_musd: r2(runnableTotal),
+    coverage_target_pct: r2(target),
+    coverage_pct: coveragePct === null ? null : r2(coveragePct),
+    capacity_surplus_shortfall_musd: r2(col.lendableValue - runnableTotal),
+    capacity_compliant: compliant,
+    note: 'Lendable value = sum(collateral par value x published Fed margin, policy-input margin table). Compared against caller-supplied runnable-liability / uninsured-deposit balance. Not a claim of actual Fed collateral eligibility or advance approval.'
+  };
+
+  return { output_payload: op, compliance_flags: flags };
 }
 
 function runCombined() {
@@ -407,30 +436,10 @@ function runCombined() {
     coverage_target_pct: gv('target',100)
   };
 
-  var col = computeCollateral(pp.collateral_positions);
-  var runnableTotal = computeRunnable(pp.runnable_liabilities);
-  var coveragePct = runnableTotal > 0 ? (col.lendableValue / runnableTotal) * 100 : null;
-  var compliant = coveragePct === null ? true : coveragePct >= pp.coverage_target_pct;
-
-  var flags = [];
-  if (compliant === false) flags.push('DW_CAPACITY_COVERAGE_BELOW_TARGET_DEFICIENT');
-  else flags.push('DW_CAPACITY_COVERAGE_ADEQUATE');
-
-  var op = {
-    margin_table_version: pp.margin_table_version,
-    collateral_par_value_musd: r2(col.totalParValue),
-    lendable_value_musd: r2(col.lendableValue),
-    runnable_liabilities_musd: r2(runnableTotal),
-    coverage_target_pct: r2(pp.coverage_target_pct),
-    coverage_pct: coveragePct === null ? null : r2(coveragePct),
-    capacity_surplus_shortfall_musd: r2(col.lendableValue - runnableTotal),
-    capacity_compliant: compliant,
-    note: 'Lendable value = sum(collateral par value x published Fed margin, policy-input margin table). Compared against caller-supplied runnable-liability / uninsured-deposit balance. Not a claim of actual Fed collateral eligibility or advance approval.'
-  };
-
+  var { output_payload: op, compliance_flags: flags } = compute(pp);
   _lastResult = { pp: pp, output_payload: op, compliance_flags: flags };
 
-  var ok = compliant;
+  var ok = op.capacity_compliant;
   var vColor = ok ? 'var(--green)' : 'var(--red)';
   var vBox = document.getElementById('verdictBox');
   vBox.style.color = vColor; vBox.style.background = 'rgba(20,184,166,.08)'; vBox.style.border = '1px solid ' + vColor;

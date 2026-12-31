@@ -11,7 +11,7 @@
 <link rel="alternate" type="text/markdown" href="https://ainumbers.co/chaingraph/art-766-parental-leave-income-gap.md">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23080E1A'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Sora,sans-serif' font-weight='600' font-size='13' fill='%2314B8A6'>AI</text></svg>">
 <!-- Kernel this page was built against. Machine-checked by scripts/check-page-kernel-digest.mjs against chaingraph/kernels/art-766-parental-leave-income-gap.kernel.mjs; restamp with --digest whenever the inline compute() is rebuilt. -->
-<meta name="kernel-digest" content="sha256:3bd313964df3132d90e18f864f0b031d2f357b800ce7f0354d80004216c28679">
+<meta name="kernel-digest" content="sha256:24c792d073bc6a1ad6a00c0ecd7b470d5d1f8cb2ec4b67f8fdaa4b32a18d02c3">
 <style>
 :root{--bg:#080E1A;--bg-2:#0D1627;--bg-3:#111E35;--border:#1E2F4A;--border-2:#263855;--muted:#3A5270;--body:#6888A8;--text:#A8C4DE;--bright:#D4E8F8;--white:#EEF6FD;--teal:#14B8A6;--teal-lt:#2DD4BF;--gold:#D4A847;--green:#22C55E;--red:#EF4444;--warn:#F59E0B;--radius:6px;--radius-lg:10px}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -127,14 +127,16 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   </div>
 </nav>
 
-<div class="wrap" role="main" aria-description="Parental-leave income gap estimator: week-by-week schedule stacking employer paid and partial leave, state PFL/SDI and partner income against household expenses. Refuses out-of-domain inputs with named reasons. State rates and caps are the Apex 2025 schedule; official 2026 schedules differ.">
+<div class="wrap" role="main" aria-description="Estimate the household income gap during parental leave, week by week. Uses annual salary as a wage proxy and approximates six state paid-leave programs using rates and caps in force on January 1, 2026. Does not determine eligibility, apply all state minimums or payment rounding, or select later schedules. Refuses out-of-domain inputs.">
   <div class="eyebrow">OpenChainGraph Suite · ART-766</div>
   <h1>Parental Leave Income Gap</h1>
   <p class="sub">Model the income gap during parental leave: stack employer paid leave, state SDI/PFL and partner income against household expenses. Week-by-week schedule, total gap, savings needed, and post-return recovery months. Client-side port of ApexLogics #131 (AL-138).</p>
-  <div style="margin-bottom:6px"><span class="flag">Parental Leave</span><span class="flag">2025 Vintage</span><span class="flag">Deterministic</span><span class="flag">Zero PII</span><span class="flag">Client-side only</span></div>
+  <div style="margin-bottom:6px"><span class="flag">Parental Leave</span><span class="flag">Schedule 2026-01-01</span><span class="flag">Deterministic</span><span class="flag">Zero PII</span><span class="flag">Client-side only</span></div>
   <div class="pii-notice">🔒 All inputs are processed locally in your browser. No data is transmitted. Do not enter real personal data — use synthetic or anonymised inputs only.</div>
   <div class="info-box"><div class="ib-title">Scope &amp; reliance</div>
-    FMLA gives eligible employees <code>12 workweeks</code> (29 CFR 825.200); state PFL runs concurrently and pays a fraction of wages up to a weekly cap. This port reproduces the Apex 2025 rate/cap schedule verbatim for source fidelity: <code>ca .65/1620 · ny .67/1177 · nj .85/1055 · wa .75/1574 · co .90/1292 · or .60/1470</code> (official 2026 schedules differ on every row; see the payload DIFFERS D1–D6). The state benefit is haircut at half the entered tax rate (<code>1 − t·0.5</code>, ungrounded assumption) and employer pay + state benefit can never exceed <code>1.05×</code> net weekly pay in any week (modelling choice). A recovery value of <code>999</code> is a display sentinel for the zero-surplus case, and the boolean <code>recovery_finite</code> distinguishes it from an actual duration. The node is clock-free and deterministic.</div>
+    The state benefit is haircut at half the entered tax rate (<code>1 − t·0.5</code>, ungrounded assumption) and employer pay + state benefit can never exceed <code>1.05×</code> net weekly pay in any week (modelling choice). A recovery value of <code>999</code> is a display sentinel for the zero-surplus case, and the boolean <code>recovery_finite</code> distinguishes it from an actual duration. The node is clock-free and deterministic.</div>
+  <div class="info-box"><div class="ib-title">State program help</div>
+    Eligible employees may have up to 12 workweeks of FMLA leave for qualifying reasons. This planner assumes the durations you enter overlap; it does not decide whether federal and state leave run together for your claim. <code>California PFL (2026)</code>: use the highest quarter of covered base-period earnings and divide by 13 for weekly wages. This planner assumes level pay and substitutes annual gross salary ÷ 4 for that quarter. The estimate uses 90% through $16,279.90 of quarterly earnings, $1,127 for $16,279.91 through $20,931.30, and 70% starting at $20,931.31, capped at $1,765 a week. The planner does not apply EDD's payable-dollar rounding or determine eligibility. Use EDD's 2026 benefit table for claim amounts. <code>New Jersey Family Leave Insurance (2026)</code>: 85% of the claimant's average weekly wage, up to $1,119 a week. This planner substitutes salary ÷ 52 and does not apply the state's whole-dollar payment calculation. <code>Washington PFML</code>: 90% of weekly wages through $915, plus 50% of wages above $915, capped at $1,647 per week on the January 1, 2026 schedule. The state rounds the wage base and benefit down to whole dollars and applies a $100 minimum (full wages if weekly wages are below $100). This planner omits those claim rules. The cap is $1,727 for new claims filed on or after January 1, 2027; that cap is not used here. <code>Paid Leave Oregon</code>: 100% of weekly wages through $886.47, plus 50% of wages above $886.47, capped at $1,636.56 on the January 1, 2026 schedule. The official $68.19 minimum is not modeled. For benefit years beginning on or after June 28, 2026, the official range is $70.51 to $1,692.16 per week. This planner does not select the new range. <code>New York PFL</code>: 67% of average weekly wages, up to $1,228.53 per week in 2026. This planner estimates wages as salary ÷ 52, not the state's recent-pay calculation. The 2027 maximum is $1,287.91 and is not used here. <code>Colorado FAMLI</code>: 90% of weekly wages through $767.47, plus 50% of wages above $767.47, capped at $1,381.45 on the January 1, 2026 schedule. The $1,448.02 cap and higher wage base effective July 1, 2026, are not used here. Colorado may redetermine affected active claims. <code>ART766_PFL_SCHEDULE_2026_01_01</code>: State schedule snapshot: January 1, 2026. Later rates are not selected. This flag does not establish eligibility or an official benefit amount.</div>
   <div class="card">
     <div class="section-head">Compensation &amp; leave structure</div>
     <div class="field-grid">
@@ -149,12 +151,12 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <div class="field"><label for="employerPartialPct">employer_partial_pct (%)</label><input id="employerPartialPct" type="number" value="60" min="0" max="100" aria-label="employer_partial_pct"></div>
       <div class="field"><label for="stateProgram">state_program</label><select id="stateProgram" aria-label="state_program">
         <option value="none">No state program</option>
-        <option value="ca">California PFL (60–70%)</option>
+        <option value="ca">California PFL (tiered)</option>
         <option value="ny">New York PFL (67%)</option>
-        <option value="nj">New Jersey TDI/FLI (85%)</option>
-        <option value="wa">Washington PFML (60–90%)</option>
-        <option value="co">Colorado FAMLI (90%)</option>
-        <option value="or">Oregon PFML (60%)</option>
+        <option value="nj">New Jersey Family Leave Insurance (85%)</option>
+        <option value="wa">Washington PFML (sliding scale)</option>
+        <option value="co">Colorado FAMLI (sliding scale)</option>
+        <option value="or">Paid Leave Oregon (sliding scale)</option>
         <option value="custom">Custom state rate</option>
       </select></div>
       <div class="field"><label for="statePflWeeks">state_pfl_weeks</label><input id="statePflWeeks" type="number" value="8" min="0" max="16" aria-label="state_pfl_weeks"></div>
@@ -184,7 +186,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
       <div class="info-box" style="margin-top:12px"><div class="ib-title">Proof status</div>This node ships <code>compute_proof_ready: deferred</code>. No formal correctness proof has been produced for this kernel; the result above is a deterministic recompute, verified by a property-test floor, not a proven one.</div>
       <div style="display:flex;gap:8px;margin-top:8px">
         <button id="ap2ExportBtn" onclick="exportAP2(_lastArtifact)" disabled>Export Policy Mandate JSON</button>
-        <button class="btn-2" onclick="exportArtifact(_lastArtifact)">Export §4 Artifact</button>
+        <button class="btn-2" id="artifactExportBtn" onclick="exportArtifact(_lastArtifact)" disabled>Export §4 Artifact</button>
       </div>
     </div>
   </div>
@@ -199,7 +201,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <summary>Verification artifacts</summary>
   <ul>
   <li>Kernel source: <a href="kernels/art-766-parental-leave-income-gap.kernel.mjs">art-766-parental-leave-income-gap.kernel.mjs</a></li>
-  <li>Kernel digest: sha256:3bd313964df3132d90e18f864f0b031d2f357b800ce7f0354d80004216c28679</li>
+  <li>Kernel digest: sha256:24c792d073bc6a1ad6a00c0ecd7b470d5d1f8cb2ec4b67f8fdaa4b32a18d02c3</li>
   <li>Golden fixtures: <a href="kernels/fixtures/art-766-parental-leave-income-gap.fixtures.json">fixtures</a></li>
   <li>Property tests: <a href="kernels/__proptests__/art-766-parental-leave-income-gap.proptest.mjs">proptest</a></li>
   <li>zk receipt: <a href="kernels/fixtures/compute-proof/art-766-parental-leave-income-gap.receipt.json">sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68</a></li>
@@ -209,8 +211,8 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
   <li>Formal verification status: <a href="../fv-status/37b2765b72de9ec5b40410b047032dc017c20b2a4ade61ca2f32e5d748b55dd6.json">0.8.13</a></li>
   <li>Formal verification explainer: <a href="../fv-explainer.html">fv-explainer.html</a></li>
   <li>Formal verification source: formal proof not published</li>
-  <li>On-chain registry record: <a href="../registry/kernel/3bd313964df3132d90e18f864f0b031d2f357b800ce7f0354d80004216c28679.json">3bd313964df3132d90e18f864f0b031d2f357b800ce7f0354d80004216c28679</a></li>
-  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=d9a84612fc50b5fbae9a01801084bb6e0fe35816bfdf2e0e495a5b175e0b64e7">record this example execution hash</a></li>
+  <li>On-chain registry record: <a href="../registry/kernel/24c792d073bc6a1ad6a00c0ecd7b470d5d1f8cb2ec4b67f8fdaa4b32a18d02c3.json">24c792d073bc6a1ad6a00c0ecd7b470d5d1f8cb2ec4b67f8fdaa4b32a18d02c3</a></li>
+  <li>Timestamp record: <a href="https://anchor.ainumbers.co/?hash=f7146bad1222829b51f7d206362904b5d1711a97b4188effb31e62c535d47862">record this example execution hash</a></li>
   <li>Timestamp explainer: <a href="anchors-explainer.html">timestamp explainer</a></li>
   </ul>
 </details>
@@ -223,7 +225,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0;
     <button type="button" aria-label="Copy the ask-your-agent paragraph" onclick="(function(b){var t=document.getElementById('ask-agent-copy').textContent;function d(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},1200);}if(navigator.clipboard&amp;&amp;navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(d,function(){});}else{var r=document.createRange();r.selectNodeContents(document.getElementById('ask-agent-copy'));var s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges();d();}})(this)" style="margin-left:auto;background:none;border:1px solid var(--border-2);border-radius:6px;color:var(--body);font-family:'JetBrains Mono',monospace;font-size:.62rem;padding:.3rem .8rem;cursor:pointer">Copy</button>
   </div>
   <p style="margin:.5rem 0 .6rem;font-size:.72rem;color:var(--muted)">Copy this paragraph into Claude, OpenClaw, or any MCP-aware agent to run this exact tool, with this sample, and verify the artifact.</p>
-  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `parental_leave_income_gap`. Task: Week-by-week parental-leave income schedule stacking employer paid/partial leave, state PFL/SDI and partner income against household expenses: total income gap, average monthly income during leave, monthly shortfall, savings needed to cover the gap, and post-return recovery months.
+  <pre id="ask-agent-copy" style="white-space:pre-wrap;word-break:break-word;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:.62rem;line-height:1.5;color:var(--body)">Run the AINumbers MCP tool `parental_leave_income_gap`. Task: Estimate the household income gap during parental leave, week by week.
 Call it with arguments: {"policy_parameters":{"base_salary":85000,"tax_rate_pct":22,"monthly_expenses":6500,"partner_income":4000,"savings":20000,"employer_paid_weeks":6,"employer_partial_weeks":2,"employer_partial_pct":60,"state_program":"none","state_pfl_weeks":8,"custom_pfl_rate_pct":60,"total_leave_weeks":16,"baby_expense":1200}}
 Verify before trusting: call `verify_execution_hash` on mcp.ainumbers.co (https://mcp.ainumbers.co/mcp) with the parameter `claimed_hash` set to the returned `execution_hash`, passing the full artifact the run returned (the object containing `policy_parameters` + `output_payload` + `execution_hash`; equivalently `policy_parameters` + `output_payload` with `claimed_hash`), not the bare hash string.
 Return the ledger link https://ledger.ainumbers.co/ so a human can re-verify without contacting us.
@@ -333,12 +335,11 @@ Open the tool with the sample prefilled: https://ainumbers.co/chaingraph/art-766
 </footer>
 
 <script>
-const MANIFEST={"tool_id":"art-766-parental-leave-income-gap","version":"1.0.0","title":"Parental Leave Income Gap","mcp_tool_definition":{"name":"parental_leave_income_gap","description":"Week-by-week parental-leave income schedule stacking employer paid/partial leave, state PFL/SDI and partner income against household expenses: total income gap, average monthly income during leave, monthly shortfall, savings needed to cover the gap, and post-return recovery months. State rates/caps are the Apex 2025 schedule. Refuses out-of-domain inputs by name."},"category":"compensation_benefits","ported_from":{"suite":"ApexLogics","al_id":"AL-138","tool_id":"131-parental-leave-income-gap","display_number":131,"license":"CC-BY-4.0"},"mcp_name":"parental_leave_income_gap"};
+const MANIFEST={"tool_id":"art-766-parental-leave-income-gap","version":"1.0.0","title":"Parental Leave Income Gap","mcp_tool_definition":{"name":"parental_leave_income_gap","description":"Estimate the household income gap during parental leave, week by week. Uses annual salary as a wage proxy and approximates six state paid-leave programs using rates and caps in force on January 1, 2026. Does not determine eligibility, apply all state minimums or payment rounding, or select later schedules. Refuses out-of-domain inputs."},"category":"compensation_benefits","ported_from":{"suite":"ApexLogics","al_id":"AL-138","tool_id":"131-parental-leave-income-gap","display_number":131,"license":"CC-BY-4.0"},"mcp_name":"parental_leave_income_gap"};
 
 /* ── same canonicalization + execution-hash algorithm as chaingraph/kernels/_hash.mjs,
    browser leg: jcsStringify (RFC 8785-aligned) over {policy_parameters, output_payload},
    SHA-256, bare lowercase hex ── */
-/* ── same canonicalization + execution-hash algorithm as chaingraph/kernels/_hash.mjs,
 function jcsStringify(v){if(v===null||typeof v!=='object')return JSON.stringify(v);if(Array.isArray(v)){let s='[';for(let i=0;i<v.length;i++){if(i)s+=',';const e=v[i];s+=(e===undefined||typeof e==='function'||typeof e==='symbol')?'null':jcsStringify(e);}return s+']';}const keys=Object.keys(v).sort();let s='{',first=true;for(const k of keys){const e=v[k];if(e===undefined||typeof e==='function'||typeof e==='symbol')continue;if(!first)s+=',';first=false;s+=JSON.stringify(k)+':'+jcsStringify(e);}return s+'}';}
 async function sha256Hex(str){const bytes=new TextEncoder().encode(str);const digest=await crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(digest)).map(function(b){return b.toString(16).padStart(2,'0');}).join('');}
 async function executionHash(policy_parameters,output_payload){return sha256Hex(jcsStringify({policy_parameters,output_payload}));}
@@ -350,8 +351,20 @@ async function executionHash(policy_parameters,output_payload){return sha256Hex(
 // --- Named literals (Apex L refs to the pinned Apex #131 page) ---
 const WEEKS_PER_YEAR = 52; // Apex L344
 const WEEKS_PER_MONTH = 4.333; // Apex L346/L347/L382 (Apex truncates 52/12)
-const STATE_PFL_RATES_2025 = Object.freeze({none:0,ca:0.65,ny:0.67,nj:0.85,wa:0.75,co:0.90,or:0.60,custom:null}); // Apex L316-319
-const STATE_CAPS_WEEKLY_2025 = Object.freeze({none:0,ca:1620,ny:1177,nj:1055,wa:1574,co:1292,or:1470,custom:99999}); // Apex L321-324
+// State benefit schedule: formulas and weekly caps in force on 2026-01-01 (mirrors the kernel).
+const STATE_CAPS_WEEKLY_2026 = Object.freeze({none:0,ca:1765,ny:1228.53,nj:1119,wa:1647,co:1381.45,or:1636.56,custom:99999});
+const WA_SAWW_2026 = 1830, CO_SAWW_2025_26 = 1534.94, OR_SAWW_2024 = 1363.80;
+const CA_TIER1_QUARTER_MAX = 16279.90, CA_TIER2_QUARTER_MAX = 20931.30, CA_TIER2_FLAT = 1127;
+function sliding(wg, half, lowRate, highRate){ return wg<=half ? wg*lowRate : half*lowRate+(wg-half)*highRate; }
+function stateBenefitBeforeCap(program, wg, baseSalary){
+  if (program==='ca'){ const q=baseSalary/4; return q<=CA_TIER1_QUARTER_MAX ? wg*0.9 : q<=CA_TIER2_QUARTER_MAX ? CA_TIER2_FLAT : wg*0.7; }
+  if (program==='ny') return wg*0.67;
+  if (program==='nj') return wg*0.85;
+  if (program==='wa') return sliding(wg, WA_SAWW_2026/2, 0.9, 0.5);
+  if (program==='co') return sliding(wg, CO_SAWW_2025_26/2, 0.9, 0.5);
+  if (program==='or') return sliding(wg, OR_SAWW_2024*0.65, 1.0, 0.5);
+  return 0;
+}
 const STATE_CAP_FALLBACK = 99999, PFL_TAXABLE_SHARE = 0.5, WINDFALL_CAP_MULT = 1.05,
       RECOVERY_SENTINEL_MONTHS = 999, VERDICT_HALF = 0.5; // Apex L350/L351/L374/L390/L411
 const STATE_PROGRAMS = ['none','ca','ny','nj','wa','co','or','custom']; // Apex L318
@@ -377,10 +390,11 @@ function kernelCompute(pp){
   const taxRate=taxRatePct/100, employerPartialRate=employerPartialPct/100, customPflRate=customPflRatePct/100;
   const weeklyGross=baseSalary/WEEKS_PER_YEAR, weeklyNet=weeklyGross*(1-taxRate);
   const weeklyExpenses=(monthlyExpenses+babyExpense)/WEEKS_PER_MONTH, weeklyPartner=partnerIncome/WEEKS_PER_MONTH;
-  const statePflRate=stateProgram==='custom'?customPflRate:STATE_PFL_RATES_2025[stateProgram];
-  const stateCap=STATE_CAPS_WEEKLY_2025[stateProgram]||STATE_CAP_FALLBACK;
-  const capBinds=weeklyGross*statePflRate>=stateCap;
-  const statePflWeekly=Math.min(weeklyGross*statePflRate,stateCap)*(1-taxRate*PFL_TAXABLE_SHARE);
+  const benefitBeforeCap=stateProgram==='custom'?weeklyGross*customPflRate:stateBenefitBeforeCap(stateProgram,weeklyGross,baseSalary);
+  const statePflRate=stateProgram==='custom'?customPflRate:benefitBeforeCap/weeklyGross;
+  const stateCap=STATE_CAPS_WEEKLY_2026[stateProgram]||STATE_CAP_FALLBACK;
+  const capBinds=benefitBeforeCap>=stateCap;
+  const statePflWeekly=Math.min(benefitBeforeCap,stateCap)*(1-taxRate*PFL_TAXABLE_SHARE);
   const rows=[]; let totalGap=0, totalIncome=0;
   for (let w=1; w<=totalLeaveWeeks; w++){
     let phase, empPay, statePfl;
@@ -403,7 +417,7 @@ function kernelCompute(pp){
   const recoveryFinite=surplusPerMonth>0;
   const recoveryMonths=recoveryFinite?Math.ceil(savingsNeeded/surplusPerMonth):RECOVERY_SENTINEL_MONTHS;
   const verdict=isFullyCovered?'positive':savings>savingsNeeded*VERDICT_HALF?'warn':'danger';
-  const compliance_flags=['ART766_2025_VINTAGE','ART766_PFL_PARTIALLY_TAXABLE_ASSUMPTION','ART766_WINDFALL_CAP']
+  const compliance_flags=['ART766_PFL_SCHEDULE_2026_01_01','ART766_PFL_PARTIALLY_TAXABLE_ASSUMPTION','ART766_WINDFALL_CAP']
     .concat(capBinds?['ART766_STATE_CAP_BINDS']:[]).concat(recoveryFinite?[]:['ART766_RECOVERY_SENTINEL']);
   return {total_gap:totalGap,avg_leave_monthly:avgLeaveMonthly,shortfall_monthly:shortfallMonthly,
     savings_needed:savingsNeeded,recovery_months:recoveryMonths,recovery_finite:recoveryFinite,
@@ -430,7 +444,32 @@ function assemblePP(){
   return pp;
 }
 function fmt(n){ return '$'+Math.round(n).toLocaleString('en-US'); }
+function setExportsEnabled(on){
+  document.getElementById('ap2ExportBtn').disabled=!on;
+  document.getElementById('artifactExportBtn').disabled=!on;
+}
+function invalidateResult(){
+  _lastArtifact=null;
+  setExportsEnabled(false);
+  document.getElementById('generatedAt').textContent='';
+  document.getElementById('execHash').textContent='';
+  document.getElementById('artifactPre').textContent='';
+}
+var CALC_FAILED_COPY='Calculation could not finish. No result is available to export. Try Calculate again.';
 async function run(){
+  invalidateResult();
+  try{ await runCalc(); }
+  catch(e){
+    invalidateResult();
+    document.getElementById('heroRow').innerHTML='';
+    document.getElementById('resultTbl').innerHTML='';
+    document.getElementById('refusalsDiv').innerHTML='';
+    document.getElementById('snapshotDiv').textContent='';
+    document.getElementById('verdictDiv').innerHTML='<div class="verdict fail">'+CALC_FAILED_COPY+'</div>';
+    document.getElementById('resultsPanel').classList.add('show');
+  }
+}
+async function runCalc(){
   let pp,out,flags,malformed=null;
   try{
     pp=assemblePP();
@@ -441,12 +480,12 @@ async function run(){
     pp=null;out=refusedPayload(e&&e.code?e.code:'PAGE_INPUT_MALFORMED',[{text:malformed}]);flags=['ART766_INPUT_REFUSED'];
   }
   const generatedAt=new Date().toISOString();
-  document.getElementById('generatedAt').textContent='generated_at '+generatedAt;
   let artifact={'@context':'https://ainumbers.co/chaingraph/context/v0.3/context.jsonld',chaingraph_version:'0.4.0',compute_mode:'browser',mandate_type:'career_workforce',tool_id:MANIFEST.tool_id,tool_version:MANIFEST.version,generated_at:generatedAt,execution_hash:null,chain:{parent_hashes:[],parent_tool_ids:[],chain_depth:0},policy_parameters:pp,output_payload:out,compliance_flags:flags,audit_signature:{payloadType:'application/vnd.openchain.graph+json;version=0.4',payload:'',signatures:[]}};
   if(!malformed){ artifact.execution_hash='sha256:'+await executionHash(pp,out); }
   _lastArtifact=artifact;
   renderResults(out,artifact.execution_hash||'',pp);
-  document.getElementById('ap2ExportBtn').disabled=false;
+  document.getElementById('generatedAt').textContent='generated_at '+generatedAt;
+  setExportsEnabled(true);
 }
 function renderResults(op,execHash,pp){
   document.getElementById('heroRow').innerHTML=
@@ -466,7 +505,7 @@ function renderResults(op,execHash,pp){
     for(const r of op.rows){ rows+='<tr><td>'+r.week+'</td><td>'+r.phase+'</td><td>'+fmt(r.emp_pay)+'</td><td>'+fmt(r.state_pfl)+'</td><td>'+fmt(r.partner)+'</td><td>'+fmt(r.total_in)+'</td><td>'+fmt(r.expenses)+'</td><td>'+fmt(r.net)+'</td></tr>'; }
     tbl.innerHTML='<thead><tr><th>Week</th><th>Phase</th><th>Employer</th><th>State PFL</th><th>Partner</th><th>Total in</th><th>Expenses</th><th>Net</th></tr></thead><tbody>'+rows+'</tbody>';
   } else tbl.innerHTML='';
-  document.getElementById('snapshotDiv').textContent=pp?('Schedule: '+pp.total_leave_weeks+' weeks · '+pp.employer_paid_weeks+' employer-paid · '+pp.state_pfl_weeks+' state PFL ('+pp.state_program+'). State rates/caps: Apex 2025 schedule; 2026 officials differ (DIFFERS D1–D6).'):'';
+  document.getElementById('snapshotDiv').textContent=pp?('Schedule: '+pp.total_leave_weeks+' weeks · '+pp.employer_paid_weeks+' employer-paid · '+pp.state_pfl_weeks+' state PFL ('+pp.state_program+'). State benefit estimate: January 1, 2026 snapshot. Later schedules are not applied.'):'';
   document.getElementById('execHash').textContent=execHash;
   document.getElementById('artifactPre').textContent=JSON.stringify(_lastArtifact,null,2);
   document.getElementById('resultsPanel').classList.add('show');

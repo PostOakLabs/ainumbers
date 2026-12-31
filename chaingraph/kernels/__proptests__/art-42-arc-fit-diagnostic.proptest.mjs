@@ -5,7 +5,7 @@
 // (>=2 dims with score>0) — per research/FV-A-SIBLINGS-1-REPORT.md §3, a rewritten
 // postcondition, not a template swap.
 //
-// kernel_digest_at_authoring: sha256:84cf3e4b4dd77ad8ed4f6425d9a623c51ae75b4855e2fb629505f1485387cee1
+// kernel_digest_at_authoring: sha256:f0b5d198eae45fcfa4c4bed5aa51d71806f8d981d6de43ed2dc2a9d368a9c445
 // human_sign_off: PENDING — manifest-style signing per FV-PBT-FLOOR-BUILD-SPEC.md §4 (revised);
 // this shard does not sign (see manifest at research/FV-PROPFLOOR-SHARD-A-TERNARY-1-MANIFEST.md).
 
@@ -130,8 +130,23 @@ function checkForcedBoundaries() {
   return { name: 'P6_forced_boundary_and_cctp_edge_cases', checked, violations };
 }
 
+// Object.prototype names must take the unknown-key path (score 0), same as "maybe".
+function checkP7_ownPropertyLookup() {
+  let checked = 0, violations = 0;
+  for (const bad of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+    for (const q of QUESTION_KEYS) {
+      const base = allOf(QUESTION_KEYS, 'yes');
+      const ref = { ...base, [q]: 'maybe' };
+      const probe = { ...base, [q]: bad };
+      checked++;
+      if (JSON.stringify(compute(probe)) !== JSON.stringify(compute(ref))) violations++;
+    }
+  }
+  return { name: 'P7_own_property_lookup_prototype_names', checked, violations };
+}
+
 const oracleResult = runFixtureOracle(KERNEL_ID, compute);
 const ok = summarize(KERNEL_ID, oracleResult, [
-  checkP1_shape(), checkP2_bounded(), checkP3_enumClosure(), checkP4_gradeAndCctpConsistency(), checkP5_determinism(), checkForcedBoundaries(),
+  checkP1_shape(), checkP2_bounded(), checkP3_enumClosure(), checkP4_gradeAndCctpConsistency(), checkP5_determinism(), checkForcedBoundaries(), checkP7_ownPropertyLookup(),
 ]);
 if (!ok) process.exit(1);

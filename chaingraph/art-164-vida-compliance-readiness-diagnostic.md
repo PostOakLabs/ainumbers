@@ -6,6 +6,19 @@ Scored ViDA readiness diagnostic across four dimensions: einvoice (EN 16931-1:20
 - Markdown twin: https://ainumbers.co/chaingraph/art-164-vida-compliance-readiness-diagnostic.md
 - MCP tool: run_vida_readiness_diagnostic (endpoint https://mcp.ainumbers.co/mcp)
 
+## Inputs
+
+- entity (object, optional)
+
+## Outputs
+
+- readiness_score (number, optional)
+- fully_ready (boolean, optional)
+- dimensions_met (number, optional)
+- dimensions_total (number, optional)
+- gaps (array, optional)
+- timeline_obligations (array, optional)
+
 ## Sample
 
 ```json
