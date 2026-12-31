@@ -807,7 +807,7 @@ function buildPolicy() {
   // GUARDRAILS
   const guardrails = [
     ...(hasOfac?[{type:'hard',label:'HARD GUARDRAIL',rule:'Auto-block all transactions to OFAC SDN-listed entities',action:'Action: Immediate rejection + SAR alert + supervisor notification. No exceptions.'}]:[]),
-    {type:'hard',label:'HARD GUARDRAIL',rule:`Velocity limit: No agent may initiate more than $${(parseAmounts(text).filter(a=>a>100000)[0]||250000).toLocaleString()} in a rolling 24-hour window`,action:'Action: Auto-block excess transactions. Reset at 00:00 UTC.'},
+    ...(Number.isFinite(parseAmounts(text).filter(a=>a>100000)[0])?[{type:'hard',label:'HARD GUARDRAIL',rule:`Velocity limit: No agent may initiate more than $${parseAmounts(text).filter(a=>a>100000)[0].toLocaleString()} in a rolling 24-hour window`,action:'Action: Auto-block excess transactions. Reset at 00:00 UTC.'}]:[]),
     {type:'hard',label:'HARD GUARDRAIL',rule:'No payment instruction may be self-approved (originator ≠ approver)',action:'Action: Require separate approver identity. Log any bypass attempt.'},
     ...(hasCrypto?[{type:'hard',label:'HARD GUARDRAIL',rule:'Stablecoin/tokenized transactions require Compliance sign-off at all amounts',action:'Action: Block until Compliance approval received. No time override.'}]:[]),
     {type:'soft',label:'SOFT GUARDRAIL',rule:`Flag payments exceeding ${thresholds.filter(t=>t.amount>10000)[0]?'$'+thresholds.filter(t=>t.amount>10000)[0].amount.toLocaleString():'$10,000'} for enhanced due diligence`,action:'Action: Pause for 30 minutes pending EDD. Proceed if no flag raised.'},
