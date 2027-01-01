@@ -202,12 +202,12 @@ def self_test_wording():
 
 # ── HOMEPAGE-AGENT-BAND-1231 ──────────────────────────────────────────────────
 # index.html is main-only (derived), so the homepage agent-setup band is written
-# here from a static partial (scripts/partials/index-agent-band.html), not by
+# here from a static partial (scripts/partials/index-agent-band.txt), not by
 # hand in a PR. The partial holds three parts (css, html, js). Each is placed at
 # a fixed anchor and replaced in place when already present, so the pass is
 # idempotent and a changed partial converges. 0 or >1 anchors refuse.
 BAND_PARTIAL = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            'partials', 'index-agent-band.html')
+                            'partials', 'index-agent-band.txt')
 BAND_CSS_RE = re.compile(r'(?:/\* Agent setup band \*/.*?\n\n)?(?=/\* ROOT-FOOTER-CSS:START)', re.S)
 BAND_HTML_RE = re.compile(r'(?:<section class="agent-band".*?</section>\n\n)?(?=</main>)', re.S)
 BAND_JS_RE = re.compile(r'(?:\n<script>\n// Agent setup copy:.*?</script>\n)?(?=</body>)', re.S)
