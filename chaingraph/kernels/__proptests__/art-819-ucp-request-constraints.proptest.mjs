@@ -1,6 +1,6 @@
 // art-819-ucp-request-constraints — class-K property-test FLOOR (FV-PBT-FLOOR-BUILD-SPEC.md).
 // kernel_digest_at_authoring: sha256:4a5187312e049580210fd22d0251703f75812c440d72262fa7286ad1afe624d0
-// spec: board/claimed/UCP-CONSTRAINTS-1.md (UCP 2026-08-25 Request Constraints)
+// spec: UCP-CONSTRAINTS-1 row (UCP 2026-08-25 Request Constraints)
 // human_sign_off: PENDING
 //
 // ZERO external dependencies — Node built-ins plus the in-repo _pbt-common.mjs helpers only.

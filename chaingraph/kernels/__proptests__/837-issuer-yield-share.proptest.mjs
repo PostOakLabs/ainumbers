@@ -1,6 +1,6 @@
 // 837-issuer-yield-share — class-K property-test floor. Authored per FV-PBT-FLOOR-BUILD-SPEC.md.
 // kernel_digest_at_authoring: sha256:32a5df7a7d778940d00ca00119638af45db6f188e16f110b05fbe43e3d9c8d32
-// spec: board/queued/ISSUER-YIELD-SHARE-CHECK-1.md (aggregate split recompute + issuer-yield trace)
+// spec: ISSUER-YIELD-SHARE-CHECK-1 row (aggregate split recompute + issuer-yield trace)
 // human_sign_off: PENDING (node lands deferred)
 //
 // ZERO external dependencies — Node built-ins plus the in-repo _pbt-common.mjs helpers only.

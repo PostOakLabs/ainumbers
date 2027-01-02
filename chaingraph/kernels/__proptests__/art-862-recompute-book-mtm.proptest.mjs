@@ -1,6 +1,6 @@
 // art-862-recompute-book-mtm: class-K property-test FLOOR.
 // kernel_digest_at_authoring: sha256:282bc83d63d6c240cf2b1abffe44fb0ad446f9a055b47b3ad1c03fac75f35bb3
-// spec: research/day-2026-11-29/specs/BOOK-MTM-RECOMPUTE-SPEC-1.md
+// spec: BOOK-MTM-RECOMPUTE-SPEC-1
 // human_sign_off: PENDING
 //
 // Properties:

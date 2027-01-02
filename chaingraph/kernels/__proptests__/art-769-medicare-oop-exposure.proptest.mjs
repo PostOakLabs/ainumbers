@@ -3,7 +3,7 @@
 // builder-verifies-at-land 50/50) and the 2026-11-13 adjudication (Plan G ceiling null,
 // worst_case_spend_multiplier input, tier-6 refusal kept).
 // kernel_digest_at_authoring: sha256:21305a532500453917821c69238e5434006d6c18e67b26d093357e5cc7b2191b
-// spec: board/claimed/APEX-PORT-152-LAND-RESUME-1.md (SPEC.md §12 compute binding, §17 kernel identity)
+// spec: APEX-PORT-152-LAND-RESUME-1 row (SPEC.md §12 compute binding, §17 kernel identity)
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof, NOT Dafny. Internal engineering QC only.
