@@ -1,5 +1,5 @@
 // art-466-dora-roi-builder.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C21-1).
-// kernel_digest_at_authoring: sha256:32bccaf880b7193ab5430857244909678e38fbe92c16fbd0af6490c1565f0ef6
+// kernel_digest_at_authoring: sha256:be5a8b47177d25a190c2ba3bfc611bc24d5388e9d10f7e38d2dfdfc395d07ccb
 // human_sign_off: PENDING
 //
 // ⚠ CORRECTION TO THE WU ROW'S TABLE (per FIX-2, "confirm against each kernel's own source
@@ -166,6 +166,30 @@ function checkP4_categorical_boundaries() {
   const whitespace = compute({ entity: { entity_name: '   ', entity_lei: VALID_LEI }, providers: [], functions: [], contracts: [] });
   checked++;
   if (!whitespace.compliance_flags.includes('MANDATORY_FIELD_MISSING')) violations++;
+  // EUID-only provider (no LEI) passes when the caller declares the EUID verified; no LEI_INVALID (Art. 3(5): LEI or EUID)
+  const euidOnly = compute({
+    entity: { entity_name: 'E', entity_lei: VALID_LEI },
+    providers: [{ provider_id: 'p1', name: 'P1', euid: 'IE.CRO.123456', euid_verified: true, established_in_union: true }],
+    functions: [], contracts: [],
+  });
+  checked++;
+  if (euidOnly.compliance_flags.length !== 0 || euidOnly.output_payload.validation_report.summary.overall_pass !== true) violations++;
+  // an EUID on its own, with established_in_union not the boolean true, is refused with LEI_INVALID
+  const euidNotInUnion = compute({
+    entity: { entity_name: 'E', entity_lei: VALID_LEI },
+    providers: [{ provider_id: 'p1', name: 'P1', euid: 'IE.CRO.123456', euid_verified: true }],
+    functions: [], contracts: [],
+  });
+  checked++;
+  if (euidNotInUnion.compliance_flags.join(',') !== 'LEI_INVALID') violations++;
+  // the same EUID without the verification declaration fails only the EUID check
+  const euidUnverified = compute({
+    entity: { entity_name: 'E', entity_lei: VALID_LEI },
+    providers: [{ provider_id: 'p1', name: 'P1', euid: 'IE.CRO.123456', established_in_union: true }],
+    functions: [], contracts: [],
+  });
+  checked++;
+  if (euidUnverified.compliance_flags.join(',') !== 'EUID_UNVERIFIED') violations++;
   return { name: 'P4_categorical_boundary_cases', trials: checked, violations };
 }
 
