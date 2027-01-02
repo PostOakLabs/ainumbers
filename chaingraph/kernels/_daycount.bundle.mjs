@@ -15,7 +15,8 @@
 //     way build spec Sec 1.1 requires (an eighth mode is a row, never an
 //     ad-hoc edit):
 //       ACT_ACT_ICMA - accrual over a declared period schedule at a declared
-//         frequency (ICMA Rule 251 'accrued interest and day count' shape:
+//         frequency (ICMA PMH Appendix A5 ACT/ACT ICMA primary-market shape;
+//         ICMA Rule 251 is the secondary-market accrued-interest rule:
 //         (days in scope / days in the coupon period) / frequency). The
 //         schedule is caller data, never derived here.
 //       BUS_252 - business days between two dates divided by 252, over a
@@ -208,7 +209,8 @@ function fracUNIT_PERIOD(unitFraction) {
   return rational(Math.round(f * 1e9), 1e9);
 }
 
-// ACT_ACT_ICMA (ICMA Rule 251 "accrued interest and day count" shape): the
+// ACT_ACT_ICMA (ICMA PMH Appendix A5 ACT/ACT ICMA primary-market shape; ICMA
+// Rule 251 is the secondary-market accrued-interest rule): the
 // caller declares the coupon-period schedule (an ordered array of
 // {start, end} ISO periods, each a REGULAR period) and the compounding
 // frequency per year (1, 2, 4 or 12). The year fraction of d1..d2 is
