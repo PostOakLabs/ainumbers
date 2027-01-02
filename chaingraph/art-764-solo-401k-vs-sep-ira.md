@@ -8,7 +8,7 @@ Estimates contributions for a self-employed person comparing a Solo 401(k), an o
 
 ## Inputs
 
-- tax_year (integer, required): Four-digit tax year selecting the pinned IRS limit table (2026 only). An input, never a clock; other years are refused.
+- tax_year (integer, required): Four-digit tax year selecting the pinned IRS limit table (2026 and 2027). An input, never a clock; other years are refused.
 - net_income_usd_cents (integer, required): Net self-employment profit in integer cents, 1..20000000000. Zero is refused (Apex silently defaulted 0 to 120000; DIFFERS D2).
 - age (integer, required): Age at end of tax year, 18..120. Decides the 414(v) and SECURE 2.0 catch-up bands; band edges pinned by boundary fixtures.
 - marginal_rate_bp (integer, required): Marginal rate in basis points of one, 0..10000 (2400 = 24%). Zero is honoured; Apex coerced 0 to 24% (DIFFERS D5).
