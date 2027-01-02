@@ -45,6 +45,31 @@ function s(v) { return String(v == null ? '' : v).trim(); }
 function n(v) { const x = Number(v); return Number.isFinite(x) ? x : null; }
 function r2(v) { return Number.isFinite(v) ? Math.round(v * 100) / 100 : null; }
 
+// Exact decimal arithmetic for the two breach predicates (Reg W 223.11/223.12 "would exceed").
+// A finite Number is converted via its shortest decimal text to a scaled integer {n, e}
+// meaning n * 10^-e. Sums and the limit product stay in BigInt; nothing is converted back to
+// a binary float before the strict greater-than. r2 above is display only.
+function dec(x) {
+  const m = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(String(x));
+  const f = m[3] || '';
+  let e = f.length - (m[4] ? parseInt(m[4], 10) : 0);
+  let nn = BigInt(m[2] + f) * (m[1] ? -1n : 1n);
+  if (e < 0) { nn *= 10n ** BigInt(-e); e = 0; }
+  return { n: nn, e };
+}
+function decAdd(a, b) {
+  const e = Math.max(a.e, b.e);
+  return { n: a.n * 10n ** BigInt(e - a.e) + b.n * 10n ** BigInt(e - b.e), e };
+}
+function decGt(a, b) {
+  const e = Math.max(a.e, b.e);
+  return a.n * 10n ** BigInt(e - a.e) > b.n * 10n ** BigInt(e - b.e);
+}
+function decLimit(capital, pct) {
+  const c = dec(capital); const p = dec(pct);
+  return { n: c.n * p.n, e: c.e + p.e + 2 };
+}
+
 export function compute(pp) {
   pp = pp || {};
   const policy_vintage = s(pp.policy_vintage) || null;
@@ -89,22 +114,29 @@ export function compute(pp) {
   })).filter((t) => t.affiliate_id);
 
   const byAffiliate = new Map();
+  const byAffiliateExact = new Map();
   for (const t of transactions) {
     byAffiliate.set(t.affiliate_id, (byAffiliate.get(t.affiliate_id) || 0) + t.amount);
+    byAffiliateExact.set(t.affiliate_id, decAdd(byAffiliateExact.get(t.affiliate_id) || { n: 0n, e: 0 }, dec(t.amount)));
   }
 
+  const exact_single_limit = decLimit(capital_base, single_affiliate_limit_pct);
   const single_affiliate_limit_amount = r2(capital_base * (single_affiliate_limit_pct / 100));
   const single_affiliate_tests = [...byAffiliate.entries()].map(([affiliate_id, exposure]) => ({
     affiliate_id,
     exposure: r2(exposure),
     limit_amount: single_affiliate_limit_amount,
-    breach: exposure > single_affiliate_limit_amount,
+    // Reg W 223.11 "would exceed": exact-decimal sum against exact-decimal limit, strict
+    // greater-than; r2 is display only.
+    breach: decGt(byAffiliateExact.get(affiliate_id), exact_single_limit),
   }));
   const single_affiliate_breach = single_affiliate_tests.some((r) => r.breach);
 
   const aggregate_exposure = transactions.reduce((acc, t) => acc + t.amount, 0);
+  const exact_aggregate_exposure = transactions.reduce((acc, t) => decAdd(acc, dec(t.amount)), { n: 0n, e: 0 });
+  const exact_aggregate_limit = decLimit(capital_base, aggregate_affiliate_limit_pct);
   const aggregate_limit_amount = r2(capital_base * (aggregate_affiliate_limit_pct / 100));
-  const aggregate_breach = aggregate_exposure > aggregate_limit_amount;
+  const aggregate_breach = decGt(exact_aggregate_exposure, exact_aggregate_limit);
   const aggregate_test = {
     exposure: r2(aggregate_exposure),
     limit_amount: aggregate_limit_amount,
