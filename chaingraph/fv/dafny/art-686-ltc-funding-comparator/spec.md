@@ -3,8 +3,8 @@
 Model provenance: model-written, text-only.
 
 1. Pins input validation: horizon_years must be an integer in range and monetary inputs must be valid non-negative numbers in range, failing closed otherwise.
-2. Pins 2dp half-up rounding in exact rationals for self_fund_total, hybrid_total, and traditional_total.
-3. Pins cheapest option selection, tie-breaking, trace string, and overall verdict across valid and invalid inputs.
+2. Pins 2dp half-up rounding in the model; the tool can round differently at a tie (see the claim).
+3. Pins cheapest option selection and trace text in the model; the tool can format amounts differently (see the claim).
 
 ## Notes
 

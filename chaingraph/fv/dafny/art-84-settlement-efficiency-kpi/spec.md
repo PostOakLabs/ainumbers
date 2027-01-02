@@ -3,7 +3,7 @@
 Model provenance: model-written, text-only.
 
 1. The model guarantees `o.period_label == period_label`.
-2. The model guarantees `(|instructions| == 0) ==> (o.total_instructions == 0 && o.settlement_rate == 100.0 && o.fail_rate == 0.0 && o.settlement_grade == GA && o.on_time_allocation_rate == 100.0 && o.ssi_golden_coverage_pct == 100.0 && o.total_penalty_cost == 0.0 && o.buyin_triggered_count == 0 && o.fail_duration_distribution == Dist(0, 0, 0, 0) && o.vs_benchmark_bps == 0.0 && o.flags == [])`.
+2. The model guarantees `(|instructions| == 0) ==> (o.total_instructions == 0 && o.settlement_rate == 100.0 && o.fail_rate == 0.0 && o.settlement_grade == GA && o.on_time_allocation_rate == 100.0 && o.ssi_golden_coverage_pct == 100.0 && o.total_penalty_cost == 0.0 && o.buyin_triggered_count == 0 && o.fail_duration_distribution == Dist(0, 0, 0, 0) && o.vs_benchmark_bps == 0.0 && o.flags == [])`. Tool omits benchmark gap on empty batches and returns flags separately (see the claim).
 3. The model guarantees `(|instructions| > 0) ==> (o.total_instructions == |instructions|)`.
 4. The model guarantees `(|instructions| > 0) ==> (o.settlement_rate == ((((SettledCount(instructions, 0) as real) / (|instructions| as real) * 100.0) * 100.0 + 0.5).Floor as real) / 100.0)`.
 5. The model guarantees `(|instructions| > 0) ==> (o.fail_rate == ((((100.0 - o.settlement_rate) * 100.0 + 0.5).Floor as real) / 100.0))`.
@@ -11,7 +11,7 @@ Model provenance: model-written, text-only.
 7. The model guarantees `(|instructions| > 0) ==> (o.ssi_golden_coverage_pct == ((((GoldenCount(instructions, 0) as real) / (|instructions| as real) * 100.0) * 10.0 + 0.5).Floor as real) / 10.0)`.
 8. The model guarantees `(|instructions| > 0) ==> (o.settlement_grade == GradeOf(o.settlement_rate))`.
 9. The model guarantees `(|instructions| > 0) ==> (o.vs_benchmark_bps == ((((((((o.settlement_rate - 97.5) * 100.0 + 0.5).Floor as real) / 100.0) * 100.0) * 10.0 + 0.5).Floor as real) / 10.0))`.
-10. The model guarantees `(|instructions| > 0) ==> (o.total_penalty_cost == (((PenaltySum(instructions, 0) * 100.0 + 0.5).Floor as real) / 100.0))`.
+10. The model guarantees `(|instructions| > 0) ==> (o.total_penalty_cost == (((PenaltySum(instructions, 0) * 100.0 + 0.5).Floor as real) / 100.0))`. The tool can round differently at a half-cent tie (see the claim).
 11. The model guarantees `(|instructions| > 0) ==> (o.buyin_triggered_count == BuyinCount(instructions, 0))`.
 12. The model guarantees `(|instructions| > 0) ==> (o.fail_duration_distribution == DistOf(instructions, 0))`.
 13. The model guarantees `(|instructions| > 0) ==> (o.flags == FlagsOf(o.settlement_rate, o.on_time_allocation_rate, o.ssi_golden_coverage_pct, o.buyin_triggered_count))`.

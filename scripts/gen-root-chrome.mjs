@@ -55,6 +55,8 @@ export const ROOT_CHROME_PAGES = [
   // FRONT-TO-BACK-PAGE-1 (2026-11-13): the front-to-back prompts page, born on
   // the canonical footer.
   'front-to-back.html',
+  // The MandateDesk tool finder, born on the canonical footer.
+  'mandatedesk.html',
 ];
 
 // Regions: [openMarker, closeMarker, payload]. Markers matched loosely so the

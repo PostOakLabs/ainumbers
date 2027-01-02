@@ -1,0 +1,71 @@
+{
+  "tool_id": "art-83-buy-in-exposure-modeler",
+  "kernel_path": "chaingraph/kernels/art-83-buy-in-exposure-modeler.kernel.mjs",
+  "kernel_digest": "sha256:712b7d6c95243d64d2a14195636f2436a56610776c59001a266d2dcf1691ef04",
+  "model_path": "chaingraph/fv/dafny/art-83-buy-in-exposure-modeler/model.dfy",
+  "model_digest": "sha256:e172df5bf7f166d38fee1d2a925e13fb54d40ad6cb48b26f0eabd57be9ebd1bc",
+  "spec_digest": "sha256:f41340401c6466740da49fe1cadd913d97591cf99f28ec08523f86ad880bbfd2",
+  "toolchain": {
+    "dafny": "4.11.0",
+    "z3": "4.12.1"
+  },
+  "verify": {
+    "result": "35 verified, 0 errors",
+    "z3_seconds": 12.412
+  },
+  "vacuity": {
+    "pass": true,
+    "lemmas_checked": 17
+  },
+  "mutation": {
+    "scorer": "dafny-mutate v3 (R4 malformed, R5 wrapper-method, R6 lemma and R7 vacuous-clause mutants excluded; scores TwinCompute and function bodies)",
+    "killed": 27,
+    "executed": 30,
+    "kill_rate": 0.9,
+    "by_family": {
+      "S1": [
+        14,
+        14
+      ],
+      "S2": [
+        5,
+        6
+      ],
+      "S3": [
+        8,
+        10
+      ],
+      "B": [
+        0,
+        0
+      ]
+    },
+    "excluded_malformed": 10,
+    "excluded_wrapper_or_lemma": 70,
+    "excluded_vacuous": 0
+  },
+  "twin_execution": {
+    "method": "differential",
+    "vectors": "2/2",
+    "max_divergence": 0,
+    "tolerance": "exact match on every compared output_payload field"
+  },
+  "properties": [
+    "Each fail entry has asset_class, quantity, reference_price, fail_date_t, current_date_t and currency.",
+    "extensionDays gives 7 for \"liquid_equity\", 12 for \"government_bond\" or \"other_bond\", 22 for \"sme_equity\" or \"illiquid\", and 7 for any other asset class.",
+    "modeled_fails has one FailOut per fail in input order, keeping asset_class, quantity, reference_price and currency, with buyin_markup_pct set to markup and cash_comp_premium_pct set to cashPrem.",
+    "total_fails is the number of fails and modeled_fails has the same length.",
+    "For each modeled fail, days_elapsed is the larger of 0 and current_date_t minus fail_date_t, so it is never negative.",
+    "extension_days_threshold equals extensionDays of asset_class, so it is 7, 12 or 22, always between 7 and 22.",
+    "buyin_eligible is true exactly when days_elapsed is at least extension_days_threshold.",
+    "notional is roundCents of quantity times reference_price, where roundCents(v) is floor(v * 100.0 + 0.5) / 100.0 over exact rationals.",
+    "When buyin_eligible is true, buyin_cost is roundCents of quantity times reference_price times 1.0 plus buyin_markup_pct.",
+    "When buyin_eligible is true, cash_comp_alt is roundCents of quantity times reference_price times 1.0 plus cash_comp_premium_pct.",
+    "When buyin_eligible is false, buyin_cost and cash_comp_alt are both 0.0.",
+    "buyin_triggered_count is the number of modeled fails with buyin_eligible true, and lies between 0 and total_fails.",
+    "total_buyin_exposure is roundCents of the sum of buyin_cost over modeled_fails; total_cash_comp_exposure is roundCents of the sum of cash_comp_alt.",
+    "When buyin_triggered_count is 0, total_buyin_exposure and total_cash_comp_exposure are both 0.0."
+  ],
+  "claim": "Partial proof. It does not cover these output fields: note, reference, status_note. It covers only inputs where fails is a list and fail_date_t and current_date_t are whole numbers. With fractions of a day, the tool's computer arithmetic can miss a buy-in that falls exactly on the threshold. For missing or wrong-type values the model can give a different answer from the tool. In testing 314 such inputs differed. Most of its properties state that an output equals a rule written in the same model. The output fields status_note, reference and note are not covered: the model does not produce them. The compliance_flags list is not compared. For an asset_class of \"__proto__\", \"toString\" or \"constructor\", the model uses a 7 day threshold and can report a buy-in where the tool reports none. The proof is about a Dafny model of the tool. That the model matches the tool is tested, not proved. The properties state that an output equals a rule written in the same model. Proved: Each fail entry has asset_class, quantity, reference_price, fail_date_t, current_date_t and currency. extensionDays gives 7 for \"liquid_equity\", 12 for \"government_bond\" or \"other_bond\", 22 for \"sme_equity\" or \"illiquid\", and 7 for any other asset class. modeled_fails has one FailOut per fail in input order, keeping asset_class, quantity, reference_price and currency, with buyin_markup_pct set to markup and cash_comp_premium_pct set to cashPrem. total_fails is the number of fails and modeled_fails has the same length. For each modeled fail, days_elapsed is the larger of 0 and current_date_t minus fail_date_t, so it is never negative. extension_days_threshold equals extensionDays of asset_class, so it is 7, 12 or 22, always between 7 and 22. buyin_eligible is true exactly when days_elapsed is at least extension_days_threshold. notional is roundCents of quantity times reference_price, where roundCents(v) is floor(v * 100.0 + 0.5) / 100.0 over exact rationals. When buyin_eligible is true, buyin_cost is roundCents of quantity times reference_price times 1.0 plus buyin_markup_pct. When buyin_eligible is true, cash_comp_alt is roundCents of quantity times reference_price times 1.0 plus cash_comp_premium_pct. When buyin_eligible is false, buyin_cost and cash_comp_alt are both 0.0. buyin_triggered_count is the number of modeled fails with buyin_eligible true, and lies between 0 and total_fails. total_buyin_exposure is roundCents of the sum of buyin_cost over modeled_fails; total_cash_comp_exposure is roundCents of the sum of cash_comp_alt. When buyin_triggered_count is 0, total_buyin_exposure and total_cash_comp_exposure are both 0.0. Not proved: This proof shows that the tool follows its own rule, not that the rule is a correct reading of any regulation. compliance_flags are not modelled and were not compared. The result envelope and its hash are not modelled. Testing: Compared with the tool on 8000 distinct inputs and the 1 published examples: 1576 differences. Of 1,576 differing inputs, 1,251 differed only by rounding (at most 0.01, or in the last digits of very large amounts), 314 had a missing or wrong-type value, and 11 had one of the three asset_class names above. 1 further example(s) taken from the tool were added so every compared field appears. 1333 further generated inputs fall outside the model and were not compared: fails was not a list, a day number was not whole, or the driver stopped. Number fields given as text or lists were also tried in 292 inputs: beyond rounding, none differed. Alteration test: 27 of 30 altered copies of the model were caught; 10 further altered copies could not run and were not counted.",
+  "produced_at": "2026-12-25T06:35:07Z"
+}

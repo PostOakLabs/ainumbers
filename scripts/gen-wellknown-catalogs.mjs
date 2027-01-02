@@ -4,7 +4,7 @@
  *
  * Emits BOTH well-known catalogs from one generator (generator law: one source,
  * two surfaces), derived from data/suite-map.json + .well-known/mcp.json +
- * .well-known/agent-card.json:
+ * .well-known/webmcp-signed.json:
  *
  *   (a) .well-known/ai-catalog.json  — Google's Agentic Resource Discovery
  *       "AI Catalog" (application/ai-catalog+json; spec pinned and vendored at
@@ -13,12 +13,13 @@
  *   (b) .well-known/api-catalog      — RFC 9727 API Catalog as
  *       application/linkset+json (api-catalog → docs/openapi.json,
  *       service-doc → mcp.html).
- *   (c) .well-known/jwks.json        — the A2A Signed Agent Card's public key
- *       (A2A-CARD-SIGN-1, AGENT-REACH-BUILD-SPEC §3.8). Derived from the card's
+ *   (c) .well-known/jwks.json        — the estate signing key's public half
+ *       (WEBMCP-SIGNED-SNAPSHOT-1). Derived from the signed WebMCP snapshot's
  *       own signatures[] protected header `kid` (a did:key, the §16 fingerprint
  *       convention) — PUBLIC material only, no private key anywhere near this
- *       generator (the card is signed locally by scripts/sign-agent-card.mjs and
- *       committed; that commit is this file's input).
+ *       generator (the snapshot is signed locally by
+ *       scripts/sign-webmcp-snapshot.mjs and committed; that commit is this
+ *       file's input).
  *
  * DETERMINISM: no wall-clock values anywhere (the EXCLUDED list in
  * scripts/derived-artifacts.mjs bans non-idempotent wall-clock generators from
@@ -48,7 +49,7 @@ const OUT_API = resolve(REPO, '.well-known', 'api-catalog');
 const OUT_JWKS = resolve(REPO, '.well-known', 'jwks.json');
 
 const mcp = JSON.parse(readFileSync(resolve(REPO, '.well-known', 'mcp.json'), 'utf8'));
-const agentCard = JSON.parse(readFileSync(resolve(REPO, '.well-known', 'agent-card.json'), 'utf8'));
+const signedSnapshot = JSON.parse(readFileSync(resolve(REPO, '.well-known', 'webmcp-signed.json'), 'utf8'));
 // suite-map.json is part of the declared input set (AGENT-REACH-BUILD-SPEC §3.2);
 // it is read and its rail surfaces sanity-checked so a suite-map restructure that
 // removes the surfaces these catalogs point at fails here rather than publishing
@@ -78,11 +79,6 @@ const entries = [
     type: 'application/mcp-server-card+json',
     url: suiteServer.server_url,
     description: suiteServer.description,
-  },
-  {
-    identifier: 'urn:air:ainumbers.co:agent:openchain-graph-suite',
-    type: 'application/a2a-agent-card+json',
-    url: `${SITE}/.well-known/agent-card.json`,
   },
   {
     identifier: 'urn:air:ainumbers.co:api:openapi',
@@ -183,7 +179,6 @@ const apiCatalog = {
 const ENTRY_META = {
   'urn:air:ainumbers.co:mcp:apps': ['AINumbers MCP Apps server', ['run a payments calculator over MCP', 'find a deterministic fintech tool by name']],
   'urn:air:ainumbers.co:mcp:fintech-suite': ['AINumbers fintech suite MCP server', ['recompute a hash-anchored workflow artifact', 'find the chain for a regulatory check']],
-  'urn:air:ainumbers.co:agent:openchain-graph-suite': ['OpenChainGraph suite agent card', ['which agent skills verify an execution hash', 'discover OpenChainGraph agent capabilities']],
   'urn:air:ainumbers.co:api:openapi': ['AINumbers OpenAPI description', ['list every operation the AINumbers tools expose', 'OpenAPI index of the fintech MCP tools']],
   'urn:air:ainumbers.co:doc:llms-txt': ['AINumbers llms.txt', ['what does ainumbers.co offer to agents', 'overview of AINumbers tools and MCP endpoints']],
   'urn:air:ainumbers.co:doc:llms-full-txt': ['AINumbers llms-full.txt', ['full per-node list of AINumbers chains and tools', 'every OpenChainGraph node with its mandate deadline']],
@@ -201,11 +196,11 @@ for (const e of entries) {
 const aiText = JSON.stringify(aiCatalog, null, 2) + '\n';
 const apiText = JSON.stringify(apiCatalog, null, 2) + '\n';
 
-// ── .well-known/jwks.json (A2A-CARD-SIGN-1) ───────────────────────────────────
-// The signed card's signatures[0].protected header carries `kid` = did:key:z…
+// ── .well-known/jwks.json (WEBMCP-SIGNED-SNAPSHOT-1) ───────────────────────────────────
+// The signed WebMCP snapshot's signatures[0].protected header carries `kid` = did:key:z…
 // (multicodec ed25519-pub 0xed 0x01, base58btc — the rawPubkeyToDidKey
 // convention). Decoding it back to the raw 32-byte public key is pure public
-// math, so the JWKS is a deterministic function of the committed card.
+// math, so the JWKS is a deterministic function of the committed snapshot.
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function b58decode(str) {
   // verbatim from chaingraph/kernels/_proof.mjs (single canon for did:key math)
@@ -223,17 +218,17 @@ function b58decode(str) {
 }
 let jwksText = null;
 {
-  const sig = agentCard.signatures && agentCard.signatures[0];
+  const sig = signedSnapshot.signatures && signedSnapshot.signatures[0];
   if (!sig || typeof sig.protected !== 'string')
-    fail('.well-known/agent-card.json has no signatures[] — run scripts/sign-agent-card.mjs locally and commit the signed card (A2A-CARD-SIGN-1)');
+    fail('.well-known/webmcp-signed.json has no signatures[] — run scripts/sign-webmcp-snapshot.mjs locally and commit the signed snapshot (WEBMCP-SIGNED-SNAPSHOT-1)');
   let kid;
   try {
     kid = JSON.parse(Buffer.from(sig.protected, 'base64url').toString('utf8')).kid;
   } catch {
-    fail('agent-card signatures[0].protected is not decodable JSON');
+    fail('webmcp-signed signatures[0].protected is not decodable JSON');
   }
   if (typeof kid !== 'string' || !kid.startsWith('did:key:z'))
-    fail(`agent-card signature kid is not a did:key (got ${JSON.stringify(kid).slice(0, 40)})`);
+    fail(`webmcp-signed signature kid is not a did:key (got ${JSON.stringify(kid).slice(0, 40)})`);
   const prefixed = b58decode(kid.slice('did:key:z'.length));
   if (prefixed.length !== 34 || prefixed[0] !== 0xed || prefixed[1] !== 0x01)
     fail('signature kid does not decode to a 32-byte Ed25519 multicodec key');

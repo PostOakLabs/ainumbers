@@ -3,7 +3,7 @@
 Model provenance: model-written, text-only.
 
 1. Pins provenance_valid, type_ok, pred_ok, subject_digest_match, and builder_id_present against the SLSA provenance statement structure and observed artifact sha256 digest.
-2. Pins slsa_build_level coercion and level determination from the provenance predicate and claimed build level.
+2. Pins slsa_build_level coercion from the caller's declared build level separately from predicate checks; it does not authenticate provenance (see the claim).
 3. Pins fail-closed behavior when required statement fields, subject digests, or builder identifiers are missing or malformed.
 
 ## Notes

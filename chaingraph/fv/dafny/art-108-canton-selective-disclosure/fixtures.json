@@ -1,0 +1,92 @@
+{
+  "tool_id": "art-108-canton-selective-disclosure",
+  "note": "Golden vectors taken from the kernel fixtures; compliance_flags are what the kernel returns and are not compared with the model.",
+  "vectors": [
+    {
+      "name": "sound_partition",
+      "policy_parameters": {
+        "dvp_structure": {
+          "asset_leg": {
+            "visible_to": [
+              "registrar"
+            ],
+            "fields": [
+              "isin",
+              "quantity",
+              "settlement_date"
+            ]
+          },
+          "cash_leg": {
+            "visible_to": [
+              "bank"
+            ],
+            "fields": [
+              "amount_usd",
+              "value_date",
+              "account_ref"
+            ]
+          },
+          "shared_commitment": "hash:abc123def456"
+        }
+      },
+      "output_payload": {
+        "registrar_view_ok": true,
+        "bank_view_ok": true,
+        "no_cross_leg_leak": true,
+        "cross_leak_fields": [],
+        "reconciles_to_commitment": true,
+        "partition_attestation": "asset-visible:registrar;cash-visible:bank;commitment:hash:abc123def45",
+        "verdict": "PARTITION_SOUND"
+      },
+      "compliance_flags": [
+        "CANTON_PARTITION_ATTESTED",
+        "REGISTRAR_VIEW_OK",
+        "BANK_VIEW_OK",
+        "NO_CROSS_LEG_LEAK"
+      ]
+    },
+    {
+      "name": "cross_leg_leak",
+      "policy_parameters": {
+        "dvp_structure": {
+          "asset_leg": {
+            "visible_to": [
+              "registrar",
+              "bank"
+            ],
+            "fields": [
+              "isin",
+              "quantity",
+              "amount_usd"
+            ]
+          },
+          "cash_leg": {
+            "visible_to": [
+              "bank"
+            ],
+            "fields": [
+              "amount_usd",
+              "value_date"
+            ]
+          },
+          "shared_commitment": "hash:xyz789"
+        }
+      },
+      "output_payload": {
+        "registrar_view_ok": true,
+        "bank_view_ok": false,
+        "no_cross_leg_leak": false,
+        "cross_leak_fields": [
+          "amount_usd"
+        ],
+        "reconciles_to_commitment": true,
+        "partition_attestation": "asset-visible:registrar,bank;cash-visible:bank;commitment:hash:xyz789",
+        "verdict": "PARTITION_BREACH"
+      },
+      "compliance_flags": [
+        "CANTON_PARTITION_FAILED",
+        "REGISTRAR_VIEW_OK"
+      ]
+    }
+  ]
+}

@@ -14,12 +14,93 @@
   "status": "live",
   "conformance_fixtures": true,
   "compute_capability": "server",
-  "compute_images": [{"system":"sha256-source","image_id":"sha256:5fa973b39dc35115057a0a746586c8297d45fce704c31715df3a0cce1ea49852","valid_from":"2026-12-04"}],
-  "export_capability": ["json"],
+  "compute_images": [
+    {
+      "system": "sha256-source",
+      "image_id": "sha256:5fa973b39dc35115057a0a746586c8297d45fce704c31715df3a0cce1ea49852",
+      "valid_from": "2026-12-04"
+    },
+    {
+      "system": "risc0",
+      "image_id": "sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68",
+      "valid_from": "2026-12-23"
+    }
+  ],
+  "export_capability": [
+    "json"
+  ],
   "standards_basis": "not_applicable",
   "cited_clause_digest": [],
   "scope_statement": "Recomputes payout batches from a caller-supplied balance transaction export and compares them with caller-declared bank deposit and GL clearing totals. Field meanings follow Stripe's published Balance Transaction object, reporting-category list and payout reconciliation report columns (docs.stripe.com, read 2026-12-04). Declared design choices: batch membership by automatic_payout_id; the payout's own balance transaction excluded from the batch and checked separately; VARIANCE ranks over INDETERMINATE over RECONCILED; a reporting category outside the published list makes the payout INDETERMINATE; a payout the caller declares failed or canceled is INDETERMINATE whatever the sums say. Connect transfer rows are summed like any other row. Out of scope: manual and instant payouts, currency conversion, Connect splits, GL account mapping.",
   "float_sensitive": "no",
-  "compute_proof_ready": "deferred",
-  "deferred_reason": "New gpu:false node, art-865-stripe-payout-gl-recon, built 2026-12-04 under STRIPE-PAYOUT-GL-RECON-NODE-1. No GPU prove has been run. Deferred per the section 18 steady-state rule (RIDER-KERNEL.md): a SIDEBYSIDE row and a prove row follow."
+  "compute_proof_ready": "ready",
+  "compute_proof": {
+    "type": "ZkVmReceipt",
+    "system": "risc0",
+    "receiptFormat": "groth16-bn254",
+    "imageId": "sha256:bc07da19c899768781e91e439961b7c4da40bb103fcedba161f93fb5ccaa6d68",
+    "seal": "A/wsjYeg8+16IUtxYr6vRatu/JaTSy7MB8sInmbENMAFGqWzdfJliB9Uja9ErgMa2TbUwYD59ih4Hbd6mKxynAlZnd91NjgwCZkbXbcVE0U8kyu7M32O8MaTS+uRZh3wF6Vyl4yD3miMGJ2qV3vlu6+a/a+n86MScemCj8J28Y0ZpqvaCWEd8Gf9jVnN0IODFdBatHRhNGlStVXFiT8ibhb9++MLLXQ7WhN88u2eXPNl4T6LxHl+kHYR1Nzpd3pJEhxH8via+HTG6gsMZPXz3OhOqP9/+sPyi4S1v9vmgBII83cTaCJHyVj/bKeEK223rDNLj1tUFqzW2+Tx1NLUOg==",
+    "journal": {
+      "chaingraph_version": "0.4.0",
+      "kernel_digest": "sha256:5fa973b39dc35115057a0a746586c8297d45fce704c31715df3a0cce1ea49852",
+      "output": {
+        "currency": "usd",
+        "errors": [],
+        "fence": "An internal tie-out aid: a deterministic recalculation that flags variances between a caller-supplied balance-transaction export, the caller's bank deposits and the caller's GL clearing entries. Every amount is the caller's declaration. It is not tax-notice, penalty-abatement or audit evidence, not an accounting opinion and not advice. It never contacts the processor, holds no keys and moves no money.",
+        "not_proven": [
+          "The export is caller-supplied; its completeness and authenticity are not proven.",
+          "Bank deposit totals and GL clearing totals are caller-declared; they are compared, never fetched or checked against a bank or ledger.",
+          "Rows without an automatic payout id (manual or instant payouts) are not handled.",
+          "Currency conversion is not handled: one currency per run.",
+          "Connect transfer rows are summed into the batch net like any other row; platform and connected-account splits are not modelled, so exclude Connect transfers from the export if they do not belong to the payout.",
+          "The reconciliation rules are design choices of this node; the processor publishes a data schema, not a reconciliation algorithm.",
+          "GL account mapping and journal entries are not produced."
+        ],
+        "orphan_transaction_ids": [],
+        "payouts": [
+          {
+            "bank_deposit_total": 13005,
+            "batch_net": 13005,
+            "breakdown": {
+              "charges": 15000,
+              "disputes": 0,
+              "fee_rows": -1500,
+              "fees_total": 495,
+              "other": 0,
+              "refunds": 0,
+              "reserves": 0,
+              "unknown": 0
+            },
+            "gl_clearing_total": 13005,
+            "identities": {
+              "BANK_DEPOSIT": "HOLDS",
+              "BATCH_NET": "HOLDS",
+              "GL_CLEARING": "HOLDS",
+              "PAYOUT_ROW": "NOT_TESTED",
+              "ROW_NET": "HOLDS"
+            },
+            "indeterminate_reasons": [],
+            "payout_amount": 13005,
+            "payout_id": "po_A",
+            "payout_row_net": null,
+            "row_count": 3,
+            "status": "RECONCILED",
+            "variances": []
+          }
+        ],
+        "refusal": null,
+        "run_label": "synth-2026-11",
+        "status": "RECONCILED",
+        "totals": {
+          "bank_deposit_total_declared": 13005,
+          "batch_net": 13005,
+          "gl_clearing_total_declared": 13005,
+          "payout_amount": 13005,
+          "payout_count": 1,
+          "row_count": 3
+        },
+        "warnings": []
+      }
+    }
+  }
 }

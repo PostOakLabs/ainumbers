@@ -4,7 +4,7 @@
   "kernel_digest": "sha256:1034fa6e9f4c70c2c877001bed596482b32e9970fe067c9b33c6481b156224ff",
   "model_path": "chaingraph/fv/dafny/art-183-irrbb-eve-shock-calculator/model.dfy",
   "model_digest": "sha256:aab1f6a9c8c994673207fdd9aa932a5c02f0be5aaf4c71d760f2e706744fa2ba",
-  "spec_digest": "sha256:9045633ad00ad63a9b97e44d24a3f90b2bcc1354c3c91c796ecd74ec8b00977e",
+  "spec_digest": "sha256:b387ef46da08ea183b5382ba1913b14de60371904ac3d57a60c505999585e5aa",
   "toolchain": {
     "dafny": "4.11.0",
     "z3": "4.12.1"
@@ -51,7 +51,7 @@
     "tolerance": "all compared fields exact"
   },
   "properties": [
-    "pins output_payload.currency (kernel: typeof pp.currency === 'string' ? pp.currency.trim().toUpperCase() : ''). Dafny: currency is pp.currency trimmed and upper-cased, or the empty string when pp.currency is not a string; the output echoes that normalized currency. Ensures o.currency == currency.",
+    "pins output_payload.currency. The model trims and uppercases ASCII letters only, so it does not promise the tool's Unicode handling (see the claim). Ensures o.currency == currency.",
     "pins output_payload.shock_sizes_bps and shock_size_source (kernel: TABLE_2 lookup / SIZE_OK / else refuse). Dafny: the shock sizes come from BCBS SRP31.90 Table 2 when currency is one of the 21 table codes, otherwise from declared_shock_sizes_bps when parallel, short and long are finite positive numbers, otherwise the call is refused. Ensures Resolved(currency, dpresent, dpar, dshort, dlong) == (IsTable(currency) || (dpresent && dpar > 0.0 && dshort > 0.0 && dlong > 0.0)) and, when resolved, o.shock_sizes_bps == ResSz(currency, dpresent, dpar, dshort, dlong).",
     "pins the refusal payload (kernel: refused/refusal_reason/currency/supported_currencies). Dafny: a refusal carries refused true, the exact refusal_reason string, the normalized currency and the 21 supported table codes in Table 2 order; the six delta fields are absent from the kernel's short refusal payload, and the model carries empty/zero defaults for them. Ensures o.refused == !Resolved(currency, dpresent, dpar, dshort, dlong), o.refusal_reason == (if Resolved(currency, dpresent, dpar, dshort, dlong) then \"\" else REFUSAL_REASON), o.supported_currencies == (if Resolved(currency, dpresent, dpar, dshort, dlong) then [] else SUPPORTED).",
     "pins output_payload.buckets_used. Dafny: in the accepted branch buckets_used is the six fixed bucket keys in order on_1m, m1_y1, y1_y3, y3_y5, y5_y10, y10_plus. Ensures o.buckets_used == BUCKET_KEYS when Resolved(currency, dpresent, dpar, dshort, dlong).",
@@ -68,6 +68,6 @@
     "pins the refusal and coercion behaviour. Dafny: malformed numeric input is NaN-safe: a gap that is not a finite number coerces to 0 (the driver performs the kernel's g() conversion), a non-string currency becomes \"\", and a declared triple that is not three finite positive numbers does not resolve. Ensures the Resolved/Resolve conditions and the coercion recorded in the scope.",
     "pins buckets_used and supported_currencies. Dafny: the six buckets and the 21 supported currencies are fixed constants; the model covers exactly the six-bucket kernel and the Table 2 list, and other repricing_gaps keys are ignored. Ensures the BUCKET_KEYS/SUPPORTED constants and the Resolved branch."
   ],
-  "claim": "Proved over the Dafny model; measured twin divergence at most 0 on 7 vectors. Model provenance: model-written, text-only. The model's agreement with the shipped JavaScript is measured, not proved. Scope note: the twin driver calls TwinComputeRaw; trim, uppercase, default-object substitution, and Table 2 lookup live in Dafny. Mutation scores TwinCompute and function bodies only. Twin note: 7 vectors (thin); measured max divergence 0.",
+  "claim": "Proved over the Dafny model; measured twin divergence at most 0 on 7 vectors. The model trims the string, uppercases only ASCII `a` through `z`, and echoes that result; non-string input becomes empty. Its size lookup uses this ASCII-normalized value, so it does not promise the tool's Unicode handling. Model provenance: model-written, text-only. The model's agreement with the shipped JavaScript is measured, not proved. Scope note: the twin driver calls TwinComputeRaw; trim, uppercase, default-object substitution, and Table 2 lookup live in Dafny. Mutation scores TwinCompute and function bodies only. Twin note: 7 vectors (thin); measured max divergence 0.",
   "produced_at": "2026-12-21T20:32:46Z"
 }

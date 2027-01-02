@@ -47,7 +47,7 @@
       "description": "The RISC Zero 3.1.0 Groth16 fix, what we re-sealed, why the browser hash check was not involved, and what an older receipt is worth now.",
       "isPartOf": { "@id": "https://ainumbers.co/#org" },
       "datePublished": "2026-11-30",
-      "dateModified": "2026-11-30",
+      "dateModified": "2026-12-22",
       "breadcrumb": {
         "@type": "BreadcrumbList",
         "itemListElement": [
@@ -307,7 +307,8 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
     <div class="hero-eyebrow">Compute receipts &middot; security note</div>
     <h1>What the RISC Zero 3.1.0 fix changed for OCG receipts</h1>
     <p class="hero-desc">On 10 November 2026 RISC Zero released version 3.1.0 of its zkVM to fix a critical flaw in how Groth16 receipts are verified. We use that zkVM to produce the optional compute receipts attached to OpenChainGraph artifacts, so we moved our prover to 3.1.0 and sealed those receipts again. That work was completed on 30 November 2026 for every live node except 27.</p>
-    <p class="hero-desc">The flaw was in how receipts are checked. The receipts themselves were sound, and the check every artifact relies on never involved a receipt. A flaw of this kind does not by itself call for regenerating receipts. Part 6 explains why, and why we probably would not regenerate them for a similar issue in future.</p>
+    <p class="hero-desc" id="december-notice" style="border-left:3px solid var(--gold);padding-left:1rem">Update, 22 December 2026: On 15 December RISC Zero published a second critical notice, <a href="https://github.com/risc0/risc0/security/advisories/GHSA-2hwm-f3w3-mqh4" target="_blank" rel="noopener">GHSA-2hwm-f3w3-mqh4</a>. It covers version 3.1.0 and every earlier version, and says a prover can forge receipts for false statements. The fix is version 3.2.0, and there is no workaround. We do not plan to redo existing receipts on 3.2.0. We are still making receipts on 3.1.0 for tools without a current one, and the same caution applies to those. No AINumbers receipt should be relied on without a recomputed hash or a fresh run of the kernel beside it. The rest of this page has been corrected to match.</p>
+    <p class="hero-desc">The November flaw was in how receipts are checked, and the check every artifact relies on never involved a receipt. A flaw of this kind does not by itself call for regenerating receipts. Part 6 explains why, and why we probably would not regenerate them for a similar issue in future.</p>
     <p class="hero-desc">This page is for risk, audit and engineering readers who rely on OCG artifacts. It covers what the flaw was, what we replaced, which check every artifact depends on, and how much an older receipt can still tell you. For background on the proof system itself, see <a href="groth16-explainer.html">how a Groth16 receipt works</a>.</p>
   </div>
 </div>
@@ -317,30 +318,30 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
   <div class="container">
     <div class="sec-label">The short version</div>
     <h2 class="sec-heading">What each reader should do</h2>
-    <p class="sec-hook">Most readers need to do nothing. Two situations need a current receipt.</p>
+    <p class="sec-hook">If you recompute hashes, nothing changes. If you rely on a receipt alone, stop doing so.</p>
     <div class="cols-3">
       <div class="card c-ok">
         <div class="who">Risk</div>
         <h3>Usually nothing</h3>
         <ul>
           <li>If you check artifacts in the <a href="chaingraph/verify.html">Artifact Verifier</a>, the PASS rule is unchanged.</li>
-          <li>Act only if you rely on artifacts shared with their inputs withheld. Those need a receipt sealed on 3.1.0.</li>
+          <li>Act if you rely on artifacts shared with their inputs withheld. No receipt we publish is independent proof of those today.</li>
         </ul>
       </div>
       <div class="card c-gold">
         <div class="who">Audit</div>
-        <h3>Don't cite a legacy receipt alone</h3>
+        <h3>Don't cite any receipt alone</h3>
         <ul>
-          <li>A receipt labelled legacy is not evidence on its own. Pair it with a recomputed hash, or use its 3.1.0 replacement.</li>
+          <li>A receipt labelled current or legacy is not evidence on its own. Pair it with a recomputed hash.</li>
           <li>When you file a receipt, record its full <code>imageId</code> and the verifier's verdict, not just "verified".</li>
         </ul>
       </div>
       <div class="card c-gold">
         <div class="who">Engineering</div>
-        <h3>Pin the 3.1.0 values</h3>
+        <h3>Don't gate on the label</h3>
         <ul>
-          <li>Pin the 3.1.0 control root and BN254 control ID listed in Part 2.</li>
-          <li>Any gate that needs evidence should accept only a current verdict, and treat an <code>imageId</code> outside both lists as invalid.</li>
+          <li>The values in Part 2 show which key set sealed a receipt. A match does not rule out a forgery.</li>
+          <li>Any gate that needs evidence should recompute the execution hash. Treat an <code>imageId</code> outside both lists as invalid.</li>
           <li>If you copied our verifier, plan to copy it again when the old key is retired (Part 7).</li>
         </ul>
       </div>
@@ -428,7 +429,8 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
       <div class="tl-item"><div class="tl-date">10 to 11 Nov</div><div class="tl-text">Version 3.1.0 ships. Advisory GHSA-g6qg-9j8p-7j87 is published and rated Critical.</div></div>
       <div class="tl-item"><div class="tl-date">26 to 27 Nov</div><div class="tl-text">Our prover moves to 3.1.0. Our in-browser receipt verifier gains the new verifying key and labels the old one as legacy.</div></div>
       <div class="tl-item"><div class="tl-date">28 to 29 Nov</div><div class="tl-text">Re-sealed receipts are published in batches.</div></div>
-      <div class="tl-item tl-done"><div class="tl-date">30 Nov 2026</div><div class="tl-text">Remediation complete for every live node except 27 (count on 1 December 2026). Every other published receipt carries a 3.1.0 seal, and those 27 are handled separately.</div></div>
+      <div class="tl-item tl-done"><div class="tl-date">30 Nov 2026</div><div class="tl-text">Remediation complete for every live node except 27 (count on 1 December 2026). Every other published receipt carries a 3.1.0 seal, and those 27 kept their older seals.</div></div>
+      <div class="tl-item"><div class="tl-date">15 Dec 2026</div><div class="tl-text">RISC Zero publishes GHSA-2hwm-f3w3-mqh4, rated Critical. It covers 3.1.0 and every earlier version. The fix is 3.2.0.</div></div>
     </div>
   </div>
 </div>
@@ -518,8 +520,8 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
       <div>
         <div class="stack-head"><span>After</span><span class="chip chip-teal">risc0 3.1.0</span></div>
         <div class="layer is-ok">
-          <div class="layer-top"><span class="layer-name">Layer 3 &middot; zk compute receipt</span><span class="chip chip-teal">re-sealed</span></div>
-          <div class="layer-desc">Same statement about the same kernel and output. New seal, checked against the 3.1.0 verifying key.</div>
+          <div class="layer-top"><span class="layer-name">Layer 3 &middot; zk compute receipt</span><span class="chip chip-gold">re-sealed, not enough alone</span></div>
+          <div class="layer-desc">Same statement about the same kernel and output. New seal, checked against the 3.1.0 verifying key. The December notice covers this version too.</div>
         </div>
         <div class="layer">
           <div class="layer-top"><span class="layer-name">Layer 2 &middot; Ed25519 signature</span><span class="chip chip-ok">unchanged</span></div>
@@ -610,8 +612,8 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
       <div class="card c-bad">
         <h3>Affected</h3>
         <ul>
-          <li>A 3.0.x receipt shown on its own to a reader who does not recompute the hash or run the kernel again.</li>
-          <li>Artifacts shared with their inputs withheld. The spec makes the receipt the only verification path in that mode, so those need a current receipt.</li>
+          <li>Any receipt sealed on 3.1.0 or earlier and shown on its own to a reader who does not recompute the hash or run the kernel again.</li>
+          <li>Artifacts shared with their inputs withheld. The spec makes the receipt the only verification path in that mode, so those have no independent proof today.</li>
         </ul>
       </div>
     </div>
@@ -622,23 +624,23 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
 <div class="section">
   <div class="container">
     <div class="sec-label">Part 4 of 8</div>
-    <h2 class="sec-heading">What an older receipt is worth now</h2>
-    <p class="sec-hook">By our reading of the flaw, every receipt we sealed is still true. An old one can no longer prove that to a stranger.</p>
+    <h2 class="sec-heading">What a receipt is worth now</h2>
+    <p class="sec-hook">Each receipt we sealed came from a real run. It can no longer prove that to a stranger.</p>
     <div class="prose">
       <p>The flaw made the old verifier willing to pass false statements. It did nothing to the true ones. Each 3.0.5 receipt we published came from a real run of the named kernel and reports the output that run produced. This is our own reading of how the flaw works. RISC Zero's advisory is about forged claims and does not discuss receipts that an older version produced from a real run.</p>
-      <p>What an old receipt has lost is its power to convince someone who has no other reason to trust it. A proof persuades only as far as its verifier refuses fakes, and the 3.0.x verifier has stopped refusing them. Our receipt verifier therefore reports a seal that passes under the old key as legacy. A legacy result means the receipt carries an old seal, and it should not be treated as evidence without the hash check beside it.</p>
-      <p>The legacy label cannot tell a genuine old receipt from a forged one. A forgery built with the flaw also passes under the old key, so it would carry the same label. Whether a legacy receipt is genuine is settled by something outside the receipt: the artifact's hash recomputed in your browser, or the kernel run again on the stated inputs.</p>
+      <p>What a receipt has lost is its power to convince someone who has no other reason to trust it. A proof persuades only as far as its verifier refuses fakes. The November notice showed that the 3.0.x verifier accepts them, and the December notice showed the same for 3.1.0. Our receipt verifier therefore reports a seal that passes under the old key as legacy. A legacy result means the receipt carries an old seal, and it should not be treated as evidence without the hash check beside it.</p>
+      <p>Our verifiers still use two labels, current for a 3.1.0 seal and legacy for a 3.0.x seal. The labels name the key set. Neither can tell a genuine receipt from a forged one. Whether a receipt is genuine is settled by something outside the receipt: the artifact's hash recomputed in your browser, or the kernel run again on the stated inputs.</p>
     </div>
     <div class="cols" style="margin-top:1.4rem">
       <div class="card c-ok">
-        <h3>Reasonable uses of a legacy receipt</h3>
+        <h3>Reasonable uses of a receipt</h3>
         <ul>
           <li>Keeping it as a dated record that the kernel was proved at the time, alongside the hash check that confirms it.</li>
           <li>Leaving it attached to an artifact whose hash you can recompute yourself.</li>
         </ul>
       </div>
       <div class="card c-gold">
-        <h3>Where you need a current receipt</h3>
+        <h3>Where a receipt is not enough</h3>
         <ul>
           <li>When the artifact's inputs are withheld and the receipt is the only thing you can check.</li>
           <li>When you plan to present the receipt to a third party as independent proof.</li>
@@ -646,7 +648,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
       </div>
     </div>
     <div class="prose">
-      <p>The legacy label was a holding state while the re-seal ran. Every published receipt now has a 3.1.0 seal, apart from 27 live nodes (count on 1 December 2026, plus one deprecated node) handled separately. A legacy result today means one of two things: you are holding an old copy, or the receipt comes from one of the 27 live nodes still on a legacy seal.</p>
+      <p>In the count on 1 December 2026, 27 live nodes and one deprecated node still had a legacy seal. Every other published receipt had a 3.1.0 seal. A legacy result today means one of two things: you are holding an old copy, or the receipt comes from one of the 27 live nodes still on a legacy seal.</p>
     </div>
   </div>
 </div>
@@ -655,10 +657,10 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
 <div class="section">
   <div class="container">
     <div class="sec-label">Part 5 of 8</div>
-    <h2 class="sec-heading">The re-seal: done for all but 27 live nodes</h2>
+    <h2 class="sec-heading">The November re-seal: done for all but 27 live nodes</h2>
     <p class="sec-hook">Finished on 30 November 2026 for every live node except 27.</p>
     <div class="prose">
-      <p>New seals were published to the public repository in batches from 28 November. On 30 November nearly every published receipt carried a 3.1.0 seal. A count on 1 December found 27 live nodes still on a legacy seal, and we are handling them separately. You can tell which prover sealed a receipt from its <code>imageId</code> field. We publish receipts from several guest programs, so there are eight current image IDs and seven legacy ones, all listed in Part 2. The receipts are in <a href="https://github.com/PostOakLabs/ainumbers/tree/main/chaingraph/kernels/fixtures/compute-proof" target="_blank" rel="noopener">the compute-proof fixtures folder</a>.</p>
+      <p>New seals were published to the public repository in batches from 28 November. On 30 November nearly every published receipt carried a 3.1.0 seal. A count on 1 December found 27 live nodes still on a legacy seal. We do not plan to redo existing receipts on 3.2.0. We are still making receipts on 3.1.0 for tools without a current one, including tools whose receipt is out of date. The December notice covers those new receipts too, so they need the same recomputed hash or fresh run beside them. You can tell which prover sealed a receipt from its <code>imageId</code> field. We publish receipts from several guest programs, so there are eight current image IDs and seven legacy ones, all listed in Part 2. The receipts are in <a href="https://github.com/PostOakLabs/ainumbers/tree/main/chaingraph/kernels/fixtures/compute-proof" target="_blank" rel="noopener">the compute-proof fixtures folder</a>.</p>
     </div>
 
     <div class="checker" id="checker">
@@ -731,10 +733,10 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
   <text class="svg-title" x="804" y="236" font-size="12" text-anchor="middle">Regenerate it</text>
   <text class="svg-mono" x="804" y="254" font-size="9.5" text-anchor="middle">sole verification path</text>
 
-  <text class="svg-mono" x="16" y="226" font-size="10">This time we regenerated</text>
+  <text class="svg-mono" x="16" y="226" font-size="10">In November we regenerated</text>
   <text class="svg-mono" x="16" y="242" font-size="10">every receipt by choice.</text>
-  <text class="svg-mono" x="16" y="262" font-size="10">Next time, most receipts</text>
-  <text class="svg-mono" x="16" y="278" font-size="10">would take the green path.</text>
+  <text class="svg-mono" x="16" y="262" font-size="10">After December, most receipts</text>
+  <text class="svg-mono" x="16" y="278" font-size="10">take the green path.</text>
 
   <!-- Three cases, one after another: the common path, the sole-path case, then a prover flaw. -->
   <circle class="mover" r="5" fill="var(--green)" opacity="0">
@@ -754,8 +756,9 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
     <div class="prose">
       <p>The 3.1.0 flaw was a weakness in the verifier. It let a forged statement pass. It did not make any true statement false, and it did not change what any kernel computed. By our reading of the flaw, every receipt we had published was still an accurate record of a real run.</p>
       <p>Nothing an OCG artifact needs depended on those receipts either. The required check is the execution hash, recomputed in your browser. Receipts are optional, left out of the hash, and never feed the PASS verdict. Updating the verifier closes the weakness for everyone who checks a receipt. Regenerating the receipts adds something only in the narrow cases from Part 4: an artifact shared with its inputs withheld, or a receipt shown to a third party as independent proof.</p>
-      <p>We re-sealed this time anyway, so that every published receipt would verify under a key that refuses forgeries. That was our choice. The standard does not require it. If RISC Zero publishes a similar flaw in future, we would update our verifiers and label the older receipts, and we probably would not regenerate them. We would regenerate only the receipts that are the sole verification path for an artifact.</p>
-      <p>That reasoning covers flaws in how receipts are checked. A flaw that made the prover compute a wrong result would be a different case, and we would weigh it on its own. Even then, the hash check and running the kernel again would show the true output.</p>
+      <p>We re-sealed this time anyway, so that every published receipt would verify under a key that refuses forgeries. That was our choice. The standard does not require it.</p>
+      <p>The December notice describes three further defects, all in the circuits. Each one lets a prover obtain a receipt for a false statement. We do not plan to redo existing receipts on 3.2.0 because of it, and the notice applies equally to the receipts we are still making on 3.1.0. For artifacts with published inputs, the hash check still does the job. Seven of our receipts cover artifacts whose inputs are withheld, and those give no independent proof until they are sealed on a fixed version.</p>
+      <p>That reasoning covers flaws that let someone forge a receipt. A flaw that made the prover compute a wrong result would be a different case, and we would weigh it on its own. Even then, the hash check and running the kernel again would show the true output.</p>
     </div>
   </div>
 </div>
@@ -765,16 +768,16 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
   <div class="container">
     <div class="sec-label">Part 7 of 8</div>
     <h2 class="sec-heading">When the old key is retired</h2>
-    <p class="sec-hook">The next step. Legacy becomes a failure, not a warning.</p>
+    <p class="sec-hook">No date is set. A legacy seal would then be reported as invalid.</p>
     <div class="prose">
-      <p>Our verifiers still accept the old verifying key, but only to label a receipt that carries an old seal. That support is temporary. Once the remaining 27 live nodes are re-sealed, we plan to remove the 3.0.x parameter set from every verifier we publish. This page will be updated when that happens.</p>
+      <p>Our verifiers still accept the old verifying key, but only to label a receipt that carries an old seal. We had planned to remove it once every node was sealed again. Some nodes still have an old seal, so the old key stays for now. We are still making receipts on 3.1.0 for tools without a current one, and those need the same caution as the rest. If we do remove it:</p>
       <ul>
         <li>A 3.0.x seal will stop reading as legacy. It will be reported as invalid, the same as a receipt from an image we have never published.</li>
         <li>The legacy control root, BN254 control ID, verifying key and the seven legacy image IDs leave our verifiers and our node records.</li>
-        <li>Published 3.0.x receipts have been replaced by their 3.1.0 seals. The 27 live nodes still on a legacy seal (count on 1 December 2026) are handled separately.</li>
+        <li>The live nodes still on a legacy seal (27 in the count on 1 December 2026) would have no receipt that our verifiers accept.</li>
         <li>Artifacts do not change. The execution hash and the PASS rule never depended on the receipt.</li>
       </ul>
-      <p>If you keep copies of legacy receipts, or a copy of our verifier, check them against the current lists before then. A receipt you filed as legacy will fail once the old key is gone, even though the run behind it was real.</p>
+      <p>If you keep copies of legacy receipts, or a copy of our verifier, check them against the lists in Part 2 from time to time. A receipt you filed as legacy will fail once the old key is gone, even though the run behind it was real.</p>
     </div>
   </div>
 </div>
@@ -811,7 +814,7 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
     <div class="sec-label">Sources and further reading</div>
     <h2 class="sec-heading">Related pages on this site</h2>
     <div class="prose">
-      <p>Sources: RISC Zero security advisory <a href="https://github.com/risc0/risc0/security/advisories/GHSA-g6qg-9j8p-7j87" target="_blank" rel="noopener">GHSA-g6qg-9j8p-7j87</a> and the <a href="https://github.com/risc0/risc0/releases" target="_blank" rel="noopener">risc0 v3.1.0 release notes</a>. OpenChainGraph <a href="chaingraph/standard/SPEC.md">SPEC.md</a>, sections 4, 16, 18 and 29.</p>
+      <p>Sources: RISC Zero security advisories <a href="https://github.com/risc0/risc0/security/advisories/GHSA-g6qg-9j8p-7j87" target="_blank" rel="noopener">GHSA-g6qg-9j8p-7j87</a> (November), <a href="https://github.com/risc0/risc0/security/advisories/GHSA-2hwm-f3w3-mqh4" target="_blank" rel="noopener">GHSA-2hwm-f3w3-mqh4</a> (December) and the <a href="https://github.com/risc0/risc0/releases" target="_blank" rel="noopener">risc0 v3.1.0 release notes</a>. OpenChainGraph <a href="chaingraph/standard/SPEC.md">SPEC.md</a>, sections 4, 16, 18 and 29.</p>
     </div>
     <div class="cols-3" style="margin-top:1.4rem">
       <div class="card">
@@ -913,9 +916,9 @@ footer{border-top:1px solid var(--border);background:var(--bg-2);padding:24px 0}
     }
     var id = normalise(found);
     if (CURRENT.indexOf(id) !== -1) {
-      render('v-current', 'Current: sealed on risc0 3.1.0.', 'This image ID belongs to the re-sealed set. Run the full seal check before relying on it.');
+      render('v-current', 'Current: sealed on risc0 3.1.0.', 'Not evidence on its own: the December 2026 notice covers 3.1.0. Pair it with a recomputed hash.');
     } else if (LEGACY.indexOf(id) !== -1) {
-      render('v-legacy', 'Legacy: sealed on risc0 3.0.x.', 'Not evidence on its own, and a forgery would carry the same label. Pair it with a recomputed hash, or use its 3.1.0 replacement.');
+      render('v-legacy', 'Legacy: sealed on risc0 3.0.x.', 'Not evidence on its own, and a forgery would carry the same label. Pair it with a recomputed hash.');
     } else {
       render('v-unknown', 'Not recognised.', 'This image ID is in neither list, so our verifiers treat the receipt as invalid.');
     }

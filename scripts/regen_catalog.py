@@ -200,7 +200,79 @@ def self_test_wording():
     return 0
 
 
+# ── HOMEPAGE-AGENT-BAND-1231 ──────────────────────────────────────────────────
+# index.html is main-only (derived), so the homepage agent-setup band is written
+# here from a static partial (scripts/partials/index-agent-band.txt), not by
+# hand in a PR. The partial holds three parts (css, html, js). Each is placed at
+# a fixed anchor and replaced in place when already present, so the pass is
+# idempotent and a changed partial converges. 0 or >1 anchors refuse.
+BAND_PARTIAL = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            'partials', 'index-agent-band.txt')
+BAND_CSS_RE = re.compile(r'(?:/\* Agent setup band \*/.*?\n\n)?(?=/\* ROOT-FOOTER-CSS:START)', re.S)
+BAND_HTML_RE = re.compile(r'(?:<section class="agent-band".*?</section>\n\n)?(?=</main>)', re.S)
+BAND_JS_RE = re.compile(r'(?:\n<script>\n// Agent setup copy:.*?</script>\n)?(?=</body>)', re.S)
+
+
+def load_band_parts(path=BAND_PARTIAL):
+    with open(path, encoding='utf-8', newline='') as f:
+        text = f.read().replace('\r\n', '\n')
+    chunks = re.split(r'<!--BAND-PART:(\w+)-->\n', text)
+    parts = dict(zip(chunks[1::2], chunks[2::2]))
+    for k in ('css', 'html', 'js'):
+        if not parts.get(k, '').strip():
+            raise ValueError(f"band partial: missing part {k!r}")
+    if parts.get('end', None) is None:
+        raise ValueError("band partial: missing end marker")
+    return parts
+
+
+def apply_agent_band(html, parts):
+    """Return html carrying the band css, section and script. ValueError on 0 or >1 anchors."""
+    for anchor in ('/* ROOT-FOOTER-CSS:START', '</main>', '</body>'):
+        n = html.count(anchor)
+        if n != 1:
+            raise ValueError(f"agent band anchor {anchor!r}: expected exactly 1, found {n}")
+    html = BAND_CSS_RE.sub(lambda m: parts['css'] + '\n', html, count=1)
+    html = BAND_HTML_RE.sub(lambda m: parts['html'] + '\n', html, count=1)
+    html = BAND_JS_RE.sub(lambda m: '\n' + parts['js'], html, count=1)
+    return html
+
+
+def self_test_agent_band():
+    parts = load_band_parts()
+    base = ('<style>\n.x{}\n\n/* ROOT-FOOTER-CSS:START (x) */\n</style>\n<main>\n<p>a</p>\n\n</main>\n'
+            '<script>\nvar a=1;\n</script>\n</body>\n</html>\n')
+    once = apply_agent_band(base, parts)
+    assert apply_agent_band(once, parts) == once, "not idempotent"
+    assert once.count('class="agent-band"') == 1 and once.count('/* Agent setup band */') == 1
+    assert once.count('// Agent setup copy:') == 1, "script duplicated"
+    assert once.index('.agent-band{') < once.index('ROOT-FOOTER-CSS:START'), "css not before footer css"
+    assert once.index('<section class="agent-band"') < once.index('</main>'), "section not inside main"
+    assert once.index('// Agent setup copy:') < once.index('</body>'), "script not before body end"
+    assert 'Fetch and follow the instructions at https://ainumbers.co/agent-setup.txt' in once
+    stale = once.replace('Set up your AI assistant', 'Old heading')
+    assert apply_agent_band(stale, parts) == once, "stale band did not converge"
+    for bad, label in ((base.replace('</main>', ''), 'no main'), (base + base, 'duplicated')):
+        try:
+            apply_agent_band(bad, parts)
+        except ValueError:
+            continue
+        raise AssertionError(f"{label} anchor did not refuse")
+    print("regen_catalog agent-band self-test PASS")
+    return 0
+
+
 def main():
+    if '--self-test-agent-band' in sys.argv:
+        return self_test_agent_band()
+    if '--check-agent-band' in sys.argv:
+        with open('index.html', encoding='utf-8', newline='') as _f:
+            _cur = _f.read()
+        if apply_agent_band(_cur, load_band_parts()) == _cur:
+            print("agent band: index.html already carries it")
+        else:
+            print("agent band: WOULD write the agent-setup band into index.html")
+        return 0
     if '--self-test-contactpoint' in sys.argv:
         return self_test_contactpoint()
     if '--self-test-wording' in sys.argv:
@@ -493,6 +565,8 @@ def main():
     ihtml = apply_contactpoint(ihtml)
     # ABOUT-INDEX-WORDING-GEN-1: catalog wording (exits non-zero on >1 occurrence)
     ihtml = apply_wording(ihtml)
+    # HOMEPAGE-AGENT-BAND-1231: static agent-setup band from the partial
+    ihtml = apply_agent_band(ihtml, load_band_parts())
     write_stable('index.html', ihtml)
 
     # ── report ──

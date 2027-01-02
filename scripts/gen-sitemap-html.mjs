@@ -348,6 +348,7 @@ const rootPages = [
   { icon: 'ℹ️', name: 'About', href: 'about.html' },
   { icon: '🏅', name: 'Credits', href: 'credits.html' },
   { icon: '📋', name: 'Methods (how outputs are checked)', href: 'methods.html' },
+  { icon: '🗳️', name: 'TwinProof (shareholder meeting pack checker)', href: 'twinproof.html' },
   { icon: '🧾', name: 'Groth16 Receipts (compute proofs)', href: 'groth16.html' },
   { icon: '🧮', name: 'Dafny Proofs (machine-checked models)', href: 'dafny.html' },
   { icon: '⚙️', name: 'Mechanical Verification (evidence and re-runs)', href: 'mechanical.html' },
@@ -357,6 +358,7 @@ const rootPages = [
   { icon: '🔎', name: 'Verification Desk (verify any artifact)', href: 'verification-desk.html' },
   { icon: '🧮', name: 'FV Process Explainer', href: 'fv-explainer.html' },
   { icon: '🛠', name: 'Errata (public corrections)', href: 'errata.html' },
+  { icon: '⚠️', name: 'Known Differences (where a tool differs from its rule)', href: 'known-differences.html' },
   { icon: '🔐', name: 'Security', href: 'security.html' },
   { icon: '🛡️', name: 'Privacy', href: 'privacy.html' },
   { icon: '🧠', name: 'Prompt Library', href: 'prompts.html' },
@@ -394,6 +396,7 @@ const rootPages = [
   { icon: '🧭', name: 'Hubs and Guides Map', href: 'hub-for-hubs.html' },
   { icon: '📇', name: 'EUC Register', href: 'euc-register.html' },
   { icon: '🔑', name: 'Key Ceremony', href: 'key-ceremony.html' },
+  { icon: '🔎', name: 'MandateDesk (tool finder, beta)', href: 'mandatedesk.html' },
   { icon: '💡', name: 'Suggest a Tool or Workflow', href: 'suggest.html' },
   { icon: '✉️', name: 'Contact', href: 'contact.html' },
 ];

@@ -11,7 +11,7 @@
 9. The model guarantees `o.distance_to_liq_pct == distanceFor(side, o.liq_price, mark)`. Pins output_payload.distance_to_liq_pct before round4.
 10. The model guarantees `o.buffer == o.margin_balance - o.maintenance_threshold`. Pins output_payload.buffer before round6.
 11. The model guarantees `o.buffer_pct == bufferPctOf(o.buffer, o.maintenance_threshold)`. Pins output_payload.buffer_pct before round4.
-12. The model guarantees `o.health == healthFor(o.buffer_pct)`. Pins output_payload.health; GREEN over 100, AMBER over 0, else RED.
+12. The model guarantees `o.health == healthFor(o.buffer_pct)`. This is the model's own rule; the tool can differ at zero buffer (see the claim).
 13. The model guarantees `o.cross_applicable == (mode == "cross" && side == "short" && spot_offset > 0.0)`. Pins whether output_payload.cross_margin_efficiency is an object or null.
 14. The model guarantees `o.hedge_offset == (if o.cross_applicable then spot_offset * absReal(correlation) else 0.0)`. Pins cross_margin_efficiency.hedge_offset before round2.
 15. The model guarantees `o.effective_margin == (if o.cross_applicable then o.initial_margin + o.hedge_offset else 0.0)`. Pins cross_margin_efficiency.effective_margin before round2.

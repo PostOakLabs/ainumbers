@@ -600,11 +600,16 @@ export const propertyIdMap = {
   // pp assembly names every control explicitly:
   //   chaingraph/art-230-compute-hmda-rate-spread.html:389-393
   'art-230-compute-hmda-rate-spread': {
+    action_taken: { element_id: 'actionTaken', via: 'string' },
     apor_pct: { element_id: 'aporPct', via: 'string' },
     apr_pct: { element_id: 'aprPct', via: 'string' },
+    is_assumption: { element_id: 'isAssumption', via: 'boolstring' },
+    is_purchased_covered_loan: { element_id: 'isPurchased', via: 'boolstring' },
+    is_reverse_mortgage: { element_id: 'isReverse', via: 'boolstring' },
     lien_type: { element_id: 'lienType', via: 'string' },
     lock_date: { element_id: 'lockDate', via: 'string' },
     product_type: { element_id: 'productType', via: 'string' },
+    subject_to_reg_z: { element_id: 'subjectRegZ', via: 'boolstring' },
   },
   // pp assembly; two booleans are "true"/"false" selects:
   //   chaingraph/art-232-compute-scra-rate-cap.html:387-391
@@ -1479,6 +1484,10 @@ function validationLine(prop, type) {
   }
 }
 
+// Tools whose wrapper blanks every optional control before writing the call's own
+// arguments (see buildBlock). Opt-in: other pages' emitted bytes are unchanged.
+const CLEAR_OPTIONAL_BEFORE_WRITE = new Set(['art-230-compute-hmda-rate-spread']);
+
 function mappingLine(prop, type, optional, entry, spec) {
   const via = entry ? entry.via : null;
   const id = entry ? entry.element_id : prop;
@@ -1656,6 +1665,19 @@ export function buildBlock(manifest, manifestPath, idMap, wrapper, opts = {}) {
   lines.push('      try {');
   for (const [name, spec] of props) {
     if (required.includes(name)) lines.push(`      ${validationLine(name, spec.type)}`);
+  }
+  // PR-3705-SPLIT-OPTIONAL-REFUSE-1: an opted-in tool builds each call ONLY from
+  // that call's arguments. Every optional control is blanked first, so a value
+  // left by an earlier call (or by the page) is never read; the page's own
+  // compute then applies its documented default or refuses the blank.
+  if (CLEAR_OPTIONAL_BEFORE_WRITE.has(toolIdOfManifest(manifest, manifestPath))) {
+    for (const [name, spec] of props) {
+      if (required.includes(name)) continue;
+      const e = map[name];
+      const id = e ? e.element_id : name;
+      const via = e ? e.via : null;
+      lines.push(`      document.getElementById('${jsStr(id)}')${via === 'checked' || (!via && spec.type === 'boolean') ? ".checked = false" : ".value = ''"};`);
+    }
   }
   for (const [name, spec] of props) {
     lines.push(`      ${mappingLine(name, spec.type, !required.includes(name), map[name], spec)}`);

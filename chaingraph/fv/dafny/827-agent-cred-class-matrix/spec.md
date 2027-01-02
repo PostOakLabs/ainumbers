@@ -8,10 +8,10 @@ Model provenance: model-written, text-only.
 4. pins rail_acceptance_summary.accepted_rails. Dafny: when the summary is present, accepted_rails lists the accepted rail names in RAILS order. Ensures o.accepted == acceptedIn.
 5. pins rail_acceptance_summary.gap_counts. Dafny: when the summary is present, gap_counts are the three array lengths in RAILS order. Ensures o.gaps == gapsIn.
 6. pins rail_acceptance_summary.consumed_from. Dafny: when the summary is present, consumed_from is the fixed crosswalk id; when absent, the summary has only present false. Ensures o.source == sourceIn.
-7. pins output_payload.manual_review_required. Dafny: manual_review_required mirrors every addFlag call in kernel order, including the two honest unpinned markers. Ensures o.review == reviewIn.
+7. pins output_payload.manual_review_required. The model echoes its modeled review list and does not prove the tool's entries or order (see the claim). Ensures o.review == reviewIn.
 8. pins output_payload.matrix length. Dafny: the matrix always has exactly five rows, whatever the declaration state. Ensures |o.matrix| == 5.
 9. pins rail_acceptance_summary.accepted_rails length. Dafny: the accepted rail list is echoed unchanged. Ensures |o.accepted| == |acceptedIn|.
-10. pins output_payload.manual_review_required length. Dafny: the review list is echoed unchanged. Ensures |o.review| == |reviewIn|.
+10. pins output_payload.manual_review_required length. The model echoes the supplied list length and does not prove the tool's count (see the claim). Ensures |o.review| == |reviewIn|.
 
 ## Notes
 

@@ -1,0 +1,213 @@
+{
+  "tool_id": "art-385-agent-token-scope-checker",
+  "note": "Golden vectors taken from the kernel. compliance_flags are what the kernel returns and are not compared with the model.",
+  "vectors": [
+    {
+      "name": "in-scope-request",
+      "policy_parameters": {
+        "requested_action": {
+          "amount": 50,
+          "currency": "USD",
+          "mcc": "5411",
+          "requested_at": "2026-07-18T12:00:00Z"
+        },
+        "token": {
+          "token_id": "tok_leaf_1",
+          "max_amount": 100,
+          "currency": "USD",
+          "allowed_mccs": [
+            "5411",
+            "5412"
+          ],
+          "expires_at": "2026-08-01T00:00:00Z"
+        }
+      },
+      "output_payload": {
+        "verdict": "IN_SCOPE",
+        "checks_run": 5,
+        "failing_checks": [],
+        "token_id": "tok_leaf_1",
+        "attenuation_depth": 0,
+        "enforcement": "none"
+      },
+      "compliance_flags": [
+        "AGENT_TOKEN_SCOPE_ASSESSED",
+        "TOKEN_SCOPE_IN_SCOPE"
+      ]
+    },
+    {
+      "name": "amount-cap-exceeded",
+      "policy_parameters": {
+        "requested_action": {
+          "amount": 500,
+          "currency": "USD",
+          "mcc": "5411",
+          "requested_at": "2026-07-18T12:00:00Z"
+        },
+        "token": {
+          "token_id": "tok_leaf_2",
+          "max_amount": 100,
+          "currency": "USD",
+          "allowed_mccs": [
+            "5411"
+          ],
+          "expires_at": "2026-08-01T00:00:00Z"
+        }
+      },
+      "output_payload": {
+        "verdict": "OUT_OF_SCOPE",
+        "checks_run": 5,
+        "failing_checks": [
+          {
+            "id": "amount_cap",
+            "detail": "Requested amount 500 exceeds token max_amount 100 (over by 400.00)."
+          }
+        ],
+        "token_id": "tok_leaf_2",
+        "attenuation_depth": 0,
+        "enforcement": "none"
+      },
+      "compliance_flags": [
+        "AGENT_TOKEN_SCOPE_ASSESSED",
+        "TOKEN_SCOPE_OUT_OF_SCOPE",
+        "SCOPE_VIOLATION_AMOUNT_CAP"
+      ]
+    },
+    {
+      "name": "wrong-mcc-and-expired",
+      "policy_parameters": {
+        "requested_action": {
+          "amount": 20,
+          "currency": "USD",
+          "mcc": "7995",
+          "requested_at": "2026-09-01T00:00:00Z"
+        },
+        "token": {
+          "token_id": "tok_leaf_3",
+          "max_amount": 100,
+          "currency": "USD",
+          "allowed_mccs": [
+            "5411"
+          ],
+          "expires_at": "2026-08-01T00:00:00Z"
+        }
+      },
+      "output_payload": {
+        "verdict": "OUT_OF_SCOPE",
+        "checks_run": 5,
+        "failing_checks": [
+          {
+            "id": "expiry",
+            "detail": "Token EXPIRED — expires_at 2026-08-01T00:00:00Z ≤ requested_at 2026-09-01T00:00:00.000Z."
+          },
+          {
+            "id": "mcc",
+            "detail": "MCC \"7995\" not in token allowed_mccs [5411]."
+          }
+        ],
+        "token_id": "tok_leaf_3",
+        "attenuation_depth": 0,
+        "enforcement": "none"
+      },
+      "compliance_flags": [
+        "AGENT_TOKEN_SCOPE_ASSESSED",
+        "TOKEN_SCOPE_OUT_OF_SCOPE",
+        "SCOPE_VIOLATION_EXPIRY",
+        "SCOPE_VIOLATION_MCC"
+      ]
+    },
+    {
+      "name": "attenuation-chain-widened",
+      "policy_parameters": {
+        "requested_action": {
+          "amount": 80,
+          "currency": "USD",
+          "mcc": "5411",
+          "requested_at": "2026-07-18T12:00:00Z"
+        },
+        "token": {
+          "token_id": "tok_leaf_4",
+          "max_amount": 100,
+          "currency": "USD",
+          "allowed_mccs": [
+            "5411"
+          ],
+          "expires_at": "2026-08-01T00:00:00Z"
+        },
+        "attenuation_chain": [
+          {
+            "token_id": "tok_root_4",
+            "max_amount": 50,
+            "currency": "USD",
+            "allowed_mccs": [
+              "5411"
+            ],
+            "expires_at": "2026-08-15T00:00:00Z"
+          }
+        ]
+      },
+      "output_payload": {
+        "verdict": "OUT_OF_SCOPE",
+        "checks_run": 5,
+        "failing_checks": [
+          {
+            "id": "attenuation",
+            "detail": "link 1 (tok_root_4 → tok_leaf_4): max_amount WIDENED 50→100."
+          }
+        ],
+        "token_id": "tok_leaf_4",
+        "attenuation_depth": 1,
+        "enforcement": "none"
+      },
+      "compliance_flags": [
+        "AGENT_TOKEN_SCOPE_ASSESSED",
+        "TOKEN_SCOPE_OUT_OF_SCOPE",
+        "SCOPE_VIOLATION_ATTENUATION"
+      ]
+    },
+    {
+      "name": "attenuation-chain-valid-narrowing",
+      "policy_parameters": {
+        "requested_action": {
+          "amount": 30,
+          "currency": "USD",
+          "mcc": "5411",
+          "requested_at": "2026-07-18T12:00:00Z"
+        },
+        "token": {
+          "token_id": "tok_leaf_5",
+          "max_amount": 40,
+          "currency": "USD",
+          "allowed_mccs": [
+            "5411"
+          ],
+          "expires_at": "2026-07-20T00:00:00Z"
+        },
+        "attenuation_chain": [
+          {
+            "token_id": "tok_root_5",
+            "max_amount": 100,
+            "currency": "USD",
+            "allowed_mccs": [
+              "5411",
+              "5412"
+            ],
+            "expires_at": "2026-08-01T00:00:00Z"
+          }
+        ]
+      },
+      "output_payload": {
+        "verdict": "IN_SCOPE",
+        "checks_run": 5,
+        "failing_checks": [],
+        "token_id": "tok_leaf_5",
+        "attenuation_depth": 1,
+        "enforcement": "none"
+      },
+      "compliance_flags": [
+        "AGENT_TOKEN_SCOPE_ASSESSED",
+        "TOKEN_SCOPE_IN_SCOPE"
+      ]
+    }
+  ]
+}

@@ -20,6 +20,8 @@
 //               targets are whole-file). Prose edits are
 //               the PR's business; a changed line carrying a sentinel (`<!--COUNT:`, `data-count=`,
 //               a numeric `id="…count…"` span) is refused, because main's regen owns that region.
+//               Exception (SENTINEL-PROSE-EDIT-ALLOW-1): the line passes when every COUNT sentinel
+//               keeps its base key and value, or is removed; see sentinelProseVerdict.
 //   region      a file declared ONLY by entries that rewrite one generated block inside a page the
 //               PR authors (REGION_WRITER_IDS, narrowed by REGION_WRITER_PATHS). Never refused:
 //               node, chain and hub pages are PR-authored, and pr-autofix.yml writes the
@@ -352,6 +354,28 @@ export function structuralLandingsGainVerdict(beforeText, afterText) {
 // A changed line in a sentinel-only file is main-owned when it carries one of these.
 export const SENTINEL_RE = /<!--\s*COUNT:|data-count=|id="[^"]*count[^"]*"[^>]*>\d+</;
 
+// SENTINEL-PROSE-EDIT-ALLOW-1 (2026-12-22): prose that shares a line with a count sentinel is
+// the PR's to edit. The regen owns the VALUE inside <!--COUNT:key-->N<!--/COUNT-->, so a PR passes
+// when every sentinel in the head page is one the base page already had, same key and same value
+// (moved or removed is fine; a new, extra or changed one is refused). Only the exact form that
+// verify-counts.mjs rewrites is covered: data-count, id="…count…" and malformed sentinels on a
+// changed line stay refused.
+const COUNT_TOKEN_RE = /<!--COUNT:([^-]+?)-->(\d+)<!--\/COUNT-->/g;
+
+/** Pure verdict for one sentinel page. Returns { ok: true } or { ok: false, why }. */
+export function sentinelProseVerdict(before, after, lines) {
+  const other = lines.find((l) => SENTINEL_RE.test(l.replace(COUNT_TOKEN_RE, '')) || /<!--\s*\/COUNT/.test(l.replace(COUNT_TOKEN_RE, '')));
+  if (other !== undefined) return { ok: false, why: `count sentinel edited: ${other.trim().slice(0, 120)}` };
+  const left = new Map();
+  for (const [t] of before.matchAll(COUNT_TOKEN_RE)) left.set(t, (left.get(t) || 0) + 1);
+  for (const [t] of after.matchAll(COUNT_TOKEN_RE)) {
+    const n = left.get(t) || 0;
+    if (!n) return { ok: false, why: `count sentinel edited: ${t} is not in the base page (value changed, or sentinel added)` };
+    left.set(t, n - 1);
+  }
+  return { ok: true };
+}
+
 export const REFUSAL_HINT = (p) => `main's regen writes this; drop it from the PR (git checkout origin/main -- ${p})`;
 
 function isDir(p) {
@@ -445,7 +469,14 @@ export function refusals(changes, sets) {
     else if (sets.sentinel.has(ch.path)) {
       if (ch.status === 'A' || ch.status === 'D') { out.push({ path: ch.path, why: `count-sentinel page ${ch.status === 'A' ? 'added' : 'deleted'}` }); continue; }
       const hit = (ch.lines || []).find((l) => SENTINEL_RE.test(l));
-      if (hit) out.push({ path: ch.path, why: `count sentinel edited: ${hit.trim().slice(0, 120)}` });
+      if (!hit) continue;
+      // Prose edit around unchanged sentinels passes. No texts attached: refused (fail closed).
+      if (ch.before != null && ch.after != null) {
+        const v = sentinelProseVerdict(ch.before, ch.after, ch.lines);
+        if (!v.ok) out.push({ path: ch.path, why: v.why, hint: "restore the base page's count sentinels (key and value); the prose around them may change (SENTINEL-PROSE-EDIT-ALLOW-1)" });
+        continue;
+      }
+      out.push({ path: ch.path, why: `count sentinel edited: ${hit.trim().slice(0, 120)}` });
     }
   }
   return out;
@@ -485,6 +516,13 @@ export function collectChanges(baseRef, headRef, sets) {
     if (!d.ok) return { error: `git diff -U0 failed: ${d.err}` };
     const lines = parseUnifiedDiff(d.out);
     for (const c of changes) if (lines.has(c.path)) c.lines = lines.get(c.path);
+    for (const c of changes) {
+      if (!sentinelTouched.includes(c.path) || !(c.lines || []).some((l) => SENTINEL_RE.test(l))) continue;
+      const before = git(['show', `${mb.out}:${c.path}`]);
+      const after = git(['show', `${headRef}:${c.path}`]);
+      if (!before.ok || !after.ok) return { error: `git show ${c.path} failed: ${before.err || after.err}` };
+      c.before = before.out; c.after = after.out;
+    }
   }
   if (addedToolPages(changes).length) {
     for (const c of changes) {
@@ -597,6 +635,29 @@ function selfTest() {
   check('qualifier: other whole-file pages get no allowance', refusals([{ path: 'llms.txt', status: 'M', before: qDocBase, after: qDocOk }], sets).length === 1);
   const vQ = qualifierOnlyVerdict('sitemap.html', qSmBase, qSmCount);
   check('qualifier verdict names the first differing line', !vQ.ok && /data-count/.test(vQ.why), vQ.why);
+
+  // SENTINEL-PROSE-EDIT-ALLOW-1: prose edits around unchanged count sentinels.
+  const sP = 'chaingraph/openchain-graph-paper.html';
+  const T = (k, n) => `<!--COUNT:${k}-->${n}<!--/COUNT-->`;
+  const sBase = `<p>Old words: ${T('a.x', 7)} of ${T('b.y', 9)}.</p>`;
+  const sRun = (after, before = sBase, extra = {}) => refusals([{ path: sP, status: 'M', before, after, lines: [before, after], ...extra }], sets).length;
+  check('prose: sentinel page is sentinel-class (allowance narrows a real refusal)', sets.sentinel.has(sP));
+  check('prose: wording changed, sentinels unchanged passes', sRun(sBase.replace('Old', 'New')) === 0);
+  check('prose: sentinel removed passes', sRun(`<p>New words: ${T('a.x', 7)}.</p>`) === 0);
+  check('prose: sentinels reordered passes', sRun(`<p>${T('b.y', 9)} and ${T('a.x', 7)}</p>`) === 0);
+  check('prose: value changed is refused', sRun(sBase.replace('>7<', '>8<').replace('Old', 'New')) === 1);
+  check('prose: values swapped between keys is refused', sRun(`<p>New: ${T('a.x', 9)} of ${T('b.y', 7)}</p>`) === 1);
+  check('prose: key changed is refused', sRun(sBase.replace('COUNT:a.x', 'COUNT:c.z')) === 1);
+  check('prose: new sentinel is refused', sRun(sBase + T('c.z', 1)) === 1);
+  check('prose: duplicated sentinel is refused', sRun(sBase + T('a.x', 7)) === 1);
+  check('prose: malformed sentinel is refused', sRun(sBase.replace('<!--COUNT:a.x', '<!-- COUNT:a.x')) === 1);
+  check('prose: lost closing marker is refused', sRun(sBase.replace('7<!--/COUNT-->', '7')) === 1);
+  check('prose: lost opening marker is refused', sRun(sBase.replace('<!--COUNT:a.x-->', '')) === 1);
+  check('prose: data-count on a changed line is refused', sRun('<b data-count="k">3</b> new', '<b data-count="k">3</b> old') === 1);
+  check('prose: count-id span on a changed line is refused', sRun('<b id="tool-count">3</b> new', '<b id="tool-count">3</b> old') === 1);
+  check('prose: no texts attached stays refused (fail closed)', sRun(null, null, { lines: [sBase] }) === 1);
+  check('prose: deleting the page is refused', sRun(sBase, sBase, { status: 'D' }) === 1);
+  check('prose: whole-file pages get no allowance', refusals([{ path: 'llms.txt', status: 'M', before: sBase, after: sBase.replace('Old', 'New'), lines: [sBase] }], sets).length === 1);
 
   check('quarantine carrier path is whole-file main-only', sets.whole.has(QUARANTINE_PATH));
   const qBase = JSON.stringify({ v: 1, nodes: [{ tool_id: 'art-100-old', cause: 'c1' }, { tool_id: 'art-200-old', cause: 'c2' }] });

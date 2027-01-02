@@ -1,5 +1,5 @@
 // art-805-agt-audit-chain-verifier — class-K property-test FLOOR.
-// kernel_digest_at_authoring: sha256:1b0aa1972e5c2e7936f07c6d4f263ac42c13cb7225e06f7ae794654ed5780156
+// kernel_digest_at_authoring: sha256:8d86234e4070250080c90b0a6b85864bc7da85970b745c1a0b42c80efac58480
 // spec: research/AGT-AUDIT-FORMAT-PIN-2026-10-29.md (upstream commit 3433fa7);
 //       RIDER-KERNEL K-FULL; row LANDSCAPE-AGT-AUDIT-VERIFIER-RESUME-1
 // human_sign_off: PENDING

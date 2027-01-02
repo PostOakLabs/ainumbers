@@ -1613,7 +1613,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "EUDR Commodity Scope Classifier",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-167-eudr-commodity-scope-classifier.html",
-    "description": "Classify an HS code against EUDR Annex I to determine commodity scope (cattle, cocoa, coffee, oil palm, rubber, soya, wood, or out-of-scope)",
+    "description": "Screen selected EUDR Annex I HS headings and the Article 38 application date. The ordinary date is 30 December 2026. The date is 30 June 202",
     "consumes": [
       "art-166-eudr-geolocation-plot-validator"
     ],
@@ -2482,7 +2482,7 @@ window.CHAINBUILDER_CATALOG = [
     "display_name": "Compute HMDA Rate Spread",
     "mandate_type": "compliance_mandate",
     "url": "https://ainumbers.co/chaingraph/art-230-compute-hmda-rate-spread.html",
-    "description": "Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and classifies against HMDA reportability thresholds: 1.5 pp (first lie",
+    "description": "Computes the HMDA rate spread (APR minus APOR) per FFIEC methodology and reports it for every covered loan subject to Regulation Z, as 12 CF",
     "consumes": [],
     "feeds": [
       "art-229-compute-disparity-metrics"
