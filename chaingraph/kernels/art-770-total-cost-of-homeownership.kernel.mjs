@@ -61,6 +61,33 @@ export const SALT_CAP_APEX_FALLBACK = 10000; // cSaltCap $10000 fallback `|| 100
 // 10000 fallback for vector fidelity (compute uses whatever saltCap the caller
 // supplies); the page hint documents the $40,400 figure.
 export const SALT_CAP_OFFICIAL_2026 = 40400; // 26 USC 164(b)(7)(A)(ii) (CITES C1)
+// 2027 SALT row (STATUTE-DERIVED; no IRS publication exists for it). Pub. L. 119-21 sec. 70120
+// adds 26 USC 164(b)(7). (A): "(ii) in the case of any taxable year beginning in calendar year
+// 2026, $40,400, (iii) in the case of any taxable year beginning after calendar year 2026 and
+// before 2030, 101 percent of the dollar amount in effect under this subparagraph for taxable
+// years beginning in the preceding calendar year". (B)(ii): "(II) in the case of any taxable year
+// beginning in calendar year 2026, $505,000, and (III) in the case of any taxable year beginning
+// after calendar year 2026, 101 percent of the dollar amount in effect under this subparagraph
+// for taxable years beginning in the preceding calendar year". (B)(iii): "The reduction under
+// clause (i) shall not result in the applicable limitation amount being less than $10,000."
+// 2027 = 40,400 x 1.01 = 40,804 cap; 505,000 x 1.01 = 510,050 threshold; floor 10,000.
+// ORDER (164(b)(6), (b)(7)(B)(i)): the phase-down reduces the applicable limitation amount by 30%
+// of MAGI over the threshold (half the threshold for MFS) and the floor then applies; the MFS
+// half is taken of that already-reduced, already-floored amount ("half the applicable
+// limitation amount"), so MFS is halved AFTER the phase-down and the floor.
+// The 2026 row above is unchanged; compute() still uses the caller's cSaltCap.
+export const SALT_ROWS = {
+  2026: { cap: 40400, threshold: 505000, floor: 10000 },
+  2027: { cap: 40804, threshold: 510050, floor: 10000 },
+};
+export function saltLimitForYear(year, magi, mfs) {
+  if (!Object.prototype.hasOwnProperty.call(SALT_ROWS, year)) return null;
+  const row = SALT_ROWS[year];
+  const threshold = mfs ? row.threshold / 2 : row.threshold;
+  const excess = Math.max(0, magi - threshold);
+  const reduced = Math.max(row.floor, row.cap - Math.round(excess * 0.3 * 100) / 100);
+  return mfs ? reduced / 2 : reduced;
+}
 // HPA automatic-termination level, NOT modeled by Apex (DIFFERS D2):
 // 12 USC 4901(18) = 78%. Informational; Apex models only the 80% borrower-cancel leg.
 export const MI_AUTO_TERMINATE_LTV = 0.78;
