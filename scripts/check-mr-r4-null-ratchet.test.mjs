@@ -228,7 +228,7 @@ const PREFILL_MANIFEST = {
       properties: {
         principal: { type: 'number' },
         flag: { type: 'boolean', description: 'optional' },
-        na: { type: 'string', x_null_distinct: true, description: 'null is a declared third state' },
+        na: { type: 'object', x_null_distinct: true, description: 'null is a declared third state' },
       },
     },
   },
@@ -243,7 +243,7 @@ function makeDomStub() {
     document: {
       modelContext: undefined,
       getElementById: (id) => {
-        if (!elements.has(id)) elements.set(id, { value: '', checked: false });
+        if (!elements.has(id)) elements.set(id, { value: '', defaultValue: '', checked: false, defaultChecked: false });
         return elements.get(id);
       },
       createElement: () => ({ id: '', textContent: '' }),
@@ -292,6 +292,6 @@ test('PREFILL caller: the skip is null-specific — a real value still moves the
   assert.deepEqual(withValue, { principal: 1000, flag: true }, 'a non-null optional is still written (the guard is not a dead skip-everything)');
   assert.notEqual(await executionHash(base, { fixed: true }), await executionHash(withValue, { fixed: true }));
   const withDeclaredNull = await runPrefill({ principal: 1000, na: null });
-  assert.deepEqual(withDeclaredNull, { principal: 1000, na: 'null' }, 'x_null_distinct keeps the write-through: null is a declared third state there');
+  assert.deepEqual(withDeclaredNull, { principal: 1000, flag: false, na: 'null' }, 'x_null_distinct keeps the write-through: null is a declared third state there');
   assert.notEqual(await executionHash(base, { fixed: true }), await executionHash(withDeclaredNull, { fixed: true }));
 });
