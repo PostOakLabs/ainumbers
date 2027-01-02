@@ -1,5 +1,5 @@
 // art-06-genius-act-reserve-attestation.proptest.mjs — FV property-test FLOOR (FV-PROPFLOOR-SHARD-C1-1).
-// kernel_digest_at_authoring: sha256:07ac75811d6828afd950f59d11359b2e67a4d518f0f50f57885994cc5c7bc9b8
+// kernel_digest_at_authoring: sha256:a18eed684690a3e1d6871bc927ccb7aaf963d7a4cca284b9dac1acef546bd198
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only (FV-PBT-FLOOR-BUILD-SPEC.md §3, class C). NOT a proof, NOT Dafny.
@@ -28,10 +28,13 @@ function runFixtureOracle() {
   const fixtures = JSON.parse(readFileSync(fixturesPath, 'utf8'));
   const failures = [];
   for (const vec of fixtures.vectors) {
-    const { output_payload } = compute(vec.policy_parameters);
+    const { output_payload, compliance_flags } = compute(vec.policy_parameters);
     const a = JSON.stringify(output_payload);
     const b = JSON.stringify(vec.output_payload);
-    if (a !== b) failures.push({ name: vec.name, expected: vec.output_payload, got: output_payload });
+    if (a !== b || (vec.compliance_flags && JSON.stringify(compliance_flags) !== JSON.stringify(vec.compliance_flags))) {
+      failures.push({ name: vec.name, expected: vec.output_payload, got: output_payload,
+        expected_flags: vec.compliance_flags, got_flags: compliance_flags });
+    }
   }
   results.fixture_oracle = { total: fixtures.vectors.length, failures };
   return failures.length === 0;
@@ -106,14 +109,17 @@ function checkP3_determination_differential() {
     const pp = randomPP(rand);
     const { output_payload } = compute(pp);
     checked++;
-    const coverageRatio = output_payload.coverage_ratio_pct / 100;
-    const prohibitedTotal = output_payload.prohibited_assets_usd;
+    const liabCents = Math.round(pp.outstanding_tokens * pp.token_price * 100);
+    const maxDays = {tbill: 93, tnote_tbond: 93, repo_treasury: 1};
+    const fails = a => a.type === 'repo_treasury' ? a.maturity !== 1
+      : Object.hasOwn(maxDays, a.type) && (a.maturity === null || a.maturity > maxDays[a.type]);
+    const countedCents = pp.assets.reduce((sum, a) => sum + (fails(a) ? 0 : Math.round(a.usd * 100)), 0);
     const highWeightAicpaFail = ['a1', 'a2', 'a5', 'a6', 'a7', 'a9', 'a10'].some((id) => pp.aicpa_answers[id] === false);
     let expected;
-    if (coverageRatio < 1 || prohibitedTotal > 0 || highWeightAicpaFail) expected = 'FAIL';
+    if (countedCents < liabCents || pp.assets.some(fails) || highWeightAicpaFail) expected = 'FAIL';
     else if (output_payload.conditional_assets_usd > 0 || output_payload.aicpa_2025_score_pct / 100 < 0.80) expected = 'WARN';
     else expected = 'PASS';
-    if (output_payload.attestation_readiness_determination !== expected) violations++;
+    if (output_payload.attestation_readiness_determination !== expected || output_payload.total_reserves_usd !== countedCents / 100) violations++;
   }
   return { name: 'P3_determination_differential', trials: checked, violations };
 }
@@ -190,9 +196,45 @@ function checkP6_explicit_absence() {
   return { name: 'P6_explicit_absence_indeterminate_never_deficiency', trials: checked, violations };
 }
 
+// ---------- P7: rejected rows cannot increase reserves; a zero-cent denominator never reports coverage ----------
+function checkP7_reserve_fold_and_refusal() {
+  let violations = 0;
+  const allYes = Object.fromEntries(AICPA_IDS.map(id => [id, true]));
+  for (let i = 0; i < 400; i++) {
+    const liab = 100 + i;
+    const eligible = {type: 'demand_deposit', usd: liab - 1};
+    const bad = [
+      {type:'tbill', maturity:93.0001}, {type:'tnote_tbond', maturity:null},
+      {type:'repo_treasury', maturity:2}, {type:'repo_treasury', maturity:0},
+      {type:'agency_mbs'}, {type:'other'}, {type:'crypto_asset'},
+      {type:'tbill', maturity:-1}, {type:'tbill', maturity:'not-a-day'},
+    ][i % 9];
+    const pp = {outstanding_tokens:liab, issuer_type:'bank', aicpa_answers:allYes,
+      assets:[eligible, {...bad, usd:1 + i}]};
+    const {output_payload:p, compliance_flags:f} = compute(pp);
+    if (p.total_reserves_usd !== liab - 1 || p.reserve_shortfall_usd !== 1
+      || p.attestation_readiness_determination !== 'FAIL' || !p.asset_results[1].has_fail
+      || p.asset_results[1].pct !== 0 || !f.includes('RESERVE_DEFICIENCY')) violations++;
+
+    const zero = { ...pp, assets:[eligible], ...(i % 3 === 0 ? {outstanding_tokens:0}
+      : i % 3 === 1 ? {token_price:0} : {outstanding_tokens:0.0049}) };
+    const {output_payload:z, compliance_flags:zf} = compute(zero);
+    if (z.total_liabilities_usd !== 0 || z.coverage_ratio_pct !== null || z.reserve_shortfall_usd !== null
+      || z.attestation_readiness_determination !== 'INDETERMINATE' || zf.includes('RESERVE_DEFICIENCY')
+      || !z.warnings.some(w => w.startsWith('LIABILITY_CENTS_NONPOSITIVE:'))) violations++;
+  }
+  const surplus = compute({outstanding_tokens:800, assets:[{type:'demand_deposit',usd:850},
+    {type:'crypto_asset',usd:200}], aicpa_answers:allYes});
+  if (surplus.output_payload.total_reserves_usd !== 850 || surplus.output_payload.attestation_readiness_determination !== 'FAIL'
+    || surplus.compliance_flags.includes('RESERVE_DEFICIENCY')) violations++;
+  const threshold = compute({outstanding_tokens:0.005, assets:[{type:'demand_deposit',usd:0.01}], aicpa_answers:allYes});
+  if (threshold.output_payload.coverage_ratio_pct !== 100 || threshold.output_payload.attestation_readiness_determination !== 'PASS') violations++;
+  return {name:'P7_excluded_reserve_fold_and_zero_cent_refusal', trials:802, violations};
+}
+
 // ---------- run ----------
 const oracleOk = runFixtureOracle();
-if (!oracleOk) {
+if (!oracleOk && !process.argv.includes('--diagnose')) {
   console.error('FIXTURE ORACLE FAILED -- spec/harness not trusted. Failures:', JSON.stringify(results.fixture_oracle.failures, null, 2));
   process.exit(1);
 }
@@ -202,6 +244,7 @@ results.properties.push(checkP2_boundedness());
 results.properties.push(checkP3_determination_differential());
 results.properties.push(checkP5_scale_invariance());
 results.properties.push(checkP6_explicit_absence());
+results.properties.push(checkP7_reserve_fold_and_refusal());
 results.boundary_forced = checkP4_forced();
 
 const anyPropertyViolation = results.properties.some((p) => p.violations > 0);
@@ -211,6 +254,7 @@ console.log(JSON.stringify({
   tool_id: 'art-06-genius-act-reserve-attestation',
   float_sensitive: true,
   fixture_oracle_passed: oracleOk,
+  fixture_oracle_failures: results.fixture_oracle.failures.map(f => f.name),
   fixture_oracle_total: results.fixture_oracle.total,
   properties: results.properties,
   boundary_forced: results.boundary_forced,
@@ -218,4 +262,4 @@ console.log(JSON.stringify({
   any_boundary_mismatch: anyBoundaryMismatch,
 }, null, 2));
 
-process.exit(anyPropertyViolation || anyBoundaryMismatch ? 1 : 0);
+process.exit(!oracleOk || anyPropertyViolation || anyBoundaryMismatch ? 1 : 0);

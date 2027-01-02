@@ -1,6 +1,5 @@
 // art-06 — GENIUS Act Reserve Attestation Pre-Check: pure decision kernel.
-// Faithful port of runAttestation() in
-//   repo/chaingraph/art-06-genius-act-reserve-attestation.html
+// Shared with runAttestation() in chaingraph/art-06-genius-act-reserve-attestation.html.
 // Pure: no DOM, no window, no network.
 // GENIUS Act, Pub. L. 119-27 (S.1582) · AICPA 2025 Attestation Criteria.
 
@@ -11,12 +10,12 @@ const TOOL_VERSION = '1.0.0';
 
 // Asset type definitions — GENIUS Act, Pub. L. 119-27 (S.1582), Section 4(a)
 // eligibility: 'permitted' | 'conditional' | 'prohibited'
-// maturityRequired: true = maturityDays field must be ≤ maxMaturityDays
+// maturityRequired: true = finite, nonnegative maturity in days; repo must be overnight.
 // Limits follow the reserve-asset clause: Treasury bills, notes or bonds with a
 // remaining or issued maturity of 93 days or less (tbill, tnote_tbond); repurchase
 // agreements with an overnight maturity (repo_treasury: 1 day). The clause names no
-// agency/GSE security class, so agency_mbs keeps its existing conditional handling
-// and no maturity limit is stated for it.
+// blanket agency/GSE category or bank exception. Conditional categories are
+// reported, but never counted on the strength of a type label alone.
 const ASSET_TYPES = [
   { value:'us_coins_currency',   label:'US coins and currency',                    eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
   { value:'demand_deposit',      label:'Demand deposit — insured depository inst.',eligibility:'permitted',   maturityRequired:false, maxMaturityDays:null },
@@ -66,55 +65,52 @@ export function compute(pp) {
   const tokensProvided = pp.outstanding_tokens != null && pp.outstanding_tokens !== '';
   const tokens     = tokensProvided ? Number(pp.outstanding_tokens) : 0;
   const price      = Number(pp.token_price ?? 1);
-  const issuerType = pp.issuer_type ?? 'nonbank_state';
   const assets     = assetsProvided ? pp.assets : [];
   const aicpaAnswers = pp.aicpa_answers ?? {};
 
-  // Exact coverage (reserves must back outstanding tokens on an at least 1 to 1 basis):
-  // amounts are summed and compared in integer cents, never as a float `< 1`, so
-  // reserves that equal the outstanding amount to the cent can never read short.
-  const toCents      = (v) => Math.round(Number(v ?? 0) * 100);
-  const liabCents    = toCents(tokens * price);
-  const reserveCents = assets.reduce((s, a) => s + toCents(a.usd), 0);
-  const totalLiab    = liabCents / 100;
-  const totalReserve = reserveCents / 100;
-  const reserveShort = reserveCents < liabCents;
-  // Explicit-absence handling (art-582/art-512 sibling pattern): a coverage ratio
-  // that cannot be computed is never a ratio of zero. A missing or non-positive
-  // outstanding-tokens input, or an absent reserve input, yields an explicitly
-  // named INDETERMINATE — collapsing the uncomputable ratio to 0 and testing it
-  // against 1 manufactures a RESERVE_DEFICIENCY finding about an issuer about
-  // whom nothing was measured.
-  const coverageComputable = assetsProvided && tokensProvided && tokens > 0;
-  const coverageRatio = coverageComputable ? reserveCents / liabCents : null;
+  const toCents = (v) => Math.round(Number(v ?? 0) * 100);
+  const liabCents = toCents(tokens * price);
+  const totalLiab = liabCents / 100;
+  // An explicit amount that rounds to zero cents has no coverage ratio. Keep
+  // the zero-cent reason distinct from a field that was never supplied.
+  const liabilityNonpositive = tokensProvided && liabCents <= 0;
+  const coverageComputable = assetsProvided && tokensProvided && tokens > 0 && liabCents > 0;
 
   // Per-asset eligibility analysis
   const assetResults = assets.map(a => {
-    const def = ASSET_MAP[a.type] ?? ASSET_MAP['other'];
+    const def = Object.hasOwn(ASSET_MAP, a.type) ? ASSET_MAP[a.type] : ASSET_MAP.other;
     const issues = [];
     if (def.eligibility === 'prohibited') {
       issues.push(`${def.label} is not a permitted reserve asset under GENIUS Act, Pub. L. 119-27 (S.1582) §4(a)`);
     } else if (def.eligibility === 'conditional') {
-      if (a.type === 'agency_mbs' && issuerType !== 'bank') {
-        issues.push('Agency/GSE securities are only permitted for insured depository institution issuers');
-      } else if (a.type !== 'agency_mbs') {
-        issues.push(`${def.label}: verify eligibility with counsel — classified as conditional`);
-      }
+      issues.push(`${def.label}: statutory eligibility not established; excluded from counted reserves`);
     }
-    if (def.maturityRequired && def.maxMaturityDays != null) {
-      const mat = a.maturity != null ? Number(a.maturity) : null;
+    if (def.maturityRequired) {
+      const mat = a.maturity != null && a.maturity !== '' ? Number(a.maturity) : null;
       if (mat === null) {
         issues.push(`Maturity not specified — ${def.label} requires maturity ≤ ${def.maxMaturityDays} days`);
+      } else if (!Number.isFinite(mat) || mat < 0) {
+        issues.push(`Invalid maturity for ${def.label}: expected a finite, nonnegative number of days`);
       } else if (mat > def.maxMaturityDays) {
         issues.push(`Maturity ${mat} days exceeds ${def.maxMaturityDays}-day limit for ${def.label}`);
+      } else if (a.type === 'repo_treasury' && mat !== 1) {
+        issues.push(`Maturity ${mat} days is not overnight for ${def.label}`);
       }
     }
-    const pct = totalReserve > 0 ? (Number(a.usd ?? 0) / totalReserve * 100) : 0;
-    return { type: a.type, usd: Number(a.usd ?? 0), maturity: a.maturity ?? null, def, issues, has_fail: issues.length > 0, pct: parseFloat(pct.toFixed(2)) };
+    const usd = Number(a.usd ?? 0);
+    return { type: a.type, usd, def, issues, has_fail: issues.length > 0, cents: toCents(usd) };
   });
 
-  const prohibitedTotal  = assetResults.filter(a => a.def.eligibility === 'prohibited').reduce((s, a) => s + a.usd, 0);
-  const conditionalTotal = assetResults.filter(a => a.def.eligibility === 'conditional' && a.has_fail).reduce((s, a) => s + a.usd, 0);
+  // Fold only verified eligible positions, rounding each position to cents as
+  // before. A failed row remains in the report but has zero counted share.
+  const reserveCents = assetResults.reduce((s, a) => s + (a.has_fail ? 0 : a.cents), 0);
+  const totalReserve = reserveCents / 100;
+  const reserveShort = coverageComputable && reserveCents < liabCents;
+  const coverageRatio = coverageComputable ? reserveCents / liabCents : null;
+  const prohibitedTotal = assetResults.filter(a => a.def.eligibility === 'prohibited').reduce((s, a) => s + a.usd, 0);
+  const conditionalTotal = assetResults.filter(a => a.def.eligibility === 'conditional').reduce((s, a) => s + a.usd, 0);
+  const hardAssetFail = assetResults.some(a => a.has_fail && a.def.eligibility !== 'conditional');
+  const conditionalAsset = assetResults.some(a => a.def.eligibility === 'conditional');
 
   // AICPA 2025 attestation score
   let aicpaEarned = 0, aicpaTotal = 0;
@@ -129,7 +125,7 @@ export function compute(pp) {
   // Failing dimensions — measured failures only. An uncomputable coverage ratio
   // is never listed here: the absence is named in the determination and flags.
   const failingDimensions = [];
-  if (coverageRatio !== null && reserveShort) {
+  if (reserveShort) {
     failingDimensions.push({
       dim: 'Coverage ratio < 100%',
       detail: `Reserves (${totalReserve.toFixed(2)}) cover only ${(coverageRatio * 100).toFixed(2)}% of outstanding tokens. Shortfall: ${((liabCents - reserveCents) / 100).toFixed(2)}.`,
@@ -148,8 +144,8 @@ export function compute(pp) {
   // Determination — measured hard failures first; an uncomputable coverage ratio
   // yields INDETERMINATE (the sibling pattern), never a deficiency verdict.
   const highWeightAicpaFail = AICPA_ITEMS.filter(i => i.weight > 1).some(i => aicpaAnswers[i.id] === false);
-  const hasMeasuredHardFail = (coverageRatio !== null && reserveShort) || prohibitedTotal > 0 || highWeightAicpaFail;
-  const hasMeasuredWarn = conditionalTotal > 0 || aicpaScore < 0.80;
+  const hasMeasuredHardFail = reserveShort || hardAssetFail || highWeightAicpaFail;
+  const hasMeasuredWarn = conditionalAsset || aicpaScore < 0.80;
   let determination;
   if (hasMeasuredHardFail) determination = 'FAIL';
   else if (!coverageComputable)                                            determination = 'INDETERMINATE';
@@ -173,6 +169,8 @@ export function compute(pp) {
         ? ['Conditional or incomplete attestation items present — see failing_dimensions and conditional_assets_usd.']
         : [];
 
+  if (liabilityNonpositive) warnings.push('LIABILITY_CENTS_NONPOSITIVE: rounded token liabilities must be greater than zero cents to compute coverage.');
+
   const output_payload = {
     attestation_readiness_determination: determination,
     coverage_ratio_pct:     coverageRatio === null ? null : parseFloat((coverageRatio * 100).toFixed(4)),
@@ -182,7 +180,7 @@ export function compute(pp) {
     prohibited_assets_usd:  prohibitedTotal,
     conditional_assets_usd: conditionalTotal,
     aicpa_2025_score_pct:   Math.round(aicpaScore * 100),
-    asset_results:          assetResults.map(a => ({ type: a.type, usd: a.usd, pct: a.pct, eligibility: a.def.eligibility, has_fail: a.has_fail, issues: a.issues })),
+    asset_results:          assetResults.map(a => ({ type: a.type, usd: a.usd, pct: !a.has_fail && reserveCents > 0 ? Number((a.cents / reserveCents * 100).toFixed(2)) : 0, eligibility: a.def.eligibility, has_fail: a.has_fail, issues: a.issues })),
     failing_dimensions:     failingDimensions,
     warnings:               warnings,
     applicable_deadline:    '2027-01-18',
@@ -190,9 +188,12 @@ export function compute(pp) {
   };
 
   const compliance_flags = determination === 'FAIL'
-    ? ['GENIUS_ACT_ATTESTATION_FAIL', 'RESERVE_DEFICIENCY']
+    ? [
+        'GENIUS_ACT_ATTESTATION_FAIL',
+        ...(reserveShort ? ['RESERVE_DEFICIENCY'] : []),
+      ]
     : determination === 'WARN'
-      ? ['GENIUS_ACT_ATTESTATION_WARN', 'CONDITIONAL_ASSETS_PRESENT']
+      ? ['GENIUS_ACT_ATTESTATION_WARN', ...(conditionalAsset ? ['CONDITIONAL_ASSETS_PRESENT'] : [])]
       : determination === 'INDETERMINATE'
         ? [
             'GENIUS_ACT_ATTESTATION_INDETERMINATE',

@@ -96,7 +96,7 @@ model's verification result does not depend on them.
 
 We compared the published models with their kernels again. The 14 records below claimed more than that comparison supports. Their `claim` text has been corrected; for `art-463-recalc-suite` the `max_divergence` number and for `art-705-bond-ladder-builder` the `tolerance` text are corrected too. No model, specification, test case or digest has changed.
 
-- `art-06-genius-act-reserve-attestation`: Measured against an earlier kernel version; no difference found on the same inputs with the kernel as of 22 December 2026.
+- `art-06-genius-act-reserve-attestation`: Replaced: the record now describes the corrected kernel.
 - `art-08-en16931-einvoice-batch-validator`: On 1 of 4 test cases, two rules with equal counts are listed in the opposite order.
 - `art-60-agent-economy-runtime-fit-diagnostic`: One remediation sentence differs: an arrow is written as the word "to".
 - `art-193-metadata-sanitization-prover`: One warning sentence comes back empty on 1 of 3 test cases, and the record hash is not reproduced.
