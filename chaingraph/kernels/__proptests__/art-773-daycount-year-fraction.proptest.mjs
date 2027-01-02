@@ -1,6 +1,6 @@
 // art-773-daycount-year-fraction.proptest.mjs — class-K property-test FLOOR
 // (FV-PBT-FLOOR-BUILD-SPEC.md) for the SHARED-DAYCOUNT-BUNDLE-1 demonstrator.
-// kernel_digest_at_authoring: sha256:721ab5ce139162c47765e35a2a179cd0a9636dd5af5cd74035961ce8182386fc
+// kernel_digest_at_authoring: sha256:e8bd6486f62094eac40f77ce70703874f6cdc8a21e43d594bd4f628d4b704ff0
 // human_sign_off: PENDING
 //
 // SCOPE: floor tier only. NOT a proof. Internal engineering QC only.
